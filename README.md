@@ -54,6 +54,33 @@ $env:DATABASE_URL = "postgresql://favorites_user:dev-password@localhost:5432/fav
 
 On macOS/Linux use `python3 -m venv .venv`, `.venv/bin/pip` and `export DATABASE_URL=...`.
 
+## Tests
+
+All tests run in Docker, in the `test` service from `compose.yaml` (built from the `test` stage of the `Dockerfile`, with pytest and a Chromium browser):
+
+```
+docker compose run --rm test
+```
+
+Run one kind only by passing a pytest command:
+
+```
+docker compose run --rm test pytest tests/unit
+docker compose run --rm test pytest tests/integration
+docker compose run --rm test pytest tests/e2e
+```
+
+| Folder | Kind | What it checks |
+|---|---|---|
+| `tests/unit` | Unit tests | Input checks in `app.py`, with the database replaced by an in-memory fake. Fast, no database needed. |
+| `tests/integration` | Integration tests | API + `database.py` + a real PostgreSQL: add, list, delete. |
+| `tests/e2e` | Browser tests | A headless Chromium opens the page, types, clicks and checks what is shown. |
+
+- The tests use their own database `favorites_test` in the `db-test` container. It lives in memory and is thrown away; your development data in `db` is never touched. As a safety net, the tests refuse to run against any database whose name does not end in `_test`.
+- The first run builds the test image (downloads Chromium), which takes several minutes. Later runs start within seconds.
+- The project folder is mounted into the container: changed tests run without rebuilding. Rebuild with `docker compose run --rm --build test` after changing `requirements-dev.txt` or the `Dockerfile`.
+- After a test run the `db-test` container keeps running in the background; `docker compose --profile test down` stops it.
+
 ## Configuration
 
 All settings come from environment variables, so the same code runs in every environment.
