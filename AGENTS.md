@@ -4,11 +4,11 @@ Instructions for AI coding assistants (GitHub Copilot, Claude Code, Codex, Curso
 
 ## Project
 
-Small web app for a list of favorite things: Flask backend (`app.py`), SQLite storage (`database.py`), plain HTML/CSS/JS frontend (`static/`). See `README.md` for setup, configuration and API.
+Small web app for a list of favorite things: Flask backend (`app.py`), PostgreSQL storage (`database.py`), plain HTML/CSS/JS frontend (`static/`). See `README.md` for setup, configuration and API.
 
 - Project language is English: code, comments, commit messages and docs.
 - Reply to the user in the language they write in.
-- Configuration comes from environment variables (`APP_ENV`, `DATABASE_PATH`, `HOST`, `PORT`). Do not hard-code environment-specific values.
+- Configuration comes from environment variables (`APP_ENV`, `DATABASE_URL`, `HOST`, `PORT`). Do not hard-code environment-specific values.
 - Branches: `main` is stable, `staging` is for testing before release. Do not merge between them unless the user asks.
 
 ## Workflow: sync with GitHub
