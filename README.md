@@ -15,23 +15,24 @@ On macOS/Linux use `python3 -m venv .venv` and `.venv/bin/pip`.
 
 ## Database
 
-The app stores its data in PostgreSQL. A PostgreSQL server must be running before the app starts.
+The app stores its data in PostgreSQL. For development, the database runs in a Docker container described in `compose.yaml`, so PostgreSQL does not have to be installed by hand.
 
-1. Install PostgreSQL, e.g. from https://www.postgresql.org/download/ (Windows installer), or `brew install postgresql` on macOS. Remember the password you choose for the `postgres` superuser.
-2. Create a user and a database for the app (once per machine), using `psql -U postgres`:
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) once per machine and start it. On Windows it needs WSL 2 (`wsl --install --no-distribution` in an administrator PowerShell, then restart) and hardware virtualization enabled in the BIOS/UEFI.
+2. Start the database (in the project folder):
 
-   ```sql
-   CREATE USER favorites_user WITH PASSWORD 'choose-a-password';
-   CREATE DATABASE favorites OWNER favorites_user;
    ```
+   docker compose up -d
+   ```
+
+   The first start downloads PostgreSQL and creates the user `favorites_user` and the database `favorites`. Data is kept in a Docker volume between restarts. `docker compose stop` stops the database; `docker compose down -v` deletes it including all data.
 
 3. Tell the app where the database is, via `DATABASE_URL` (PowerShell):
 
    ```
-   $env:DATABASE_URL = "postgresql://favorites_user:choose-a-password@localhost:5432/favorites"
+   $env:DATABASE_URL = "postgresql://favorites_user:dev-password@localhost:5432/favorites"
    ```
 
-   This only lasts for the current terminal. Never commit the URL: it contains the password.
+   This only lasts for the current terminal. The password `dev-password` is only for the local development database, which is reachable from this computer only. Never commit passwords of real (staging/production) databases.
 
 The `items` table is created automatically on first start.
 
@@ -72,6 +73,7 @@ The data lives in the PostgreSQL server, not in Git, so each machine and environ
 | `static/script.js` | UI | Behavior, calls the API |
 | `app.py` | Service | HTTP routes and configuration |
 | `database.py` | DB | PostgreSQL access |
+| `compose.yaml` | Infrastructure | Local PostgreSQL server in Docker |
 
 ## API
 

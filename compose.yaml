@@ -1,0 +1,84 @@
+# compose.yaml - the project's local infrastructure, written as code
+#
+# What this file does:
+#   The app needs a PostgreSQL server. Instead of installing PostgreSQL on
+#   every machine by hand, this file DESCRIBES the server, and Docker builds
+#   and starts it for you. Every developer, on every machine, gets exactly
+#   the same database with one command. That idea is called
+#   "infrastructure as code".
+#
+# How it works:
+#   Docker runs programs in "containers": isolated mini environments that
+#   contain everything a program needs. A container starts from an "image",
+#   a ready-made package downloaded from Docker Hub (hub.docker.com).
+#   Docker Compose reads this file and starts all containers listed under
+#   "services" together.
+#
+# Commands (run them in the project folder):
+#   docker compose up -d     start everything in the background ("-d" = detached)
+#   docker compose ps        show what is running
+#   docker compose logs db   show the output of the database container
+#   docker compose stop      stop the containers, data is kept
+#   docker compose down      remove the containers, data is still kept
+#   docker compose down -v   remove containers AND data ("-v" = volumes)
+#
+# Prerequisite: Docker Desktop (or Podman) must be installed and running.
+#
+# YAML basics: indentation (spaces, never tabs) shows what belongs to what,
+# "key: value" sets a value, "- item" is a list entry, "#" starts a comment.
+
+
+# "services" lists the containers that belong to this project.
+# Each service gets a name of our choice; here there is only one: "db".
+services:
+  db:
+    # The image to start from: the official PostgreSQL image, version 17.
+    # Pinning the major version means every machine runs the same version.
+    # Without a tag, Docker would take "latest", which changes over time.
+    image: postgres:17
+
+    # Environment variables for the container. The postgres image reads
+    # them on its FIRST start and creates this user and database:
+    environment:
+      POSTGRES_USER: favorites_user
+      # This password only protects a local development database that is
+      # reachable from this computer only (see "ports" below). That is why
+      # it may be written here. Real passwords for staging or production
+      # must NEVER be stored in Git.
+      POSTGRES_PASSWORD: dev-password
+      POSTGRES_DB: favorites
+
+    # Port mapping "<computer>:<container>".
+    # PostgreSQL listens on port 5432 inside the container. This makes it
+    # reachable on port 5432 of your computer, so app.py can connect via
+    # localhost:5432. The "127.0.0.1:" prefix limits access to this
+    # computer: other devices in the network cannot reach the database.
+    ports:
+      - "127.0.0.1:5432:5432"
+
+    # Where the data is stored.
+    # A container itself is throw-away: removing it deletes everything
+    # inside. A "volume" is storage managed by Docker that survives that.
+    # Here the named volume "db-data" (defined at the bottom) is mounted at
+    # the folder where PostgreSQL keeps its data files.
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+    # Health check: Docker regularly asks "is the database ready?".
+    # pg_isready is a small tool from PostgreSQL that answers exactly that.
+    # "docker compose ps" then shows "healthy" once connections work.
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "favorites_user", "-d", "favorites"]
+      interval: 5s   # check every 5 seconds
+      timeout: 3s    # a check taking longer than 3 seconds counts as failed
+      retries: 10    # "unhealthy" only after 10 failed checks in a row
+
+    # Start the container again automatically, e.g. after a reboot once
+    # Docker Desktop is running, unless you stopped it yourself.
+    restart: unless-stopped
+
+
+# Named volumes used above. Docker creates them on first start.
+# They are listed in Docker Desktop under "Volumes".
+volumes:
+  db-data:
