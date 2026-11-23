@@ -65,6 +65,6 @@ The database file is not in Git. It is created automatically on first start, so 
 | Branch | Purpose |
 |---|---|
 | `main` | Stable code, what runs in production |
-| `staging` | Integration and testing before release (to be set up) |
+| `staging` | Integration and testing before release (no deployment yet) |
 
 Work happens on feature branches that are merged into `staging`, tested there, and then merged into `main`.
