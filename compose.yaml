@@ -45,8 +45,12 @@ services:
   # --- The Flask app --------------------------------------------------------
   app:
     # Build the image from the Dockerfile in this folder (".") instead of
-    # downloading one.
-    build: .
+    # downloading one. The Dockerfile has two stages; "target: runtime"
+    # picks the app stage. Without it, Docker would build the LAST stage,
+    # which is the test stage.
+    build:
+      context: .
+      target: runtime
 
     # Configuration via environment variables, exactly like before - only
     # now it is written down here instead of being typed into a terminal.
@@ -128,6 +132,55 @@ services:
     # Start the container again automatically, e.g. after a reboot once
     # Docker Desktop is running, unless you stopped it yourself.
     restart: unless-stopped
+
+
+  # --- Tests -----------------------------------------------------------------
+  # The two services below are only for running the tests. They belong to
+  # the "profile" named "test": services with a profile are NOT started by
+  # a plain "docker compose up", only when asked for explicitly, e.g.
+  #   docker compose run --rm test                 run all tests
+  #   docker compose run --rm test pytest tests/unit   only the unit tests
+  # ("run" starts one service once, "--rm" removes its container afterwards.)
+
+  # A separate, throw-away PostgreSQL just for the tests, so tests can never
+  # touch your development data in "db".
+  db-test:
+    image: postgres:17
+    profiles: [test]
+    environment:
+      POSTGRES_USER: favorites_user
+      POSTGRES_PASSWORD: dev-password
+      # The name ends in "_test" on purpose: the tests refuse to run
+      # against any database whose name does not (see tests/helpers.py).
+      POSTGRES_DB: favorites_test
+    # No volume: the data lives in "tmpfs", a folder held in memory. It is
+    # fast and disappears when the container stops - exactly right for
+    # test data. No "ports" either: only the test container needs access.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "favorites_user", "-d", "favorites_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  # The container that runs pytest.
+  test:
+    build:
+      context: .
+      target: test   # the test stage of the Dockerfile (pytest + Chromium)
+    profiles: [test]
+    environment:
+      APP_ENV: test
+      # Points to db-test, never to db.
+      DATABASE_URL: postgresql://favorites_user:dev-password@db-test:5432/favorites_test
+    # Mount the project folder, like for "app": changed tests or code are
+    # used right away, without rebuilding the image.
+    volumes:
+      - .:/app
+    depends_on:
+      db-test:
+        condition: service_healthy
 
 
 # Named volumes used above. Docker creates them on first start.

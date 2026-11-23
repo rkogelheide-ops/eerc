@@ -1,0 +1,24 @@
+# requirements-dev.txt - extra Python packages for development and tests
+#
+# These packages are only needed to RUN THE TESTS, not to run the app.
+# Keeping them out of requirements.txt keeps the app's image small: the
+# "runtime" stage of the Dockerfile installs requirements.txt only, the
+# "test" stage installs this file on top.
+#
+# The next line pulls in everything from requirements.txt as well, so this
+# one file describes the complete test environment.
+-r requirements.txt
+
+# pytest: the standard test runner for Python. It finds the test files,
+# runs them and reports what passed and what failed.
+pytest==9.2.0
+
+# pytest-playwright: connects pytest with Playwright, a library that
+# remote-controls a real browser (here: Chromium). It provides the "page"
+# fixture used by the browser tests in tests/e2e/.
+pytest-playwright==0.10.0
+
+# playwright: the browser automation library itself. pytest-playwright
+# would install it anyway; pinning it keeps the browser version stable,
+# because each Playwright version downloads one specific Chromium build.
+playwright==1.65.2

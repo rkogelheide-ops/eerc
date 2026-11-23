@@ -50,16 +50,14 @@ from psycopg.rows import dict_row    # makes rows come back as dictionaries
 
 
 # --- Configuration ----------------------------------------------------------
-# Read the connection string from the environment variable DATABASE_URL.
-# os.environ.get("DATABASE_URL") returns None if the variable is not set.
+# The connection string comes from the environment variable DATABASE_URL.
+# It is read inside connect() below, on every connection, not once when
+# this file is loaded. That way whoever starts the program (or a test) can
+# still set or change the variable after importing this module.
 #
 # There is deliberately NO default value: a default would have to contain a
 # user name and password, and those differ on every machine. Instead the app
-# stops with a clear message in connect() below if the variable is missing.
-#
-# DATABASE_URL is written in CAPITALS: by convention that marks a constant,
-# a value that is set once and not changed while the program runs.
-DATABASE_URL = os.environ.get("DATABASE_URL")
+# stops with a clear message in connect() if the variable is missing.
 
 
 # --- Functions --------------------------------------------------------------
@@ -70,9 +68,12 @@ DATABASE_URL = os.environ.get("DATABASE_URL")
 
 def connect():
     """Open a connection to the PostgreSQL server."""
+    # os.environ.get("DATABASE_URL") returns None if the variable is not set.
+    database_url = os.environ.get("DATABASE_URL")
+
     # Fail early with a helpful message instead of a cryptic driver error.
     # "raise" stops the program here and shows the message.
-    if not DATABASE_URL:
+    if not database_url:
         raise RuntimeError(
             "DATABASE_URL is not set. Example (PowerShell):\n"
             '  $env:DATABASE_URL = "postgresql://favorites_user:secret@localhost:5432/favorites"\n'
@@ -91,7 +92,7 @@ def connect():
     # connect_timeout=5: give up after 5 seconds if the server does not
     # answer (e.g. PostgreSQL is not running). Without it, a connection
     # attempt can hang for a very long time before an error appears.
-    return psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=5)
+    return psycopg.connect(database_url, row_factory=dict_row, connect_timeout=5)
 
 
 def create_table():
