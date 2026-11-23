@@ -1,0 +1,60 @@
+# .github/workflows/ci.yml - the CI pipeline (GitHub Actions)
+#
+# What is CI?
+#   "Continuous Integration": every change that reaches GitHub is checked
+#   automatically - here by running all tests. GitHub shows the result next
+#   to the commit: a green check or a red cross.
+#
+# How does it work?
+#   GitHub reads every file in .github/workflows/. A workflow says WHEN it
+#   runs ("on"), and WHAT runs ("jobs" with "steps"). The steps are executed
+#   by a "runner": a small program that asks GitHub for work and runs it.
+#   Our runner is "self-hosted": it runs on our own computer (for now the
+#   laptop, later an Azure VM), not on GitHub's servers. See README.md,
+#   section "CI pipeline", for how to set it up and start it.
+#
+# The pipeline runs exactly the same command as a developer does locally:
+#   docker compose run --rm test
+# so "green on my machine" and "green in CI" mean the same thing.
+
+# Name shown on GitHub, in the "Actions" tab.
+name: CI
+
+# When to run: on every push to any branch, and for every pull request.
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    # Run on a runner registered with the label "self-hosted", i.e. our own.
+    runs-on: self-hosted
+
+    # Safety limit: cancel the job if it hangs for more than 30 minutes.
+    timeout-minutes: 30
+
+    steps:
+      # Step 1: download the code of this commit into the runner's work
+      # folder. "uses:" runs a ready-made action published by GitHub.
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      # Step 2: build the test image and run all tests.
+      # -p favorites-ci   a fixed Compose "project name". The runner shares
+      #                   Docker with the developer's own containers on the
+      #                   same computer; with its own project name, CI gets
+      #                   its own containers and can never touch the
+      #                   development database or its data.
+      # --profile test    enables the test services (db-test, test).
+      # --build           rebuild the image if Dockerfile/requirements changed.
+      # If a test fails, pytest exits with a non-zero code, this step fails,
+      # and GitHub marks the whole run red.
+      - name: Run all tests
+        run: docker compose -p favorites-ci --profile test run --rm --build test
+
+      # Step 3: clean up - stop and remove CI's containers and volumes.
+      # "if: always()" runs this step even when the tests failed; without
+      # it, a red run would leave the test database running.
+      - name: Clean up
+        if: always()
+        run: docker compose -p favorites-ci --profile test down -v

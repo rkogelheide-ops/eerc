@@ -81,6 +81,31 @@ docker compose run --rm test pytest tests/e2e
 - The project folder is mounted into the container: changed tests run without rebuilding. Rebuild with `docker compose run --rm --build test` after changing `requirements-dev.txt` or the `Dockerfile`.
 - After a test run the `db-test` container keeps running in the background; `docker compose --profile test down` stops it.
 
+## CI pipeline
+
+On every push and pull request, GitHub Actions runs all tests (`.github/workflows/ci.yml`), with the same Compose command as above. GitHub shows the result as a green check or a red cross next to the commit and in the "Actions" tab.
+
+The pipeline runs on a **self-hosted runner**: the official GitHub Actions runner program on our own computer, not on GitHub's servers. It needs Docker Desktop running on that computer.
+
+### Set up the runner (once)
+
+1. On GitHub: repository → **Settings** → **Actions** → **Runners** → **New self-hosted runner** → **Windows**, **x64**.
+2. GitHub shows the commands to download, unpack and configure the runner. Run them in PowerShell in a folder **outside** the project, e.g. `C:\actions-runner`. During `config.cmd`, accept the defaults (runner group, name, labels, work folder). Answer **N** when asked whether to run it as a service.
+3. The registration token in those commands is valid for one hour and is only used once. Never put it in a file in the project.
+
+### Start the runner
+
+```
+cd C:\actions-runner
+.\run.cmd
+```
+
+It shows "Listening for Jobs". Stop it with `Ctrl + C`. While it is not running, pipeline runs wait on GitHub ("Queued") and start as soon as the runner is started again; GitHub cancels jobs that wait for about a day.
+
+### Security
+
+A self-hosted runner executes whatever a workflow file says, on this computer. That is fine for a private repository with a single contributor. **Never make the repository public while a self-hosted runner is registered**: pull requests from strangers could then run code on this machine. To unregister: GitHub Runners page → runner → Remove, then `.\config.cmd remove` in the runner folder.
+
 ## Configuration
 
 All settings come from environment variables, so the same code runs in every environment.
