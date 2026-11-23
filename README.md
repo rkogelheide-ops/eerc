@@ -1,6 +1,6 @@
 # Favorites
 
-A small web app for keeping a list of favorite things. Flask backend, SQLite storage, plain HTML/CSS/JS frontend.
+A small web app for keeping a list of favorite things. Flask backend, PostgreSQL storage, plain HTML/CSS/JS frontend.
 
 ## Setup (once per machine)
 
@@ -12,6 +12,28 @@ py -m venv .venv
 ```
 
 On macOS/Linux use `python3 -m venv .venv` and `.venv/bin/pip`.
+
+## Database
+
+The app stores its data in PostgreSQL. A PostgreSQL server must be running before the app starts.
+
+1. Install PostgreSQL, e.g. from https://www.postgresql.org/download/ (Windows installer), or `brew install postgresql` on macOS. Remember the password you choose for the `postgres` superuser.
+2. Create a user and a database for the app (once per machine), using `psql -U postgres`:
+
+   ```sql
+   CREATE USER favorites_user WITH PASSWORD 'choose-a-password';
+   CREATE DATABASE favorites OWNER favorites_user;
+   ```
+
+3. Tell the app where the database is, via `DATABASE_URL` (PowerShell):
+
+   ```
+   $env:DATABASE_URL = "postgresql://favorites_user:choose-a-password@localhost:5432/favorites"
+   ```
+
+   This only lasts for the current terminal. Never commit the URL: it contains the password.
+
+The `items` table is created automatically on first start.
 
 ## Run locally
 
@@ -28,18 +50,18 @@ All settings come from environment variables, so the same code runs in every env
 | Variable | Default | Purpose |
 |---|---|---|
 | `APP_ENV` | `development` | `development`, `staging` or `production`. Debug mode is only on in `development`. |
-| `DATABASE_PATH` | `app.db` (project folder) | Location of the SQLite file. Use a separate file per environment. |
+| `DATABASE_URL` | none, required | PostgreSQL connection string, `postgresql://user:password@host:port/database`. Use a separate database per environment. |
 | `HOST` | `127.0.0.1` | Interface the server listens on. |
 | `PORT` | `5000` | Port the server listens on. |
 
-The database file is not in Git. It is created automatically on first start, so each machine and environment has its own data.
+The data lives in the PostgreSQL server, not in Git, so each machine and environment has its own data.
 
 ## Architecture
 
 ```
   Browser (UI)            Server (service)          Storage (DB)
   static/index.html  -->  app.py              -->   database.py
-  static/style.css   <--                      <--   app.db
+  static/style.css   <--                      <--   PostgreSQL
   static/script.js
 ```
 
@@ -49,7 +71,7 @@ The database file is not in Git. It is created automatically on first start, so 
 | `static/style.css` | UI | Appearance |
 | `static/script.js` | UI | Behavior, calls the API |
 | `app.py` | Service | HTTP routes and configuration |
-| `database.py` | DB | SQLite access |
+| `database.py` | DB | PostgreSQL access |
 
 ## API
 
