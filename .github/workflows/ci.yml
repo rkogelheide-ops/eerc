@@ -47,10 +47,13 @@ jobs:
       #                   development database or its data.
       # --profile test    enables the test services (db-test, test).
       # --build           rebuild the image if Dockerfile/requirements changed.
+      # -T                no interactive terminal: in CI nobody types into
+      #                   the container, and without a real terminal attached
+      #                   Docker could otherwise complain. Output is the same.
       # If a test fails, pytest exits with a non-zero code, this step fails,
       # and GitHub marks the whole run red.
       - name: Run all tests
-        run: docker compose -p favorites-ci --profile test run --rm --build test
+        run: docker compose -p favorites-ci --profile test run --rm --build -T test
 
       # Step 3: clean up - stop and remove CI's containers and volumes.
       # "if: always()" runs this step even when the tests failed; without
