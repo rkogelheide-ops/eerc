@@ -1,0 +1,40 @@
+# Agent instructions
+
+Instructions for AI coding assistants (GitHub Copilot, Claude Code, Codex, Cursor, ...) working in this repository.
+
+## Project
+
+Small web app for a list of favorite things: Flask backend (`app.py`), SQLite storage (`database.py`), plain HTML/CSS/JS frontend (`static/`). See `README.md` for setup, configuration and API.
+
+- Project language is English: code, comments, commit messages and docs.
+- Reply to the user in the language they write in.
+- Configuration comes from environment variables (`APP_ENV`, `DATABASE_PATH`, `HOST`, `PORT`). Do not hard-code environment-specific values.
+- Branches: `main` is stable, `staging` is for testing before release. Do not merge between them unless the user asks.
+
+## Workflow: sync with GitHub
+
+The user works on this project from several devices. When the user says "sync", "save and upload", "hochladen", "speichern", "aktualisieren", "neuesten Stand holen", or similar, bring the current branch in line with GitHub in both directions:
+
+1. **Check the state**
+   - Run `git status --short --branch` and `git remote -v`.
+   - If there is no `origin` remote, stop and tell the user.
+   - If a merge or rebase is already in progress, stop and explain. Do not continue it on your own.
+
+2. **Commit local changes (if any)**
+   - Review what changed: `git status --short`, `git diff`, `git diff --cached`.
+   - Never commit secrets or local data: `.env`, `*.db`, credentials, tokens, `.venv/`. They are in `.gitignore`. If such a file shows up anyway, leave it out and tell the user.
+   - Stage with `git add -A` (after the check above), then commit with a short English message in imperative mood that says what changed, e.g. `Add delete confirmation to item list`. One commit for the whole batch is fine.
+
+3. **Get the latest state**
+   - Run `git pull --rebase`.
+   - On conflicts: run `git rebase --abort` so nothing is lost, and tell the user which files conflict. Do not resolve conflicts silently.
+
+4. **Upload**
+   - Run `git push`. If the branch has no upstream yet, use `git push -u origin <branch>`.
+   - Never use `--force`.
+
+5. **Report**
+   - One or two lines: what was committed (or "nothing to commit"), whether new changes came from GitHub, and whether the push succeeded.
+   - If `requirements.txt` changed in the pulled commits, remind the user to run `.venv\Scripts\pip install -r requirements.txt` (macOS/Linux: `.venv/bin/pip install -r requirements.txt`).
+
+Sync only the branch that is checked out. If Git asks for a login, tell the user to run `gh auth login`.
