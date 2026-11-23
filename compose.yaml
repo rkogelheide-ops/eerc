@@ -1,11 +1,11 @@
-# compose.yaml - the project's local infrastructure, written as code
+# compose.yaml - the project's local environment, written as code
 #
 # What this file does:
-#   The app needs a PostgreSQL server. Instead of installing PostgreSQL on
-#   every machine by hand, this file DESCRIBES the server, and Docker builds
-#   and starts it for you. Every developer, on every machine, gets exactly
-#   the same database with one command. That idea is called
-#   "infrastructure as code".
+#   The project consists of two running parts: the Flask app and a
+#   PostgreSQL server. Instead of installing and starting them by hand,
+#   this file DESCRIBES both, and Docker builds and starts them for you.
+#   Every developer, on every machine, gets exactly the same setup with one
+#   command. That idea is called "infrastructure as code".
 #
 # How it works:
 #   Docker runs programs in "containers": isolated mini environments that
@@ -16,7 +16,12 @@
 #
 # Commands (run them in the project folder):
 #   docker compose up -d     start everything in the background ("-d" = detached)
+#   docker compose up -d --build
+#                            same, but rebuild the app image first; needed
+#                            after changing requirements.txt or the Dockerfile
 #   docker compose ps        show what is running
+#   docker compose logs -f app
+#                            follow the app's output ("-f"), Ctrl + C to leave
 #   docker compose logs db   show the output of the database container
 #   docker compose stop      stop the containers, data is kept
 #   docker compose down      remove the containers, data is still kept
@@ -29,8 +34,53 @@
 
 
 # "services" lists the containers that belong to this project.
-# Each service gets a name of our choice; here there is only one: "db".
+# Each service gets a name of our choice: "app" and "db".
+#
+# Inside Compose, the services can reach each other by these names, like
+# host names in a small private network. That is why the app connects to
+# the host "db" and not to "localhost": inside the app container,
+# "localhost" would mean the app container itself.
 services:
+
+  # --- The Flask app --------------------------------------------------------
+  app:
+    # Build the image from the Dockerfile in this folder (".") instead of
+    # downloading one.
+    build: .
+
+    # Configuration via environment variables, exactly like before - only
+    # now it is written down here instead of being typed into a terminal.
+    environment:
+      APP_ENV: development
+      # Same user, password and database as in the "db" service below.
+      # Host "db" = the database container (see the note above).
+      DATABASE_URL: postgresql://favorites_user:dev-password@db:5432/favorites
+
+    # Make the app reachable at http://localhost:5000 on this computer.
+    # "127.0.0.1:" again limits access to this computer only.
+    ports:
+      - "127.0.0.1:5000:5000"
+
+    # Development convenience: mount the project folder into the container,
+    # on top of the code copied in by the Dockerfile. The container then
+    # always sees your current files. Together with Flask's debug mode
+    # (APP_ENV=development) the server restarts by itself when you save a
+    # file, no rebuild needed. (Packages are NOT in /app but in the image's
+    # Python installation, so they are not affected by this.)
+    volumes:
+      - .:/app
+
+    # Start the app only after the database reports "healthy" (see the
+    # healthcheck below). Without this, app.py could start first, fail to
+    # connect in create_table() and crash.
+    depends_on:
+      db:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+
+  # --- The PostgreSQL database ---------------------------------------------
   db:
     # The image to start from: the official PostgreSQL image, version 17.
     # Pinning the major version means every machine runs the same version.
@@ -49,10 +99,12 @@ services:
       POSTGRES_DB: favorites
 
     # Port mapping "<computer>:<container>".
-    # PostgreSQL listens on port 5432 inside the container. This makes it
-    # reachable on port 5432 of your computer, so app.py can connect via
-    # localhost:5432. The "127.0.0.1:" prefix limits access to this
-    # computer: other devices in the network cannot reach the database.
+    # PostgreSQL listens on port 5432 inside the container. The app
+    # container does not need this mapping (it uses the host "db"), but it
+    # lets tools on your computer connect via localhost:5432, e.g. a
+    # database viewer, or app.py started directly with Python.
+    # The "127.0.0.1:" prefix limits access to this computer: other devices
+    # in the network cannot reach the database.
     ports:
       - "127.0.0.1:5432:5432"
 

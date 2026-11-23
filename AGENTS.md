@@ -4,7 +4,7 @@ Instructions for AI coding assistants (GitHub Copilot, Claude Code, Codex, Curso
 
 ## Project
 
-Small web app for a list of favorite things: Flask backend (`app.py`), PostgreSQL storage (`database.py`), plain HTML/CSS/JS frontend (`static/`). See `README.md` for setup, configuration and API.
+Small web app for a list of favorite things: Flask backend (`app.py`), PostgreSQL storage (`database.py`), plain HTML/CSS/JS frontend (`static/`). Locally everything runs in Docker via `compose.yaml` (`docker compose up -d --build`, app at http://localhost:5000). See `README.md` for setup, configuration and API.
 
 - Project language is English: code, comments, commit messages and docs.
 - Reply to the user in the language they write in.
