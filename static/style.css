@@ -1,0 +1,68 @@
+/* style.css - page appearance (UI layer) */
+
+body {
+    font-family: sans-serif;
+    background-color: #f0f4ff;
+    max-width: 600px;
+    margin: 40px auto;
+    padding: 0 20px;
+}
+
+h1 {
+    color: #3366ff;
+}
+
+button {
+    font-size: 18px;
+    padding: 10px 20px;
+    background-color: #3366ff;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+button:hover {
+    background-color: #2244cc;
+}
+
+.input-row {
+    display: flex;
+    gap: 10px;
+}
+
+input {
+    flex: 1;
+    font-size: 18px;
+    padding: 10px;
+    border: 2px solid #3366ff;
+    border-radius: 8px;
+}
+
+ul {
+    padding: 0;
+}
+
+li {
+    background-color: white;
+    margin: 8px 0;
+    padding: 10px;
+    border-radius: 8px;
+    list-style: none;
+    font-size: 18px;
+    /* name on the left, delete button on the right */
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+/* Delete button: icon only, no blue background */
+button.delete {
+    background-color: transparent;
+    padding: 4px 8px;
+    font-size: 20px;
+}
+
+button.delete:hover {
+    background-color: #ffdddd;
+}
