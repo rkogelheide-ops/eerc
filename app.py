@@ -31,7 +31,7 @@ import os   # read environment variables
 #   Flask    - the class for the app itself
 #   request  - the incoming request (data sent by the browser)
 #   jsonify  - turns Python lists/dicts into a JSON response
-from flask import Flask, request, jsonify
+from flask import Flask, Blueprint, current_app, request, jsonify
 
 # Our own file database.py. Its functions are used as database.xyz(...).
 import database
@@ -43,22 +43,25 @@ import database
 # the bottom and the /health check. Default: "development".
 APP_ENV = os.environ.get("APP_ENV", "development")
 
-# Create the Flask app.
-# __name__ is the name of this module. Flask uses it to find files that
-# belong to the app. By default it serves everything in the "static" folder
-# next to this file under the URL /static/..., e.g. /static/style.css.
-app = Flask(__name__)
-
-# Make sure the table exists before the first request.
-# This line runs once, when the file is loaded at program start.
-database.create_table()
+# A "Blueprint" is a collection of routes that is not an app yet.
+# The routes below are registered on this blueprint; create_app() at the
+# bottom builds the actual app and attaches the blueprint to it.
+#
+# Why not create the app right here, at the top level of the file?
+# Then simply importing app.py would already create the app and connect
+# to the database. Tests could not swap the database or choose a test
+# database first. With a function that builds the app on request (the
+# "application factory" pattern, Flask's recommended way), the caller
+# decides WHEN the app is created - after tests have prepared everything.
+bp = Blueprint("favorites", __name__)
 
 
 # --- Routes -----------------------------------------------------------------
 # A route connects a URL (and an HTTP method) to a Python function.
-# "@app.route(...)" written above a function is a "decorator": it registers
-# the function with Flask. When a request for that URL arrives, Flask calls
-# the function and sends whatever it returns back to the browser.
+# "@bp.route(...)" written above a function is a "decorator": it registers
+# the function on the blueprint (and through it, later, on the app). When a
+# request for that URL arrives, Flask calls the function and sends whatever
+# it returns back to the browser.
 #
 # HTTP methods used here:
 #   GET    - read data, changes nothing
@@ -71,16 +74,16 @@ database.create_table()
 # When you open http://localhost:5000/ the browser requests "/".
 # send_static_file() sends static/index.html. That page then loads
 # style.css and script.js on its own.
-@app.route("/")
+@bp.route("/")
 def index():
-    return app.send_static_file("index.html")
+    return current_app.send_static_file("index.html")
 
 
 # Simple health check, useful for staging/production monitoring.
 # A monitoring tool can call /health regularly: if the answer is
 # {"status": "ok"}, the server is running. "env" shows which environment
 # answered, so you can tell staging and production apart.
-@app.route("/health")
+@bp.route("/health")
 def health():
     return jsonify({"status": "ok", "env": APP_ENV})
 
@@ -88,7 +91,7 @@ def health():
 # GET: return all items.
 # script.js calls this when the page loads.
 # Response example: [{"id": 1, "name": "Pizza"}, {"id": 2, "name": "Dogs"}]
-@app.route("/api/items", methods=["GET"])
+@bp.route("/api/items", methods=["GET"])
 def list_items():
     return jsonify(database.get_all_items())
 
@@ -96,7 +99,7 @@ def list_items():
 # POST: add a new item.
 # The same URL as above, but with a different method -> a different function.
 # The browser sends JSON in the request body, e.g. {"name": "Pizza"}.
-@app.route("/api/items", methods=["POST"])
+@bp.route("/api/items", methods=["POST"])
 def create_item():
     # Read the JSON body.
     #   silent=True -> return None instead of raising an error if the body
@@ -128,11 +131,35 @@ def create_item():
 # <int:item_id> is a variable part of the URL:
 #   - "int:" means only whole numbers match; /api/items/abc gives 404
 #   - Flask converts it to an int and passes it as the item_id parameter
-@app.route("/api/items/<int:item_id>", methods=["DELETE"])
+@bp.route("/api/items/<int:item_id>", methods=["DELETE"])
 def remove_item(item_id):
     database.delete_item(item_id)
     # Again: return the updated list. No explicit status means 200 = "OK".
     return jsonify(database.get_all_items())
+
+
+# --- Application factory ----------------------------------------------------
+
+def create_app():
+    """Build and return the Flask app.
+
+    Called once when the server starts ("python app.py", see below), and
+    by the tests, which call it after they have chosen the database.
+    """
+    # Create the Flask app.
+    # __name__ is the name of this module. Flask uses it to find files that
+    # belong to the app. By default it serves everything in the "static"
+    # folder next to this file under the URL /static/..., e.g.
+    # /static/style.css.
+    app = Flask(__name__)
+
+    # Attach all routes defined on the blueprint above.
+    app.register_blueprint(bp)
+
+    # Make sure the table exists before the first request.
+    database.create_table()
+
+    return app
 
 
 # --- Start the server -------------------------------------------------------
@@ -140,7 +167,7 @@ def remove_item(item_id):
 # ("python app.py"), not when another file imports it.
 # Python sets __name__ to "__main__" for the file that was started.
 if __name__ == "__main__":
-    app.run(
+    create_app().run(
         # HOST 127.0.0.1 ("localhost") = only reachable from this computer.
         # 0.0.0.0 would make it reachable from other devices in the network.
         host=os.environ.get("HOST", "127.0.0.1"),
