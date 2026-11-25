@@ -33,6 +33,18 @@ jobs:
     # Safety limit: cancel the job if it hangs for more than 30 minutes.
     timeout-minutes: 30
 
+    # Which shell runs the "run:" commands. On Windows the runner would use
+    # PowerShell by default: it writes each step into a temporary .ps1 script
+    # and runs that. Windows blocks .ps1 scripts unless the "execution
+    # policy" allows them, so the step would fail before Docker even starts.
+    # "cmd" (the classic Windows command prompt) has no such restriction,
+    # and our commands are plain docker calls that work in any shell.
+    # When the runner moves to a Linux VM (step 2), this line goes away and
+    # the default shell there (bash) is used.
+    defaults:
+      run:
+        shell: cmd
+
     steps:
       # Step 1: download the code of this commit into the runner's work
       # folder. "uses:" runs a ready-made action published by GitHub.
