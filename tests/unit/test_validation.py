@@ -33,7 +33,7 @@ def test_name_is_stripped(unit_client, fake_db):
     assert fake_db.added == ["Pizza"]
 
 
-def test_missing_body_is_rejected(unit_client, fake_db):
+def test_non_json_body_is_rejected(unit_client, fake_db):
     # A request whose body is not JSON at all must not crash the server;
     # it is treated like a missing name.
     response = unit_client.post("/api/items", data="not json")

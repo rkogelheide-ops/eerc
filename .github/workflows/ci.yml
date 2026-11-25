@@ -58,7 +58,9 @@ jobs:
       #                   its own containers and can never touch the
       #                   development database or its data.
       # --profile test    enables the test services (db-test, test).
-      # --build           rebuild the image if Dockerfile/requirements changed.
+      # --build           always run the image build; unchanged layers come from
+      #                   Docker's cache, so this is fast unless requirements
+      #                   or the Dockerfile changed.
       # -T                no interactive terminal: in CI nobody types into
       #                   the container, and without a real terminal attached
       #                   Docker could otherwise complain. Output is the same.

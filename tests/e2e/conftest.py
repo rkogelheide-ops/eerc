@@ -24,9 +24,12 @@ def live_server_url(clean_db):
       the same program), because serve_forever() never returns on its own.
       daemon=True: the thread does not keep Python alive at the end.
     - "yield" hands the URL to the test. After the test is finished, the
-      code below the yield runs: it stops the server again.
+      code below the yield runs: it stops the server and closes its port.
+    - threaded=True: handle each browser connection in its own thread.
+      Browsers open extra connections in advance; a single-threaded server
+      could wait on such an idle connection and hang the test.
     """
-    server = make_server("127.0.0.1", 0, create_app())
+    server = make_server("127.0.0.1", 0, create_app(), threaded=True)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
 
@@ -34,3 +37,4 @@ def live_server_url(clean_db):
 
     server.shutdown()
     thread.join()
+    server.server_close()

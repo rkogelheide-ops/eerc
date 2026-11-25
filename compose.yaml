@@ -45,9 +45,9 @@ services:
   # --- The Flask app --------------------------------------------------------
   app:
     # Build the image from the Dockerfile in this folder (".") instead of
-    # downloading one. The Dockerfile has two stages; "target: runtime"
-    # picks the app stage. Without it, Docker would build the LAST stage,
-    # which is the test stage.
+    # downloading one. The Dockerfile has several stages; "target: runtime"
+    # picks the app stage. (runtime is also the last stage, which Docker
+    # builds when no target is given - stating it here makes it explicit.)
     build:
       context: .
       target: runtime
