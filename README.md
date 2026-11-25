@@ -77,9 +77,9 @@ docker compose run --rm test pytest tests/e2e
 | `tests/e2e` | Browser tests | A headless Chromium opens the page, types, clicks and checks what is shown. |
 
 - The tests use their own database `favorites_test` in the `db-test` container. It lives in memory and is thrown away; your development data in `db` is never touched. As a safety net, the tests refuse to run against any database whose name does not end in `_test`.
-- The first run builds the test image (downloads Chromium), which takes several minutes. Later runs start within seconds.
+- The first run builds the test image (downloads Chromium), which takes several minutes. Later runs start within seconds; a rebuild (`--build`, as in CI) only re-downloads Chromium when `requirements-dev.txt` or the `Dockerfile` changed.
 - The project folder is mounted into the container: changed tests run without rebuilding. Rebuild with `docker compose run --rm --build test` after changing `requirements-dev.txt` or the `Dockerfile`.
-- After a test run the `db-test` container keeps running in the background; `docker compose --profile test down` stops it.
+- After a test run the `db-test` container keeps running in the background; `docker compose rm -sf db-test` stops and removes just that container. (Not `docker compose --profile test down`: that would also remove the `app` and `db` containers of your development setup.)
 
 ## CI pipeline
 
@@ -101,6 +101,8 @@ cd C:\actions-runner
 ```
 
 It shows "Listening for Jobs". Stop it with `Ctrl + C`. While it is not running, pipeline runs wait on GitHub ("Queued") and start as soon as the runner is started again; GitHub cancels jobs that wait for about a day.
+
+Each CI run builds a fresh test image and leaves the previous one behind as an unused ("dangling") image. Every few weeks, free the disk space with `docker image prune` and `docker builder prune` (both only remove things no container uses).
 
 ### Security
 

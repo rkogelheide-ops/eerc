@@ -22,3 +22,6 @@ __pycache__/
 .vscode/
 .idea/
 .claude/
+
+# pytest's cache folder, written by test runs into the project folder.
+.pytest_cache/
