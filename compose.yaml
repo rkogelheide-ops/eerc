@@ -1,0 +1,189 @@
+# compose.yaml - the project's local environment, written as code
+#
+# What this file does:
+#   The project consists of two running parts: the Flask app and a
+#   PostgreSQL server. Instead of installing and starting them by hand,
+#   this file DESCRIBES both, and Docker builds and starts them for you.
+#   Every developer, on every machine, gets exactly the same setup with one
+#   command. That idea is called "infrastructure as code".
+#
+# How it works:
+#   Docker runs programs in "containers": isolated mini environments that
+#   contain everything a program needs. A container starts from an "image",
+#   a ready-made package downloaded from Docker Hub (hub.docker.com).
+#   Docker Compose reads this file and starts all containers listed under
+#   "services" together.
+#
+# Commands (run them in the project folder):
+#   docker compose up -d     start everything in the background ("-d" = detached)
+#   docker compose up -d --build
+#                            same, but rebuild the app image first; needed
+#                            after changing requirements.txt or the Dockerfile
+#   docker compose ps        show what is running
+#   docker compose logs -f app
+#                            follow the app's output ("-f"), Ctrl + C to leave
+#   docker compose logs db   show the output of the database container
+#   docker compose stop      stop the containers, data is kept
+#   docker compose down      remove the containers, data is still kept
+#   docker compose down -v   remove containers AND data ("-v" = volumes)
+#
+# Prerequisite: Docker Desktop (or Podman) must be installed and running.
+#
+# YAML basics: indentation (spaces, never tabs) shows what belongs to what,
+# "key: value" sets a value, "- item" is a list entry, "#" starts a comment.
+
+
+# "services" lists the containers that belong to this project.
+# Each service gets a name of our choice: "app" and "db".
+#
+# Inside Compose, the services can reach each other by these names, like
+# host names in a small private network. That is why the app connects to
+# the host "db" and not to "localhost": inside the app container,
+# "localhost" would mean the app container itself.
+services:
+
+  # --- The Flask app --------------------------------------------------------
+  app:
+    # Build the image from the Dockerfile in this folder (".") instead of
+    # downloading one. The Dockerfile has several stages; "target: runtime"
+    # picks the app stage. (runtime is also the last stage, which Docker
+    # builds when no target is given - stating it here makes it explicit.)
+    build:
+      context: .
+      target: runtime
+
+    # Configuration via environment variables, exactly like before - only
+    # now it is written down here instead of being typed into a terminal.
+    environment:
+      APP_ENV: development
+      # Same user, password and database as in the "db" service below.
+      # Host "db" = the database container (see the note above).
+      DATABASE_URL: postgresql://favorites_user:dev-password@db:5432/favorites
+
+    # Make the app reachable at http://localhost:5000 on this computer.
+    # "127.0.0.1:" again limits access to this computer only.
+    ports:
+      - "127.0.0.1:5000:5000"
+
+    # Development convenience: mount the project folder into the container,
+    # on top of the code copied in by the Dockerfile. The container then
+    # always sees your current files. Together with Flask's debug mode
+    # (APP_ENV=development) the server restarts by itself when you save a
+    # file, no rebuild needed. (Packages are NOT in /app but in the image's
+    # Python installation, so they are not affected by this.)
+    volumes:
+      - .:/app
+
+    # Start the app only after the database reports "healthy" (see the
+    # healthcheck below). Without this, app.py could start first, fail to
+    # connect in create_table() and crash.
+    depends_on:
+      db:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+
+  # --- The PostgreSQL database ---------------------------------------------
+  db:
+    # The image to start from: the official PostgreSQL image, version 17.
+    # Pinning the major version means every machine runs the same version.
+    # Without a tag, Docker would take "latest", which changes over time.
+    image: postgres:17
+
+    # Environment variables for the container. The postgres image reads
+    # them on its FIRST start and creates this user and database:
+    environment:
+      POSTGRES_USER: favorites_user
+      # This password only protects a local development database that is
+      # reachable from this computer only (see "ports" below). That is why
+      # it may be written here. Real passwords for staging or production
+      # must NEVER be stored in Git.
+      POSTGRES_PASSWORD: dev-password
+      POSTGRES_DB: favorites
+
+    # Port mapping "<computer>:<container>".
+    # PostgreSQL listens on port 5432 inside the container. The app
+    # container does not need this mapping (it uses the host "db"), but it
+    # lets tools on your computer connect via localhost:5432, e.g. a
+    # database viewer, or app.py started directly with Python.
+    # The "127.0.0.1:" prefix limits access to this computer: other devices
+    # in the network cannot reach the database.
+    ports:
+      - "127.0.0.1:5432:5432"
+
+    # Where the data is stored.
+    # A container itself is throw-away: removing it deletes everything
+    # inside. A "volume" is storage managed by Docker that survives that.
+    # Here the named volume "db-data" (defined at the bottom) is mounted at
+    # the folder where PostgreSQL keeps its data files.
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+    # Health check: Docker regularly asks "is the database ready?".
+    # pg_isready is a small tool from PostgreSQL that answers exactly that.
+    # "docker compose ps" then shows "healthy" once connections work.
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "favorites_user", "-d", "favorites"]
+      interval: 5s   # check every 5 seconds
+      timeout: 3s    # a check taking longer than 3 seconds counts as failed
+      retries: 10    # "unhealthy" only after 10 failed checks in a row
+
+    # Start the container again automatically, e.g. after a reboot once
+    # Docker Desktop is running, unless you stopped it yourself.
+    restart: unless-stopped
+
+
+  # --- Tests -----------------------------------------------------------------
+  # The two services below are only for running the tests. They belong to
+  # the "profile" named "test": services with a profile are NOT started by
+  # a plain "docker compose up", only when asked for explicitly, e.g.
+  #   docker compose run --rm test                 run all tests
+  #   docker compose run --rm test pytest tests/unit   only the unit tests
+  # ("run" starts one service once, "--rm" removes its container afterwards.)
+
+  # A separate, throw-away PostgreSQL just for the tests, so tests can never
+  # touch your development data in "db".
+  db-test:
+    image: postgres:17
+    profiles: [test]
+    environment:
+      POSTGRES_USER: favorites_user
+      POSTGRES_PASSWORD: dev-password
+      # The name ends in "_test" on purpose: the tests refuse to run
+      # against any database whose name does not (see tests/helpers.py).
+      POSTGRES_DB: favorites_test
+    # No volume: the data lives in "tmpfs", a folder held in memory. It is
+    # fast and disappears when the container stops - exactly right for
+    # test data. No "ports" either: only the test container needs access.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "favorites_user", "-d", "favorites_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  # The container that runs pytest.
+  test:
+    build:
+      context: .
+      target: test   # the test stage of the Dockerfile (pytest + Chromium)
+    profiles: [test]
+    environment:
+      APP_ENV: test
+      # Points to db-test, never to db.
+      DATABASE_URL: postgresql://favorites_user:dev-password@db-test:5432/favorites_test
+    # Mount the project folder, like for "app": changed tests or code are
+    # used right away, without rebuilding the image.
+    volumes:
+      - .:/app
+    depends_on:
+      db-test:
+        condition: service_healthy
+
+
+# Named volumes used above. Docker creates them on first start.
+# They are listed in Docker Desktop under "Volumes".
+volumes:
+  db-data:

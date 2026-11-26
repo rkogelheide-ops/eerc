@@ -1,25 +1,65 @@
 <!DOCTYPE html>
-<!-- index.html - page structure (UI layer) -->
+<!-- index.html - page structure (UI layer)
+
+     HTML describes WHAT is on the page (headings, fields, buttons, lists).
+     How it looks is defined in style.css, what it does in script.js.
+
+     Comments in HTML sit between "<!-" + "-" and "-" + "->" and can span
+     several lines. The browser does not show them, but anyone can read them
+     with "View page source" - so never put secrets in HTML comments.
+
+     The server (app.py) sends this file when you open http://localhost:5000/.
+
+     <!DOCTYPE html> in the first line tells the browser: this is modern
+     HTML5. Without it, browsers fall back to an old compatibility mode. -->
+
+<!-- lang="en": the page language. Helps screen readers and translators. -->
 <html lang="en">
+
+<!-- <head>: information ABOUT the page. Nothing in here is shown in the
+     page itself. -->
 <head>
+    <!-- Character encoding UTF-8: needed so that umlauts (ä, ö, ü) and
+         emojis (like the 🗑️ in script.js) display correctly. -->
     <meta charset="UTF-8">
+
+    <!-- Makes the page fit the screen width on phones instead of showing
+         a tiny zoomed-out desktop page. -->
     <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <!-- Text in the browser tab. -->
     <title>Favorites</title>
+
+    <!-- Load the stylesheet. Flask serves the "static" folder under the URL
+         /static/, so this points to static/style.css. -->
     <link rel="stylesheet" href="/static/style.css">
 </head>
+
+<!-- <body>: everything that is visible on the page. -->
 <body>
+    <!-- Main heading. -->
     <h1>Favorites</h1>
 
+    <!-- Text field and button side by side. The CSS class "input-row"
+         (see style.css) arranges them in one row. -->
     <div class="input-row">
+        <!-- id="item-input": script.js finds the field by this id.
+             placeholder: grey hint text, disappears when you type. -->
         <input id="item-input" type="text" placeholder="e.g. pizza, basketball, dogs ...">
         <button id="add-button">Add</button>
     </div>
 
+    <!-- Status line, empty at first. script.js writes messages like
+         "Saved!" or "Error: ..." into it. -->
     <p id="message"></p>
 
     <!-- script.js renders the list here -->
+    <!-- <ul> = "unordered list". It starts empty; script.js adds one
+         <li> (list item) per favorite. -->
     <ul id="item-list"></ul>
 
+    <!-- Load the JavaScript LAST, at the end of <body>: by then all elements
+         above exist, so script.js can find them with getElementById. -->
     <script src="/static/script.js"></script>
 </body>
 </html>

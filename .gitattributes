@@ -1,4 +1,25 @@
+# .gitattributes - tells Git how to treat certain files
+#
+# Here it is used for line endings. Every text file ends each line with
+# an invisible character:
+#   LF   ("\n")    - used by macOS and Linux
+#   CRLF ("\r\n")  - used by Windows
+# If you work on several machines with different systems, editors can
+# silently switch the line endings. Git then shows every line of a file
+# as changed, although nothing visible changed. The rules below prevent that.
+#
+# Format of each line:  <file pattern>  <attribute> <attribute> ...
+# Lines starting with "#" are comments.
+
 # Consistent line endings across machines (Windows, macOS, Linux)
+#   *          -> applies to all files
+#   text=auto  -> Git decides by itself whether a file is text or binary
+#                 (binary files like images or app.db are never touched)
+#   eol=lf     -> text files always get LF in your working folder, on every
+#                 system, and are stored with LF in the repository
 * text=auto eol=lf
+
+# Exceptions: Windows scripts need CRLF, otherwise cmd.exe / PowerShell
+# may not run them correctly. Later lines override earlier ones.
 *.bat text eol=crlf
 *.ps1 text eol=crlf

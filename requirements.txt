@@ -1,1 +1,27 @@
+# requirements.txt - Python packages this project needs
+#
+# pip reads this file and installs everything listed in it into the
+# virtual environment (.venv):
+#   .venv\Scripts\pip install -r requirements.txt      (Windows)
+#   .venv/bin/pip install -r requirements.txt          (macOS/Linux)
+#
+# This file is in Git, the .venv folder is not. That way every machine
+# can rebuild exactly the same environment from this short list.
+#
+# "==" pins an exact version. Everyone gets the same version, so the app
+# behaves the same everywhere. To update, change the number here and
+# run the install command again.
+#
+# Only list packages the project uses directly. Their own dependencies
+# (for Flask: werkzeug, jinja2, click, ...) are installed automatically.
+#
+# Lines starting with "#" are comments and ignored by pip.
+
+# Flask: web framework for the server in app.py.
 flask==3.1.3
+
+# psycopg: driver that lets Python talk to the PostgreSQL server
+# (used in database.py). "[binary]" installs a ready-made build that
+# already contains the PostgreSQL client library, so nothing has to be
+# compiled and no extra software is needed on Windows/macOS/Linux.
+psycopg[binary]==3.3.9
