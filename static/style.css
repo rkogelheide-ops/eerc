@@ -1,68 +1,115 @@
-/* style.css - page appearance (UI layer) */
+/* style.css - page appearance (UI layer)
 
+   CSS describes HOW the page looks: colors, sizes, spacing, layout.
+   index.html loads this file with <link rel="stylesheet" ...>.
+
+   Comments in CSS sit between slash-star and star-slash and can span
+   several lines. ("//" does NOT work in CSS.)
+
+   Structure of a CSS rule:
+
+       selector {
+           property: value;
+       }
+
+   The selector says WHICH elements the rule applies to:
+       body         -> the element <body>
+       .input-row   -> elements with class="input-row" (dot = class)
+       #message     -> the element with id="message"   (hash = id)
+       button.delete -> <button> elements that have class="delete"
+       button:hover -> a button while the mouse is over it (pseudo-class)
+
+   If several rules set the same property, the more specific selector wins
+   ("button.delete" beats "button"). With equal specificity, the rule that
+   comes later in the file wins.
+
+   Colors like #3366ff are hex codes: #RRGGBB = red, green, blue,
+   each from 00 (none) to ff (full).
+
+   Units: px = pixels. "0" needs no unit. */
+
+
+/* The whole page. */
 body {
-    font-family: sans-serif;
-    background-color: #f0f4ff;
-    max-width: 600px;
-    margin: 40px auto;
-    padding: 0 20px;
+    font-family: sans-serif;     /* a font without serifs, e.g. Arial */
+    background-color: #f0f4ff;   /* very light blue */
+    max-width: 600px;            /* content is at most 600px wide */
+    margin: 40px auto;           /* 40px top/bottom, "auto" left/right
+                                    -> the content is centered */
+    padding: 0 20px;             /* 0 top/bottom, 20px left/right, so text
+                                    does not touch the edge on phones */
 }
 
+/* The heading "Favorites". */
 h1 {
-    color: #3366ff;
+    color: #3366ff;              /* text color: blue */
 }
 
+/* All buttons (the "Add" button and, partly, the delete buttons). */
 button {
     font-size: 18px;
-    padding: 10px 20px;
+    padding: 10px 20px;          /* inner spacing: 10px top/bottom, 20px left/right */
     background-color: #3366ff;
-    color: white;
-    border: none;
-    border-radius: 8px;
-    cursor: pointer;
+    color: white;                /* text color */
+    border: none;                /* remove the default browser border */
+    border-radius: 8px;          /* rounded corners */
+    cursor: pointer;             /* hand cursor = "clickable" */
 }
 
+/* A button while the mouse is over it: a darker blue as feedback. */
 button:hover {
     background-color: #2244cc;
 }
 
+/* The row with text field and "Add" button.
+   "display: flex" turns the container into a flexbox: its children are
+   placed side by side in a row. */
 .input-row {
     display: flex;
-    gap: 10px;
+    gap: 10px;                   /* space between the children */
 }
 
+/* The text field. */
 input {
-    flex: 1;
+    flex: 1;                     /* inside the flex row: take all remaining
+                                    space, the button keeps its own width */
     font-size: 18px;
-    padding: 10px;
-    border: 2px solid #3366ff;
+    padding: 10px;               /* one value = same on all four sides */
+    border: 2px solid #3366ff;   /* width, style, color */
     border-radius: 8px;
 }
 
+/* The list. Browsers indent lists by default; remove that. */
 ul {
     padding: 0;
 }
 
+/* One list entry = one favorite, shown as a white "card". */
 li {
     background-color: white;
-    margin: 8px 0;
+    margin: 8px 0;               /* 8px space above and below each entry */
     padding: 10px;
     border-radius: 8px;
-    list-style: none;
+    list-style: none;            /* no bullet point in front */
     font-size: 18px;
     /* name on the left, delete button on the right */
     display: flex;
-    justify-content: space-between;
-    align-items: center;
+    justify-content: space-between;  /* push the children to both ends */
+    align-items: center;             /* center them vertically */
 }
 
 /* Delete button: icon only, no blue background */
+/* "button.delete" is more specific than "button" above, so these values
+   override the ones from there. Properties not mentioned here (e.g.
+   border: none, cursor: pointer) are still taken from the "button" rule. */
 button.delete {
     background-color: transparent;
     padding: 4px 8px;
     font-size: 20px;
 }
 
+/* Delete button under the mouse: light red as a warning color.
+   This also overrides the dark blue from "button:hover". */
 button.delete:hover {
     background-color: #ffdddd;
 }

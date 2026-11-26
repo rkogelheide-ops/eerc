@@ -1,0 +1,27 @@
+# .dockerignore - files Docker should NOT copy into the image
+#
+# Works like .gitignore, but for "COPY . ." in the Dockerfile.
+# Leaving things out keeps the image small, makes builds faster, and makes
+# sure nothing local or secret ends up inside the image.
+
+# Local Python environment: contains Windows-specific files and is useless
+# in the Linux container, which installs its own packages from
+# requirements.txt.
+.venv/
+__pycache__/
+*.pyc
+
+# Git history: not needed to run the app, and it can be large.
+.git/
+
+# Secrets and local data must never be baked into an image.
+.env
+*.db
+
+# Editor and tool settings.
+.vscode/
+.idea/
+.claude/
+
+# pytest's cache folder, written by test runs into the project folder.
+.pytest_cache/

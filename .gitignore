@@ -1,16 +1,89 @@
+# .gitignore - files and folders that Git should NOT track
+#
+# How this file works:
+#   - Every line is a pattern. Files matching a pattern are ignored by Git:
+#     they do not show up in "git status" and "git add -A" skips them.
+#   - Lines starting with "#" are comments, Git ignores them.
+#   - A trailing "/" means "only match folders", e.g. ".venv/".
+#   - "*" is a wildcard for "any characters", e.g. "*.db" matches "app.db".
+#   - A pattern without "/" in the middle matches in every subfolder too.
+#
+# Important: .gitignore only affects files Git does not track yet.
+# A file that was already committed stays tracked until you remove it
+# from Git with "git rm --cached <file>" (that keeps the file on disk).
+#
+# Rule of thumb: ignore everything that is generated automatically,
+# specific to one machine, or secret. Those files can be recreated
+# or must never be shared.
+
+
+# ---------------------------------------------------------------------------
 # Python
+# ---------------------------------------------------------------------------
+
+# Bytecode cache. Python translates imported .py files into bytecode and
+# stores it here so the next start is faster. Recreated automatically,
+# and it depends on the local Python version.
 __pycache__/
+
+# Single compiled bytecode files (normally inside __pycache__/, this also
+# catches stray ones elsewhere).
 *.pyc
+
+# Virtual environment: this project's own Python plus installed packages
+# (Flask etc.). It contains absolute paths of this machine and is large.
+# Every machine builds its own with:
+#   py -m venv .venv
+#   .venv\Scripts\pip install -r requirements.txt
+# The list of packages is shared via requirements.txt instead.
 .venv/
 
-# Local data (each machine/environment has its own database)
+
+# ---------------------------------------------------------------------------
+# Local data
+# ---------------------------------------------------------------------------
+
+# Local database files, e.g. app.db left over from when the project used
+# SQLite. The data now lives in a PostgreSQL server (see README.md), but
+# stray database files must still never be committed: they would mix test
+# data with real data and cause merge conflicts, because Git cannot merge
+# binary files.
 *.db
 
+
+# ---------------------------------------------------------------------------
 # Local environment settings
+# ---------------------------------------------------------------------------
+
+# .env files hold environment variables such as APP_ENV or DATABASE_URL,
+# and in real projects often passwords or API keys. Secrets must never end
+# up on GitHub: once pushed, they stay in the history even if deleted later.
 .env
 
-# Editor / OS
+
+# ---------------------------------------------------------------------------
+# Editor / operating system
+# ---------------------------------------------------------------------------
+
+# Personal settings of VS Code (.vscode/) and JetBrains IDEs such as
+# PyCharm (.idea/). Everyone configures their editor differently.
 .vscode/
 .idea/
+
+# Hidden files the operating system creates by itself:
+#   .DS_Store  - macOS Finder stores folder view settings in it
+#   Thumbs.db  - Windows Explorer stores thumbnail previews in it
+# Note: Thumbs.db would also be caught by "*.db" above; listing it here
+# makes the reason explicit.
 .DS_Store
 Thumbs.db
+
+
+# ---------------------------------------------------------------------------
+# Claude Code
+# ---------------------------------------------------------------------------
+
+# Personal Claude Code settings (e.g. allowed commands) for this machine.
+# The shared project settings in .claude/settings.json ARE tracked, so
+# every device gets the same plugins; only the "local" file stays here.
+.claude/settings.local.json
