@@ -87,17 +87,17 @@ jobs:
     #   id-token: write  may request an OIDC token, which azure/login trades
     #                    for an Azure sign-in (no password stored anywhere)
     #   contents: read   may read the repository (checkout)
-    #   actions: read    may read workflow runs (same set as the other
-    #                    Azure workflows)
     permissions:
       id-token: write
       contents: read
-      actions: read
 
     # Only one workflow or job that changes Azure may run at a time (start,
     # stop, deploy, promote all use the group "azure-environment").
-    # cancel-in-progress: false = a new run WAITS for the running one instead
-    # of cancelling it (cancelling a deploy or a backup halfway is harmful).
+    # cancel-in-progress: false = a RUNNING job is never cancelled by a newer
+    # one (stopping a deploy or a backup halfway is harmful).
+    # Careful: GitHub keeps at most ONE running and ONE pending (waiting)
+    # entry per group. When another one is queued, the older PENDING one is
+    # cancelled. So a waiting deploy can be replaced by a newer one.
     concurrency:
       group: azure-environment
       cancel-in-progress: false
@@ -131,10 +131,14 @@ jobs:
       # "Start environment" stopped before the apps (CI was not green).
       # The answer goes into a step output ("$GITHUB_OUTPUT"), which later
       # steps read as steps.check.outputs.deploy.
+      # Every command result is first assigned to a variable: GitHub runs
+      # this with "bash -e", so a failing az call in an assignment stops the
+      # step (inside "if [ ... ]" or "echo ..." its failure would go unseen).
       - name: Check whether the environment is running
         id: check
         run: |
-          if [ "$(az group exists --name rg-favorites-env)" != "true" ]; then
+          exists="$(az group exists --name rg-favorites-env)"
+          if [ "$exists" != "true" ]; then
             echo "::notice::Environment is not running, nothing deployed"
             echo "deploy=false" >> "$GITHUB_OUTPUT"
             exit 0
@@ -170,10 +174,15 @@ jobs:
         run: |
           terraform -chdir=infra/environment init -input=false \
             -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}"
+          # Assign first, then write: an assignment that fails stops the
+          # step, an "echo X=$(...)" would hide the failure.
+          acr_name="$(terraform -chdir=infra/environment output -raw acr_name)"
+          acr_login_server="$(terraform -chdir=infra/environment output -raw acr_login_server)"
+          staging_url="$(terraform -chdir=infra/environment output -raw staging_url)"
           {
-            echo "ACR_NAME=$(terraform -chdir=infra/environment output -raw acr_name)"
-            echo "ACR_LOGIN_SERVER=$(terraform -chdir=infra/environment output -raw acr_login_server)"
-            echo "STAGING_URL=$(terraform -chdir=infra/environment output -raw staging_url)"
+            echo "ACR_NAME=${acr_name}"
+            echo "ACR_LOGIN_SERVER=${acr_login_server}"
+            echo "STAGING_URL=${staging_url}"
           } >> "$GITHUB_ENV"
 
       # Build the production image (stage "runtime" of the Dockerfile) and
@@ -201,8 +210,14 @@ jobs:
             --image "$IMAGE" \
             --output none
 
-      # Wait until staging answers on /health (covers a cold start from
-      # zero replicas). Fails the job if it does not within the timeout.
-      - name: Wait until staging is healthy
+      # A healthy URL alone proves nothing: if the new revision never gets
+      # ready, Azure keeps serving the OLD one. So first wait until the
+      # newest revision is ready AND runs our image (fails after 5 minutes),
+      # then check /health (covers a cold start from zero replicas).
+      - name: Wait until staging runs the new image
         if: steps.check.outputs.deploy == 'true'
-        run: bash infra/scripts/wait_healthy.sh "$STAGING_URL" 300
+        env:
+          RESOURCE_GROUP: rg-favorites-env
+        run: |
+          bash infra/scripts/wait_revision_ready.sh favorites-staging "$IMAGE" 300
+          bash infra/scripts/wait_healthy.sh "$STAGING_URL" 300

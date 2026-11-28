@@ -174,13 +174,13 @@ gh run watch                   # follow the run
 
 1. Creates everything except the apps with Terraform (`infra/environment`).
 2. Restores the newest database backup into the production and the staging database. On the very first start there is none; the log says "No backup yet, starting with empty databases".
-3. Checks that CI is green for the newest commit on `main`. If not, it stops here: the environment runs without apps, and the run summary says why. Fix CI and start again.
+3. Checks that the CI tests (job `test` in `ci.yml`) passed for the newest commit on `main`, and waits for them if they are still running. If not, it stops here: the environment runs without apps, and the run summary says why. Make the tests pass on `main` and start again.
 4. Builds the image, pushes it as `favorites:<commit SHA>` and creates both apps with it (staging and production run the same tested code).
 5. Waits until both apps answer on `/health` and lists both URLs in the run summary (the run's page on GitHub). The URLs change with every start.
 
-If the environment is already running with apps, the workflow changes nothing and only shows the URLs, so a second click cannot overwrite data.
+If the environment is already running with apps, the workflow changes nothing, so a second click cannot overwrite data. It shows the URLs and checks that both apps answer on `/health`; if one does not, the run is red.
 
-**Stop environment** (`.github/workflows/env-down.yml`) runs on the button and automatically every night at 21:00 UTC. It backs up the production database to the storage account (container `backups`, `prod-<timestamp>.dump`, the newest 10 are kept) and then deletes the whole resource group. If the backup fails, nothing is deleted: the run is red, GitHub sends an e-mail, and the environment stays up so no data is lost. If the environment is not running, the run is green with "Nothing to stop".
+**Stop environment** (`.github/workflows/env-down.yml`) runs on the button and automatically every night at 21:00 UTC, with retries at 23:00 and 03:00 UTC in case GitHub cancelled or dropped the earlier run. It backs up the production database to the storage account (container `backups`, `prod-<timestamp>.dump`, the newest 10 are kept) and then deletes the whole resource group. If the backup fails, nothing is deleted: the run is red, the summary says "Backup failed, nothing was deleted", GitHub sends an e-mail, and the environment stays up so no data is lost. If the production app does not exist (a start that stopped early), there is no new data: the summary says "No production app, nothing to back up" and the environment is deleted without a backup, so the newest good backup stays the newest. If the environment is not running, the run is green with "Nothing to stop".
 
 The database only lets the runner in for the backup and restore steps: the workflows add a firewall rule for the runner's IP address and remove it again, also when a step failed.
 
@@ -188,10 +188,10 @@ The database only lets the runner in for the backup and restore steps: the workf
 
 Staging and production are two apps in the environment, not branches. Code reaches them in two steps:
 
-1. **Deploy to staging, automatically.** On every push to `main`, the CI job `deploy-staging` runs after the tests passed. If the environment is running, it builds the image `favorites:<commit SHA>`, puts it on `favorites-staging` and waits for `/health`. If the environment is not running, the job ends green with the notice "Environment is not running, nothing deployed". Red tests never deploy.
-2. **Promote to production, by hand.** When staging looks good, run "Promote to production" (`gh workflow run promote.yml`). It sets `favorites-prod` to exactly the image that runs on staging, waits for `/health` and shows image and URL in the run summary. Nothing is rebuilt, so production only gets what ran on staging first. If the environment is not running, the run fails with a clear message.
+1. **Deploy to staging, automatically.** On every push to `main`, the CI job `deploy-staging` runs after the tests passed. If the environment is running, it builds the image `favorites:<commit SHA>`, puts it on `favorites-staging`, waits until the new revision is ready and runs that image (if it never gets ready, Azure keeps serving the old one, so `/health` alone would not tell), and then checks `/health`. If the environment is not running, the job ends green with the notice "Environment is not running, nothing deployed". Red tests never deploy.
+2. **Promote to production, by hand.** When staging looks good, run "Promote to production" (`gh workflow run promote.yml`). It sets `favorites-prod` to exactly the image of staging's newest ready revision, waits until production's new revision is ready with that image, checks `/health` and shows image and URL in the run summary. Nothing is rebuilt, so production only gets what ran on staging first. If staging has a newer revision that is not ready, or the environment is not running, the run fails with a clear message.
 
-Start, stop, deploy and promote share one concurrency group (`azure-environment`): they never run at the same time, a new run waits for the running one. All Azure workflows run from `main` only, because Azure trusts only that branch.
+Start, stop, deploy and promote share one concurrency group (`azure-environment`), so they never run at the same time. A running workflow is never cancelled by a newer one. But GitHub keeps only one running and one waiting run per group: if a third one is queued, the older waiting run is cancelled (it shows as "cancelled"). Start it again in that case; the nightly stop has retries for this. All Azure workflows run from `main` only, because Azure trusts only that branch; started from another branch, they fail at once with a clear message.
 
 Apps scale to zero after a few idle minutes. The first request afterwards takes a few seconds longer (cold start).
 

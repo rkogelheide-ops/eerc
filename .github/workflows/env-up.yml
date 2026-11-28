@@ -5,9 +5,9 @@
 #      Container Apps environment),
 #   2. restore the newest database backup into favorites_prod and
 #      favorites_staging (nothing to do on the very first start),
-#   3. only if CI is green for this commit: build and push the image, then
-#      terraform apply again WITH the image, which creates both apps
-#      (staging and production run the same, tested code),
+#   3. only if the CI tests are green for this commit: build and push the
+#      image, then terraform apply again WITH the image, which creates both
+#      apps (staging and production run the same, tested code),
 #   4. check /health on both apps and write both URLs into the run summary.
 #
 # Start it on GitHub: Actions -> "Start environment" -> "Run workflow", or
@@ -16,34 +16,39 @@
 # every night. See README "Start and stop the environment".
 #
 # Why two jobs? The CI check (job "ci-check") may have to WAIT for the CI
-# run of this commit. That run ends with job "deploy-staging", which uses
-# the concurrency group "azure-environment". If we waited while holding
-# that group, CI would wait for us and we for CI: a deadlock. So the check
-# runs first, outside the group, and only job "start" takes the group.
+# tests of this commit. Job "start" holds the concurrency group
+# "azure-environment", which CI's job "deploy-staging" uses too. Waiting
+# for CI while holding the group could block CI and us at the same time.
+# So the check runs first, outside the group, and only job "start" takes
+# the group.
 
 name: Start environment
 
 # workflow_dispatch = started by hand (button or "gh workflow run").
-# Manual runs use the default branch (main), the only branch Azure trusts.
+# The button defaults to main, but "Use workflow from" lets you pick another
+# branch. Azure only trusts main, so job "ci-check" refuses other branches.
 on:
   workflow_dispatch:
 
-# Rights of the short-lived GitHub token (for all jobs):
-#   id-token: write  may request an OIDC token for the Azure sign-in
-#   contents: read   may read the repository (checkout)
-#   actions: read    may read workflow runs (ci_green.sh looks up CI)
+# Default rights of the short-lived GitHub token: read the repository.
+# Each job below lists exactly the extra rights it needs.
 permissions:
-  id-token: write
   contents: read
-  actions: read
 
 jobs:
   # Job 1: is CI green for the commit we are about to deploy?
-  # It never fails: the answer ("true"/"false") and the reason are passed on
-  # to job "start" as job outputs.
+  # It fails only when started from a branch other than main. Otherwise the
+  # answer ("true"/"false") and the reason are passed on to job "start" as
+  # job outputs.
   ci-check:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+
+    # contents: read  check out the repository
+    # actions: read   read workflow runs (ci_green.sh looks up CI)
+    permissions:
+      contents: read
+      actions: read
 
     # Job outputs: values later jobs read as needs.ci-check.outputs.<name>.
     # They come from the step with id "ci".
@@ -52,12 +57,21 @@ jobs:
       message: ${{ steps.ci.outputs.message }}
 
     steps:
+      # Azure accepts the sign-in only from main (see README "Azure setup").
+      # Fail early with a clear message instead of a cryptic login error.
+      # The step only runs (and fails) when the branch is NOT main.
+      - name: Make sure this runs on main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Started from ${GITHUB_REF}. Azure only trusts main: choose 'main' under 'Use workflow from'."
+          exit 1
+
       - name: Check out the code
         uses: actions/checkout@v7
 
-      # ci_green.sh finds the newest CI run for this commit, waits if it is
-      # still running, and exits 0 only if it succeeded. We capture its
-      # message and exit code instead of letting the step fail.
+      # ci_green.sh finds the newest CI run for this commit, waits while its
+      # job "test" is running, and exits 0 only if the tests passed. We
+      # capture its message and exit code instead of letting the step fail.
       # GH_TOKEN: the "gh" CLI signs in with the run's own GitHub token.
       - name: Check that CI is green for this commit
         id: ci
@@ -87,8 +101,18 @@ jobs:
     # Creating the database server alone takes about 10 minutes.
     timeout-minutes: 60
 
+    # id-token: write  may request an OIDC token for the Azure sign-in
+    # contents: read   check out the repository
+    permissions:
+      id-token: write
+      contents: read
+
     # Only one workflow or job that changes Azure may run at a time (start,
-    # stop, deploy, promote). A new run waits instead of cancelling.
+    # stop, deploy, promote). cancel-in-progress: false = a RUNNING job is
+    # never cancelled by a newer one. Careful: GitHub keeps at most ONE
+    # running and ONE pending (waiting) entry per group; when another one is
+    # queued, the older PENDING one is cancelled. Start it again if that
+    # happened.
     concurrency:
       group: azure-environment
       cancel-in-progress: false
@@ -118,13 +142,18 @@ jobs:
       # Safety check: is the environment already running WITH apps?
       # Then a second start would remove the apps (first apply has no image)
       # and overwrite the database with the last backup, losing everything
-      # written since. So we stop here and only show the URLs.
+      # written since. So we change nothing and only show (and check) the
+      # URLs.
       # (An environment WITHOUT apps, e.g. after a start with red CI, is
       # completed normally: no app could have written data into it.)
+      # Every command result is first assigned to a variable: GitHub runs
+      # this with "bash -e", so a failing az call in an assignment stops the
+      # step (inside "if [ ... ]" or "echo ..." its failure would go unseen).
       - name: Check whether the environment is already running
         id: check
         run: |
-          if [ "$(az group exists --name rg-favorites-env)" = "true" ]; then
+          exists="$(az group exists --name rg-favorites-env)"
+          if [ "$exists" = "true" ]; then
             app="$(az containerapp list --resource-group rg-favorites-env \
               --query "[?name=='favorites-prod'].name" --output tsv)"
             if [ -n "$app" ]; then
@@ -141,11 +170,26 @@ jobs:
                 echo "- Production: https://${prod}"
               } >> "$GITHUB_STEP_SUMMARY"
               echo "::notice::Environment is already running, nothing changed"
-              echo "running=true" >> "$GITHUB_OUTPUT"
+              {
+                echo "running=true"
+                echo "STAGING_URL=https://${staging}"
+                echo "PROD_URL=https://${prod}"
+              } >> "$GITHUB_OUTPUT"
               exit 0
             fi
           fi
           echo "running=false" >> "$GITHUB_OUTPUT"
+
+      # Already running: make sure both apps really answer, so that a broken
+      # earlier start does not end green without anyone noticing.
+      - name: Check that the running apps are healthy
+        if: steps.check.outputs.running == 'true'
+        env:
+          STAGING_URL: ${{ steps.check.outputs.STAGING_URL }}
+          PROD_URL: ${{ steps.check.outputs.PROD_URL }}
+        run: |
+          bash infra/scripts/wait_healthy.sh "$STAGING_URL" 300
+          bash infra/scripts/wait_healthy.sh "$PROD_URL" 300
 
       # Same Terraform CLI version everywhere. terraform_wrapper: false keeps
       # "$(terraform output -raw ...)" clean (the wrapper adds extra lines).
@@ -173,18 +217,25 @@ jobs:
 
       # The scripts need the names of the new resources. "$GITHUB_ENV"
       # makes them environment variables for all later steps.
-      # These are names, not secrets.
+      # These are names, not secrets. Each value is assigned to a variable
+      # first, so a failing "terraform output" stops the step.
       - name: Read the environment's names from Terraform
         if: steps.check.outputs.running == 'false'
         run: |
           tf() { terraform -chdir=infra/environment output -raw "$1"; }
+          resource_group="$(tf resource_group)"
+          pg_server="$(tf postgres_server_name)"
+          pg_fqdn="$(tf postgres_fqdn)"
+          key_vault="$(tf key_vault_name)"
+          acr_name="$(tf acr_name)"
+          acr_login_server="$(tf acr_login_server)"
           {
-            echo "RESOURCE_GROUP=$(tf resource_group)"
-            echo "PG_SERVER=$(tf postgres_server_name)"
-            echo "PG_FQDN=$(tf postgres_fqdn)"
-            echo "KEY_VAULT=$(tf key_vault_name)"
-            echo "ACR_NAME=$(tf acr_name)"
-            echo "ACR_LOGIN_SERVER=$(tf acr_login_server)"
+            echo "RESOURCE_GROUP=${resource_group}"
+            echo "PG_SERVER=${pg_server}"
+            echo "PG_FQDN=${pg_fqdn}"
+            echo "KEY_VAULT=${key_vault}"
+            echo "ACR_NAME=${acr_name}"
+            echo "ACR_LOGIN_SERVER=${acr_login_server}"
           } >> "$GITHUB_ENV"
 
       # Let this runner's IP address through the database firewall, so that
@@ -209,8 +260,8 @@ jobs:
         if: always() && steps.firewall_open.conclusion != 'skipped'
         run: bash infra/scripts/db_firewall.sh close
 
-      # CI was not green: keep the environment (database with data restored)
-      # but create no apps, so untested code is never deployed.
+      # CI tests were not green: keep the environment (database with data
+      # restored) but create no apps, so untested code is never deployed.
       # The job still ends green; the summary says why there are no apps.
       - name: Stop here if CI is not green
         if: steps.check.outputs.running == 'false' && needs.ci-check.outputs.green != 'true'
@@ -220,11 +271,11 @@ jobs:
           {
             echo "### Environment started without apps"
             echo ""
-            echo "CI is not green for this commit, so nothing was deployed:"
+            echo "The CI tests are not green for this commit, so nothing was deployed:"
             echo ""
             echo "    ${CI_MESSAGE}"
             echo ""
-            echo "Fix CI on main, then run \"Start environment\" again."
+            echo "Make the tests pass on main, then run \"Start environment\" again."
           } >> "$GITHUB_STEP_SUMMARY"
           echo "::warning::${CI_MESSAGE}"
 
@@ -248,12 +299,16 @@ jobs:
       - name: Read the app URLs
         if: steps.check.outputs.running == 'false' && needs.ci-check.outputs.green == 'true'
         run: |
+          staging_url="$(terraform -chdir=infra/environment output -raw staging_url)"
+          prod_url="$(terraform -chdir=infra/environment output -raw prod_url)"
           {
-            echo "STAGING_URL=$(terraform -chdir=infra/environment output -raw staging_url)"
-            echo "PROD_URL=$(terraform -chdir=infra/environment output -raw prod_url)"
+            echo "STAGING_URL=${staging_url}"
+            echo "PROD_URL=${prod_url}"
           } >> "$GITHUB_ENV"
 
       # Wait until both apps answer on /health (fails after 5 minutes).
+      # The apps were just created with this one image, so there is no old
+      # revision that could answer instead.
       - name: Wait until both apps are healthy
         if: steps.check.outputs.running == 'false' && needs.ci-check.outputs.green == 'true'
         run: |
