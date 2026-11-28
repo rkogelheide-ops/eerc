@@ -7,7 +7,7 @@
 resource "azurerm_container_app" "app" {
   for_each = var.app_image == "" ? {} : local.environments
 
-  name                         = "ca-favorites-${each.key}"
+  name                         = "favorites-${each.key}"
   resource_group_name          = azurerm_resource_group.env.name
   container_app_environment_id = azurerm_container_app_environment.env.id
 
@@ -56,7 +56,8 @@ resource "azurerm_container_app" "app" {
         secret_name = "database-url"
       }
 
-      # Traffic only goes to the container once /health answers with 200.
+      # Traffic only goes to the container once GET /health succeeds (Azure
+      # treats any 2xx or 3xx status as success).
       readiness_probe {
         transport = "HTTP"
         path      = "/health"
@@ -76,9 +77,11 @@ resource "azurerm_container_app" "app" {
     }
   }
 
-  # Role assignments need time to take effect. Depending on them makes
-  # Terraform create them first, so the first image pull and secret read do
-  # not fail on missing permissions.
+  # depends_on only orders creation: the role assignments are created before
+  # the apps. It does not wait for them to take effect in Azure. The real
+  # protection is the two-step apply: the role assignments are created in
+  # the first apply (app_image = ""), and have had time to propagate before
+  # the second apply creates the apps.
   depends_on = [
     azurerm_role_assignment.apps_acr_pull,
     azurerm_role_assignment.apps_kv_secrets_user,
