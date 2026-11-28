@@ -282,4 +282,8 @@ resource "azurerm_container_app_environment" "env" {
   resource_group_name        = azurerm_resource_group.env.name
   location                   = azurerm_resource_group.env.location
   log_analytics_workspace_id = azurerm_log_analytics_workspace.env.id
+
+  # Where the app logs are sent. azurerm only accepts a workspace ID together
+  # with "log-analytics" (or an empty value), so it is set explicitly.
+  logs_destination = "log-analytics"
 }
