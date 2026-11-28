@@ -1,0 +1,276 @@
+# .github/workflows/env-up.yml - "Start environment" (button)
+#
+# Creates the on-demand Azure environment for a working session:
+#   1. terraform apply WITHOUT apps (registry, key vault, logs, database,
+#      Container Apps environment),
+#   2. restore the newest database backup into favorites_prod and
+#      favorites_staging (nothing to do on the very first start),
+#   3. only if CI is green for this commit: build and push the image, then
+#      terraform apply again WITH the image, which creates both apps
+#      (staging and production run the same, tested code),
+#   4. check /health on both apps and write both URLs into the run summary.
+#
+# Start it on GitHub: Actions -> "Start environment" -> "Run workflow", or
+# from a terminal: gh workflow run env-up.yml
+# Stop it again with "Stop environment" (env-down.yml), which also runs
+# every night. See README "Start and stop the environment".
+#
+# Why two jobs? The CI check (job "ci-check") may have to WAIT for the CI
+# run of this commit. That run ends with job "deploy-staging", which uses
+# the concurrency group "azure-environment". If we waited while holding
+# that group, CI would wait for us and we for CI: a deadlock. So the check
+# runs first, outside the group, and only job "start" takes the group.
+
+name: Start environment
+
+# workflow_dispatch = started by hand (button or "gh workflow run").
+# Manual runs use the default branch (main), the only branch Azure trusts.
+on:
+  workflow_dispatch:
+
+# Rights of the short-lived GitHub token (for all jobs):
+#   id-token: write  may request an OIDC token for the Azure sign-in
+#   contents: read   may read the repository (checkout)
+#   actions: read    may read workflow runs (ci_green.sh looks up CI)
+permissions:
+  id-token: write
+  contents: read
+  actions: read
+
+jobs:
+  # Job 1: is CI green for the commit we are about to deploy?
+  # It never fails: the answer ("true"/"false") and the reason are passed on
+  # to job "start" as job outputs.
+  ci-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    # Job outputs: values later jobs read as needs.ci-check.outputs.<name>.
+    # They come from the step with id "ci".
+    outputs:
+      green: ${{ steps.ci.outputs.green }}
+      message: ${{ steps.ci.outputs.message }}
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      # ci_green.sh finds the newest CI run for this commit, waits if it is
+      # still running, and exits 0 only if it succeeded. We capture its
+      # message and exit code instead of letting the step fail.
+      # GH_TOKEN: the "gh" CLI signs in with the run's own GitHub token.
+      - name: Check that CI is green for this commit
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # "if output=$(...)" runs the script and tests its exit code;
+          # 2>&1 also captures error messages.
+          if output="$(bash infra/scripts/ci_green.sh "$GITHUB_SHA" 2>&1)"; then
+            green=true
+          else
+            green=false
+          fi
+          echo "$output"
+          # Keep only the last line (the verdict) for the summary.
+          message="$(printf '%s\n' "$output" | tail -n 1)"
+          {
+            echo "green=$green"
+            echo "message=$message"
+          } >> "$GITHUB_OUTPUT"
+
+  # Job 2: create the environment.
+  start:
+    needs: ci-check
+    runs-on: ubuntu-latest
+    # Creating the database server alone takes about 10 minutes.
+    timeout-minutes: 60
+
+    # Only one workflow or job that changes Azure may run at a time (start,
+    # stop, deploy, promote). A new run waits instead of cancelling.
+    concurrency:
+      group: azure-environment
+      cancel-in-progress: false
+
+    # For Terraform: sign in with the GitHub OIDC token. IDs, not secrets.
+    # The scripts in infra/scripts read TFSTATE_STORAGE_ACCOUNT (where the
+    # backups live).
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TFSTATE_STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      # Sign in to Azure with OIDC (no password, see README "Azure setup").
+      - name: Sign in to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Safety check: is the environment already running WITH apps?
+      # Then a second start would remove the apps (first apply has no image)
+      # and overwrite the database with the last backup, losing everything
+      # written since. So we stop here and only show the URLs.
+      # (An environment WITHOUT apps, e.g. after a start with red CI, is
+      # completed normally: no app could have written data into it.)
+      - name: Check whether the environment is already running
+        id: check
+        run: |
+          if [ "$(az group exists --name rg-favorites-env)" = "true" ]; then
+            app="$(az containerapp list --resource-group rg-favorites-env \
+              --query "[?name=='favorites-prod'].name" --output tsv)"
+            if [ -n "$app" ]; then
+              staging="$(az containerapp show -n favorites-staging -g rg-favorites-env \
+                --query properties.configuration.ingress.fqdn -o tsv)"
+              prod="$(az containerapp show -n favorites-prod -g rg-favorites-env \
+                --query properties.configuration.ingress.fqdn -o tsv)"
+              {
+                echo "### Environment is already running"
+                echo ""
+                echo "Nothing changed. Deploy with a push to main, or stop it first."
+                echo ""
+                echo "- Staging: https://${staging}"
+                echo "- Production: https://${prod}"
+              } >> "$GITHUB_STEP_SUMMARY"
+              echo "::notice::Environment is already running, nothing changed"
+              echo "running=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "running=false" >> "$GITHUB_OUTPUT"
+
+      # Same Terraform CLI version everywhere. terraform_wrapper: false keeps
+      # "$(terraform output -raw ...)" clean (the wrapper adds extra lines).
+      - name: Set up Terraform
+        if: steps.check.outputs.running == 'false'
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      # init: download the providers and connect to the remote state in the
+      # shared storage account (its name has a random suffix, so it is
+      # passed here instead of being written in versions.tf).
+      - name: Terraform init
+        if: steps.check.outputs.running == 'false'
+        run: >-
+          terraform -chdir=infra/environment init -input=false
+          -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}"
+
+      # First apply: everything except the apps (app_image = "").
+      # -auto-approve: nobody is there to type "yes".
+      - name: Create the environment (without apps)
+        if: steps.check.outputs.running == 'false'
+        run: terraform -chdir=infra/environment apply -input=false -auto-approve -var app_image=""
+
+      # The scripts need the names of the new resources. "$GITHUB_ENV"
+      # makes them environment variables for all later steps.
+      # These are names, not secrets.
+      - name: Read the environment's names from Terraform
+        if: steps.check.outputs.running == 'false'
+        run: |
+          tf() { terraform -chdir=infra/environment output -raw "$1"; }
+          {
+            echo "RESOURCE_GROUP=$(tf resource_group)"
+            echo "PG_SERVER=$(tf postgres_server_name)"
+            echo "PG_FQDN=$(tf postgres_fqdn)"
+            echo "KEY_VAULT=$(tf key_vault_name)"
+            echo "ACR_NAME=$(tf acr_name)"
+            echo "ACR_LOGIN_SERVER=$(tf acr_login_server)"
+          } >> "$GITHUB_ENV"
+
+      # Let this runner's IP address through the database firewall, so that
+      # pg_restore can reach the server. Closed again two steps below.
+      - name: Open the database firewall for this runner
+        id: firewall_open
+        if: steps.check.outputs.running == 'false'
+        run: bash infra/scripts/db_firewall.sh open
+
+      # Load the newest backup into both databases. On the very first start
+      # there is none; the script then prints "No backup yet, starting with
+      # empty databases" and succeeds. This runs BEFORE the apps exist, so an
+      # app cannot create an empty table first.
+      - name: Restore the newest backup
+        if: steps.check.outputs.running == 'false'
+        run: bash infra/scripts/restore.sh
+
+      # Close the firewall again. always(): also when the restore (or the
+      # opening itself) failed, so the rule is not left open. It is skipped
+      # only if the open step never ran.
+      - name: Close the database firewall
+        if: always() && steps.firewall_open.conclusion != 'skipped'
+        run: bash infra/scripts/db_firewall.sh close
+
+      # CI was not green: keep the environment (database with data restored)
+      # but create no apps, so untested code is never deployed.
+      # The job still ends green; the summary says why there are no apps.
+      - name: Stop here if CI is not green
+        if: steps.check.outputs.running == 'false' && needs.ci-check.outputs.green != 'true'
+        env:
+          CI_MESSAGE: ${{ needs.ci-check.outputs.message }}
+        run: |
+          {
+            echo "### Environment started without apps"
+            echo ""
+            echo "CI is not green for this commit, so nothing was deployed:"
+            echo ""
+            echo "    ${CI_MESSAGE}"
+            echo ""
+            echo "Fix CI on main, then run \"Start environment\" again."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::${CI_MESSAGE}"
+
+      # Build the production image (Dockerfile stage "runtime"), tagged with
+      # the full commit SHA, and push it to the new registry.
+      - name: Build and push the image
+        if: steps.check.outputs.running == 'false' && needs.ci-check.outputs.green == 'true'
+        run: |
+          image="${ACR_LOGIN_SERVER}/favorites:${GITHUB_SHA}"
+          docker build --target runtime -t "$image" .
+          az acr login --name "$ACR_NAME"
+          docker push "$image"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+
+      # Second apply: now with the image, which creates both apps.
+      - name: Create the apps
+        if: steps.check.outputs.running == 'false' && needs.ci-check.outputs.green == 'true'
+        run: terraform -chdir=infra/environment apply -input=false -auto-approve -var "app_image=${IMAGE}"
+
+      # The URLs exist only now that the apps exist.
+      - name: Read the app URLs
+        if: steps.check.outputs.running == 'false' && needs.ci-check.outputs.green == 'true'
+        run: |
+          {
+            echo "STAGING_URL=$(terraform -chdir=infra/environment output -raw staging_url)"
+            echo "PROD_URL=$(terraform -chdir=infra/environment output -raw prod_url)"
+          } >> "$GITHUB_ENV"
+
+      # Wait until both apps answer on /health (fails after 5 minutes).
+      - name: Wait until both apps are healthy
+        if: steps.check.outputs.running == 'false' && needs.ci-check.outputs.green == 'true'
+        run: |
+          bash infra/scripts/wait_healthy.sh "$STAGING_URL" 300
+          bash infra/scripts/wait_healthy.sh "$PROD_URL" 300
+
+      # The run summary is shown on the run's page on GitHub.
+      - name: Write the URLs into the summary
+        if: steps.check.outputs.running == 'false' && needs.ci-check.outputs.green == 'true'
+        run: |
+          {
+            echo "### Environment is running"
+            echo ""
+            echo "- Staging: ${STAGING_URL}"
+            echo "- Production: ${PROD_URL}"
+            echo ""
+            echo "Image: \`${IMAGE}\`"
+            echo ""
+            echo "Stop it with \"Stop environment\" (also runs every night at 21:00 UTC)."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,112 @@
+# .github/workflows/promote.yml - "Promote to production" (button)
+#
+# Sets the production app to EXACTLY the image that runs on staging right
+# now. Nothing is built here: production only ever gets an image that was
+# deployed (and checked) on staging first.
+#
+# Typical flow:
+#   push to main -> CI tests -> job "deploy-staging" puts the new image on
+#   staging -> you try it out on the staging URL -> run this workflow.
+#
+# Start it on GitHub: Actions -> "Promote to production" -> "Run workflow",
+# or from a terminal: gh workflow run promote.yml
+# See README "Deploy and promote".
+
+name: Promote to production
+
+# Started by hand; manual runs use main, the only branch Azure trusts.
+on:
+  workflow_dispatch:
+
+# Rights of the short-lived GitHub token:
+#   id-token: write  may request an OIDC token for the Azure sign-in
+#   contents: read   may read the repository (checkout)
+#   actions: read    may read workflow runs (same set for all Azure workflows)
+permissions:
+  id-token: write
+  contents: read
+  actions: read
+
+# Only one workflow or job that changes Azure may run at a time.
+# A new run waits for the running one instead of cancelling it.
+concurrency:
+  group: azure-environment
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      # Needed for infra/scripts/wait_healthy.sh.
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Sign in to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Unlike deploy and stop, "nothing to do" is an error here: you asked
+      # for a promotion and it cannot happen. "::error::" shows the message
+      # prominently on the run's page; "exit 1" makes the run red.
+      - name: Check that the environment is running
+        run: |
+          if [ "$(az group exists --name rg-favorites-env)" != "true" ]; then
+            echo "::error::Environment is not running. Run \"Start environment\" first."
+            exit 1
+          fi
+          app="$(az containerapp list --resource-group rg-favorites-env \
+            --query "[?name=='favorites-staging' || name=='favorites-prod'].name" --output tsv)"
+          if [ "$(printf '%s\n' "$app" | grep -c .)" != "2" ]; then
+            echo "::error::The apps do not exist (CI was not green at start?). Run \"Start environment\" again."
+            exit 1
+          fi
+
+      # Read the image of the staging app's current revision, e.g.
+      # <registry>.azurecr.io/favorites:<commit SHA>. The URL of the
+      # production app comes from its ingress (Azure's own record), so this
+      # workflow needs no Terraform. "$GITHUB_ENV" passes both on.
+      - name: Read the staging image
+        run: |
+          image="$(az containerapp show --name favorites-staging \
+            --resource-group rg-favorites-env \
+            --query "properties.template.containers[0].image" --output tsv)"
+          if [ -z "$image" ]; then
+            echo "::error::Could not read the image of favorites-staging"
+            exit 1
+          fi
+          fqdn="$(az containerapp show --name favorites-prod \
+            --resource-group rg-favorites-env \
+            --query properties.configuration.ingress.fqdn --output tsv)"
+          echo "Staging runs ${image}"
+          {
+            echo "IMAGE=${image}"
+            echo "PROD_URL=https://${fqdn}"
+          } >> "$GITHUB_ENV"
+
+      # Put the same image on production. Azure starts a new revision and
+      # switches traffic once its readiness probe (GET /health) succeeds.
+      - name: Deploy to production
+        run: |
+          az containerapp update \
+            --name favorites-prod \
+            --resource-group rg-favorites-env \
+            --image "$IMAGE" \
+            --output none
+
+      # Wait for /health (fails after 5 minutes; covers a cold start).
+      - name: Wait until production is healthy
+        run: bash infra/scripts/wait_healthy.sh "$PROD_URL" 300
+
+      - name: Write the result into the summary
+        run: |
+          {
+            echo "### Promoted to production"
+            echo ""
+            echo "- Image: \`${IMAGE}\`"
+            echo "- Production: ${PROD_URL}"
+          } >> "$GITHUB_STEP_SUMMARY"

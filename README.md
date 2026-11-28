@@ -83,7 +83,7 @@ docker compose run --rm test pytest tests/e2e
 
 ## CI pipeline
 
-On every push and pull request, GitHub Actions runs all tests (`.github/workflows/ci.yml`), with the same Compose command as above. GitHub shows the result as a green check or a red cross next to the commit and in the "Actions" tab.
+On every push and pull request, GitHub Actions runs all tests (`.github/workflows/ci.yml`), with the same Compose command as above. GitHub shows the result as a green check or a red cross next to the commit and in the "Actions" tab. On `main`, a second job deploys the tested commit to staging (see "Deploy and promote").
 
 The pipeline runs on GitHub-hosted runners (`ubuntu-latest`): GitHub starts a fresh Ubuntu machine with Docker for every run and throws it away afterwards. Private repositories get 2000 free minutes per month. There is nothing to install or start. (The earlier self-hosted runner on the laptop was removed; the folder `C:\actions-runner` can be deleted.)
 
@@ -159,6 +159,49 @@ gh variable list
 ```
 
 `gh variable list` must show all four. If `gh` asks for a login, run `gh auth login`. No password or key is stored anywhere: GitHub Actions signs in to Azure with a short-lived token, and Azure only accepts it for workflows of this repository on the `main` branch.
+
+## Start and stop the environment
+
+The Azure environment (resource group `rg-favorites-env`: registry, key vault, PostgreSQL database and the two apps `favorites-staging` and `favorites-prod`) only exists while you work with it. Two workflows create and delete it. Start them on GitHub under "Actions" ("Run workflow" button) or from a terminal:
+
+```powershell
+gh workflow run env-up.yml     # Start environment
+gh workflow run env-down.yml   # Stop environment
+gh run watch                   # follow the run
+```
+
+**Start environment** (`.github/workflows/env-up.yml`) takes about 10-15 minutes:
+
+1. Creates everything except the apps with Terraform (`infra/environment`).
+2. Restores the newest database backup into the production and the staging database. On the very first start there is none; the log says "No backup yet, starting with empty databases".
+3. Checks that CI is green for the newest commit on `main`. If not, it stops here: the environment runs without apps, and the run summary says why. Fix CI and start again.
+4. Builds the image, pushes it as `favorites:<commit SHA>` and creates both apps with it (staging and production run the same tested code).
+5. Waits until both apps answer on `/health` and lists both URLs in the run summary (the run's page on GitHub). The URLs change with every start.
+
+If the environment is already running with apps, the workflow changes nothing and only shows the URLs, so a second click cannot overwrite data.
+
+**Stop environment** (`.github/workflows/env-down.yml`) runs on the button and automatically every night at 21:00 UTC. It backs up the production database to the storage account (container `backups`, `prod-<timestamp>.dump`, the newest 10 are kept) and then deletes the whole resource group. If the backup fails, nothing is deleted: the run is red, GitHub sends an e-mail, and the environment stays up so no data is lost. If the environment is not running, the run is green with "Nothing to stop".
+
+The database only lets the runner in for the backup and restore steps: the workflows add a firewall rule for the runner's IP address and remove it again, also when a step failed.
+
+## Deploy and promote
+
+Staging and production are two apps in the environment, not branches. Code reaches them in two steps:
+
+1. **Deploy to staging, automatically.** On every push to `main`, the CI job `deploy-staging` runs after the tests passed. If the environment is running, it builds the image `favorites:<commit SHA>`, puts it on `favorites-staging` and waits for `/health`. If the environment is not running, the job ends green with the notice "Environment is not running, nothing deployed". Red tests never deploy.
+2. **Promote to production, by hand.** When staging looks good, run "Promote to production" (`gh workflow run promote.yml`). It sets `favorites-prod` to exactly the image that runs on staging, waits for `/health` and shows image and URL in the run summary. Nothing is rebuilt, so production only gets what ran on staging first. If the environment is not running, the run fails with a clear message.
+
+Start, stop, deploy and promote share one concurrency group (`azure-environment`): they never run at the same time, a new run waits for the running one. All Azure workflows run from `main` only, because Azure trusts only that branch.
+
+Apps scale to zero after a few idle minutes. The first request afterwards takes a few seconds longer (cold start).
+
+## Costs
+
+- **Permanent** (`rg-favorites-shared`: Terraform state, backups): a few cents per month.
+- **While the environment runs:** about 0.10-0.20 EUR per hour. The database and the registry are the main items (the registry is billed per day). The apps cost almost nothing while scaled to zero.
+- **Stopped:** the resource group is gone, nothing runs. The nightly stop makes sure a forgotten environment costs at most one evening.
+- A monthly budget (default 20 EUR, from `infra/bootstrap`) sends e-mails at 50 % and 100 %. It only warns; it does not stop anything.
+- GitHub-hosted runner minutes: a start or stop takes about 10-15 minutes of the 2000 free minutes per month.
 
 ## Configuration
 
