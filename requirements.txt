@@ -25,3 +25,8 @@ flask==3.1.3
 # already contains the PostgreSQL client library, so nothing has to be
 # compiled and no extra software is needed on Windows/macOS/Linux.
 psycopg[binary]==3.3.9
+
+# gunicorn: production web server. It runs the Flask app in the runtime
+# Docker image (see gunicorn.conf.py and the Dockerfile). Flask's built-in
+# server is only used for local development.
+gunicorn==27.0.1
