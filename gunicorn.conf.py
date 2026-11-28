@@ -34,3 +34,19 @@ workers = int(os.environ.get("WEB_CONCURRENCY", "2"))
 # everything printed there shows up in "docker compose logs" and in the
 # hosting provider's log view.
 accesslog = "-"
+
+# Load the app ONCE in the gunicorn "master" process, before it starts
+# ("forks") the worker processes. Without this, every worker would import
+# app.py and call create_app() on its own.
+#
+# Why it matters here: create_app() also calls create_table(), which runs
+# "CREATE TABLE IF NOT EXISTS" in the database. On a fresh, empty database,
+# several workers doing that at the same moment can collide (PostgreSQL may
+# report a duplicate-table error for the loser of the race). With
+# preload_app the statement runs exactly once, in the master.
+#
+# Forking after loading is safe for this app: it does not keep a database
+# connection open between requests - database.py opens a new connection
+# for each request - so the workers do not share a connection inherited
+# from the master.
+preload_app = True
