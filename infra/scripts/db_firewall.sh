@@ -26,8 +26,13 @@ action="${1:-}"
 case "$action" in
   open)
     # Ask an external service for the public IP address this runner uses.
-    # -f: fail on HTTP errors, -sS: silent but still show errors.
-    ip="$(curl -fsS https://api.ipify.org)"
+    # -f: fail on HTTP errors, -sS: silent but still show errors,
+    # --max-time: do not hang, --retry 2: try again on transient errors.
+    ip="$(curl -fsS --max-time 15 --retry 2 https://api.ipify.org)"
+    if [ -z "$ip" ]; then
+      echo "ERROR: could not determine the runner's public IP address" >&2
+      exit 1
+    fi
     echo "Opening database firewall for ${ip}"
     # "create" on an existing rule name updates it, so this is idempotent.
     # A single IP is a range whose start and end address are the same.
@@ -42,13 +47,15 @@ case "$action" in
   close)
     echo "Closing database firewall rule ${RULE_NAME}"
     # "close" must also succeed when the rule is already gone (for example
-    # when "open" failed before). So check first whether the rule exists.
-    # A failing command in an "if" condition does not trigger "set -e".
-    if ! az postgres flexible-server firewall-rule show \
+    # when "open" failed before). We LIST the rules and filter by name
+    # instead of using "show": a missing rule then gives an empty result,
+    # while a real error (expired login, network problem) fails loudly under
+    # "set -e" and never leaves the rule open silently.
+    existing="$(az postgres flexible-server firewall-rule list \
       --resource-group "$RESOURCE_GROUP" \
       --name "$PG_SERVER" \
-      --rule-name "$RULE_NAME" \
-      --output none 2>/dev/null; then
+      --query "[?name=='${RULE_NAME}'].name" --output tsv)"
+    if [ -z "$existing" ]; then
       echo "Rule ${RULE_NAME} does not exist, nothing to do"
       exit 0
     fi

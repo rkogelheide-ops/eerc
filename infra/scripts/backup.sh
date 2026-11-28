@@ -32,6 +32,7 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 work_dir="$(mktemp -d)"
 trap 'rm -rf "$work_dir"' EXIT
 
+# The name carries the time the dump STARTED (taken before pg_dump runs).
 blob_name="prod-$(date -u +%Y%m%dT%H%M%SZ).dump"
 dump_file="$work_dir/$blob_name"
 
@@ -71,14 +72,18 @@ echo "Backup uploaded"
 
 # From here on the backup is safe. Pruning old backups is only housekeeping,
 # so a failure there prints a warning and does NOT fail the script.
+# Careful: when a function is called before "||" (or in an "if" condition),
+# bash switches "set -e" OFF inside it. Errors would then NOT stop the
+# function, and it would return only the status of its last command. That is
+# why every step below ends with "|| return 1": each failure is explicit.
 prune_old_backups() {
   local names old old_name
   names="$(az storage blob list \
     --auth-mode login \
     --account-name "$TFSTATE_STORAGE_ACCOUNT" \
     --container-name backups \
-    --query "[].name" --output tsv)"
-  old="$(printf '%s\n' "$names" | python3 "$script_dir/backups.py" to-delete)"
+    --query "[].name" --output tsv)" || return 1
+  old="$(printf '%s\n' "$names" | python3 "$script_dir/backups.py" to-delete)" || return 1
   # Loop over the names, one per line.
   while IFS= read -r old_name; do
     [ -z "$old_name" ] && continue
@@ -88,11 +93,7 @@ prune_old_backups() {
       --account-name "$TFSTATE_STORAGE_ACCOUNT" \
       --container-name backups \
       --name "$old_name" \
-      --output none
+      --output none || return 1
   done <<< "$old"
 }
-# Running the function in a subshell "( ... )" inside an "if" means any error
-# in it (even with "set -e") only makes the condition false.
-if ! (prune_old_backups); then
-  echo "WARNING: could not delete old backups (the new backup is fine)" >&2
-fi
+prune_old_backups || echo "WARNING: could not delete old backups (the new backup is fine)" >&2

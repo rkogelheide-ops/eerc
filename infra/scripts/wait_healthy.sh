@@ -20,22 +20,23 @@ fi
 # Remove a trailing slash so we never build "//health".
 url="${url%/}"
 interval=10
-elapsed=0
+# SECONDS is a bash variable counting wall-clock seconds since the script
+# started, so time spent inside curl (--max-time) counts towards the timeout.
 
 while true; do
   # -o /dev/null: discard the body; -w '%{http_code}': print only the status.
-  # --max-time 10: a single request must not hang. "|| true": a failed
+  # --max-time 10: a single request must not hang. -sS 2>/dev/null: no output
+  # at all on errors (we print our own status line). "|| true": a failed
   # connection must not stop the script (set -e); the code is then "000".
   code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "${url}/health" 2>/dev/null || true)"
   if [ "$code" = "200" ]; then
     echo "${url}/health is healthy"
     exit 0
   fi
-  if [ "$elapsed" -ge "$timeout" ]; then
+  if [ "$SECONDS" -ge "$timeout" ]; then
     echo "ERROR: ${url}/health not healthy after ${timeout}s (last status: ${code})" >&2
     exit 1
   fi
-  echo "Waiting for ${url}/health (status: ${code}, ${elapsed}s of ${timeout}s)"
+  echo "Waiting for ${url}/health (status: ${code}, ${SECONDS}s of ${timeout}s)"
   sleep "$interval"
-  elapsed=$((elapsed + interval))
 done
