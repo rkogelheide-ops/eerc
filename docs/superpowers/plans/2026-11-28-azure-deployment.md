@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Project language English (code, comments, commit messages, docs); every new file thoroughly commented for a learner (see AGENTS.md and the existing files' style).
-- Region: on-demand environment `westeurope`, bootstrap `germanywestcentral` (Amendment 2026-11-28: PostgreSQL provisioning is restricted for this subscription in Germany West Central; user chose West Europe). Permanent resource group `rg-favorites-shared`, on-demand resource group `rg-favorites-env`.
+- Region: on-demand environment `swedencentral`, bootstrap `germanywestcentral` (Amendment 2026-11-28: PostgreSQL provisioning is restricted for this subscription in Germany West Central, and West Europe does not accept new customers ("RequestDisallowedByAzure", region not accepting new customers); user chose Sweden Central.) Permanent resource group `rg-favorites-shared`, on-demand resource group `rg-favorites-env`.
 - PostgreSQL version `17`, SKU `B_Standard_B1ms`, admin login `favorites_admin`, password from `random_password` (length 32, `special = false`, so it needs no URL encoding). Databases `favorites_staging`, `favorites_prod`. Every connection uses `sslmode=require`.
 - Apps `favorites-staging` (`APP_ENV=staging`) and `favorites-prod` (`APP_ENV=production`), container port `5000`, 0-1 replicas, readiness probe `GET /health`.
 - Image name `favorites:<full commit SHA>`.
@@ -268,7 +268,7 @@ Expected: four variables listed.
 
 **Files:**
 - Create: `infra/environment/versions.tf` (providers azurerm with `features { key_vault { purge_soft_delete_on_destroy = true } resource_group { prevent_deletion_if_contains_resources = false } }`, random; backend `azurerm` with key `environment.tfstate`, `use_azuread_auth = true`, `use_oidc = true` when run in CI; storage account via `-backend-config`)
-- Create: `infra/environment/variables.tf` (`location` default `"westeurope"`, `app_image` string default `""`)
+- Create: `infra/environment/variables.tf` (`location` default `"swedencentral"`, `app_image` string default `""`)
 - Create: `infra/environment/main.tf`, `infra/environment/apps.tf`, `infra/environment/outputs.tf`
 
 **Interfaces:**
