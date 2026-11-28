@@ -1,0 +1,157 @@
+# .github/workflows/promote.yml - "Promote to production" (button)
+#
+# Sets the production app to EXACTLY the image that runs on staging right
+# now. Nothing is built here: production only ever gets an image that was
+# deployed on staging first AND became ready there.
+#
+# Typical flow:
+#   push to main -> CI tests -> job "deploy-staging" puts the new image on
+#   staging -> you try it out on the staging URL -> run this workflow.
+#
+# Start it on GitHub: Actions -> "Promote to production" -> "Run workflow",
+# or from a terminal: gh workflow run promote.yml
+# See README "Deploy and promote".
+
+name: Promote to production
+
+# Started by hand. The button defaults to main, but "Use workflow from"
+# lets you pick another branch; Azure only trusts main, so the first step
+# refuses other branches.
+on:
+  workflow_dispatch:
+
+# Rights of the short-lived GitHub token:
+#   id-token: write  may request an OIDC token for the Azure sign-in
+#   contents: read   may read the repository (checkout)
+permissions:
+  id-token: write
+  contents: read
+
+# Only one workflow or job that changes Azure may run at a time.
+# cancel-in-progress: false = a RUNNING promotion is never cancelled by a
+# newer one. Careful: GitHub keeps at most ONE running and ONE pending
+# (waiting) entry per group; when another one is queued, the older PENDING
+# one is cancelled. Run it again if that happened.
+concurrency:
+  group: azure-environment
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # The scripts in infra/scripts read the resource group from here.
+    env:
+      RESOURCE_GROUP: rg-favorites-env
+
+    steps:
+      # Azure accepts the sign-in only from main. Fail early with a clear
+      # message. The step only runs (and fails) when the branch is NOT main.
+      - name: Make sure this runs on main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Started from ${GITHUB_REF}. Azure only trusts main: choose 'main' under 'Use workflow from'."
+          exit 1
+
+      # Needed for the scripts in infra/scripts.
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Sign in to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Unlike deploy and stop, "nothing to do" is an error here: you asked
+      # for a promotion and it cannot happen. "::error::" shows the message
+      # prominently on the run's page; "exit 1" makes the run red.
+      # Command results are assigned to variables first, so a failing az
+      # call stops the step ("bash -e") instead of being mistaken for "no".
+      - name: Check that the environment is running
+        run: |
+          exists="$(az group exists --name "$RESOURCE_GROUP")"
+          if [ "$exists" != "true" ]; then
+            echo "::error::Environment is not running. Run \"Start environment\" first."
+            exit 1
+          fi
+          apps="$(az containerapp list --resource-group "$RESOURCE_GROUP" \
+            --query "[?name=='favorites-staging' || name=='favorites-prod'].name" --output tsv)"
+          count="$(printf '%s\n' "$apps" | grep -c . || true)"
+          if [ "$count" != "2" ]; then
+            echo "::error::The apps do not exist (CI was not green at start?). Run \"Start environment\" again."
+            exit 1
+          fi
+
+      # Which image runs on staging? We take it from the newest READY
+      # revision (the one that actually serves traffic), not from the app's
+      # template: the template already shows a newer image while its
+      # revision is still starting, or after it failed.
+      # If staging has a newer revision that is not ready (yet), we stop:
+      # it is unclear which version you tested.
+      # The URL of the production app comes from its ingress (Azure's own
+      # record), so this workflow needs no Terraform. "$GITHUB_ENV" passes
+      # the values on to later steps.
+      - name: Read the staging image
+        run: |
+          latest="$(az containerapp show --name favorites-staging \
+            --resource-group "$RESOURCE_GROUP" \
+            --query properties.latestRevisionName --output tsv)"
+          ready="$(az containerapp show --name favorites-staging \
+            --resource-group "$RESOURCE_GROUP" \
+            --query properties.latestReadyRevisionName --output tsv)"
+          if [ -z "$ready" ] || [ "$latest" != "$ready" ]; then
+            {
+              echo "### Not promoted"
+              echo ""
+              echo "Staging has a newer revision that is not ready: \`${latest}\`"
+              echo "(ready: \`${ready:-none}\`). Wait for it, or fix the deployment, then promote again."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Staging revision ${latest} is not ready (ready: ${ready:-none}), nothing promoted"
+            exit 1
+          fi
+          image="$(az containerapp revision show --name favorites-staging \
+            --resource-group "$RESOURCE_GROUP" --revision "$ready" \
+            --query "properties.template.containers[0].image" --output tsv)"
+          if [ -z "$image" ]; then
+            echo "::error::Could not read the image of staging revision ${ready}"
+            exit 1
+          fi
+          fqdn="$(az containerapp show --name favorites-prod \
+            --resource-group "$RESOURCE_GROUP" \
+            --query properties.configuration.ingress.fqdn --output tsv)"
+          echo "Staging revision ${ready} runs ${image}"
+          {
+            echo "IMAGE=${image}"
+            echo "PROD_URL=https://${fqdn}"
+          } >> "$GITHUB_ENV"
+
+      # Put the same image on production. Azure starts a new revision and
+      # switches traffic once its readiness probe (GET /health) succeeds.
+      - name: Deploy to production
+        run: |
+          az containerapp update \
+            --name favorites-prod \
+            --resource-group "$RESOURCE_GROUP" \
+            --image "$IMAGE" \
+            --output none
+
+      # A healthy URL alone proves nothing: if the new revision never gets
+      # ready, Azure keeps serving the OLD one. So first wait until the
+      # newest revision is ready AND runs our image (fails after 5 minutes),
+      # then check /health (covers a cold start from zero replicas).
+      - name: Wait until production runs the new image
+        run: |
+          bash infra/scripts/wait_revision_ready.sh favorites-prod "$IMAGE" 300
+          bash infra/scripts/wait_healthy.sh "$PROD_URL" 300
+
+      - name: Write the result into the summary
+        run: |
+          {
+            echo "### Promoted to production"
+            echo ""
+            echo "- Image: \`${IMAGE}\`"
+            echo "- Production: ${PROD_URL}"
+          } >> "$GITHUB_STEP_SUMMARY"

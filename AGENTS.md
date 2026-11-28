@@ -9,7 +9,7 @@ Small web app for a list of favorite things: Flask backend (`app.py`), PostgreSQ
 - Project language is English: code, comments, commit messages and docs.
 - Reply to the user in the language they write in.
 - Configuration comes from environment variables (`APP_ENV`, `DATABASE_URL`, `HOST`, `PORT`). Do not hard-code environment-specific values.
-- Branches: `main` is stable, `staging` is for testing before release. Do not merge between them unless the user asks.
+- Branches: `main` is the trunk; work happens on feature branches merged into `main`. There is no `staging` branch; staging is an environment.
 
 ## Workflow: sync with GitHub
 
