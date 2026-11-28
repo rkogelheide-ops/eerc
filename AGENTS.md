@@ -22,7 +22,7 @@ The user works on this project from several devices. When the user says "sync", 
 
 2. **Commit local changes (if any)**
    - Review what changed: `git status --short`, `git diff`, `git diff --cached`.
-   - Never commit secrets or local data: `.env`, `*.db`, credentials, tokens, `.venv/`. They are in `.gitignore`. If such a file shows up anyway, leave it out and tell the user.
+   - Never commit secrets or local data: `.env`, `*.db`, `*.tfvars`, `*.tfstate` (Terraform variable files and state can contain secrets and IDs), credentials, tokens, `.venv/`. They are in `.gitignore`. If such a file shows up anyway, leave it out and tell the user.
    - Stage with `git add -A` (after the check above), then commit with a short English message in imperative mood that says what changed, e.g. `Add delete confirmation to item list`. One commit for the whole batch is fine.
 
 3. **Get the latest state**

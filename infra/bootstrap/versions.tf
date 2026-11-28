@@ -45,21 +45,35 @@ terraform {
     }
   }
 
-  # --- Remote state (activated in a second phase) ---------------------------
+  # --- Remote state in Azure (active) --------------------------------------
   #
   # Terraform remembers what it created in a "state file". It is the link
-  # between the code and the real resources, so it must not get lost.
+  # between the code and the real resources, so it must not get lost. This
+  # block tells Terraform to keep that file as the blob bootstrap.tfstate in
+  # the container "tfstate" of the shared storage account, not on your disk.
   #
-  # There is a chicken-and-egg problem: the storage account that should hold
-  # the state is created by this very stack. Therefore:
+  # History: there is a chicken-and-egg problem. The storage account that
+  # holds the state is created by this very stack, so the first apply could
+  # not store its state there. The block was therefore commented out for the
+  # first apply (state in the local, git-ignored terraform.tfstate) and the
+  # state was migrated into Azure on 2026-11-28. Since then the block is
+  # active.
   #
-  #   Phase 1: keep this block commented out. "terraform apply" stores the
-  #            state locally in terraform.tfstate (git-ignored) and creates
-  #            the storage account.
-  #   Phase 2: remove the "#" signs below, then run
-  #              terraform init -migrate-state -backend-config="storage_account_name=<name>"
-  #            Terraform asks whether to copy the local state into Azure;
-  #            answer "yes". Afterwards delete the local terraform.tfstate*.
+  # Current usage (any device), from infra/bootstrap:
+  #   $env:ARM_SUBSCRIPTION_ID = (az account show --query id -o tsv)
+  #   terraform init -backend-config="storage_account_name=<name>"
+  #   terraform plan / terraform apply
+  # <name> is the GitHub variable TFSTATE_STORAGE_ACCOUNT (or see
+  # "az storage account list -g rg-favorites-shared --query [].name").
+  #
+  # Brand-new subscription (the storage account does not exist yet):
+  #   1. Put "#" in front of every line of the backend block below, then
+  #      "terraform init" and "terraform apply" (state stays local).
+  #   2. Remove those "#" signs again, then run
+  #        terraform init -migrate-state -backend-config="storage_account_name=<name>"
+  #      Terraform asks whether to copy the local state into Azure; answer
+  #      "yes". Afterwards delete the local terraform.tfstate*.
+  # The README section "Azure setup" walks through these steps.
   #
   # The storage account name is NOT written here: it contains a random
   # suffix, and "-backend-config" lets us pass it on the command line.

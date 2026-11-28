@@ -165,10 +165,22 @@ resource "azurerm_storage_management_policy" "cleanup" {
   }
 }
 
-# A "CanNotDelete" lock protects the resource group and everything in it
-# (state and backups) from deletion, also from the GitHub Actions identity,
-# which has Contributor rights and could otherwise delete it. Changing and
-# reading is still allowed.
+# A "CanNotDelete" management lock on the resource group. It applies to
+# everyone, also to the GitHub Actions identity, which has Contributor rights.
+#
+# What it protects: "control-plane" deletes, i.e. deleting Azure resources
+# through Azure Resource Manager - the resource group itself, the storage
+# account and its containers (tfstate, backups). Changing and reading them
+# is still allowed.
+#
+# What it does NOT protect: "data-plane" operations on the blobs (files)
+# inside the containers. Deleting or overwriting a single blob, such as a
+# state file or a backup dump, still works under the lock - the stop
+# workflow itself deletes old backups this way (it keeps the newest 10).
+# Recovering a blob that was deleted or overwritten by mistake comes from
+# the storage account settings above instead: soft delete (deleted blobs
+# can be restored for 7 days) and versioning (previous versions are kept
+# for 30 days).
 #
 # To really remove the bootstrap stack you must remove the lock first:
 #   az lock delete --name lock-favorites-shared --resource-group rg-favorites-shared

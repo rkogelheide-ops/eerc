@@ -111,13 +111,17 @@ The last command must show your private pay-as-you-go subscription. If not, sele
 
 **2. Create the resources**
 
+This step is only for a brand-new subscription, where the storage account for the Terraform state does not exist yet. If the bootstrap was already applied (from any device), skip to "Running the bootstrap again (any device)" below.
+
+The `backend "azurerm"` block in `infra/bootstrap/versions.tf` is active: it tells Terraform to keep its state in the storage account that this very stack creates. For the first apply that account does not exist yet, so the state must stay local first. Put a `#` in front of every line of the `backend "azurerm" { ... }` block (the comment above the block explains why) and save. Do not commit this change.
+
 ```powershell
 cd infra\bootstrap
 Copy-Item terraform.tfvars.example terraform.tfvars
 notepad terraform.tfvars
 ```
 
-Replace `you@example.com` with your e-mail address for budget alerts and save. `terraform.tfvars` is git-ignored and never committed. Then:
+Replace `you@example.com` with your e-mail address for budget alerts and save. `terraform.tfvars` is git-ignored and never committed.
 
 The Azure provider needs to know the subscription. Pass it as an environment variable (valid for this terminal only, nothing is written to a file):
 
@@ -133,7 +137,7 @@ Check the plan, type `yes`. The first apply also registers the Azure services th
 
 Until now Terraform keeps its state in the local, git-ignored `terraform.tfstate`. Move it into the storage account, so that it is safe and GitHub Actions can use it:
 
-1. In `infra/bootstrap/versions.tf`, remove the `#` signs in front of the `backend "azurerm"` block.
+1. In `infra/bootstrap/versions.tf`, remove the `#` signs you added in step 2 in front of the `backend "azurerm"` block, so the file is unchanged again (`git status` shows nothing for it).
 2. Run (with the storage account name from `terraform output`; `ARM_SUBSCRIPTION_ID` must still be set in this terminal):
 
    ```powershell
@@ -145,6 +149,23 @@ Until now Terraform keeps its state in the local, git-ignored `terraform.tfstate
 5. Check: `az storage blob list --account-name <tfstate_storage_account> -c tfstate --auth-mode login --query "[].name"` lists `bootstrap.tfstate`.
 
    The new blob-data role can take a few minutes to become active. If `init -migrate-state` or `az storage blob list` fails with `403 AuthorizationPermissionMismatch`, wait a few minutes and retry.
+
+**Running the bootstrap again (any device)**
+
+Once the state is in Azure, every later run of the bootstrap (for example to change the budget) works from any device, with the `backend` block left as it is:
+
+```powershell
+cd infra\bootstrap
+$env:ARM_SUBSCRIPTION_ID = (az account show --query id -o tsv)   # after az login
+terraform init -backend-config="storage_account_name=<tfstate_storage_account>"
+terraform plan
+terraform apply
+```
+
+- Sign in first with `az login` (and check the subscription as in step 1).
+- `<tfstate_storage_account>` is the GitHub variable `TFSTATE_STORAGE_ACCOUNT` (`gh variable list`), or ask Azure: `az storage account list -g rg-favorites-shared --query "[].name" -o tsv`.
+- `terraform.tfvars` is git-ignored, so it does not travel with the repository: create it on each device again as in step 2 (`Copy-Item terraform.tfvars.example terraform.tfvars`, then enter your e-mail address). Without it, Terraform asks for the missing values.
+- A plain `terraform init` without `-backend-config` fails here, because the storage account name is missing.
 
 **4. Store the values as GitHub variables**
 
@@ -180,7 +201,7 @@ gh run watch                   # follow the run
 
 If the environment is already running with apps, the workflow changes nothing, so a second click cannot overwrite data. It shows the URLs and checks that both apps answer on `/health`; if one does not, the run is red.
 
-**Stop environment** (`.github/workflows/env-down.yml`) runs on the button and automatically every night at 21:00 UTC, with retries at 23:00 and 03:00 UTC in case GitHub cancelled or dropped the earlier run. It backs up the production database to the storage account (container `backups`, `prod-<timestamp>.dump`, the newest 10 are kept) and then deletes the whole resource group. If the backup fails, nothing is deleted: the run is red, the summary says "Backup failed, nothing was deleted", GitHub sends an e-mail, and the environment stays up so no data is lost. If the production app does not exist (a start that stopped early), there is no new data: the summary says "No production app, nothing to back up" and the environment is deleted without a backup, so the newest good backup stays the newest. If the environment is not running, the run is green with "Nothing to stop".
+**Stop environment** (`.github/workflows/env-down.yml`) runs on the button and automatically every night at 21:00, 23:00 and 03:00 UTC. Each of these runs stops ANY environment that is still running at that time (with a backup first), not only one an earlier run missed: a session started after 21:00 UTC is stopped at 23:00 UTC, one started after 23:00 UTC at 03:00 UTC. The later runs also catch a run that GitHub cancelled or dropped. A stop takes about 25-30 minutes (deleting the Container Apps environment is the slow part). It backs up the production database to the storage account (container `backups`, `prod-<timestamp>.dump`, the newest 10 are kept) and then deletes the whole resource group. If the backup fails, nothing is deleted: the run is red, the summary says "Backup failed, nothing was deleted", GitHub sends an e-mail, and the environment stays up so no data is lost. If the production app does not exist (a start that stopped early), there is no new data: the summary says "No production app, nothing to back up" and the environment is deleted without a backup, so the newest good backup stays the newest. If the environment is not running, the run is green with "Nothing to stop".
 
 The database only lets the runner in for the backup and restore steps: the workflows add a firewall rule for the runner's IP address and remove it again, also when a step failed.
 
@@ -191,7 +212,7 @@ Staging and production are two apps in the environment, not branches. Code reach
 1. **Deploy to staging, automatically.** On every push to `main`, the CI job `deploy-staging` runs after the tests passed. If the environment is running, it builds the image `favorites:<commit SHA>`, puts it on `favorites-staging`, waits until the new revision is ready and runs that image (if it never gets ready, Azure keeps serving the old one, so `/health` alone would not tell), and then checks `/health`. If the environment is not running, the job ends green with the notice "Environment is not running, nothing deployed". Red tests never deploy.
 2. **Promote to production, by hand.** When staging looks good, run "Promote to production" (`gh workflow run promote.yml`). It sets `favorites-prod` to exactly the image of staging's newest ready revision, waits until production's new revision is ready with that image, checks `/health` and shows image and URL in the run summary. Nothing is rebuilt, so production only gets what ran on staging first. If staging has a newer revision that is not ready, or the environment is not running, the run fails with a clear message.
 
-Start, stop, deploy and promote share one concurrency group (`azure-environment`), so they never run at the same time. A running workflow is never cancelled by a newer one. But GitHub keeps only one running and one waiting run per group: if a third one is queued, the older waiting run is cancelled (it shows as "cancelled"). Start it again in that case; the nightly stop has retries for this. All Azure workflows run from `main` only, because Azure trusts only that branch; started from another branch, they fail at once with a clear message.
+Start, stop, deploy and promote share one concurrency group (`azure-environment`), so they never run at the same time. A running workflow is never cancelled by a newer one. But GitHub keeps only one running and one waiting run per group: if a third one is queued, the older waiting run is cancelled (it shows as "cancelled"). Start it again in that case; the nightly stop runs three times for this. All Azure workflows run from `main` only, because Azure trusts only that branch; started from another branch, they fail at once with a clear message.
 
 Apps scale to zero after a few idle minutes. The first request afterwards takes a few seconds longer (cold start).
 
@@ -199,9 +220,9 @@ Apps scale to zero after a few idle minutes. The first request afterwards takes 
 
 - **Permanent** (`rg-favorites-shared`: Terraform state, backups): a few cents per month.
 - **While the environment runs:** about 0.10-0.20 EUR per hour. The database and the registry are the main items (the registry is billed per day). The apps cost almost nothing while scaled to zero.
-- **Stopped:** the resource group is gone, nothing runs. The nightly stop makes sure a forgotten environment costs at most one evening.
+- **Stopped:** the resource group is gone, nothing runs. The nightly stop makes sure a forgotten environment costs at most one evening, as long as its backup succeeds. If the backup fails, the stop is red and the environment keeps running (and costing) until you fix the problem and stop it again; GitHub sends you an e-mail about the red run.
 - A monthly budget (default 20 EUR, from `infra/bootstrap`) sends e-mails at 50 % and 100 %. It only warns; it does not stop anything.
-- GitHub-hosted runner minutes: a start or stop takes about 10-15 minutes of the 2000 free minutes per month.
+- GitHub-hosted runner minutes: a start takes about 10-15 minutes, a stop about 25-30 minutes, of the 2000 free minutes per month.
 
 ## Configuration
 
@@ -213,6 +234,7 @@ All settings come from environment variables, so the same code runs in every env
 | `DATABASE_URL` | none, required | PostgreSQL connection string, `postgresql://user:password@host:port/database`. Use a separate database per environment. |
 | `HOST` | `127.0.0.1` | Interface the server listens on. |
 | `PORT` | `5000` | Port the server listens on. |
+| `WEB_CONCURRENCY` | `2` | Number of gunicorn worker processes in the container image (see `gunicorn.conf.py`). Not used by the local dev server (`python app.py`). |
 
 The data lives in the PostgreSQL server, not in Git, so each machine and environment has its own data.
 
@@ -250,4 +272,4 @@ The data lives in the PostgreSQL server, not in Git, so each machine and environ
 |---|---|
 | `main` | The only long-lived branch (trunk): always stable code |
 
-Work happens on short-lived feature branches that are merged into `main` via a pull request. There is no `staging` branch: staging and production will be environments, not branches.
+Work happens on short-lived feature branches that are merged into `main` via a pull request. There is no `staging` branch: staging and production are environments, not branches.
