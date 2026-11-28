@@ -57,12 +57,15 @@ for database in favorites_prod favorites_staging; do
   echo "Restoring into ${database}"
   # "-v ...:ro" mounts the dump read-only into the container.
   # --clean --if-exists drops existing objects first (harmless notices such
-  # as "does not exist" may appear); --no-owner ignores the original owner.
-  # Only the exit code of pg_restore counts: non-zero is a real error and,
-  # because of "set -e", stops this script.
+  # as "does not exist" may appear).
+  # Azure's admin user is NOT a superuser, so some statements in the dump
+  # would fail with "must be owner": --no-owner skips ownership changes,
+  # --no-acl (same as --no-privileges) skips GRANT/REVOKE, and --no-comments
+  # skips COMMENT ON (e.g. on the extension plpgsql). Real errors stay fatal:
+  # pg_restore's exit code decides and, because of "set -e", stops the script.
   docker run --rm -e PGPASSWORD -e PGSSLMODE=require \
     -v "$work_dir/backup.dump:/backup.dump:ro" postgres:17 \
-    pg_restore --clean --if-exists --no-owner \
+    pg_restore --clean --if-exists --no-owner --no-acl --no-comments \
       -h "$PG_FQDN" -U favorites_admin -d "$database" /backup.dump
 done
 echo "Restore finished"
