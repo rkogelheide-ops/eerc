@@ -43,8 +43,12 @@ provider "time" {}
 # Data sources and random values
 # ---------------------------------------------------------------------------
 
-# Who is running Terraform: locally you, in GitHub Actions the pipeline's
-# service principal. Its object_id is needed for the role assignment below.
+# Who is running Terraform. This stack is meant to be applied by the
+# pipeline's service principal (GitHub Actions). The Secrets Officer
+# assignment below hard-codes principal_type = "ServicePrincipal", and the
+# bootstrap's ABAC condition only allows ServicePrincipal targets, so a local
+# apply as a user is not supported. Its object_id is needed for that role
+# assignment.
 data "azurerm_client_config" "current" {}
 
 # Registry and key vault names must be globally unique. A random suffix
@@ -163,7 +167,7 @@ resource "azurerm_postgresql_flexible_server" "env" {
   resource_group_name = azurerm_resource_group.env.name
   location            = azurerm_resource_group.env.location
 
-  version                = "16"
+  version                = "17"
   administrator_login    = "favorites_admin"
   administrator_password = random_password.postgres_admin.result
 
@@ -183,7 +187,10 @@ resource "azurerm_postgresql_flexible_server" "env" {
 }
 
 # 0.0.0.0 - 0.0.0.0 is Azure's special value for "allow other Azure
-# services", which includes the container apps. Everything else is blocked.
+# services", which includes the container apps. Note: it allows ANY Azure-
+# hosted IP, including other customers' services. The real protection is the
+# generated 32-character password and the required TLS; a private network is
+# a planned later step. Everything outside Azure is blocked.
 resource "azurerm_postgresql_flexible_server_firewall_rule" "azure_services" {
   name             = "AllowAzureServices"
   server_id        = azurerm_postgresql_flexible_server.env.id

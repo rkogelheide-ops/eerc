@@ -25,7 +25,7 @@ terraform {
     # (used to wait for role assignments to take effect, see main.tf)
     time = {
       source  = "hashicorp/time"
-      version = "~> 0.13"
+      version = "~> 0.14"
     }
   }
 

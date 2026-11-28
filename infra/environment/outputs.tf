@@ -33,10 +33,10 @@ output "postgres_fqdn" {
 # null while the apps do not exist (app_image is empty).
 output "staging_url" {
   description = "HTTPS URL of the staging app, or null without apps."
-  value       = try("https://${azurerm_container_app.app["staging"].ingress[0].fqdn}", null)
+  value       = length(azurerm_container_app.app) > 0 ? "https://${azurerm_container_app.app["staging"].ingress[0].fqdn}" : null
 }
 
 output "prod_url" {
   description = "HTTPS URL of the prod app, or null without apps."
-  value       = try("https://${azurerm_container_app.app["prod"].ingress[0].fqdn}", null)
+  value       = length(azurerm_container_app.app) > 0 ? "https://${azurerm_container_app.app["prod"].ingress[0].fqdn}" : null
 }
