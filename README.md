@@ -127,7 +127,7 @@ terraform init
 terraform apply
 ```
 
-Check the plan, type `yes`. If the apply fails with `PrincipalNotFound`, the new identity has not finished replicating inside Azure yet: wait a minute and run `terraform apply` again. Afterwards `terraform output` shows `client_id`, `tenant_id`, `subscription_id`, `tfstate_storage_account` and `backup_container`. These are identifiers, not secrets.
+Check the plan, type `yes`. The first apply also registers the Azure services the project uses (resource providers such as `Microsoft.Storage`), which can take a few minutes. If it fails with `MissingSubscriptionRegistration`, wait a minute and run `terraform apply` again. If the apply fails with `PrincipalNotFound`, the new identity has not finished replicating inside Azure yet: wait a minute and run `terraform apply` again. Afterwards `terraform output` shows `client_id`, `tenant_id`, `subscription_id`, `tfstate_storage_account` and `backup_container`. These are identifiers, not secrets.
 
 **3. Move the state into Azure**
 
