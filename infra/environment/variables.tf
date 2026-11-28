@@ -2,15 +2,21 @@
 #
 # See infra/bootstrap/variables.tf for a short explanation of variables.
 
-# West Europe on purpose: for this subscription, PostgreSQL Flexible Server
-# provisioning is restricted in germanywestcentral ("Provisioning is
-# restricted in this region"). West Europe keeps the data in the EU. Only the
-# on-demand environment lives here; the permanent bootstrap resources (state
-# and backups) stay in Germany West Central.
+# Sweden Central on purpose. Regions can be closed to a subscription:
+#   - germanywestcentral: PostgreSQL Flexible Server provisioning is
+#     restricted for this subscription.
+#   - westeurope: "RequestDisallowedByAzure ... not accepting new customers".
+#   - swedencentral: open, recommended by Microsoft for new customers, offers
+#     PostgreSQL 17 and keeps the data in the EU.
+# Note: "az postgres flexible-server list-skus --location <region>" shows the
+# first restriction but NOT the "not accepting new customers" block; only
+# really creating a resource reveals that one.
+# Only the on-demand environment lives here; the permanent bootstrap
+# resources (state and backups) stay in Germany West Central.
 variable "location" {
   description = "Azure region for all resources of the environment."
   type        = string
-  default     = "westeurope"
+  default     = "swedencentral"
 }
 
 # The workflows apply this stack twice per start:
