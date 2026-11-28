@@ -96,7 +96,8 @@ Run the commands in PowerShell.
 **1. Install the tools and sign in**
 
 ```powershell
-winget install Microsoft.AzureCLI Hashicorp.Terraform
+winget install Microsoft.AzureCLI
+winget install --id Hashicorp.Terraform --exact --version 1.17.2
 ```
 
 Open a NEW terminal (so the tools are on the `PATH`), then:
@@ -106,7 +107,7 @@ az login
 az account show --query name
 ```
 
-The last command must show your private pay-as-you-go subscription. If not, select it with `az account set --subscription "<name>"`. Terraform version check: `terraform version` should show `1.17` or newer (below 2.0).
+The last command must show your private pay-as-you-go subscription. If not, select it with `az account set --subscription "<name>"`. Check with `terraform version`: it must show `1.17.2`, the version used everywhere (also in GitHub Actions).
 
 **2. Create the resources**
 
@@ -118,19 +119,22 @@ notepad terraform.tfvars
 
 Replace `you@example.com` with your e-mail address for budget alerts and save. `terraform.tfvars` is git-ignored and never committed. Then:
 
+The Azure provider needs to know the subscription. Pass it as an environment variable (valid for this terminal only, nothing is written to a file):
+
 ```powershell
+$env:ARM_SUBSCRIPTION_ID = (az account show --query id -o tsv)
 terraform init
 terraform apply
 ```
 
-Check the plan, type `yes`. Afterwards `terraform output` shows `client_id`, `tenant_id`, `subscription_id`, `tfstate_storage_account` and `backup_container`. These are identifiers, not secrets.
+Check the plan, type `yes`. If the apply fails with `PrincipalNotFound`, the new identity has not finished replicating inside Azure yet: wait a minute and run `terraform apply` again. Afterwards `terraform output` shows `client_id`, `tenant_id`, `subscription_id`, `tfstate_storage_account` and `backup_container`. These are identifiers, not secrets.
 
 **3. Move the state into Azure**
 
 Until now Terraform keeps its state in the local, git-ignored `terraform.tfstate`. Move it into the storage account, so that it is safe and GitHub Actions can use it:
 
 1. In `infra/bootstrap/versions.tf`, remove the `#` signs in front of the `backend "azurerm"` block.
-2. Run (with the storage account name from `terraform output`):
+2. Run (with the storage account name from `terraform output`; `ARM_SUBSCRIPTION_ID` must still be set in this terminal):
 
    ```powershell
    terraform init -migrate-state -backend-config="storage_account_name=<tfstate_storage_account>"
@@ -139,6 +143,8 @@ Until now Terraform keeps its state in the local, git-ignored `terraform.tfstate
 3. Answer `yes` when Terraform asks whether to copy the state.
 4. Delete the local leftovers: `Remove-Item terraform.tfstate*`
 5. Check: `az storage blob list --account-name <tfstate_storage_account> -c tfstate --auth-mode login --query "[].name"` lists `bootstrap.tfstate`.
+
+   The new blob-data role can take a few minutes to become active. If `init -migrate-state` or `az storage blob list` fails with `403 AuthorizationPermissionMismatch`, wait a few minutes and retry.
 
 **4. Store the values as GitHub variables**
 

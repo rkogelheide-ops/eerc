@@ -15,8 +15,9 @@
 
 terraform {
   # Terraform CLI version this code was written and checked with. "~> 1.17"
-  # means: 1.17 or newer, but below 2.0. CI (GitHub Actions) must use the
-  # same CLI version as your laptop, so everyone gets the same result.
+  # means: 1.17 or newer, but below 2.0. The version used everywhere (your
+  # laptop and GitHub Actions) is exactly 1.17.2, so everyone gets the same
+  # result.
   required_version = "~> 1.17"
 
   # Providers are plugins that teach Terraform how to talk to a service.
