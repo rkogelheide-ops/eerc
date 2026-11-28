@@ -33,7 +33,15 @@ import sys
 #   \.dump     the literal text ".dump" (the dot is escaped with a backslash)
 #   $          the name must end here
 # So "prod-latest.dump" or "readme.txt" do NOT match.
-BACKUP_PATTERN = re.compile(r"^prod-\d{8}T\d{6}Z\.dump$")
+#
+# re.ASCII: in Python, \d normally matches ANY Unicode digit, for example
+# the Arabic-Indic digit three (U+0663) as well. With re.ASCII it matches
+# only the ten digits 0-9, which is what a timestamp consists of.
+#
+# Note on "$": in Python it also matches just before a final line break
+# ("...dump" followed by a newline). That does no harm here because every
+# name is stripped (spaces and line breaks removed) before it is matched.
+BACKUP_PATTERN = re.compile(r"^prod-\d{8}T\d{6}Z\.dump$", re.ASCII)
 
 
 def _backups_only(names: list[str]) -> list[str]:
@@ -57,6 +65,13 @@ def latest_backup(names: list[str]) -> str | None:
 def backups_to_delete(names: list[str], keep: int = 10) -> list[str]:
     # The backups that are older than the newest `keep` ones, oldest first.
     # Non-backup files are never included in the result.
+    #
+    # keep must be at least 1: keep=0 (or a negative number) would mark
+    # EVERY backup for deletion, including the newest one that the next
+    # start restores from. "raise ValueError" stops with an error instead
+    # of silently deleting everything.
+    if keep < 1:
+        raise ValueError(f"keep must be at least 1, got {keep}")
     backups = _backups_only(names)
     # How many of the oldest backups are too many. If that is zero or less,
     # there is nothing to delete.

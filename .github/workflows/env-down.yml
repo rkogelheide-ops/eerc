@@ -36,9 +36,13 @@ on:
   schedule:
     # 21:00 UTC (22:00 in German winter time, 23:00 in summer time).
     - cron: "0 21 * * *"
-    # Retries at 23:00 and 03:00 UTC, in case an earlier run was cancelled
-    # (see "concurrency" below) or dropped by GitHub. Stopping is safe to
-    # repeat: if the environment is already gone, the run just says
+    # Two more runs at 23:00 and 03:00 UTC. Each of them is a full stop:
+    # it stops ANY environment that is still running at that time (with a
+    # backup first), not only one that an earlier run missed. So a session
+    # started after 21:00 UTC is stopped at 23:00 UTC, and one started after
+    # 23:00 UTC at 03:00 UTC. They also catch an earlier run that was
+    # cancelled (see "concurrency" below) or dropped by GitHub. Stopping is
+    # safe to repeat: if the environment is already gone, the run just says
     # "Nothing to stop".
     - cron: "0 23 * * *"
     - cron: "0 3 * * *"
@@ -78,6 +82,7 @@ jobs:
       # Azure accepts the sign-in only from main. Fail early with a clear
       # message. The step only runs (and fails) when the branch is NOT main.
       - name: Make sure this runs on main
+        id: branch
         if: github.ref != 'refs/heads/main'
         run: |
           echo "::error::Started from ${GITHUB_REF}. Azure only trusts main: choose 'main' under 'Use workflow from'."
@@ -129,6 +134,7 @@ jobs:
 
       # Connect to the remote state (needed for the names and the destroy).
       - name: Terraform init
+        id: init
         if: steps.check.outputs.exists == 'true'
         run: >-
           terraform -chdir=infra/environment init -input=false
@@ -196,20 +202,37 @@ jobs:
 
       # The important rule: with a production app, destroy ONLY after a
       # successful backup. Without one, destroy directly (see the top).
-      # An "if:" without always()/failure() also requires that every earlier
-      # step succeeded, so a failed backup (or a failed firewall close)
-      # skips this step and the environment stays up. Fix the problem and
-      # run "Stop environment" again.
+      #
+      # Normally an "if:" also requires that every earlier step succeeded.
+      # Here "!cancelled()" switches that off on purpose, and the condition
+      # names the steps that really matter instead:
+      #   - the environment exists and Terraform init worked (destroy needs
+      #     the state),
+      #   - there is no production app, OR the backup succeeded. A failed or
+      #     skipped backup (outcome "failure" or "skipped") never leads to a
+      #     destroy, so no data is lost.
+      # What is deliberately NOT required: that closing the firewall worked.
+      # Destroy deletes the database server together with all its firewall
+      # rules anyway, and keeping the environment up because of a leftover
+      # rule would only cost money. The run is still red in that case (the
+      # close step failed), so you notice it.
+      # "!cancelled()": if the run is cancelled (by hand) before this step,
+      # the destroy does not start.
       # app_image="" matches the variable used at start; destroy removes
       # everything in the state anyway.
       - name: Destroy the environment
+        id: destroy
         if: >-
+          !cancelled() &&
           steps.check.outputs.exists == 'true' &&
+          steps.init.outcome == 'success' &&
           (steps.check.outputs.has_prod == 'false' || steps.backup.outcome == 'success')
         run: terraform -chdir=infra/environment destroy -input=false -auto-approve -var app_image=""
 
+      # Runs whenever the destroy worked, even if an earlier, unimportant
+      # step (closing the firewall) failed.
       - name: Write the result into the summary
-        if: steps.check.outputs.exists == 'true'
+        if: ${{ !cancelled() && steps.destroy.outcome == 'success' }}
         env:
           HAS_PROD: ${{ steps.check.outputs.has_prod }}
         run: |
@@ -226,19 +249,36 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       # failure(): runs only when an earlier step failed. Tell the reader
-      # on the run's page what state Azure is in now.
+      # on the run's page what state Azure is in now - above all, whether
+      # anything was deleted. "outcome" is success, failure, skipped (the
+      # step did not run) or "" (the step was never reached).
       - name: Write the failure into the summary
         if: failure()
         env:
+          BRANCH_OUTCOME: ${{ steps.branch.outcome }}
           BACKUP_OUTCOME: ${{ steps.backup.outcome }}
+          DESTROY_OUTCOME: ${{ steps.destroy.outcome }}
         run: |
           {
             echo "### Stop failed"
             echo ""
-            if [ "$BACKUP_OUTCOME" = "failure" ]; then
+            if [ "$BRANCH_OUTCOME" = "failure" ]; then
+              # The branch guard failed: no Azure step ran at all.
+              echo "Started from a branch other than main. No Azure step ran, nothing was changed."
+              echo "Run \"Stop environment\" again from main."
+            elif [ "$DESTROY_OUTCOME" = "success" ]; then
+              # Only a step that does not matter for the result failed
+              # (closing the firewall); the server and its rules are gone.
+              echo "The environment was deleted, but another step failed (see the log)."
+              echo "Nothing is left running; \"Start environment\" restores the newest backup."
+            elif [ "$DESTROY_OUTCOME" = "failure" ]; then
+              echo "Destroy failed part-way: some resources may already be deleted, others may still be running (and cost money)."
+              echo "Check the run and run \"Stop environment\" again."
+            elif [ "$BACKUP_OUTCOME" = "failure" ]; then
               echo "Backup failed, nothing was deleted — the environment is still running."
+              echo "Fix the problem and run \"Stop environment\" again."
             else
-              echo "See the failed step in the log. The environment may still be (partly) running."
+              echo "Nothing was deleted — the environment is still running (if it was running before)."
+              echo "See the failed step in the log, fix the problem and run \"Stop environment\" again."
             fi
-            echo "Fix the problem and run \"Stop environment\" again."
           } >> "$GITHUB_STEP_SUMMARY"

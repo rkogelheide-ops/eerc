@@ -35,3 +35,9 @@ def test_bind_defaults_match_app_py(monkeypatch):
 def test_workers_default_and_override(monkeypatch):
     assert load(monkeypatch)["workers"] == 2
     assert load(monkeypatch, WEB_CONCURRENCY="4")["workers"] == 4
+
+
+def test_preload_app_is_on(monkeypatch):
+    # create_app() (and with it create_table()) must run once in the master,
+    # not in every worker at the same time (see gunicorn.conf.py).
+    assert load(monkeypatch)["preload_app"] is True

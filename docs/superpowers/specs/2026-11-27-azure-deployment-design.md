@@ -1,7 +1,7 @@
 # Azure infrastructure and deployment - design
 
 Date: 2026-11-27
-Status: approved 2026-11-28 (budget default: 20 EUR/month)
+Status: implemented 2026-11-28 (approved 2026-11-28; budget default: 20 EUR/month)
 
 ## Intent
 
@@ -127,7 +127,7 @@ All workflows that touch Azure share one concurrency group, so start, stop, depl
 
 - Permanent: storage account, a few cents per month.
 - While running: about 0.10-0.20 EUR per hour (database and registry are the main items; the registry is billed per day).
-- Starting takes about 10-15 minutes (mostly the database server), stopping about 5-10.
+- Starting takes about 10-15 minutes (mostly the database server), stopping about 5-10. (Amendment 2026-11-28: measured live) Starting takes about 8-15 minutes, stopping about 25-30 minutes; deleting the Container Apps environment is the slow part of the stop.
 
 ## Known limitations
 

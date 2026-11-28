@@ -26,6 +26,14 @@ on:
   push:
   pull_request:
 
+# Rights of the short-lived GitHub token (GITHUB_TOKEN) for every job in
+# this workflow: read the repository, nothing else. This is the principle of
+# "least privilege": a job only gets the rights it needs. A job that needs
+# more declares its own "permissions:" block, which replaces this one for
+# that job (deploy-staging below adds id-token: write for the Azure sign-in).
+permissions:
+  contents: read
+
 jobs:
   test:
     # Run on a GitHub-hosted runner: a fresh Ubuntu machine, the latest
@@ -53,10 +61,23 @@ jobs:
       # -T                no interactive terminal: in CI nobody types into
       #                   the container, and without a real terminal attached
       #                   Docker could otherwise complain. Output is the same.
+      # -e PYTEST_ADDOPTS  hand the variable PYTEST_ADDOPTS (set under "env:"
+      #                   below) into the container. compose.yaml does not
+      #                   pass it on by itself; "-e NAME" without a value
+      #                   copies it from this step's environment.
       # If a test fails, pytest exits with a non-zero code, this step fails,
       # and GitHub marks the whole run red.
       - name: Run all tests
-        run: docker compose -p favorites-ci --profile test run --rm --build -T test
+        # PYTEST_ADDOPTS: extra pytest options, read by pytest itself.
+        # "-p no:cacheprovider" switches off pytest's cache folder
+        # (.pytest_cache). The test container mounts the checkout (".:/app"),
+        # and on the runner that folder belongs to the runner's user, not to
+        # "appuser" inside the container. pytest could not write its cache
+        # there and printed a warning on every run. CI does not need the
+        # cache (it only helps when re-running failed tests locally).
+        env:
+          PYTEST_ADDOPTS: -p no:cacheprovider
+        run: docker compose -p favorites-ci --profile test run --rm --build -T -e PYTEST_ADDOPTS test
 
       # Step 3: clean up - stop and remove CI's containers and volumes.
       # "if: always()" runs this step even when the tests failed; without

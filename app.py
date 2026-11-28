@@ -143,8 +143,11 @@ def remove_item(item_id):
 def create_app():
     """Build and return the Flask app.
 
-    Called once when the server starts ("python app.py", see below), and
-    by the tests, which call it after they have chosen the database.
+    Called once per server process: by the local development server
+    ("python app.py", see below), and in the container image by gunicorn
+    ("app:create_app()"). With preload_app = True in gunicorn.conf.py that
+    is once in the gunicorn master process, before it starts the workers.
+    The tests call it too, after they have chosen the database.
     """
     # Create the Flask app.
     # __name__ is the name of this module. Flask uses it to find files that
@@ -179,6 +182,7 @@ if __name__ == "__main__":
         # be on outside development.
         debug=(APP_ENV == "development"),  # never run debug mode outside development
     )
-    # Note: app.run() starts Flask's built-in development server. For real
-    # production use, a dedicated WSGI server (e.g. waitress or gunicorn)
-    # is recommended instead.
+    # Note: app.run() starts Flask's built-in development server. That is
+    # what "python app.py" uses for local development. The container image
+    # (Dockerfile, also in Azure) does not run this block: it starts the
+    # production server gunicorn instead (see gunicorn.conf.py).
