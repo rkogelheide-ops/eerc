@@ -23,6 +23,33 @@ provider "azurerm" {
   # switch key access off below (shared_access_key_enabled = false).
   storage_use_azuread = true
 
+  # Resource providers: every Azure service (storage, databases, ...) is
+  # offered by a "resource provider" with a namespace such as
+  # Microsoft.Storage. A brand-new subscription has most of them
+  # unregistered, and creating a resource of an unregistered namespace fails
+  # with "MissingSubscriptionRegistration". Registering is a one-time,
+  # per-subscription step that needs higher rights than the pipeline should
+  # have, so it happens HERE, once, with your own login. The provider checks
+  # the list on every apply and registers only what is still missing, so
+  # repeated applies are harmless (and it works on a fresh subscription too).
+  #
+  # "none" turns off the provider's built-in default list; only the
+  # namespaces below are registered:
+  #   Microsoft.Storage, Microsoft.Consumption  - used by this stack
+  #   the other six                             - used by the on-demand
+  #                                               environment stack
+  resource_provider_registrations = "none"
+  resource_providers_to_register = [
+    "Microsoft.Storage",
+    "Microsoft.Consumption",
+    "Microsoft.App",
+    "Microsoft.OperationalInsights",
+    "Microsoft.DBforPostgreSQL",
+    "Microsoft.KeyVault",
+    "Microsoft.ContainerRegistry",
+    "Microsoft.ManagedIdentity",
+  ]
+
   # No subscription_id here on purpose: since azurerm 4.x the provider needs
   # to know the subscription at plan/apply time, but IDs do not belong in Git.
   # Pass it through the environment instead (PowerShell, see README):
