@@ -1,7 +1,7 @@
 # Azure infrastructure and deployment - design
 
 Date: 2026-11-27
-Status: approved 2026-11-28 (budget default: 20 EUR/month)
+Status: implemented 2026-11-28 (approved 2026-11-28; budget default: 20 EUR/month)
 
 ## Intent
 
