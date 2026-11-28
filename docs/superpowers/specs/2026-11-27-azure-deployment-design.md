@@ -47,7 +47,7 @@ The user works with Azure professionally and knows the trunk-based flow: feature
 - Private Azure pay-as-you-go subscription of the user (not the employer's).
 - Private GitHub repository on the free plan (no Environments, 2000 free Actions minutes per month).
 - The user works from several devices; nothing may depend on files that exist only on one laptop.
-- Region: **Germany West Central** (data in Germany, all needed services available).
+- Region: on-demand environment in **West Europe** (`westeurope`, data stays in the EU), bootstrap (state and backups) in **Germany West Central**. (Amendment 2026-11-28: PostgreSQL provisioning is restricted for this subscription in Germany West Central; user chose West Europe.)
 
 ## Approaches considered
 

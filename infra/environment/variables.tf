@@ -2,10 +2,15 @@
 #
 # See infra/bootstrap/variables.tf for a short explanation of variables.
 
+# West Europe on purpose: for this subscription, PostgreSQL Flexible Server
+# provisioning is restricted in germanywestcentral ("Provisioning is
+# restricted in this region"). West Europe keeps the data in the EU. Only the
+# on-demand environment lives here; the permanent bootstrap resources (state
+# and backups) stay in Germany West Central.
 variable "location" {
   description = "Azure region for all resources of the environment."
   type        = string
-  default     = "germanywestcentral"
+  default     = "westeurope"
 }
 
 # The workflows apply this stack twice per start:
