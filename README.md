@@ -87,6 +87,73 @@ On every push and pull request, GitHub Actions runs all tests (`.github/workflow
 
 The pipeline runs on GitHub-hosted runners (`ubuntu-latest`): GitHub starts a fresh Ubuntu machine with Docker for every run and throws it away afterwards. Private repositories get 2000 free minutes per month. There is nothing to install or start. (The earlier self-hosted runner on the laptop was removed; the folder `C:\actions-runner` can be deleted.)
 
+## Azure setup (once)
+
+The folder `infra/bootstrap` contains a Terraform stack with the permanent Azure resources: a resource group `rg-favorites-shared` with a storage account (Terraform state and database backups), an identity for GitHub Actions (passwordless sign-in via OIDC) and a monthly budget with e-mail alerts. You apply it once from your laptop. All files in `infra/` are commented for learning.
+
+Run the commands in PowerShell.
+
+**1. Install the tools and sign in**
+
+```powershell
+winget install Microsoft.AzureCLI Hashicorp.Terraform
+```
+
+Open a NEW terminal (so the tools are on the `PATH`), then:
+
+```powershell
+az login
+az account show --query name
+```
+
+The last command must show your private pay-as-you-go subscription. If not, select it with `az account set --subscription "<name>"`. Terraform version check: `terraform version` should show `1.17` or newer (below 2.0).
+
+**2. Create the resources**
+
+```powershell
+cd infra\bootstrap
+Copy-Item terraform.tfvars.example terraform.tfvars
+notepad terraform.tfvars
+```
+
+Replace `you@example.com` with your e-mail address for budget alerts and save. `terraform.tfvars` is git-ignored and never committed. Then:
+
+```powershell
+terraform init
+terraform apply
+```
+
+Check the plan, type `yes`. Afterwards `terraform output` shows `client_id`, `tenant_id`, `subscription_id`, `tfstate_storage_account` and `backup_container`. These are identifiers, not secrets.
+
+**3. Move the state into Azure**
+
+Until now Terraform keeps its state in the local, git-ignored `terraform.tfstate`. Move it into the storage account, so that it is safe and GitHub Actions can use it:
+
+1. In `infra/bootstrap/versions.tf`, remove the `#` signs in front of the `backend "azurerm"` block.
+2. Run (with the storage account name from `terraform output`):
+
+   ```powershell
+   terraform init -migrate-state -backend-config="storage_account_name=<tfstate_storage_account>"
+   ```
+
+3. Answer `yes` when Terraform asks whether to copy the state.
+4. Delete the local leftovers: `Remove-Item terraform.tfstate*`
+5. Check: `az storage blob list --account-name <tfstate_storage_account> -c tfstate --auth-mode login --query "[].name"` lists `bootstrap.tfstate`.
+
+**4. Store the values as GitHub variables**
+
+The deployment workflows read four repository variables. Set them from `infra\bootstrap`:
+
+```powershell
+gh variable set AZURE_CLIENT_ID --body (terraform output -raw client_id)
+gh variable set AZURE_TENANT_ID --body (terraform output -raw tenant_id)
+gh variable set AZURE_SUBSCRIPTION_ID --body (terraform output -raw subscription_id)
+gh variable set TFSTATE_STORAGE_ACCOUNT --body (terraform output -raw tfstate_storage_account)
+gh variable list
+```
+
+`gh variable list` must show all four. If `gh` asks for a login, run `gh auth login`. No password or key is stored anywhere: GitHub Actions signs in to Azure with a short-lived token, and Azure only accepts it for workflows of this repository on the `main` branch.
+
 ## Configuration
 
 All settings come from environment variables, so the same code runs in every environment.

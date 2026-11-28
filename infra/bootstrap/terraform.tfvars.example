@@ -1,0 +1,15 @@
+# terraform.tfvars.example - template for your own terraform.tfvars
+#
+# Copy this file to "terraform.tfvars" (which is git-ignored, so it is never
+# committed) and replace the placeholder. Terraform loads terraform.tfvars
+# automatically.
+#
+#   PowerShell:  Copy-Item terraform.tfvars.example terraform.tfvars
+
+# Receives the budget alerts. Use your own address.
+alert_email = "you@example.com"
+
+# Optional, the defaults are in variables.tf:
+# budget_amount     = 20
+# github_repository = "rkogelheide-ops/favorites-app"
+# location          = "germanywestcentral"
