@@ -188,15 +188,29 @@ jobs:
       # Build the production image (stage "runtime" of the Dockerfile) and
       # push it to the registry. The tag is the full commit SHA, so every
       # image says exactly which code it contains.
-      # "az acr login" gives Docker a short-lived token for the registry.
+      # "az acr login" gives Docker a token for the registry (valid for
+      # hours). It runs FIRST, a minute or two after the sign-in: the az
+      # sign-in only works for about 10 minutes (see env-up.yml), and the
+      # build can take several minutes.
       - name: Build and push the image
         if: steps.check.outputs.deploy == 'true'
         run: |
           image="${ACR_LOGIN_SERVER}/favorites:${{ github.sha }}"
-          docker build --target runtime -t "$image" .
           az acr login --name "$ACR_NAME"
+          docker build --target runtime -t "$image" .
           docker push "$image"
           echo "IMAGE=$image" >> "$GITHUB_ENV"
+
+      # Sign in again: build and push may have taken more than 5 minutes,
+      # and the az sign-in only works for about 10 minutes after
+      # azure/login (explained in env-up.yml).
+      - name: Sign in to Azure again (before the deployment)
+        if: steps.check.outputs.deploy == 'true'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       # Switch the staging app to the new image. Azure creates a new
       # revision and moves the traffic to it once its readiness probe
@@ -209,6 +223,16 @@ jobs:
             --resource-group rg-favorites-env \
             --image "$IMAGE" \
             --output none
+
+      # Sign in again: "az containerapp update" can take a few minutes,
+      # and the wait below calls az for up to 5 more minutes.
+      - name: Sign in to Azure again (before the wait)
+        if: steps.check.outputs.deploy == 'true'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       # A healthy URL alone proves nothing: if the new revision never gets
       # ready, Azure keeps serving the OLD one. So first wait until the
