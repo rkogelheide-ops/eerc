@@ -24,8 +24,9 @@
 #             The other two stages both start from here.
 #   test    - base + the test tools (pytest, a browser) + our code.
 #             Only used to run the tests.
-#   runtime - base + our code. This is what runs in development now and in
-#             production later.
+#   runtime - base + our code, started with gunicorn. This is what runs
+#             in Docker locally (compose.yaml) and in Azure (staging and
+#             production).
 # A stage starts with "FROM ... AS <name>". compose.yaml chooses the stage
 # with "target:". Keeping the test tools in their own stage means the
 # runtime image stays small and contains no test-only software.
