@@ -85,28 +85,7 @@ docker compose run --rm test pytest tests/e2e
 
 On every push and pull request, GitHub Actions runs all tests (`.github/workflows/ci.yml`), with the same Compose command as above. GitHub shows the result as a green check or a red cross next to the commit and in the "Actions" tab.
 
-The pipeline runs on a **self-hosted runner**: the official GitHub Actions runner program on our own computer, not on GitHub's servers. It needs Docker Desktop running on that computer.
-
-### Set up the runner (once)
-
-1. On GitHub: repository → **Settings** → **Actions** → **Runners** → **New self-hosted runner** → **Windows**, **x64**.
-2. GitHub shows the commands to download, unpack and configure the runner. Run them in PowerShell in a folder **outside** the project, e.g. `C:\actions-runner`. During `config.cmd`, accept the defaults (runner group, name, labels, work folder). Answer **N** when asked whether to run it as a service.
-3. The registration token in those commands is valid for one hour and is only used once. Never put it in a file in the project.
-
-### Start the runner
-
-```
-cd C:\actions-runner
-.\run.cmd
-```
-
-It shows "Listening for Jobs". Stop it with `Ctrl + C`. While it is not running, pipeline runs wait on GitHub ("Queued") and start as soon as the runner is started again; GitHub cancels jobs that wait for about a day.
-
-Each CI run builds a fresh test image and leaves the previous one behind as an unused ("dangling") image. Every few weeks, free the disk space with `docker image prune` and `docker builder prune` (both only remove things no container uses).
-
-### Security
-
-A self-hosted runner executes whatever a workflow file says, on this computer. That is fine for a private repository with a single contributor. **Never make the repository public while a self-hosted runner is registered**: pull requests from strangers could then run code on this machine. To unregister: GitHub Runners page → runner → Remove, then `.\config.cmd remove` in the runner folder.
+The pipeline runs on GitHub-hosted runners (`ubuntu-latest`): GitHub starts a fresh Ubuntu machine with Docker for every run and throws it away afterwards. Private repositories get 2000 free minutes per month. There is nothing to install or start. (The earlier self-hosted runner on the laptop was removed; the folder `C:\actions-runner` can be deleted.)
 
 ## Configuration
 
@@ -153,7 +132,6 @@ The data lives in the PostgreSQL server, not in Git, so each machine and environ
 
 | Branch | Purpose |
 |---|---|
-| `main` | Stable code, what runs in production |
-| `staging` | Integration and testing before release (no deployment yet) |
+| `main` | The only long-lived branch (trunk): always stable code |
 
-Work happens on feature branches that are merged into `staging`, tested there, and then merged into `main`.
+Work happens on short-lived feature branches that are merged into `main` via a pull request. There is no `staging` branch: staging and production will be environments, not branches.
