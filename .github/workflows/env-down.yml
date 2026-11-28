@@ -152,6 +152,18 @@ jobs:
             echo "KEY_VAULT=${key_vault}"
           } >> "$GITHUB_ENV"
 
+      # Sign in again: setting up and initialising Terraform took a while,
+      # and the az sign-in only works for about 10 minutes after
+      # azure/login (explained in env-up.yml). Terraform (destroy) does not
+      # need this; it fetches its own tokens.
+      - name: Sign in to Azure again (before the backup)
+        if: steps.check.outputs.has_prod == 'true'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
       # Let this runner's IP address through the database firewall, so that
       # pg_dump can reach the server.
       - name: Open the database firewall for this runner
@@ -165,6 +177,16 @@ jobs:
         id: backup
         if: steps.check.outputs.has_prod == 'true'
         run: bash infra/scripts/backup.sh
+
+      # Sign in again, so that closing the firewall works even after a long
+      # backup. Same condition as the close step below.
+      - name: Sign in to Azure again (before closing the firewall)
+        if: always() && steps.firewall_open.conclusion != 'skipped'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       # always(): close the firewall also when the backup failed. Skipped
       # only if the open step never ran.
