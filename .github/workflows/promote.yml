@@ -138,6 +138,16 @@ jobs:
             --image "$IMAGE" \
             --output none
 
+      # Sign in again: "az containerapp update" can take a few minutes, and
+      # the wait below calls az for up to 5 more minutes. The az sign-in
+      # only works for about 10 minutes after azure/login (see env-up.yml).
+      - name: Sign in to Azure again (before the wait)
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
       # A healthy URL alone proves nothing: if the new revision never gets
       # ready, Azure keeps serving the OLD one. So first wait until the
       # newest revision is ready AND runs our image (fails after 5 minutes),
