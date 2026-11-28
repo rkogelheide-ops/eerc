@@ -103,7 +103,8 @@ Thumbs.db
 *.tfstate.*
 
 # Variable values (e-mail address, ...) stay local. The template
-# terraform.tfvars.example IS committed. The lock file .terraform.lock.hcl is
-# also committed on purpose (it pins the exact provider versions).
+# terraform.tfvars.example is not matched by these patterns, so it is still
+# committed. The lock file .terraform.lock.hcl is also committed on purpose
+# (it pins the exact provider versions).
 *.tfvars
-!*.tfvars.example
+*.tfvars.json

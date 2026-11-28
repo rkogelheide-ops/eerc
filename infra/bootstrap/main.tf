@@ -17,6 +17,16 @@
 provider "azurerm" {
   # The azurerm provider requires this (possibly empty) block.
   features {}
+
+  # Use Microsoft Entra ID (your az login) instead of storage account keys
+  # whenever the provider talks to a storage account. Needed because we
+  # switch key access off below (shared_access_key_enabled = false).
+  storage_use_azuread = true
+
+  # No subscription_id here on purpose: since azurerm 4.x the provider needs
+  # to know the subscription at plan/apply time, but IDs do not belong in Git.
+  # Pass it through the environment instead (PowerShell, see README):
+  #   $env:ARM_SUBSCRIPTION_ID = (az account show --query id -o tsv)
 }
 
 provider "azuread" {}
@@ -78,16 +88,69 @@ resource "azurerm_storage_account" "shared" {
   # Never allow anonymous public access to blobs.
   allow_nested_items_to_be_public = false
 
-  # Shared-key (access key) authentication stays enabled. It is the default,
-  # keeps the first state migration simple, and some tools still need it.
-  # Our own tools use Azure AD (use_azuread_auth / --auth-mode login) anyway.
-  shared_access_key_enabled = true
+  # Switch off access keys. Everything we use signs in with Microsoft Entra
+  # ID instead: the azurerm provider (storage_use_azuread above), the
+  # Terraform backend (use_azuread_auth = true) and the Azure CLI
+  # (--auth-mode login). Without keys there is nothing a Contributor could
+  # list and use to bypass the role assignments below. Containers are
+  # created through the Azure Resource Manager API (storage_account_id), so
+  # they do not need a key either.
+  shared_access_key_enabled = false
 
   blob_properties {
     # Versioning keeps every old version of a blob. If a state file is
     # damaged or overwritten by mistake, an earlier version can be restored.
     versioning_enabled = true
+
+    # Soft delete: a deleted blob or container can be restored for 7 days.
+    # Protects against accidental deletes.
+    delete_retention_policy {
+      days = 7
+    }
+
+    container_delete_retention_policy {
+      days = 7
+    }
   }
+}
+
+# Versioning alone would keep old versions (and deleted backups, which stay
+# as versions) forever and cost money. This policy deletes PREVIOUS versions
+# 30 days after they were created. The current blob is never touched. It
+# applies to both containers.
+resource "azurerm_storage_management_policy" "cleanup" {
+  storage_account_id = azurerm_storage_account.shared.id
+
+  rule {
+    name    = "delete-old-versions"
+    enabled = true
+
+    filters {
+      blob_types   = ["blockBlob"]
+      prefix_match = ["tfstate/", "backups/"]
+    }
+
+    actions {
+      version {
+        delete_after_days_since_creation = 30
+      }
+    }
+  }
+}
+
+# A "CanNotDelete" lock protects the resource group and everything in it
+# (state and backups) from deletion, also from the GitHub Actions identity,
+# which has Contributor rights and could otherwise delete it. Changing and
+# reading is still allowed.
+#
+# To really remove the bootstrap stack you must remove the lock first:
+#   az lock delete --name lock-favorites-shared --resource-group rg-favorites-shared
+# (or delete this resource block and apply), only then "terraform destroy".
+resource "azurerm_management_lock" "shared" {
+  name       = "lock-favorites-shared"
+  scope      = azurerm_resource_group.shared.id
+  lock_level = "CanNotDelete"
+  notes      = "Protects Terraform state and database backups from deletion."
 }
 
 # A container is like a folder inside the storage account.
@@ -127,13 +190,14 @@ resource "azuread_service_principal" "github_actions" {
 resource "azuread_application_federated_identity_credential" "github_main" {
   application_id = azuread_application.github_actions.id
   display_name   = "github-actions-main"
-  description    = "Workflows running on the main branch of ${var.github_repository}"
+  description    = "Workflows running on the main branch of the favorites repository"
 
   issuer    = "https://token.actions.githubusercontent.com"
   audiences = ["api://AzureADTokenExchange"]
 
-  # Only runs on the main branch of this repository are accepted.
-  subject = "repo:${var.github_repository}:ref:refs/heads/main"
+  # Only runs on the main branch of this repository are accepted. The
+  # prefix uses GitHub's immutable subject format (see variables.tf).
+  subject = "${var.github_oidc_subject_prefix}:ref:refs/heads/main"
 }
 
 
@@ -147,15 +211,62 @@ resource "azurerm_role_assignment" "github_contributor" {
   scope                = data.azurerm_subscription.current.id
   role_definition_name = "Contributor"
   principal_id         = azuread_service_principal.github_actions.object_id
+  principal_type       = "ServicePrincipal"
 }
 
-# Role Based Access Control Administrator: may assign roles. The environment
-# stack grants the running app access to the backup container, and
-# Contributor alone is not allowed to create role assignments.
+# Role Based Access Control Administrator: may create and delete role
+# assignments. Contributor alone cannot, but the environment stack must
+# assign a few roles to the app and to the pipeline.
+#
+# Unconstrained, this role could hand out ANY role (even Owner) and would be
+# almost as powerful as Owner. So it is limited with an ABAC condition
+# (attribute-based access control): role assignments may only be created or
+# deleted when
+#   - the role is one of exactly three: AcrPull (pull container images),
+#     Key Vault Secrets User (read secrets) and Key Vault Secrets Officer
+#     (manage secrets). These are the roles the environment stack assigns.
+#   - the receiving principal is a service principal (this covers the
+#     pipeline identity and managed identities, but not human users).
+# Everything else is denied. Note for the environment stack: it must set
+# principal_type = "ServicePrincipal" on these role assignments, otherwise
+# the condition cannot be evaluated and Azure rejects the request.
+#
+# The condition has two halves joined by AND. Each half says: "if the action
+# is not this one, fine; if it is, the condition must hold". "write" checks
+# the REQUEST (what is being created), "delete" checks the RESOURCE (what
+# already exists).
 resource "azurerm_role_assignment" "github_rbac_admin" {
   scope                = data.azurerm_subscription.current.id
   role_definition_name = "Role Based Access Control Administrator"
   principal_id         = azuread_service_principal.github_actions.object_id
+  principal_type       = "ServicePrincipal"
+
+  condition_version = "2.0"
+  condition         = <<-EOT
+    (
+      (
+        !(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})
+      )
+      OR
+      (
+        @Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {7f951dda-4ed3-4680-a7ca-43fe172d538d, 4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7}
+        AND
+        @Request[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}
+      )
+    )
+    AND
+    (
+      (
+        !(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})
+      )
+      OR
+      (
+        @Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {7f951dda-4ed3-4680-a7ca-43fe172d538d, 4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7}
+        AND
+        @Resource[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}
+      )
+    )
+  EOT
 }
 
 # Read/write blob data. Contributor manages the storage ACCOUNT, but reading
@@ -165,6 +276,7 @@ resource "azurerm_role_assignment" "github_blob_data" {
   scope                = azurerm_storage_account.shared.id
   role_definition_name = "Storage Blob Data Contributor"
   principal_id         = azuread_service_principal.github_actions.object_id
+  principal_type       = "ServicePrincipal"
 }
 
 # The same data role for YOU (whoever runs this stack), so you can inspect
@@ -174,6 +286,7 @@ resource "azurerm_role_assignment" "me_blob_data" {
   scope                = azurerm_storage_account.shared.id
   role_definition_name = "Storage Blob Data Contributor"
   principal_id         = data.azurerm_client_config.current.object_id
+  principal_type       = "User"
 }
 
 

@@ -1,9 +1,10 @@
 # variables.tf - the inputs of this stack
 #
 # Variables are like function parameters: the code in main.tf stays the same,
-# the values change. Values come from (highest priority first) the command
-# line, terraform.tfvars (git-ignored, see terraform.tfvars.example), or the
-# "default" given here. A variable WITHOUT default must be provided,
+# the values change. Values can come from the command line (-var), from
+# TF_VAR_<name> environment variables, from terraform.tfvars or
+# *.auto.tfvars files (git-ignored, see terraform.tfvars.example), or from
+# the "default" given here. A variable WITHOUT default must be provided,
 # otherwise Terraform asks for it interactively.
 
 variable "budget_amount" {
@@ -17,10 +18,18 @@ variable "alert_email" {
   type        = string
 }
 
-variable "github_repository" {
-  description = "GitHub repository in the form owner/name. Only workflows of this repository may sign in to Azure with the identity created here."
+# GitHub puts a "subject" into the token a workflow presents to Azure, and
+# the federated credential in main.tf only accepts one exact subject. This
+# repository uses GitHub's immutable subject format, which contains the
+# numeric IDs of the account and the repository instead of only their names
+# (names can be reused after a rename, IDs cannot). The numbers are public
+# identifiers, not secrets. Look the prefix up with:
+#   gh api repos/rkogelheide-ops/favorites-app/actions/oidc/customization/sub
+# and copy "sub_claim_prefix" from the answer.
+variable "github_oidc_subject_prefix" {
+  description = "Prefix of the GitHub OIDC subject claim (sub_claim_prefix), identifies the repository whose workflows may sign in to Azure."
   type        = string
-  default     = "rkogelheide-ops/favorites-app"
+  default     = "repo:rkogelheide-ops@360173445/favorites-app@1468831507"
 }
 
 variable "location" {
