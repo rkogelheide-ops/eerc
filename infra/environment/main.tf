@@ -181,9 +181,21 @@ resource "azurerm_postgresql_flexible_server" "env" {
   # the firewall rule below. A private network would cost extra.
   public_network_access_enabled = true
 
-  # Pin the availability zone. If it is left open Azure picks one and
-  # Terraform would later report a difference ("drift").
-  zone = "1"
+  # Availability zone: deliberately NOT set. Azure then places the server in
+  # whichever zone of the region has capacity. An earlier version pinned
+  # zone = "1"; a live start then failed with "RegionalAllocationFailed"
+  # because zone 1 had no capacity, although other zones did.
+  #
+  # "zone" is Optional + Computed in the provider: if we leave it out,
+  # Terraform takes the zone Azure picked into the state and reports no
+  # difference ("drift") for it. ignore_changes below is an extra safety
+  # net: should the zone ever differ (for example after Azure moves the
+  # server), Terraform must not try to change it, because changing the zone
+  # in place is not supported. The server is created fresh with every start
+  # of the environment anyway, so its zone does not need to stay the same.
+  lifecycle {
+    ignore_changes = [zone]
+  }
 }
 
 # 0.0.0.0 - 0.0.0.0 is Azure's special value for "allow other Azure

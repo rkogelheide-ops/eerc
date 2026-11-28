@@ -16,8 +16,13 @@
 # ready revision runs exactly <image>.
 #
 # Polls every 10 seconds. Exit 0 when that is true, exit 1 when the newest
-# revision reports a failure, runs another image, or the timeout (wall
-# clock) is reached.
+# revision reports a failure or the timeout (wall clock) is reached.
+# A ready revision with ANOTHER image is not an error right away: just after
+# "az containerapp update" Azure may not have registered the new revision
+# yet, so the old one still looks like "newest and ready". The script keeps
+# waiting; if the expected image never shows up, the timeout ends it. Each
+# waiting line prints the states and the image of the newest revision, which
+# helps to see what is going on.
 
 set -euo pipefail
 
@@ -54,6 +59,10 @@ while true; do
   latest="$(app_field latestRevisionName)"
   ready="$(app_field latestReadyRevisionName)"
 
+  # Empty until the newest revision is known (printed as "?" below).
+  provisioning=""
+  running=""
+  latest_image=""
   if [ -n "$latest" ]; then
     # State of the newest revision: provisioningState is "Provisioning",
     # "Provisioned" or "Failed"; runningState is e.g. "Activating",
@@ -65,24 +74,25 @@ while true; do
       echo "ERROR: revision ${latest} of ${app} failed (provisioning: ${provisioning}, running: ${running})" >&2
       exit 1
     fi
+    # The image the newest revision runs (first and only container).
+    latest_image="$(revision_field "$latest" "template.containers[0].image")"
   fi
 
-  if [ -n "$latest" ] && [ "$latest" = "$ready" ]; then
-    # The newest revision is ready. Does it run the image we expect?
-    # (Another deployment could have happened in the meantime.)
-    ready_image="$(revision_field "$ready" "template.containers[0].image")"
-    if [ "$ready_image" = "$image" ]; then
-      echo "Revision ${ready} of ${app} is ready and runs ${image}"
-      exit 0
-    fi
-    echo "ERROR: ready revision ${ready} of ${app} runs ${ready_image}, expected ${image}" >&2
-    exit 1
+  # Done when the newest revision is also the newest READY one and runs
+  # the image we expect. If it is ready but runs another image, the update
+  # may not have registered yet (or another deployment happened): keep
+  # waiting until the timeout.
+  if [ -n "$latest" ] && [ "$latest" = "$ready" ] && [ "$latest_image" = "$image" ]; then
+    echo "Revision ${ready} of ${app} is ready and runs ${image}"
+    exit 0
   fi
 
+  # One line with everything observed in this round, for the log.
+  status="newest: ${latest:-?}, ready: ${ready:-none}, provisioning: ${provisioning:-?}, running: ${running:-?}, image: ${latest_image:-?}"
   if [ "$SECONDS" -ge "$timeout" ]; then
-    echo "ERROR: newest revision ${latest:-?} of ${app} not ready after ${timeout}s (ready: ${ready:-none})" >&2
+    echo "ERROR: ${app} does not run ${image} on a ready newest revision after ${timeout}s (${status})" >&2
     exit 1
   fi
-  echo "Waiting for revision ${latest:-?} of ${app} (ready: ${ready:-none}, ${SECONDS}s of ${timeout}s)"
+  echo "Waiting for ${app} to run ${image} (${status}, ${SECONDS}s of ${timeout}s)"
   sleep "$interval"
 done
