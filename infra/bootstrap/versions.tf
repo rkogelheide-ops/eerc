@@ -66,10 +66,10 @@ terraform {
   # use_azuread_auth = true: sign in with your Azure identity (az login)
   # instead of a storage access key.
   #
-  # backend "azurerm" {
-  #   resource_group_name = "rg-favorites-shared"
-  #   container_name      = "tfstate"
-  #   key                 = "bootstrap.tfstate"
-  #   use_azuread_auth    = true
-  # }
+  backend "azurerm" {
+    resource_group_name = "rg-favorites-shared"
+    container_name      = "tfstate"
+    key                 = "bootstrap.tfstate"
+    use_azuread_auth    = true
+  }
 }
