@@ -1,0 +1,145 @@
+# .github/workflows/env-down.yml - "Stop environment" (button + every night)
+#
+# Deletes the on-demand Azure environment, so it stops costing money:
+#   1. if it is not running, there is nothing to do (green run),
+#   2. back up the production database into the shared storage account
+#      (container "backups", file prod-<timestamp>.dump),
+#   3. ONLY if the backup succeeded: terraform destroy.
+# If the backup fails, the run is red, GitHub e-mails you, and the
+# environment stays up so no data is lost. The next "Start environment"
+# restores the newest backup.
+#
+# Start it on GitHub: Actions -> "Stop environment" -> "Run workflow", or
+# from a terminal: gh workflow run env-down.yml
+# See README "Start and stop the environment".
+
+name: Stop environment
+
+on:
+  # Started by hand (runs on main, the only branch Azure trusts).
+  workflow_dispatch:
+  # And every night, in case you forgot. Cron fields: minute hour
+  # day-of-month month day-of-week; "0 21 * * *" = 21:00 UTC every day
+  # (22:00 in German winter time, 23:00 in summer time). Scheduled runs
+  # always use the default branch (main). GitHub may start them a few
+  # minutes late when it is busy.
+  schedule:
+    - cron: "0 21 * * *"
+
+# Rights of the short-lived GitHub token:
+#   id-token: write  may request an OIDC token for the Azure sign-in
+#   contents: read   may read the repository (checkout)
+#   actions: read    may read workflow runs (same set for all Azure workflows)
+permissions:
+  id-token: write
+  contents: read
+  actions: read
+
+# Only one workflow or job that changes Azure may run at a time. A new run
+# waits; cancelling a backup or destroy halfway would be harmful.
+concurrency:
+  group: azure-environment
+  cancel-in-progress: false
+
+jobs:
+  stop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    # For Terraform: sign in with the GitHub OIDC token. IDs, not secrets.
+    # backup.sh reads TFSTATE_STORAGE_ACCOUNT (where the backups live).
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TFSTATE_STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Sign in to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Is there anything to stop? The answer goes into a step output that
+      # every later step checks (steps.check.outputs.exists).
+      - name: Check whether the environment is running
+        id: check
+        run: |
+          exists="$(az group exists --name rg-favorites-env)"
+          echo "exists=${exists}" >> "$GITHUB_OUTPUT"
+          if [ "$exists" != "true" ]; then
+            echo "### Nothing to stop" >> "$GITHUB_STEP_SUMMARY"
+            echo "Nothing to stop: the environment is not running"
+          fi
+
+      # Same Terraform CLI version everywhere. terraform_wrapper: false keeps
+      # "$(terraform output -raw ...)" clean (the wrapper adds extra lines).
+      - name: Set up Terraform
+        if: steps.check.outputs.exists == 'true'
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      # Connect to the remote state, then read the names the scripts need
+      # into "$GITHUB_ENV" (environment variables for all later steps).
+      - name: Read the environment's names from Terraform
+        if: steps.check.outputs.exists == 'true'
+        run: |
+          terraform -chdir=infra/environment init -input=false \
+            -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}"
+          tf() { terraform -chdir=infra/environment output -raw "$1"; }
+          {
+            echo "RESOURCE_GROUP=$(tf resource_group)"
+            echo "PG_SERVER=$(tf postgres_server_name)"
+            echo "PG_FQDN=$(tf postgres_fqdn)"
+            echo "KEY_VAULT=$(tf key_vault_name)"
+          } >> "$GITHUB_ENV"
+
+      # Let this runner's IP address through the database firewall, so that
+      # pg_dump can reach the server.
+      - name: Open the database firewall for this runner
+        id: firewall_open
+        if: steps.check.outputs.exists == 'true'
+        run: bash infra/scripts/db_firewall.sh open
+
+      # Dump favorites_prod and upload it. The script exits non-zero if
+      # anything goes wrong before the upload is complete.
+      - name: Back up the production database
+        id: backup
+        if: steps.check.outputs.exists == 'true'
+        run: bash infra/scripts/backup.sh
+
+      # always(): close the firewall also when the backup failed. Skipped
+      # only if the open step never ran.
+      - name: Close the database firewall
+        if: always() && steps.firewall_open.conclusion != 'skipped'
+        run: bash infra/scripts/db_firewall.sh close
+
+      # The important rule: destroy ONLY after a successful backup.
+      # An "if:" without always()/failure() also requires that every earlier
+      # step succeeded, so a failed backup (or a failed firewall close)
+      # skips this step and the environment stays up. Fix the problem and
+      # run "Stop environment" again.
+      # app_image="" matches the variable used at start; destroy removes
+      # everything in the state anyway.
+      - name: Destroy the environment
+        if: steps.check.outputs.exists == 'true' && steps.backup.outcome == 'success'
+        run: terraform -chdir=infra/environment destroy -input=false -auto-approve -var app_image=""
+
+      - name: Write the result into the summary
+        if: steps.check.outputs.exists == 'true'
+        run: |
+          {
+            echo "### Environment stopped"
+            echo ""
+            echo "The production database was backed up to the container \"backups\""
+            echo "and everything in rg-favorites-env was deleted."
+            echo "\"Start environment\" restores the newest backup."
+          } >> "$GITHUB_STEP_SUMMARY"

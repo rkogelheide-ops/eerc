@@ -64,3 +64,145 @@ jobs:
       - name: Clean up
         if: always()
         run: docker compose -p favorites-ci --profile test down -v
+
+  # Second job: deploy the tested commit to the staging app in Azure.
+  #
+  # It only runs when ALL of this is true:
+  #   - the tests above passed ("needs: test": GitHub waits for job "test"
+  #     and skips this job if "test" failed, so a red pipeline never deploys),
+  #   - the commit is on main (the Azure sign-in only trusts main, see
+  #     README "Azure setup (once)"),
+  #   - the run was started by a push (not by a pull request).
+  #
+  # If the on-demand environment is not running, the job just says so and
+  # ends green: pushing to main while the environment is stopped is normal.
+  # Production is never touched here; that is the "Promote" workflow.
+  deploy-staging:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # Rights of the short-lived GitHub token in this job:
+    #   id-token: write  may request an OIDC token, which azure/login trades
+    #                    for an Azure sign-in (no password stored anywhere)
+    #   contents: read   may read the repository (checkout)
+    #   actions: read    may read workflow runs (same set as the other
+    #                    Azure workflows)
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+
+    # Only one workflow or job that changes Azure may run at a time (start,
+    # stop, deploy, promote all use the group "azure-environment").
+    # cancel-in-progress: false = a new run WAITS for the running one instead
+    # of cancelling it (cancelling a deploy or a backup halfway is harmful).
+    concurrency:
+      group: azure-environment
+      cancel-in-progress: false
+
+    # Environment variables for every step of this job. The ARM_* variables
+    # tell Terraform's azurerm backend and provider to sign in with the
+    # GitHub OIDC token. The values are IDs from repository variables
+    # ("vars.*"), not secrets.
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      # Sign in to Azure with OIDC: GitHub issues a token for this run, Azure
+      # checks it against the trust configured in infra/bootstrap and lets
+      # the "az" CLI act as the GitHub Actions identity.
+      - name: Sign in to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Does the environment run right now? "az group exists" prints
+      # "true" or "false". We also need the staging app: it is missing when
+      # "Start environment" stopped before the apps (CI was not green).
+      # The answer goes into a step output ("$GITHUB_OUTPUT"), which later
+      # steps read as steps.check.outputs.deploy.
+      - name: Check whether the environment is running
+        id: check
+        run: |
+          if [ "$(az group exists --name rg-favorites-env)" != "true" ]; then
+            echo "::notice::Environment is not running, nothing deployed"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          app="$(az containerapp list --resource-group rg-favorites-env \
+            --query "[?name=='favorites-staging'].name" --output tsv)"
+          if [ -z "$app" ]; then
+            echo "::notice::Environment has no apps yet (run 'Start environment'), nothing deployed"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+
+      # Install the Terraform CLI, same version as everywhere in the project.
+      # terraform_wrapper: false = plain "terraform" binary. The wrapper
+      # would add extra lines around the output, which breaks
+      # "$(terraform output -raw ...)".
+      - name: Set up Terraform
+        if: steps.check.outputs.deploy == 'true'
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      # Read the names of the registry and the staging URL from the
+      # Terraform state (stored in Azure). -chdir runs Terraform inside
+      # infra/environment without changing the shell's directory.
+      # Each value goes into "$GITHUB_ENV", which turns it into an
+      # environment variable for all LATER steps. These are names and URLs,
+      # not secrets.
+      - name: Read the environment's names from Terraform
+        if: steps.check.outputs.deploy == 'true'
+        run: |
+          terraform -chdir=infra/environment init -input=false \
+            -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}"
+          {
+            echo "ACR_NAME=$(terraform -chdir=infra/environment output -raw acr_name)"
+            echo "ACR_LOGIN_SERVER=$(terraform -chdir=infra/environment output -raw acr_login_server)"
+            echo "STAGING_URL=$(terraform -chdir=infra/environment output -raw staging_url)"
+          } >> "$GITHUB_ENV"
+
+      # Build the production image (stage "runtime" of the Dockerfile) and
+      # push it to the registry. The tag is the full commit SHA, so every
+      # image says exactly which code it contains.
+      # "az acr login" gives Docker a short-lived token for the registry.
+      - name: Build and push the image
+        if: steps.check.outputs.deploy == 'true'
+        run: |
+          image="${ACR_LOGIN_SERVER}/favorites:${{ github.sha }}"
+          docker build --target runtime -t "$image" .
+          az acr login --name "$ACR_NAME"
+          docker push "$image"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+
+      # Switch the staging app to the new image. Azure creates a new
+      # revision and moves the traffic to it once its readiness probe
+      # (GET /health) succeeds.
+      - name: Deploy to staging
+        if: steps.check.outputs.deploy == 'true'
+        run: |
+          az containerapp update \
+            --name favorites-staging \
+            --resource-group rg-favorites-env \
+            --image "$IMAGE" \
+            --output none
+
+      # Wait until staging answers on /health (covers a cold start from
+      # zero replicas). Fails the job if it does not within the timeout.
+      - name: Wait until staging is healthy
+        if: steps.check.outputs.deploy == 'true'
+        run: bash infra/scripts/wait_healthy.sh "$STAGING_URL" 300
