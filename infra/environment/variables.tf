@@ -6,7 +6,7 @@
 #   - germanywestcentral: PostgreSQL Flexible Server provisioning is
 #     restricted for this subscription.
 #   - westeurope: "RequestDisallowedByAzure ... not accepting new customers".
-#   - swedencentral: open, recommended by Microsoft for new customers, offers
+#   - swedencentral: accepted new resources in a test on 2026-11-28, offers
 #     PostgreSQL 17 and keeps the data in the EU.
 # Note: "az postgres flexible-server list-skus --location <region>" shows the
 # first restriction but NOT the "not accepting new customers" block; only
