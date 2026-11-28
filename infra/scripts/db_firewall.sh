@@ -38,8 +38,8 @@ case "$action" in
     # A single IP is a range whose start and end address are the same.
     az postgres flexible-server firewall-rule create \
       --resource-group "$RESOURCE_GROUP" \
-      --name "$PG_SERVER" \
-      --rule-name "$RULE_NAME" \
+      --server-name "$PG_SERVER" \
+      --name "$RULE_NAME" \
       --start-ip-address "$ip" \
       --end-ip-address "$ip" \
       --output none
@@ -53,7 +53,7 @@ case "$action" in
     # "set -e" and never leaves the rule open silently.
     existing="$(az postgres flexible-server firewall-rule list \
       --resource-group "$RESOURCE_GROUP" \
-      --name "$PG_SERVER" \
+      --server-name "$PG_SERVER" \
       --query "[?name=='${RULE_NAME}'].name" --output tsv)"
     if [ -z "$existing" ]; then
       echo "Rule ${RULE_NAME} does not exist, nothing to do"
@@ -62,8 +62,8 @@ case "$action" in
     # --yes: do not ask for confirmation (there is nobody to answer).
     az postgres flexible-server firewall-rule delete \
       --resource-group "$RESOURCE_GROUP" \
-      --name "$PG_SERVER" \
-      --rule-name "$RULE_NAME" \
+      --server-name "$PG_SERVER" \
+      --name "$RULE_NAME" \
       --yes
     ;;
   *)
