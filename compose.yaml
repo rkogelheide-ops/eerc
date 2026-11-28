@@ -60,6 +60,12 @@ services:
       # Host "db" = the database container (see the note above).
       DATABASE_URL: postgresql://favorites_user:dev-password@db:5432/favorites
 
+    # The image starts gunicorn by default (the production server, see the
+    # Dockerfile). For development we override that with Flask's own server:
+    # together with APP_ENV=development it runs in debug mode and restarts
+    # by itself when you save a file.
+    command: ["python", "app.py"]
+
     # Make the app reachable at http://localhost:5000 on this computer.
     # "127.0.0.1:" again limits access to this computer only.
     ports:

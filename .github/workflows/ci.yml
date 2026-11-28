@@ -9,9 +9,10 @@
 #   GitHub reads every file in .github/workflows/. A workflow says WHEN it
 #   runs ("on"), and WHAT runs ("jobs" with "steps"). The steps are executed
 #   by a "runner": a small program that asks GitHub for work and runs it.
-#   Our runner is "self-hosted": it runs on our own computer (for now the
-#   laptop, later an Azure VM), not on GitHub's servers. See README.md,
-#   section "CI pipeline", for how to set it up and start it.
+#   Ours is a GitHub-hosted runner: GitHub starts a fresh Ubuntu machine
+#   (with Docker installed) for every run and deletes it afterwards. Private
+#   repositories get 2000 free minutes per month. Nothing to install or
+#   start on our side. See README.md, section "CI pipeline".
 #
 # The pipeline runs exactly the same command as a developer does locally:
 #   docker compose run --rm test
@@ -27,23 +28,12 @@ on:
 
 jobs:
   test:
-    # Run on a runner registered with the label "self-hosted", i.e. our own.
-    runs-on: self-hosted
+    # Run on a GitHub-hosted runner: a fresh Ubuntu machine, the latest
+    # Ubuntu image GitHub offers. Its default shell (bash) runs our commands.
+    runs-on: ubuntu-latest
 
     # Safety limit: cancel the job if it hangs for more than 30 minutes.
     timeout-minutes: 30
-
-    # Which shell runs the "run:" commands. On Windows the runner would use
-    # PowerShell by default: it writes each step into a temporary .ps1 script
-    # and runs that. Windows blocks .ps1 scripts unless the "execution
-    # policy" allows them, so the step would fail before Docker even starts.
-    # "cmd" (the classic Windows command prompt) has no such restriction,
-    # and our commands are plain docker calls that work in any shell.
-    # When the runner moves to a Linux VM (step 2), this line goes away and
-    # the default shell there (bash) is used.
-    defaults:
-      run:
-        shell: cmd
 
     steps:
       # Step 1: download the code of this commit into the runner's work
@@ -52,15 +42,14 @@ jobs:
         uses: actions/checkout@v7
 
       # Step 2: build the test image and run all tests.
-      # -p favorites-ci   a fixed Compose "project name". The runner shares
-      #                   Docker with the developer's own containers on the
-      #                   same computer; with its own project name, CI gets
-      #                   its own containers and can never touch the
-      #                   development database or its data.
+      # -p favorites-ci   a fixed Compose "project name". It gives CI's
+      #                   containers and volumes their own names, so they
+      #                   are kept apart from any other Compose project and
+      #                   the cleanup step below removes exactly these.
       # --profile test    enables the test services (db-test, test).
-      # --build           always run the image build; unchanged layers come from
-      #                   Docker's cache, so this is fast unless requirements
-      #                   or the Dockerfile changed.
+      # --build           always run the image build, so the tests never run
+      #                   against a stale image. A fresh runner has no Docker
+      #                   cache, so the build starts from scratch every time.
       # -T                no interactive terminal: in CI nobody types into
       #                   the container, and without a real terminal attached
       #                   Docker could otherwise complain. Output is the same.
@@ -75,3 +64,160 @@ jobs:
       - name: Clean up
         if: always()
         run: docker compose -p favorites-ci --profile test down -v
+
+  # Second job: deploy the tested commit to the staging app in Azure.
+  #
+  # It only runs when ALL of this is true:
+  #   - the tests above passed ("needs: test": GitHub waits for job "test"
+  #     and skips this job if "test" failed, so a red pipeline never deploys),
+  #   - the commit is on main (the Azure sign-in only trusts main, see
+  #     README "Azure setup (once)"),
+  #   - the run was started by a push (not by a pull request).
+  #
+  # If the on-demand environment is not running, the job just says so and
+  # ends green: pushing to main while the environment is stopped is normal.
+  # Production is never touched here; that is the "Promote" workflow.
+  deploy-staging:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    # Rights of the short-lived GitHub token in this job:
+    #   id-token: write  may request an OIDC token, which azure/login trades
+    #                    for an Azure sign-in (no password stored anywhere)
+    #   contents: read   may read the repository (checkout)
+    permissions:
+      id-token: write
+      contents: read
+
+    # Only one workflow or job that changes Azure may run at a time (start,
+    # stop, deploy, promote all use the group "azure-environment").
+    # cancel-in-progress: false = a RUNNING job is never cancelled by a newer
+    # one (stopping a deploy or a backup halfway is harmful).
+    # Careful: GitHub keeps at most ONE running and ONE pending (waiting)
+    # entry per group. When another one is queued, the older PENDING one is
+    # cancelled. So a waiting deploy can be replaced by a newer one.
+    concurrency:
+      group: azure-environment
+      cancel-in-progress: false
+
+    # Environment variables for every step of this job. The ARM_* variables
+    # tell Terraform's azurerm backend and provider to sign in with the
+    # GitHub OIDC token. The values are IDs from repository variables
+    # ("vars.*"), not secrets.
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      # Sign in to Azure with OIDC: GitHub issues a token for this run, Azure
+      # checks it against the trust configured in infra/bootstrap and lets
+      # the "az" CLI act as the GitHub Actions identity.
+      - name: Sign in to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Does the environment run right now? "az group exists" prints
+      # "true" or "false". We also need the staging app: it is missing when
+      # "Start environment" stopped before the apps (CI was not green).
+      # The answer goes into a step output ("$GITHUB_OUTPUT"), which later
+      # steps read as steps.check.outputs.deploy.
+      # Every command result is first assigned to a variable: GitHub runs
+      # this with "bash -e", so a failing az call in an assignment stops the
+      # step (inside "if [ ... ]" or "echo ..." its failure would go unseen).
+      - name: Check whether the environment is running
+        id: check
+        run: |
+          exists="$(az group exists --name rg-favorites-env)"
+          if [ "$exists" != "true" ]; then
+            echo "::notice::Environment is not running, nothing deployed"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          app="$(az containerapp list --resource-group rg-favorites-env \
+            --query "[?name=='favorites-staging'].name" --output tsv)"
+          if [ -z "$app" ]; then
+            echo "::notice::Environment has no apps yet (run 'Start environment'), nothing deployed"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+
+      # Install the Terraform CLI, same version as everywhere in the project.
+      # terraform_wrapper: false = plain "terraform" binary. The wrapper
+      # would add extra lines around the output, which breaks
+      # "$(terraform output -raw ...)".
+      - name: Set up Terraform
+        if: steps.check.outputs.deploy == 'true'
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      # Read the names of the registry and the staging URL from the
+      # Terraform state (stored in Azure). -chdir runs Terraform inside
+      # infra/environment without changing the shell's directory.
+      # Each value goes into "$GITHUB_ENV", which turns it into an
+      # environment variable for all LATER steps. These are names and URLs,
+      # not secrets.
+      - name: Read the environment's names from Terraform
+        if: steps.check.outputs.deploy == 'true'
+        run: |
+          terraform -chdir=infra/environment init -input=false \
+            -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}"
+          # Assign first, then write: an assignment that fails stops the
+          # step, an "echo X=$(...)" would hide the failure.
+          acr_name="$(terraform -chdir=infra/environment output -raw acr_name)"
+          acr_login_server="$(terraform -chdir=infra/environment output -raw acr_login_server)"
+          staging_url="$(terraform -chdir=infra/environment output -raw staging_url)"
+          {
+            echo "ACR_NAME=${acr_name}"
+            echo "ACR_LOGIN_SERVER=${acr_login_server}"
+            echo "STAGING_URL=${staging_url}"
+          } >> "$GITHUB_ENV"
+
+      # Build the production image (stage "runtime" of the Dockerfile) and
+      # push it to the registry. The tag is the full commit SHA, so every
+      # image says exactly which code it contains.
+      # "az acr login" gives Docker a short-lived token for the registry.
+      - name: Build and push the image
+        if: steps.check.outputs.deploy == 'true'
+        run: |
+          image="${ACR_LOGIN_SERVER}/favorites:${{ github.sha }}"
+          docker build --target runtime -t "$image" .
+          az acr login --name "$ACR_NAME"
+          docker push "$image"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+
+      # Switch the staging app to the new image. Azure creates a new
+      # revision and moves the traffic to it once its readiness probe
+      # (GET /health) succeeds.
+      - name: Deploy to staging
+        if: steps.check.outputs.deploy == 'true'
+        run: |
+          az containerapp update \
+            --name favorites-staging \
+            --resource-group rg-favorites-env \
+            --image "$IMAGE" \
+            --output none
+
+      # A healthy URL alone proves nothing: if the new revision never gets
+      # ready, Azure keeps serving the OLD one. So first wait until the
+      # newest revision is ready AND runs our image (fails after 5 minutes),
+      # then check /health (covers a cold start from zero replicas).
+      - name: Wait until staging runs the new image
+        if: steps.check.outputs.deploy == 'true'
+        env:
+          RESOURCE_GROUP: rg-favorites-env
+        run: |
+          bash infra/scripts/wait_revision_ready.sh favorites-staging "$IMAGE" 300
+          bash infra/scripts/wait_healthy.sh "$STAGING_URL" 300

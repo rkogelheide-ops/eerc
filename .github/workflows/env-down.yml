@@ -1,0 +1,222 @@
+# .github/workflows/env-down.yml - "Stop environment" (button + every night)
+#
+# Deletes the on-demand Azure environment, so it stops costing money:
+#   1. if it is not running, there is nothing to do (green run),
+#   2. if the production app exists: back up the production database into
+#      the shared storage account (container "backups",
+#      file prod-<timestamp>.dump),
+#   3. terraform destroy - after a production app existed, ONLY if the
+#      backup succeeded.
+# If the backup fails, the run is red, GitHub e-mails you, and the
+# environment stays up so no data is lost. The next "Start environment"
+# restores the newest backup.
+#
+# Without a production app there is nothing to back up: no app could have
+# written data, the database only holds what the last restore put there
+# (or less, if the start failed). Backing that up could even replace the
+# newest good backup with an empty or half-restored one, and a missing
+# database server would make the backup fail forever. So in that case the
+# environment is destroyed directly.
+#
+# Start it on GitHub: Actions -> "Stop environment" -> "Run workflow", or
+# from a terminal: gh workflow run env-down.yml
+# See README "Start and stop the environment".
+
+name: Stop environment
+
+on:
+  # Started by hand. The button defaults to main, but "Use workflow from"
+  # lets you pick another branch; Azure only trusts main, so the first step
+  # refuses other branches.
+  workflow_dispatch:
+  # And every night, in case you forgot. Cron fields: minute hour
+  # day-of-month month day-of-week, in UTC. Scheduled runs always use the
+  # default branch (main). GitHub may start them late, or even drop them,
+  # when it is busy.
+  schedule:
+    # 21:00 UTC (22:00 in German winter time, 23:00 in summer time).
+    - cron: "0 21 * * *"
+    # Retries at 23:00 and 03:00 UTC, in case an earlier run was cancelled
+    # (see "concurrency" below) or dropped by GitHub. Stopping is safe to
+    # repeat: if the environment is already gone, the run just says
+    # "Nothing to stop".
+    - cron: "0 23 * * *"
+    - cron: "0 3 * * *"
+
+# Rights of the short-lived GitHub token:
+#   id-token: write  may request an OIDC token for the Azure sign-in
+#   contents: read   may read the repository (checkout)
+permissions:
+  id-token: write
+  contents: read
+
+# Only one workflow or job that changes Azure may run at a time.
+# cancel-in-progress: false = a RUNNING stop is never cancelled by a newer
+# run (cancelling a backup or destroy halfway would be harmful).
+# Careful: GitHub keeps at most ONE running and ONE pending (waiting) entry
+# per group. When another one is queued, the older PENDING one is cancelled
+# - that is why the schedule above has retries.
+concurrency:
+  group: azure-environment
+  cancel-in-progress: false
+
+jobs:
+  stop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    # For Terraform: sign in with the GitHub OIDC token. IDs, not secrets.
+    # backup.sh reads TFSTATE_STORAGE_ACCOUNT (where the backups live).
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TFSTATE_STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+
+    steps:
+      # Azure accepts the sign-in only from main. Fail early with a clear
+      # message. The step only runs (and fails) when the branch is NOT main.
+      - name: Make sure this runs on main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Started from ${GITHUB_REF}. Azure only trusts main: choose 'main' under 'Use workflow from'."
+          exit 1
+
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Sign in to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Is there anything to stop, and is there a production app (and with
+      # it data worth a backup)? The answers go into step outputs that the
+      # later steps check (steps.check.outputs.exists / .has_prod).
+      # Command results are assigned to variables first, so a failing az
+      # call stops the step ("bash -e").
+      - name: Check whether the environment is running
+        id: check
+        run: |
+          exists="$(az group exists --name rg-favorites-env)"
+          has_prod=false
+          if [ "$exists" = "true" ]; then
+            app="$(az containerapp list --resource-group rg-favorites-env \
+              --query "[?name=='favorites-prod'].name" --output tsv)"
+            if [ -n "$app" ]; then
+              has_prod=true
+            fi
+          else
+            echo "### Nothing to stop" >> "$GITHUB_STEP_SUMMARY"
+            echo "Nothing to stop: the environment is not running"
+          fi
+          {
+            echo "exists=${exists}"
+            echo "has_prod=${has_prod}"
+          } >> "$GITHUB_OUTPUT"
+
+      # Same Terraform CLI version everywhere. terraform_wrapper: false keeps
+      # "$(terraform output -raw ...)" clean (the wrapper adds extra lines).
+      - name: Set up Terraform
+        if: steps.check.outputs.exists == 'true'
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      # Connect to the remote state (needed for the names and the destroy).
+      - name: Terraform init
+        if: steps.check.outputs.exists == 'true'
+        run: >-
+          terraform -chdir=infra/environment init -input=false
+          -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}"
+
+      # Read the names the backup scripts need into "$GITHUB_ENV"
+      # (environment variables for all later steps). Each value is assigned
+      # to a variable first, so a failing "terraform output" stops the step.
+      - name: Read the environment's names from Terraform
+        if: steps.check.outputs.has_prod == 'true'
+        run: |
+          tf() { terraform -chdir=infra/environment output -raw "$1"; }
+          resource_group="$(tf resource_group)"
+          pg_server="$(tf postgres_server_name)"
+          pg_fqdn="$(tf postgres_fqdn)"
+          key_vault="$(tf key_vault_name)"
+          {
+            echo "RESOURCE_GROUP=${resource_group}"
+            echo "PG_SERVER=${pg_server}"
+            echo "PG_FQDN=${pg_fqdn}"
+            echo "KEY_VAULT=${key_vault}"
+          } >> "$GITHUB_ENV"
+
+      # Let this runner's IP address through the database firewall, so that
+      # pg_dump can reach the server.
+      - name: Open the database firewall for this runner
+        id: firewall_open
+        if: steps.check.outputs.has_prod == 'true'
+        run: bash infra/scripts/db_firewall.sh open
+
+      # Dump favorites_prod and upload it. The script exits non-zero if
+      # anything goes wrong before the upload is complete.
+      - name: Back up the production database
+        id: backup
+        if: steps.check.outputs.has_prod == 'true'
+        run: bash infra/scripts/backup.sh
+
+      # always(): close the firewall also when the backup failed. Skipped
+      # only if the open step never ran.
+      - name: Close the database firewall
+        if: always() && steps.firewall_open.conclusion != 'skipped'
+        run: bash infra/scripts/db_firewall.sh close
+
+      # The important rule: with a production app, destroy ONLY after a
+      # successful backup. Without one, destroy directly (see the top).
+      # An "if:" without always()/failure() also requires that every earlier
+      # step succeeded, so a failed backup (or a failed firewall close)
+      # skips this step and the environment stays up. Fix the problem and
+      # run "Stop environment" again.
+      # app_image="" matches the variable used at start; destroy removes
+      # everything in the state anyway.
+      - name: Destroy the environment
+        if: >-
+          steps.check.outputs.exists == 'true' &&
+          (steps.check.outputs.has_prod == 'false' || steps.backup.outcome == 'success')
+        run: terraform -chdir=infra/environment destroy -input=false -auto-approve -var app_image=""
+
+      - name: Write the result into the summary
+        if: steps.check.outputs.exists == 'true'
+        env:
+          HAS_PROD: ${{ steps.check.outputs.has_prod }}
+        run: |
+          {
+            echo "### Environment stopped"
+            echo ""
+            if [ "$HAS_PROD" = "true" ]; then
+              echo "The production database was backed up to the container \"backups\"."
+            else
+              echo "No production app, nothing to back up."
+            fi
+            echo "Everything in rg-favorites-env was deleted."
+            echo "\"Start environment\" restores the newest backup."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # failure(): runs only when an earlier step failed. Tell the reader
+      # on the run's page what state Azure is in now.
+      - name: Write the failure into the summary
+        if: failure()
+        env:
+          BACKUP_OUTCOME: ${{ steps.backup.outcome }}
+        run: |
+          {
+            echo "### Stop failed"
+            echo ""
+            if [ "$BACKUP_OUTCOME" = "failure" ]; then
+              echo "Backup failed, nothing was deleted — the environment is still running."
+            else
+              echo "See the failed step in the log. The environment may still be (partly) running."
+            fi
+            echo "Fix the problem and run \"Stop environment\" again."
+          } >> "$GITHUB_STEP_SUMMARY"

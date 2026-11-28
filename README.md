@@ -83,30 +83,125 @@ docker compose run --rm test pytest tests/e2e
 
 ## CI pipeline
 
-On every push and pull request, GitHub Actions runs all tests (`.github/workflows/ci.yml`), with the same Compose command as above. GitHub shows the result as a green check or a red cross next to the commit and in the "Actions" tab.
+On every push and pull request, GitHub Actions runs all tests (`.github/workflows/ci.yml`), with the same Compose command as above. GitHub shows the result as a green check or a red cross next to the commit and in the "Actions" tab. On `main`, a second job deploys the tested commit to staging (see "Deploy and promote").
 
-The pipeline runs on a **self-hosted runner**: the official GitHub Actions runner program on our own computer, not on GitHub's servers. It needs Docker Desktop running on that computer.
+The pipeline runs on GitHub-hosted runners (`ubuntu-latest`): GitHub starts a fresh Ubuntu machine with Docker for every run and throws it away afterwards. Private repositories get 2000 free minutes per month. There is nothing to install or start. (The earlier self-hosted runner on the laptop was removed; the folder `C:\actions-runner` can be deleted.)
 
-### Set up the runner (once)
+## Azure setup (once)
 
-1. On GitHub: repository → **Settings** → **Actions** → **Runners** → **New self-hosted runner** → **Windows**, **x64**.
-2. GitHub shows the commands to download, unpack and configure the runner. Run them in PowerShell in a folder **outside** the project, e.g. `C:\actions-runner`. During `config.cmd`, accept the defaults (runner group, name, labels, work folder). Answer **N** when asked whether to run it as a service.
-3. The registration token in those commands is valid for one hour and is only used once. Never put it in a file in the project.
+The folder `infra/bootstrap` contains a Terraform stack with the permanent Azure resources: a resource group `rg-favorites-shared` with a storage account (Terraform state and database backups), an identity for GitHub Actions (passwordless sign-in via OIDC) and a monthly budget with e-mail alerts. You apply it once from your laptop. All files in `infra/` are commented for learning.
 
-### Start the runner
+Run the commands in PowerShell.
 
+**1. Install the tools and sign in**
+
+```powershell
+winget install Microsoft.AzureCLI
+winget install --id Hashicorp.Terraform --exact --version 1.17.2
 ```
-cd C:\actions-runner
-.\run.cmd
+
+Open a NEW terminal (so the tools are on the `PATH`), then:
+
+```powershell
+az login
+az account show --query name
 ```
 
-It shows "Listening for Jobs". Stop it with `Ctrl + C`. While it is not running, pipeline runs wait on GitHub ("Queued") and start as soon as the runner is started again; GitHub cancels jobs that wait for about a day.
+The last command must show your private pay-as-you-go subscription. If not, select it with `az account set --subscription "<name>"`. Check with `terraform version`: it must show `1.17.2`, the version used everywhere (also in GitHub Actions).
 
-Each CI run builds a fresh test image and leaves the previous one behind as an unused ("dangling") image. Every few weeks, free the disk space with `docker image prune` and `docker builder prune` (both only remove things no container uses).
+**2. Create the resources**
 
-### Security
+```powershell
+cd infra\bootstrap
+Copy-Item terraform.tfvars.example terraform.tfvars
+notepad terraform.tfvars
+```
 
-A self-hosted runner executes whatever a workflow file says, on this computer. That is fine for a private repository with a single contributor. **Never make the repository public while a self-hosted runner is registered**: pull requests from strangers could then run code on this machine. To unregister: GitHub Runners page → runner → Remove, then `.\config.cmd remove` in the runner folder.
+Replace `you@example.com` with your e-mail address for budget alerts and save. `terraform.tfvars` is git-ignored and never committed. Then:
+
+The Azure provider needs to know the subscription. Pass it as an environment variable (valid for this terminal only, nothing is written to a file):
+
+```powershell
+$env:ARM_SUBSCRIPTION_ID = (az account show --query id -o tsv)
+terraform init
+terraform apply
+```
+
+Check the plan, type `yes`. The first apply also registers the Azure services the project uses (resource providers such as `Microsoft.Storage`), which can take a few minutes. If it fails with `MissingSubscriptionRegistration`, wait a minute and run `terraform apply` again. If the apply fails with `PrincipalNotFound`, the new identity has not finished replicating inside Azure yet: wait a minute and run `terraform apply` again. Afterwards `terraform output` shows `client_id`, `tenant_id`, `subscription_id`, `tfstate_storage_account` and `backup_container`. These are identifiers, not secrets.
+
+**3. Move the state into Azure**
+
+Until now Terraform keeps its state in the local, git-ignored `terraform.tfstate`. Move it into the storage account, so that it is safe and GitHub Actions can use it:
+
+1. In `infra/bootstrap/versions.tf`, remove the `#` signs in front of the `backend "azurerm"` block.
+2. Run (with the storage account name from `terraform output`; `ARM_SUBSCRIPTION_ID` must still be set in this terminal):
+
+   ```powershell
+   terraform init -migrate-state -backend-config="storage_account_name=<tfstate_storage_account>"
+   ```
+
+3. Answer `yes` when Terraform asks whether to copy the state.
+4. Delete the local leftovers: `Remove-Item terraform.tfstate*`
+5. Check: `az storage blob list --account-name <tfstate_storage_account> -c tfstate --auth-mode login --query "[].name"` lists `bootstrap.tfstate`.
+
+   The new blob-data role can take a few minutes to become active. If `init -migrate-state` or `az storage blob list` fails with `403 AuthorizationPermissionMismatch`, wait a few minutes and retry.
+
+**4. Store the values as GitHub variables**
+
+The deployment workflows read four repository variables. Set them from `infra\bootstrap`:
+
+```powershell
+gh variable set AZURE_CLIENT_ID --body (terraform output -raw client_id)
+gh variable set AZURE_TENANT_ID --body (terraform output -raw tenant_id)
+gh variable set AZURE_SUBSCRIPTION_ID --body (terraform output -raw subscription_id)
+gh variable set TFSTATE_STORAGE_ACCOUNT --body (terraform output -raw tfstate_storage_account)
+gh variable list
+```
+
+`gh variable list` must show all four. If `gh` asks for a login, run `gh auth login`. No password or key is stored anywhere: GitHub Actions signs in to Azure with a short-lived token, and Azure only accepts it for workflows of this repository on the `main` branch.
+
+## Start and stop the environment
+
+The Azure environment (resource group `rg-favorites-env`: registry, key vault, PostgreSQL database and the two apps `favorites-staging` and `favorites-prod`) only exists while you work with it. Two workflows create and delete it. Start them on GitHub under "Actions" ("Run workflow" button) or from a terminal:
+
+```powershell
+gh workflow run env-up.yml     # Start environment
+gh workflow run env-down.yml   # Stop environment
+gh run watch                   # follow the run
+```
+
+**Start environment** (`.github/workflows/env-up.yml`) takes about 10-15 minutes:
+
+1. Creates everything except the apps with Terraform (`infra/environment`).
+2. Restores the newest database backup into the production and the staging database. On the very first start there is none; the log says "No backup yet, starting with empty databases".
+3. Checks that the CI tests (job `test` in `ci.yml`) passed for the newest commit on `main`, and waits for them if they are still running. If not, it stops here: the environment runs without apps, and the run summary says why. Make the tests pass on `main` and start again.
+4. Builds the image, pushes it as `favorites:<commit SHA>` and creates both apps with it (staging and production run the same tested code).
+5. Waits until both apps answer on `/health` and lists both URLs in the run summary (the run's page on GitHub). The URLs change with every start.
+
+If the environment is already running with apps, the workflow changes nothing, so a second click cannot overwrite data. It shows the URLs and checks that both apps answer on `/health`; if one does not, the run is red.
+
+**Stop environment** (`.github/workflows/env-down.yml`) runs on the button and automatically every night at 21:00 UTC, with retries at 23:00 and 03:00 UTC in case GitHub cancelled or dropped the earlier run. It backs up the production database to the storage account (container `backups`, `prod-<timestamp>.dump`, the newest 10 are kept) and then deletes the whole resource group. If the backup fails, nothing is deleted: the run is red, the summary says "Backup failed, nothing was deleted", GitHub sends an e-mail, and the environment stays up so no data is lost. If the production app does not exist (a start that stopped early), there is no new data: the summary says "No production app, nothing to back up" and the environment is deleted without a backup, so the newest good backup stays the newest. If the environment is not running, the run is green with "Nothing to stop".
+
+The database only lets the runner in for the backup and restore steps: the workflows add a firewall rule for the runner's IP address and remove it again, also when a step failed.
+
+## Deploy and promote
+
+Staging and production are two apps in the environment, not branches. Code reaches them in two steps:
+
+1. **Deploy to staging, automatically.** On every push to `main`, the CI job `deploy-staging` runs after the tests passed. If the environment is running, it builds the image `favorites:<commit SHA>`, puts it on `favorites-staging`, waits until the new revision is ready and runs that image (if it never gets ready, Azure keeps serving the old one, so `/health` alone would not tell), and then checks `/health`. If the environment is not running, the job ends green with the notice "Environment is not running, nothing deployed". Red tests never deploy.
+2. **Promote to production, by hand.** When staging looks good, run "Promote to production" (`gh workflow run promote.yml`). It sets `favorites-prod` to exactly the image of staging's newest ready revision, waits until production's new revision is ready with that image, checks `/health` and shows image and URL in the run summary. Nothing is rebuilt, so production only gets what ran on staging first. If staging has a newer revision that is not ready, or the environment is not running, the run fails with a clear message.
+
+Start, stop, deploy and promote share one concurrency group (`azure-environment`), so they never run at the same time. A running workflow is never cancelled by a newer one. But GitHub keeps only one running and one waiting run per group: if a third one is queued, the older waiting run is cancelled (it shows as "cancelled"). Start it again in that case; the nightly stop has retries for this. All Azure workflows run from `main` only, because Azure trusts only that branch; started from another branch, they fail at once with a clear message.
+
+Apps scale to zero after a few idle minutes. The first request afterwards takes a few seconds longer (cold start).
+
+## Costs
+
+- **Permanent** (`rg-favorites-shared`: Terraform state, backups): a few cents per month.
+- **While the environment runs:** about 0.10-0.20 EUR per hour. The database and the registry are the main items (the registry is billed per day). The apps cost almost nothing while scaled to zero.
+- **Stopped:** the resource group is gone, nothing runs. The nightly stop makes sure a forgotten environment costs at most one evening.
+- A monthly budget (default 20 EUR, from `infra/bootstrap`) sends e-mails at 50 % and 100 %. It only warns; it does not stop anything.
+- GitHub-hosted runner minutes: a start or stop takes about 10-15 minutes of the 2000 free minutes per month.
 
 ## Configuration
 
@@ -153,7 +248,6 @@ The data lives in the PostgreSQL server, not in Git, so each machine and environ
 
 | Branch | Purpose |
 |---|---|
-| `main` | Stable code, what runs in production |
-| `staging` | Integration and testing before release (no deployment yet) |
+| `main` | The only long-lived branch (trunk): always stable code |
 
-Work happens on feature branches that are merged into `staging`, tested there, and then merged into `main`.
+Work happens on short-lived feature branches that are merged into `main` via a pull request. There is no `staging` branch: staging and production will be environments, not branches.

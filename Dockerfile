@@ -144,6 +144,9 @@ EXPOSE 5000
 ENV HOST=0.0.0.0     PORT=5000
 
 # The command that runs when the container starts.
-# Note: this is Flask's built-in development server. Before deploying to
-# production it will be replaced by a proper server (e.g. waitress).
-CMD ["python", "app.py"]
+# gunicorn is a production web server. It reads its settings (address,
+# number of workers, logging) from gunicorn.conf.py and starts the app by
+# calling create_app() in app.py. compose.yaml overrides this command for
+# local development, where Flask's development server with auto-reload is
+# more convenient.
+CMD ["gunicorn", "app:create_app()"]
