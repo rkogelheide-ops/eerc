@@ -1,0 +1,211 @@
+# schellack/matrix.py - normalize matrix numbers of shellac recordings
+#
+# What is a matrix number?
+#   When a recording was made, the sound was cut into a wax master, the
+#   "matrix". Its number identifies the original recording, no matter on
+#   which disc, in which country or under which catalogue number it was
+#   issued later. That makes it the best key to link records from
+#   different sources (SLUB, DNB, CHARM, Europeana, ...).
+#
+# The problem:
+#   Sources write the same matrix differently:
+#       "Cc 12009 I"   (SLUB)
+#       "CC_12009-1"   (CHARM)
+#       "Cc12009-1"    (elsewhere)
+#   A computer compares strings character by character and sees three
+#   different values. normalize_matrix() splits each raw value into its
+#   parts and builds a key that is equal for all three spellings.
+#
+# Why not just remove spaces and lower-case everything?
+#   Some characters carry meaning. Gramophone's letter suffixes ("460g",
+#   "419 bf") encode e.g. the recording engineer; Fonotipia's prefix
+#   ("xPh") encodes the disc size. Throwing them away would merge
+#   DIFFERENT recordings, which is worse than missing a match. So the
+#   rules depend on the label ("family"), and parts are kept, not dropped.
+#
+# The result is a MatrixKey:
+#   prefix     letters before the number, upper-cased ("CC", "XXB", "WAX")
+#   number     the digits, with "½" if it is a half number ("312½")
+#   suffix     letters after the number ("bf", "GR+", "RA")
+#   take       which attempt of the recording (Roman or plain digit) as int
+#   size_hint  disc size if the prefix encodes it (Fonotipia only so far)
+#   uncertain  True if no researched rule applied; such keys need review
+#   key        the string used for matching: scope|prefix|number|suffix
+#              (scope = family, or the label name for unknown labels)
+#              (the take is NOT part of it: takes of one matrix belong
+#              together, the take stays available as its own field)
+
+import re
+import unicodedata
+from dataclasses import dataclass
+
+# --- Label -> family ---------------------------------------------------------
+#
+# Several labels belong to one company and share its numbering rules.
+# The first family whose word appears in the (lower-cased) label name wins.
+# The order matters only if a label name could contain words of two
+# families; none of the current words overlap.
+FAMILIES = [
+    ("fonotipia", ["fonotipia"]),
+    ("pathe", ["pathé", "pathe"]),
+    ("lindstrom", ["odeon", "parlophon", "beka", "lindström", "lindstrom"]),
+    ("columbia", ["columbia"]),
+    (
+        "gramophone",
+        [
+            "gramophone", "grammophon", "g&t", "his master", "hmv",
+            "electrola", "zonophon", "monarch",
+        ],
+    ),
+]
+
+# Families whose rules have been checked against real data. Values of any
+# other label are still parsed with the same general pattern, but marked
+# "uncertain" so that a person looks at matches built on them.
+KNOWN_FAMILIES = {name for name, _ in FAMILIES}
+
+# Fonotipia: the prefix tells the disc size (source: project briefing).
+FONOTIPIA_SIZES = {"PH": "19cm", "XPH": "27cm", "XXPH": "30cm"}
+
+# Families whose suffix letters are always upper case in the sources, so
+# case differences are just spelling. For Gramophone the case may carry
+# meaning (not researched yet), so it is kept as written.
+UPPERCASE_SUFFIX_FAMILIES = {"pathe", "lindstrom", "columbia", "fonotipia"}
+
+ROMAN_VALUES = {"I": 1, "V": 5, "X": 10}
+
+
+def roman_to_int(text: str) -> int:
+    """Value of a valid Roman numeral up to XXXIX (validated by REST)."""
+    total = 0
+    for i, ch in enumerate(text):
+        value = ROMAN_VALUES[ch]
+        following = ROMAN_VALUES[text[i + 1]] if i + 1 < len(text) else 0
+        total += -value if value < following else value
+    return total
+
+# --- Regular expressions -----------------------------------------------------
+
+# "1/2" written after the digits means a half number: "312 1/2" and the
+# glued form "3121/2" both mean 312½. The lazy \d+? makes "3121/2" split
+# as "312" + "1/2" instead of "3121" + "/2".
+HALF = re.compile(r"(\d+?)\s*1/2(?!\d)")
+
+# The whole value: optional prefix, the number, then the rest.
+#   prefix: letters, optionally after one digit ("2 ER") and with inner
+#           hyphens ("C-WBX"), or a digit plus hyphen before the number
+#           ("2-8169", Lindström).
+MATRIX = re.compile(
+    r"""^
+    (?P<prefix>(?:\d[\s-]?)?[A-Za-z]+(?:-[A-Za-z]+)*|\d-(?=\d))?
+    [\s_-]*
+    (?P<number>\d+½?)
+    (?P<rest>.*)
+    $""",
+    re.VERBOSE,
+)
+
+# The rest after the number: separators, letter suffix (with an optional
+# "+", Pathé), then an optional take (upper-case Roman numeral or digits).
+# The lazy suffix lets "brII" split into suffix "br" + take "II".
+# Digit takes are at most two digits: a longer trailing number ("ET 20-6443",
+# "40-11421") is part of a composite matrix, not a take, and such values are
+# left unparsed (uncertain) rather than reduced to their first number.
+# Roman takes must be well-formed numerals (I to XXXIX).
+REST = re.compile(
+    r"^[\s-]*(?P<suffix>[A-Za-z]*?\+?)[\s-]*"
+    r"(?P<take>(?=[IVX])X{0,3}(?:IX|IV|V?I{0,3})|\d{1,2})?$"
+)
+
+
+@dataclass(frozen=True)
+class MatrixKey:
+    """A matrix number split into its parts. frozen=True: cannot be changed."""
+
+    family: str
+    raw: str
+    # Namespace for the key: the family, or for unknown labels the cleaned
+    # label name, so that different unknown labels never share numbers.
+    scope: str = ""
+    prefix: str = ""
+    number: str = ""
+    suffix: str = ""
+    take: int | None = None
+    size_hint: str | None = None
+    uncertain: bool = False
+
+    @property
+    def key(self) -> str:
+        """The string used to find equal recordings."""
+        if not self.number:
+            # Not parseable: fall back to the cleaned raw text. It only
+            # matches an identical spelling, which is safe.
+            return f"{self.scope}|raw:{' '.join(self.raw.split())}"
+        return f"{self.scope}|{self.prefix}|{self.number}|{self.suffix}"
+
+
+def matrix_family(label: str | None) -> str:
+    """Return the rule family for a label name, "generic" if unknown."""
+    name = unicodedata.normalize("NFC", label or "").casefold()
+    for family, words in FAMILIES:
+        if any(word in name for word in words):
+            return family
+    return "generic"
+
+
+def normalize_matrix(label: str | None, raw: str) -> MatrixKey:
+    """Split a raw matrix number into a MatrixKey (see top of file)."""
+    family = matrix_family(label)
+    if family == "generic":
+        label_name = " ".join(unicodedata.normalize("NFC", label or "").casefold().split())
+        scope = f"generic:{label_name}"
+    else:
+        scope = family
+
+    # Clean up spelling variants that never carry meaning:
+    # NFC makes "é" one character however it was encoded; "_" (CHARM)
+    # is just a separator; "1/2" becomes "½".
+    text = unicodedata.normalize("NFC", raw).strip().replace("_", " ")
+    text = HALF.sub(r"\1½", text)
+
+    whole = MATRIX.match(text)
+    rest = REST.match(whole.group("rest")) if whole else None
+    if not (whole and rest):
+        # Unknown pattern: keep the raw value, flag it for review.
+        return MatrixKey(family=family, raw=raw, scope=scope, uncertain=True)
+
+    prefix = re.sub(r"[\s-]", "", whole.group("prefix") or "").upper()
+    suffix = rest.group("suffix")
+    if family in UPPERCASE_SUFFIX_FAMILIES:
+        suffix = suffix.upper()
+
+    take_text = rest.group("take")
+    take = None
+    roman_take = bool(take_text) and take_text.isalpha()
+    if take_text:
+        take = roman_to_int(take_text) if roman_take else int(take_text)
+
+    uncertain = family not in KNOWN_FAMILIES
+    # A lone upper-case "I", "V" or "X" after a plain number ("863 X")
+    # could be a take or a suffix letter; without a prefix or suffix to
+    # tell the era, flag it instead of guessing.
+    if roman_take and not prefix and not suffix:
+        uncertain = True
+    # A suffix made only of I/V/X letters before a Roman take ("IIVX" read
+    # as suffix "IIV" + take "X") means the split is a guess.
+    if roman_take and suffix and set(suffix) <= set("IVX"):
+        uncertain = True
+
+    size_hint = FONOTIPIA_SIZES.get(prefix) if family == "fonotipia" else None
+
+    return MatrixKey(
+        family=family,
+        raw=raw,
+        scope=scope,
+        prefix=prefix,
+        number=whole.group("number"),
+        suffix=suffix,
+        take=take,
+        size_hint=size_hint,
+        uncertain=uncertain,
+    )
