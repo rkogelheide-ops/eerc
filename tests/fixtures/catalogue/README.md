@@ -2,7 +2,7 @@
 
 Subsets of the harvested data under the real file names, so every importer's
 `read(data_dir)` works on both. Written by
-`python -m catalogue.harvest.extract_fixtures D:\schellack-daten tests\fixtures\catalogue`
+`python -m catalogue.harvest.extract_fixtures D:\catalogue-data tests\fixtures\catalogue`
 (selection: data model implementation plan, Task 2).
 
 - `slub_index.json`, `slub_persons.jsonl`, `dnb_records_full.jsonl`,

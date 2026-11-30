@@ -16,7 +16,7 @@
 - Comments in `catalogue/` are normal professional comments, not teaching style. English everywhere.
 - Configuration only from the environment: `CATALOGUE_DATABASE_URL` (no default; fail with a clear message). Local: `postgresql://favorites_user:dev-password@localhost:5432/catalogue`. Tests: `postgresql://favorites_user:dev-password@db-test:5432/catalogue_test`.
 - Tests touching a database call `tests.helpers.assert_test_database()` on `CATALOGUE_DATABASE_URL` first (name must end in `_test`).
-- Raw data stays in `D:\schellack-daten\` and outside Git. Committed fixtures contain real records from CC0 sources only (SLUB, DNB, Discogs); BnF fixtures are synthetic.
+- Raw data stays in `D:\catalogue-data\` and outside Git. Committed fixtures contain real records from CC0 sources only (SLUB, DNB, Discogs); BnF fixtures are synthetic.
 - Do not start harvests again. The Wikidata lookup (client Task 12, run in Task 15) is the only network access.
 - Never delete `source_record`, and never let a recording or person ID stop resolving: merged rows are removed only together with a redirect row; orphaned recordings stay.
 - A re-import never overwrites `link_decision`; decisions are re-applied after every derive.
@@ -53,7 +53,7 @@
 | `catalogue/persons.py` | create persons from IDs, resolve credits, merge by GND/Wikidata |
 | `catalogue/wikidata.py` | batched SPARQL lookup with on-disk cache, BnF check character |
 | `catalogue/db/perfcheck.py` | timed representative search and page queries |
-| `catalogue/harvest/` | harvest and extract scripts moved from `D:\schellack-daten\scripts\` |
+| `catalogue/harvest/` | harvest and extract scripts moved from `D:\catalogue-data\scripts\` |
 | `tests/fixtures/catalogue/` | subsets under the real file names: `slub_index.json`, `slub_persons.jsonl`, `dnb_records_full.jsonl`, `discogs_shellac_v2.jsonl` (real, CC0), `bnf_records.jsonl` (synthetic) |
 | `tests/unit/catalogue/` | unit tests per importer, linking, wikidata helpers |
 | `tests/integration/catalogue/` | `conftest.py` (database fixture) and DB tests |
@@ -141,7 +141,7 @@ Run: `docker compose run --rm test pytest tests/integration/catalogue -v` → al
 
 **Files:**
 - Create: `catalogue/importers/__init__.py`, `catalogue/importers/model.py`, `catalogue/importers/common.py`
-- Create: `catalogue/harvest/extract_fixtures.py`, `tests/fixtures/catalogue/` (`slub_index.json`, `slub_persons.jsonl`, `dnb_records_full.jsonl`, `discogs_shellac_v2.jsonl`, `bnf_records.jsonl`) — same names and formats as in `D:\schellack-daten\`, so every importer's `read(data_dir)` works on both. Unit tests get a payload with a helper `fixture(external_id)` that runs the importer's `read(FIXTURES)` and picks the record.
+- Create: `catalogue/harvest/extract_fixtures.py`, `tests/fixtures/catalogue/` (`slub_index.json`, `slub_persons.jsonl`, `dnb_records_full.jsonl`, `discogs_shellac_v2.jsonl`, `bnf_records.jsonl`) — same names and formats as in `D:\catalogue-data\`, so every importer's `read(data_dir)` works on both. Unit tests get a payload with a helper `fixture(external_id)` that runs the importer's `read(FIXTURES)` and picks the record.
 - Test: `tests/unit/catalogue/test_common.py`
 
 **Interfaces:**
@@ -183,7 +183,7 @@ def test_marc_helpers():
 - [ ] **Step 2: Run** `docker compose run --rm test pytest tests/unit/catalogue/test_common.py -v` → FAIL (import error).
 - [ ] **Step 3: Implement** `model.py` and `common.py`. Years: four-digit groups 1880–1979, `xx`/`uu`/`..` and trailing `-` widen to the decade or century; a range `A-B` gives `(A, B)`.
 - [ ] **Step 4: Run** the test again → PASS.
-- [ ] **Step 5: Write `extract_fixtures.py`, run it on the host** (`.venv\Scripts\python -m catalogue.harvest.extract_fixtures D:\schellack-daten tests\fixtures\catalogue`), write `bnf_records.jsonl` by hand, check every file is a few KB and contains only the listed records.
+- [ ] **Step 5: Write `extract_fixtures.py`, run it on the host** (`.venv\Scripts\python -m catalogue.harvest.extract_fixtures D:\catalogue-data tests\fixtures\catalogue`), write `bnf_records.jsonl` by hand, check every file is a few KB and contains only the listed records.
 - [ ] **Step 6: Commit** `Add import model, shared helpers and fixtures`.
 
 ---
@@ -597,7 +597,7 @@ def test_lookup_uses_cache(tmp_path): ...                         # fetch called
 ### Task 13: Move harvest scripts into the repo
 
 **Files:**
-- Create: `catalogue/harvest/__init__.py`, `catalogue/harvest/harvest.py` (from `D:\schellack-daten\scripts\harvest.py`), `catalogue/harvest/discogs_extract.py` (from `discogs_stream_v2.py`), `catalogue/harvest/README.md`
+- Create: `catalogue/harvest/__init__.py`, `catalogue/harvest/harvest.py` (from `D:\catalogue-data\scripts\harvest.py`), `catalogue/harvest/discogs_extract.py` (from `discogs_stream_v2.py`), `catalogue/harvest/README.md`
 
 The analysis scripts (`overlap.py`, `matrix_patterns.py`, …) were one-off phase-0 measurements and stay outside. Remove the `wikidata` mode from `harvest.py` (replaced by Task 12). Keep behaviour otherwise; add a module docstring per script with usage and output file. README: one table "script → output file → when to run again", and the note that `dnb_parts_state.json` with `{"part": 24, …}` means the DNB harvest is complete.
 
@@ -618,7 +618,7 @@ All stage-2 steps run on the host against the local database (`CATALOGUE_DATABAS
 
 - [ ] **Step 1: Preconditions** — `dnb_parts_state.json` is `{"part": 24, "start": 1}`; the Discogs v2 extract has finished (`discogs_shellac_v2.jsonl` has about 481,014 lines and no Python process still writes it). If Discogs is not finished, import the other three first and Discogs last.
 - [ ] **Step 2: DNB access check (§10)** — open the listen URL of three digitised DNB copies (e.g. `https://d-nb.info/1123240140/34`) without login. Set `DNB_ACCESS_NOTE` to `None` if freely playable, else to the observed condition (e.g. `"Only in the DNB reading rooms"`). Commit `Set DNB access note`.
-- [ ] **Step 3: Import** each source with `--complete`, in this order, timing each: `slub`, `dnb`, `bnf`, `discogs` (`.venv\Scripts\python -m catalogue.importers dnb D:\schellack-daten --complete`). Expected `n_new`: SLUB 14,118; DNB 327,766 (after IDN de-duplication; reproductions included); BnF 86,876; Discogs 481,014. A difference over 0.1 % is investigated before continuing.
+- [ ] **Step 3: Import** each source with `--complete`, in this order, timing each: `slub`, `dnb`, `bnf`, `discogs` (`.venv\Scripts\python -m catalogue.importers dnb D:\catalogue-data --complete`). Expected `n_new`: SLUB 14,118; DNB 327,766 (after IDN de-duplication; reproductions included); BnF 86,876; Discogs 481,014. A difference over 0.1 % is investigated before continuing.
 - [ ] **Step 3a: BnF partner records** — count BnF `source_record` rows whose UNIMARC `801 $b` is not `FR-751131015` (the BnF itself). The BnF terms exclude substantial commercial reuse of digital sound-recording data supplied by Sony Music, Universal Music, Warner Music and IDOL. Expected for 78 rpm discs: 0. If not 0, list the agencies and 5 examples in the report and ask the owner before the frontend shows them.
 - [ ] **Step 4: Idempotence** — re-run `dnb --complete`: `n_new = n_changed = n_withdrawn = 0`.
 - [ ] **Step 5: Counts** — record in the report: recordings; recordings with mentions from ≥2 sources; mentions linked / unlinked / by status and method; copies digitised per source; run durations. Compare the cross-source overlap with phase 0 (§ phase-0 report: SLUB 9.6 %, DNB sample 23.9 %).
@@ -626,8 +626,8 @@ All stage-2 steps run on the host against the local database (`CATALOGUE_DATABAS
 
 ### Task 15: Authority lookup and title threshold on full data
 
-- [ ] **Step 1: Persons** — `create_persons_from_hints`, `resolve_credits`, then `python -m catalogue.wikidata D:\schellack-daten\wikidata_cache`. Record persons per ID type, share with Wikidata, merges, conflicts, ambiguous IDs. Expected order of magnitude (§9): GND persons 92.5 % in Wikidata, BnF ISNI persons 74.1 %; a deviation over 5 points is investigated.
-- [ ] **Step 2: Threshold** — write 40 cross-source mention pairs with similarity between 0.3 and 0.7 (with titles and similarity) to `D:\schellack-daten\title_pairs.md`, ask the owner to mark each "same / different", set `TITLE_THRESHOLD` to the value that separates them best, then `relink_recordings` over all recordings. Record the value and the confusion counts in the report.
+- [ ] **Step 1: Persons** — `create_persons_from_hints`, `resolve_credits`, then `python -m catalogue.wikidata D:\catalogue-data\wikidata_cache`. Record persons per ID type, share with Wikidata, merges, conflicts, ambiguous IDs. Expected order of magnitude (§9): GND persons 92.5 % in Wikidata, BnF ISNI persons 74.1 %; a deviation over 5 points is investigated.
+- [ ] **Step 2: Threshold** — write 40 cross-source mention pairs with similarity between 0.3 and 0.7 (with titles and similarity) to `D:\catalogue-data\title_pairs.md`, ask the owner to mark each "same / different", set `TITLE_THRESHOLD` to the value that separates them best, then `relink_recordings` over all recordings. Record the value and the confusion counts in the report.
 - [ ] **Step 3: Commit** `Tune title similarity threshold on full data`.
 
 ### Task 16: Performance check

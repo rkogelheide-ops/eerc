@@ -299,7 +299,7 @@ def test_matrix_key_is_immutable():
 # letter series that also encodes the size, and a studio digit, e.g. "6565 ½ GR 8".
 # The number is only unique together with its letter series.
 # Source: Bauschke discography and Lehmann League notes, via
-# D:/schellack-daten/reports/Matrizennummern Schellack nach Label.md, section 2.3.
+# D:/catalogue-data/reports/Matrizennummern Schellack nach Label.md, section 2.3.
 
 @pytest.mark.parametrize(
     "label, raw, number, series, take_raw, extra",

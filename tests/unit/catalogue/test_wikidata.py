@@ -59,3 +59,23 @@ def test_lookup_batches(tmp_path):
 
     lookup("gnd", [str(i) for i in range(5)], tmp_path, batch_size=2, fetch=fetch, pause=0)
     assert len(calls) == 3
+
+
+def test_fetch_retries_after_a_read_timeout(monkeypatch):
+    # Real case: the BnF batch query timed out once during the full lookup.
+    import io
+
+    import catalogue.wikidata as wd
+
+    calls = []
+
+    def urlopen(request, timeout):
+        calls.append(1)
+        if len(calls) == 1:
+            raise TimeoutError("The read operation timed out")
+        return io.BytesIO(b'{"results": {"bindings": []}}')
+
+    monkeypatch.setattr(wd.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(wd.time, "sleep", lambda s: None)
+    assert wd._fetch("select 1") == {"results": {"bindings": []}}
+    assert len(calls) == 2
