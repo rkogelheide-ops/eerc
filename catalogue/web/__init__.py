@@ -65,6 +65,7 @@ def create_app(config: dict | None = None) -> Flask:
                 "Missing configuration for production: " + ", ".join(missing)
             )
 
+    app.json.compact = False  # readable JSON-LD, e.g. "@type": "MusicRecording"
     Babel(app, locale_selector=_select_locale)
     app.teardown_appcontext(_close_db)
 

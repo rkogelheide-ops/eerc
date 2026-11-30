@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% from "macros.html" import matrix_chip, status_pill, listen_link, catalogue_link with context %}
+{% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
+{% block head_extra %}
+{% if json_ld %}<script type="application/ld+json">{{ json_ld | tojson }}</script>{% endif %}
+{% endblock %}
+{% macro authority_links(person_id) -%}
+{%- if person_id in authorities -%}
+<span class="ids">{% for label, url in authorities[person_id] %}<a href="{{ url }}" rel="noopener">{{ label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</span>
+{%- endif -%}
+{%- endmacro %}
+{% block content %}
+{% if not anchor %}
+<h1>{{ _("Recording") }}</h1>
+<p class="note">{{ _("This recording currently has no published source statements.") }}</p>
+<p class="tech"><span class="fact__label">{{ _("Matrix key") }}:</span> <code lang="zxx">{{ page.matrix_key }}</code></p>
+{% else %}
+<article class="card">
+  <div class="card__head">
+    <p>{{ matrix_chip(anchor.matrix_raw, anchor.label, "large") }} {{ status_pill(page.status) }}</p>
+    <h1>{{ anchor.title or anchor.matrix_raw }}</h1>
+    <ul class="facts">
+      {% if anchor.take is not none %}<li><span class="fact__label">{{ _("Take") }}</span> {{ anchor.take }}</li>{% endif %}
+      {% if anchor.label %}<li><span class="fact__label">{{ _("Label") }}</span> {{ anchor.label }}</li>{% endif %}
+      {% for no in page.statements | map(attribute="catalog_no") | select | unique %}
+      <li><span class="fact__label">{{ _("Cat. no.") }}</span> {{ no }}</li>
+      {% endfor %}
+      {% if page.year_from is not none %}<li><span class="fact__label">{{ _("Year") }}</span> {{ page.year_from }}</li>{% endif %}
+    </ul>
+    {% if page.spellings %}
+    <p class="who">{{ _("Also written as") }}: {% for s in page.spellings %}<span class="mx" lang="zxx">{{ s }}</span>{% if not loop.last %} {% endif %}{% endfor %}</p>
+    {% endif %}
+  </div>
+</article>
+
+<section id="performers" aria-labelledby="h-performers">
+  <h2 id="h-performers">{{ _("Performers") }}</h2>
+  {% if performers %}
+  <ul class="credits">
+    {% for e in performers %}
+    <li><span class="main">{{ e.name }}</span> <span class="fact__source">{{ e.roles | join(", ") }} · {{ e.sources | join(", ") }}</span> {{ authority_links(e.person_id) }}</li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="who">{{ _("No performers recorded.") }}</p>{% endif %}
+</section>
+
+{% if composers %}
+<section aria-labelledby="h-composer">
+  <h2 id="h-composer">{{ _("Composer / text") }}</h2>
+  <ul class="credits">
+    {% for e in composers %}
+    <li><span class="main">{{ e.name }}</span> <span class="fact__source">{{ e.roles | join(", ") }} · {{ e.sources | join(", ") }}</span> {{ authority_links(e.person_id) }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% set dated = page.statements | selectattr("date_text") | list + page.statements | rejectattr("date_text") | selectattr("year_from", "ne", none) | list %}
+{% if dated %}
+<section aria-labelledby="h-dates">
+  <h2 id="h-dates">{{ _("Dates") }}</h2>
+  <ul class="credits">
+    {% for s in dated %}
+    <li><span class="main">{{ s.date_text or s.year_from }}</span> <span class="fact__source">{{ s.source_code }}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if page.couplings %}
+<section aria-labelledby="h-other">
+  <h2 id="h-other">{{ _("Other side") }}</h2>
+  <ul class="credits">
+    {% for c in page.couplings %}
+    <li><a class="mx-link" href="{{ url_for('views.recording', id=c.id) }}">{{ matrix_chip(c.matrix_raw, c.label) }}</a> {% if c.title %}<span class="main">{{ c.title }}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section aria-labelledby="h-preserved">
+  <h2 id="h-preserved">{{ _("Preserved in") }}</h2>
+  {% if page.statements | map(attribute="copies") | select | list %}
+  <ul class="credits">
+    {% for s in page.statements %}{% for c in s.copies %}
+    <li><span class="main">{{ c.institution }}</span>
+      {% if c.rism_siglum %}<span class="mx" lang="zxx">{{ c.rism_siglum }}</span>{% endif %}
+      {% if c.shelfmark %}<span class="fact__source">{{ c.shelfmark }}</span>{% endif %}
+      {% if c.listen_url %}{{ listen_link(c.listen_url, c.access_note) }}{% endif %}</li>
+    {% endfor %}{% endfor %}
+  </ul>
+  {% else %}
+  <p class="who">{{ _("known, no copy in a public collection found") }}</p>
+  {% endif %}
+</section>
+
+<section aria-labelledby="h-sources">
+  <h2 id="h-sources">{{ _("Sources") }}</h2>
+  <div class="rows">
+  <table class="src-table">
+    <thead>
+      <tr>
+        <th scope="col">{{ _("Source") }}</th>
+        <th scope="col">{{ _("Label") }}</th>
+        <th scope="col">{{ _("Matrix as recorded") }}</th>
+        <th scope="col">{{ _("Contributes") }}</th>
+        <th scope="col">{{ _("Catalogue") }}</th>
+        <th scope="col">{{ _("Status") }}</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for s in page.statements %}
+      <tr>
+        <td><a href="{{ url_for('views.entry', source=s.source_code, external_id=s.external_id) }}">{{ s.source_name }}</a></td>
+        <td>{{ s.label or "" }}</td>
+        <td><span class="mx" lang="zxx">{{ s.matrix_raw }}</span>{% for v in s.matrix_variants %} <span class="mx" lang="zxx">{{ v }}</span>{% endfor %}</td>
+        <td>{{ contributes[s.mention_id] | join(", ") }}</td>
+        <td>{% if s.catalog_url %}{{ catalogue_link(s.catalog_url) }}{% endif %}</td>
+        <td>{{ status_pill(s.link_status) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+{% if page.see_also %}
+<section aria-labelledby="h-see">
+  <h2 id="h-see">{{ _("See also") }}</h2>
+  <ul class="credits">
+    {% for rid in page.see_also %}
+    <li><a href="{{ url_for('views.recording', id=rid) }}">{{ _("Recording") }} {{ rid }}</a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section aria-labelledby="h-cite">
+  <h2 id="h-cite">{{ _("Cite this recording") }}</h2>
+  <div class="card cite">
+    <p id="citation-text" class="cite__text">{{ citation }}</p>
+    <button type="button" class="copy-btn" hidden data-copy-target="citation-text" data-copied="{{ _('Copied') }}">{{ _("Copy citation") }}</button>
+    <span class="visually-hidden" role="status" aria-live="polite" id="copy-status"></span>
+  </div>
+</section>
+
+<p class="tech"><span class="fact__label">{{ _("Matrix key") }}:</span> <code lang="zxx">{{ page.matrix_key }}</code></p>
+{% endif %}
+{% endblock %}
