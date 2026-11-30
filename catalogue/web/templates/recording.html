@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import matrix_chip, status_pill, listen_link, catalogue_link with context %}
+{% from "macros.html" import matrix_chip, listen_link, catalogue_link with context %}
 {% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
 {% block head_extra %}
 {% if json_ld %}<script type="application/ld+json">{{ json_ld | tojson }}</script>{% endif %}
@@ -33,7 +33,7 @@
 {% else %}
 <article class="card">
   <div class="card__head">
-    <p>{{ matrix_chip(anchor.matrix_raw, anchor.label, "large") }} {{ status_pill(page.status) }}</p>
+    <p>{{ matrix_chip(anchor.matrix_raw, anchor.label, "large", uncertain=anchor.matrix_uncertain) }}</p>
     <h1>{{ anchor.title or anchor.matrix_raw }}</h1>
     <ul class="facts">
       {% if anchor.take is not none %}<li><span class="fact__label">{{ _("Take") }}</span> {{ anchor.take }}</li>{% endif %}
@@ -121,7 +121,7 @@
         <th scope="col">{{ _("Matrix as recorded") }}</th>
         <th scope="col">{{ _("Contributes") }}</th>
         <th scope="col">{{ _("Catalogue") }}</th>
-        <th scope="col">{{ _("Status") }}</th>
+        <th scope="col">{{ _("Title check") }}</th>
       </tr>
     </thead>
     <tbody>
@@ -129,10 +129,11 @@
       <tr>
         <td><a href="{{ url_for('views.entry', source=s.source_code, external_id=s.external_id) }}">{{ s.source_name }}</a></td>
         <td>{{ s.label or "" }}</td>
-        <td><span class="mx" lang="zxx">{{ s.matrix_raw }}</span>{% for v in s.matrix_variants %} <span class="mx" lang="zxx">{{ v }}</span>{% endfor %}</td>
+        <td>{{ matrix_chip(s.matrix_raw, uncertain=s.matrix_uncertain) }}{% for v in s.matrix_variants %} <span class="mx" lang="zxx">{{ v }}</span>{% endfor %}</td>
         <td>{{ contributes[s.mention_id] | join(", ") }}</td>
         <td>{% if s.catalog_url %}{{ catalogue_link(s.catalog_url) }}{% endif %}</td>
-        <td>{{ status_pill(s.link_status) }}</td>
+        {%- set grouping = page.grouping(s) %}
+        <td>{% if grouping == "same_title" %}{{ _("matches the title") }}{% elif grouping == "different_title" %}{{ _("different title") }}{% elif grouping == "manual" %}{{ _("linked by hand") }}{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>

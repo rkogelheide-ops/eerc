@@ -32,10 +32,6 @@
       <input id="search-listen" name="listen" type="checkbox" value="1"{% if filters.listenable %} checked{% endif %}>
       <label for="search-listen">{{ _("Listenable only") }}</label>
     </p>
-    <p>
-      <input id="search-confirmed" name="confirmed" type="checkbox" value="1"{% if filters.confirmed_only %} checked{% endif %}>
-      <label for="search-confirmed">{{ _("hide unconfirmed links") }}</label>
-    </p>
   </fieldset>
   <button type="submit">{{ _("Search") }}</button>
 </form>

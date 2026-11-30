@@ -95,12 +95,13 @@ def test_unknown_person_is_none(catalogue_db):
 def test_person_page_shows_counts_and_coverage(web, catalogue_db):
     pid = _sixty_recordings_and_one_entry(catalogue_db)
     html = web.get(f"/de/person/{pid}").get_data(as_text=True)
-    assert "bestätigt 60 / einschl. ungeprüfter 60 Aufnahmen, dazu 1 Einzeleinträge" in html
+    assert "60 Aufnahmen, dazu 1 Einzeleinträge" in html and "bestätigt" not in html
     assert "Beruht auf dem, was die Quellen verzeichnen" in html
-    assert 'rel="next"' in html and "confirmed=1" in html
+    assert 'rel="next"' in html and "confirmed=1" not in html
     html = web.get(f"/en/person/{pid}?page=2").get_data(as_text=True)
-    assert "confirmed 60 / incl. candidates 60 recordings, plus 1 single entries" in html
-    assert "Based on what the sources record" in html and "hide unconfirmed links" in html
+    assert "60 recordings, plus 1 single entries" in html and "incl. candidates" not in html
+    assert "Based on what the sources record" in html and "unconfirmed links" not in html
+    assert "c-status" not in html
     assert 'rel="prev"' in html
 
 
