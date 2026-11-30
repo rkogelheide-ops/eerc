@@ -2,14 +2,20 @@
 
 --complete: every query part of the harvest has finished, so records missing
 from the data are withdrawn. Without it the run is partial and withdraws nothing.
+
+After the import, persons are created from new authority IDs and credits are
+linked to them: re-derived records lose their person links, so this step is part
+of every import. Finally the public figures are stored again.
 """
 
 import argparse
 from pathlib import Path
 
-from catalogue.db import connect
+from catalogue.db import connect, pipeline_lock
+from catalogue.figures import refresh_figures
 from catalogue.importers import bnf, discogs, dnb, slub
 from catalogue.importers.flow import run_import
+from catalogue.persons import create_persons_from_hints, resolve_credits
 
 IMPORTERS = {m.SOURCE_CODE: m for m in (slub, dnb, bnf, discogs)}
 
@@ -21,9 +27,11 @@ def main() -> None:
     parser.add_argument("--complete", action="store_true", help="withdraw records missing from this run")
     args = parser.parse_args()
     importer = IMPORTERS[args.source]
-    with connect() as conn:
+    with connect() as conn, pipeline_lock(conn):
         stats = run_import(conn, importer, importer.read(args.data_dir), complete=args.complete)
-    print(stats)
+        print(stats)
+        print("persons created:", create_persons_from_hints(conn), "credits linked:", resolve_credits(conn))
+        refresh_figures(conn)
 
 
 if __name__ == "__main__":

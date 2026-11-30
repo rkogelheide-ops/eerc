@@ -10,7 +10,8 @@ Usage: python -m catalogue.renormalize   (uses CATALOGUE_DATABASE_URL)
 
 from collections import defaultdict
 
-from catalogue.db import connect
+from catalogue.db import connect, pipeline_lock
+from catalogue.figures import refresh_figures
 from catalogue.importers.flow import apply_decisions, relink_recordings
 from catalogue.linking import LinkInput, choose_anchor
 from catalogue.matrix import NORMALIZER_VERSION, MatrixKey, normalize_matrix
@@ -160,8 +161,9 @@ def renormalize(conn, normalize=normalize_matrix, version: str = NORMALIZER_VERS
 
 
 def main() -> None:
-    with connect() as conn:
+    with connect() as conn, pipeline_lock(conn):
         result = renormalize(conn)
+        refresh_figures(conn)
     print({k: v for k, v in result.items() if k != "notes"})
     for note in result["notes"]:
         print(note)

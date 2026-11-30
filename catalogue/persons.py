@@ -5,6 +5,10 @@ travels along). Wikidata rows fill in the other IDs. Persons are merged
 automatically only through an equal GND or Wikidata ID; if a row would join
 persons with different GND or Wikidata IDs, nothing is merged and the
 conflict is logged.
+
+Usage: python -m catalogue.persons   (uses CATALOGUE_DATABASE_URL)
+  creates persons from new IDs and links unresolved credits; the import command
+  does this after every import, so a separate run is rarely needed.
 """
 
 from psycopg.types.json import Jsonb
@@ -166,3 +170,13 @@ def _fill(conn, person: dict, row: dict) -> bool:
     sets = ", ".join(f"{k} = %({k})s" for k in fills)
     conn.execute(f"update person set {sets} where id = %(id)s", {**fills, "id": person["id"]})
     return True
+
+
+def main() -> None:
+    from catalogue.db import connect, pipeline_lock
+    with connect() as conn, pipeline_lock(conn):
+        print("persons created:", create_persons_from_hints(conn), "credits linked:", resolve_credits(conn))
+
+
+if __name__ == "__main__":
+    main()

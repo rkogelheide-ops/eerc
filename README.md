@@ -284,15 +284,16 @@ $env:CATALOGUE_DATABASE_URL = "postgresql://favorites_user:dev-password@localhos
 .venv\Scripts\python -m catalogue.importers dnb D:/catalogue-data --complete
 .venv\Scripts\python -m catalogue.importers bnf D:/catalogue-data --complete
 .venv\Scripts\python -m catalogue.importers discogs D:/catalogue-data --complete
-.venv\Scripts\python -c "from catalogue.db import connect; from catalogue.persons import create_persons_from_hints, resolve_credits; c = connect(); print(create_persons_from_hints(c), resolve_credits(c))"
 .venv\Scripts\python -m catalogue.wikidata D:/catalogue-data/wikidata_cache
 ```
 
 - `catalogue.db.migrate` creates the database if it is missing and applies the SQL files in `catalogue/db/migrations/` (only those not applied yet).
 - Each import reads one source from the data folder, matches matrix numbers and links the recordings. `--complete` means the harvest of that source has finished, so records missing from it are withdrawn; leave it out for a partial run.
-- The `python -c` line creates the persons from the identifiers found in the imported records and links the credits to them (there is no command-line module for this yet); run it after the imports.
+- After each import, the same command creates persons from new authority IDs, links the credits to them (re-imported records lose their links, so this is part of every import) and stores the figures shown on the start and sources pages (table `public_figures`). `python -m catalogue.persons` and `python -m catalogue.figures` run these steps on their own.
+- Only one pipeline command (import, `renormalize`, `wikidata`, `persons`) can run at a time; a second one stops at once with "another pipeline run is in progress".
 - `catalogue.wikidata` adds authority IDs and life dates to the persons. It queries Wikidata and caches the answers in the given folder (any writable folder), so a re-run does not query again.
-- After a change to the matrix normalisation, `python -m catalogue.renormalize` recomputes the matrix keys and links.
+- After a change to the matrix normalisation, `python -m catalogue.renormalize` recomputes the matrix keys and links (and the stored figures).
+- An existing database from before migration `005_public_figures.sql`: run `catalogue.db.migrate` and then `python -m catalogue.figures` once. Until figures are stored, the start page computes them live, which takes seconds to minutes on the full data.
 
 ### Start
 
@@ -310,6 +311,7 @@ The site is then at http://localhost:5001 (it redirects `/` to the language of y
 | `APP_ENV` | `development` | `development`, `staging` or `production`. Debug mode is only on in `development`; in `production` the platform name and the imprint data below are required and the app refuses to start without them. |
 | `PLATFORM_NAME` | `EERC` in `development`, otherwise none | Name of the platform: page titles, citation, attribution. |
 | `IMPRINT_NAME`, `IMPRINT_ADDRESS`, `IMPRINT_EMAIL` | none | Operator data for the imprint page. While unset, the page shows a visible placeholder. |
+| `STATEMENT_TIMEOUT_MS` | `10000` | A database query of the website that runs longer is cancelled (error page instead of a blocked worker). `0` disables the limit. |
 | `HOST` | `127.0.0.1` | Interface the server listens on (`0.0.0.0` in the container). |
 | `PORT` | `5001` | Port the server listens on. |
 
