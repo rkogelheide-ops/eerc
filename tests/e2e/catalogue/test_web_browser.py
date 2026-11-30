@@ -111,3 +111,21 @@ def test_pages_make_no_third_party_requests_and_declare_alternates(page, catalog
         assert inline == 0, path
     hosts.discard(None)  # data: URLs have no host
     assert hosts == {"127.0.0.1"}
+
+
+def test_mobile_recording_header_stays_inside_its_card(mobile, catalogue_url, catalogue_db):
+    # Long, real-world header values: the card clips overflow, so the page itself never
+    # scrolls sideways and only the element positions reveal text running out of the card.
+    from tests.catalogue_web_data import add_statement
+    rid, _ = add_statement(
+        catalogue_db, external_id="long-header", matrix_raw="2PG.1603-1", recording_key="gramophone|2PG|1603|",
+        label="His Master's Voice (LC 0002)", catalog_no="DB 2101/DB 2104",
+        title='Concerto in D major ("Adelaide") : 1st movement, concl.')
+    mobile.goto(f"{catalogue_url}/en/recording/{rid}")
+    overflow = mobile.evaluate("""() => {
+        const card = document.querySelector('.card').getBoundingClientRect();
+        return [...document.querySelectorAll('.card__head *')]
+            .filter(el => el.getBoundingClientRect().right > card.right + 0.5)
+            .map(el => el.tagName + '.' + el.className);
+    }""")
+    assert overflow == []
