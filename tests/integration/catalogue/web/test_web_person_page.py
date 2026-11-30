@@ -130,3 +130,26 @@ def test_neutral_person_url_redirects_by_language(web, catalogue_db):
 
 def test_unknown_person_404(web, catalogue_db):
     assert web.get("/en/person/999999").status_code == 404
+
+
+def test_person_known_only_from_closed_source_is_hidden(web, catalogue_db):
+    pid = add_person(catalogue_db, "Hidden, Person", gnd="000000001")
+    add_statement(catalogue_db, source=closed_source(catalogue_db), external_id="closed-only",
+                  credits=(("Hidden", None, pid),))
+    assert get_person(catalogue_db, pid) is None
+    assert web.get(f"/en/person/{pid}").status_code == 404
+
+
+def test_person_known_only_from_withdrawn_record_is_hidden(web, catalogue_db):
+    pid = add_person(catalogue_db, "Gone, Person")
+    add_statement(catalogue_db, external_id="withdrawn-only", withdrawn=True, credits=(("Gone", None, pid),))
+    assert get_person(catalogue_db, pid) is None
+    assert web.get(f"/en/person/{pid}").status_code == 404
+
+
+def test_confirmed_filter_on_person_with_only_candidates(web, catalogue_db):
+    pid = add_person(catalogue_db, "Test, Person")
+    add_statement(catalogue_db, external_id="cand", link_status="candidate", link_method="matrix_uncertain",
+                  credits=(("Test", None, pid),))
+    r = web.get(f"/en/person/{pid}?confirmed=1")
+    assert r.status_code == 200 and get_person(catalogue_db, pid, confirmed_only=True).rows.items == ()
