@@ -116,10 +116,26 @@ def test_bad_page_parameter(web, catalogue_db, value):
 
 def test_merged_person_redirects(web, catalogue_db):
     pid = add_person(catalogue_db, "Test, Person")
+    add_statement(catalogue_db, external_id="m1", credits=(("Test", "Tenor", pid),))
     catalogue_db.execute("insert into person_redirect (old_id, new_id) values (%s, %s)", (pid + 100, pid))
     catalogue_db.commit()
     r = web.get(f"/en/person/{pid + 100}?page=2")
     assert r.status_code == 301 and r.headers["Location"].endswith(f"/en/person/{pid}?page=2")
+    # Arguments the pages do not know are dropped instead of reaching url_for.
+    r = web.get(f"/en/person/{pid + 100}?confirmed=1&endpoint=1&lang=xx&_method=POST")
+    assert r.status_code == 301 and r.headers["Location"].endswith(f"/en/person/{pid}?confirmed=1")
+    assert web.get(r.headers["Location"]).status_code == 200
+
+
+def test_confirmed_filter_with_only_candidates_has_its_own_empty_state(web, catalogue_db):
+    pid = add_person(catalogue_db, "Test, Person")
+    add_statement(catalogue_db, source="discogs", external_id="c1", link_status="candidate",
+                  credits=(("Test", "Vocals", pid),))
+    html = web.get(f"/en/person/{pid}?confirmed=1").get_data(as_text=True)
+    assert "No confirmed links." in html and "No published source statements" not in html
+    assert f'href="/en/person/{pid}">Show unconfirmed links too.' in html
+    html = web.get(f"/de/person/{pid}?confirmed=1").get_data(as_text=True)
+    assert "Keine bestätigten Zuordnungen." in html and "Auch ungeprüfte anzeigen." in html
 
 
 def test_neutral_person_url_redirects_by_language(web, catalogue_db):

@@ -55,7 +55,7 @@
 {% else %}
 {% if results.persons %}
 <section aria-labelledby="h-persons">
-  <h2 id="h-persons">{{ _("Persons") }} ({{ (results.persons | length) | decimalformat }})</h2>
+  <h2 id="h-persons">{{ _("Persons") }} ({% if results.persons | length >= max_persons %}{{ max_persons | decimalformat }}+{% else %}{{ (results.persons | length) | decimalformat }}{% endif %})</h2>
   <ul class="person-hits">
     {% for p in results.persons %}
     <li><a href="{{ url_for('views.person', id=p.id) }}">{{ p.name }}</a>
@@ -83,7 +83,7 @@
 </section>
 
 {% if results.truncated %}
-{{ source_note(_("Only the best matches are counted; add words or a label to narrow the search.")) }}
+{{ source_note(_("Only the first %(num)s matches of each kind are counted; add words or a label to narrow the search.", num=max_hits)) }}
 {% endif %}
 {{ source_note(_("Based on what the sources record (library holdings and discographies), not on everything that was recorded. Single entries are source statements not linked to a recording.")) }}
 {% endif %}

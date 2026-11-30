@@ -79,6 +79,21 @@ def get_recording(conn, recording_id: int) -> RecordingPage | None:
                          see_also=see_also, couplings=couplings)
 
 
+def recording_refs(conn, ids) -> list[RecordingRef]:
+    """One representative public statement per recording id; ids without public statements are left out."""
+    ids = list(ids)
+    if not ids:
+        return []
+    rows = conn.execute(
+        "select distinct on (m.recording_id) m.recording_id id, m.matrix_raw, m.label, m.title"
+        " from mention m join source_record r on r.id = m.source_record_id"
+        " join source s on s.id = r.source_id"
+        f" where {PUBLIC_SQL} and m.recording_id = any(%s) order by m.recording_id, {ANCHOR_ORDER}",
+        (ids,)).fetchall()
+    return [RecordingRef(id=r["id"], matrix_raw=r["matrix_raw"], label=r["label"], title=r["title"])
+            for r in rows]
+
+
 def recording_by_matrix(conn, label: str, matrix: str) -> int | None:
     """Recording id for a label and matrix as typed, following merge redirects."""
     key = normalize_matrix(label, matrix).key

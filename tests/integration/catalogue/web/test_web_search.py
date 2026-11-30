@@ -190,7 +190,53 @@ def test_no_results_page(web, catalogue_db):
 
 def test_language_switch_keeps_the_query(web, catalogue_db):
     html = web.get("/de/search?q=Vier+Worte&listen=1").get_data(as_text=True)
-    assert 'hreflang="en" href="/en/search?q=Vier+Worte&amp;listen=1"' in html
+    # The alternate link in <head> goes straight to the page; the switch goes through /language/.
+    assert 'rel="alternate" hreflang="en" href="/en/search?q=Vier+Worte&amp;listen=1"' in html
+    assert "/language/en?next=/en/search?q%3DVier%2BWorte%26listen%3D1" in html
+
+
+def test_language_switch_sets_the_cookie_used_by_neutral_urls(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, external_id="a")
+    r = web.get("/language/de?next=/de/recording/%d" % rid)
+    assert r.status_code == 302 and "lang=de" in r.headers["Set-Cookie"]
+    r = web.get(f"/recording/{rid}", headers={"Accept-Language": "en"})
+    assert r.status_code == 302 and r.headers["Location"].endswith(f"/de/recording/{rid}")
+
+
+def test_language_switch_round_trips_the_query(web, catalogue_db):
+    r = web.get("/language/en?next=/en/search?q%3DVier%2BWorte%26listen%3D1")
+    assert r.status_code == 302 and r.headers["Location"] == "/en/search?q=Vier+Worte&listen=1"
+
+
+def test_person_count_shows_the_cap(web, catalogue_db):
+    for i in range(22):
+        pid = add_person(catalogue_db, f"Sangerin, Anna {i:02d}")
+        add_statement(catalogue_db, external_id=f"n{i}", matrix_raw=f"Be {i + 1}",
+                      recording_key=f"lindstrom|BE|{i + 1}|", credits=(("Anna", "Vocals", pid),))
+    html = web.get("/en/search?q=Sangerin+Anna").get_data(as_text=True)
+    assert "Persons (20+)" in html
+    add_statement(catalogue_db, external_id="x", matrix_raw="Be 99", recording_key="lindstrom|BE|99|",
+                  credits=(("Zzyzx", "Vocals", add_person(catalogue_db, "Zzyzx, Quentin")),))
+    assert "Persons (1)" in web.get("/en/search?q=Zzyzx").get_data(as_text=True)
+
+
+def test_truncation_note_states_the_limit(web, catalogue_db, monkeypatch):
+    monkeypatch.setattr("catalogue.web.queries.search.MAX_HITS", 2)
+    for i in range(4):
+        add_statement(catalogue_db, external_id=f"t{i}", matrix_raw=f"Be {i + 1}",
+                      recording_key=f"lindstrom|BE|{i + 1}|", title="Lied")
+    html = web.get("/en/search?q=Lied").get_data(as_text=True)
+    assert "Only the first 2 matches of each kind are counted" in html
+    assert "Es werden nur die ersten 2 Treffer" in web.get("/de/search?q=Lied").get_data(as_text=True)
+
+
+def test_page_past_the_end_links_back_to_the_last_page(web, catalogue_db):
+    for i in range(55):
+        add_statement(catalogue_db, external_id=f"g{i}", matrix_raw=f"Be {i + 1}",
+                      recording_key=f"lindstrom|BE|{i + 1}|", title="Lied")
+    html = web.get("/en/search?q=Lied&page=9").get_data(as_text=True)
+    assert 'href="/en/search?q=Lied&amp;page=2"' in html and "Back to the last page" in html
+    assert "Previous" not in html
 
 
 def test_matrix_shortcut(web, catalogue_db):

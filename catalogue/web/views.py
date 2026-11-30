@@ -17,8 +17,9 @@ from catalogue.web.queries.common import page_number, resolve_id
 from catalogue.web.queries.entries import get_entry
 from catalogue.web.queries.persons import get_person
 from catalogue.web.queries.recordings import (
-    get_recording, has_public_statement, person_authorities, recording_by_matrix,
+    get_recording, has_public_statement, person_authorities, recording_by_matrix, recording_refs,
 )
+from catalogue.web.queries import search as search_queries
 from catalogue.web.queries.search import search as run_search
 from catalogue.web.queries.sources import catalogue_counts, list_sources
 from catalogue.web.roles import PERFORMING, category_label
@@ -120,6 +121,7 @@ def search():
             return redirect(url_for("views.recording", id=results.redirect_to), 302)
     return render_template(
         "search.html", query=query, filters=filters, results=results,
+        max_persons=search_queries.MAX_PERSONS, max_hits=format_decimal(search_queries.MAX_HITS),
         families=[(name, FAMILY_LABELS.get(name, name)) for name in FAMILY_NAMES],
         title=_("Search") if not query.text else f"{query.text} - {_('Search')}")
 
@@ -256,6 +258,7 @@ def recording(id):
     return render_template(
         "recording.html", page=page, anchor=anchor, performers=performers, composers=composers,
         authorities=authorities, citation=citation, json_ld=json_ld,
+        see_also={ref.id: ref for ref in recording_refs(conn, page.see_also)},
         contributes={s.mention_id: _contributes(s) for s in page.statements},
         title=(anchor.title or anchor.matrix_raw) if anchor else _("Recording"))
 
@@ -281,7 +284,7 @@ def person(id):
     if final is None:
         abort(404)
     if final != id:
-        return redirect(url_for("views.person", id=final, **request.args.to_dict()), 301)
+        return redirect(url_for("views.person", id=final, **query_args()), 301)
     confirmed_only = request.args.get("confirmed") == "1"
     page = get_person(conn, id, page=page_number(request.args.get("page")), confirmed_only=confirmed_only)
     if page is None:

@@ -2,7 +2,7 @@
 
 import re
 
-from tests.catalogue_web_data import add_person, add_statement, load_fixtures, recording_of_dnb
+from tests.catalogue_web_data import add_person, add_statement, load_fixtures, person_id, recording_of_dnb
 
 
 def test_recording_page_shows_sources_and_copy(web, catalogue_db):
@@ -44,6 +44,39 @@ def test_orphan_recording_200_with_notice(web, catalogue_db):
     r = web.get(f"/en/recording/{rid}")
     assert r.status_code == 200
     assert "This recording currently has no published source statements." in r.get_data(as_text=True)
+
+
+def test_orphan_keeps_see_also_links_and_hides_the_row(web, catalogue_db):
+    a, _ = add_statement(catalogue_db, external_id="w", withdrawn=True, recording_key="lindstrom|BE|91|")
+    b, _ = add_statement(catalogue_db, external_id="t", matrix_raw="Be 92", recording_key="lindstrom|BE|92|")
+    catalogue_db.execute("insert into recording_split (from_id, to_id) values (%s, %s)", (a, b))
+    catalogue_db.commit()
+    r = web.get(f"/en/recording/{a}")
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200
+    assert "This recording currently has no published source statements." in html
+    assert f'href="/en/recording/{b}"' in html and "Mx. Be 92" in html
+    assert "lindstrom|BE|91|" not in html and "Be 7123" not in html
+
+
+def test_orphan_see_also_without_public_target_falls_back_to_text(web, catalogue_db):
+    a, _ = add_statement(catalogue_db, external_id="w", withdrawn=True, recording_key="lindstrom|BE|91|")
+    b, _ = add_statement(catalogue_db, external_id="w2", withdrawn=True, recording_key="lindstrom|BE|92|")
+    catalogue_db.execute("insert into recording_split (from_id, to_id) values (%s, %s)", (a, b))
+    catalogue_db.commit()
+    html = web.get(f"/en/recording/{a}").get_data(as_text=True)
+    assert f'href="/en/recording/{b}"' in html and "lindstrom|BE|92|" not in html
+
+
+def test_credit_names_link_to_person_pages(web, catalogue_db):
+    load_fixtures(catalogue_db)
+    pid = person_id(catalogue_db, gnd="118620967")
+    html = web.get(f"/en/recording/{recording_of_dnb(catalogue_db, '380749696')}").get_data(as_text=True)
+    assert f'href="/en/person/{pid}"' in html
+    rid, mid = add_statement(catalogue_db, external_id="lnk", title="Lnk",
+                             credits=(("Komp", "Komponist", pid),))
+    entry = web.get("/en/entry/dnb/lnk").get_data(as_text=True)
+    assert f'href="/en/person/{pid}"' in entry
 
 
 def test_citation_uses_neutral_url(web, catalogue_db):

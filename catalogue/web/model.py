@@ -208,7 +208,7 @@ class SearchResults:
 
     redirect_to is set when exactly one recording (and no unlinked statement) matched
     exactly and no filter is set. truncated: a fuzzy kind of match hit its limit, so
-    counts cover only the best matches.
+    counts cover only the first matches of each kind.
     """
 
     query: ParsedQuery
