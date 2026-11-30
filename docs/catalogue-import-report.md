@@ -139,7 +139,7 @@ A second `dnb --complete` run on unchanged files: 0 new, 0 changed, 0 withdrawn,
 `create_persons_from_hints` created 186,305 persons from the IDs the sources
 give: 3,159 GND (SLUB), 15,298 BnF, 167,848 Discogs, 8,639 of them with ISNI.
 `resolve_credits` linked all 3,014,156 credits that carry an ID (1,468 s). The
-870,617 other credits are free-text names (mainly DNB) and stay unlinked.
+840,617 other credits are free-text names (810,511 of them DNB) and stay unlinked.
 
 `python -m catalogue.wikidata D:\catalogue-data\wikidata_cache` then looked up
 every GND, BnF, ISNI and Discogs ID (final run 7,703 s, most of it Discogs).
