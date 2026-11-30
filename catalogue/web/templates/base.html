@@ -26,7 +26,7 @@
       <nav class="lang-switch" aria-label="{{ _('Language') }}">
         {% set alternates = alternate_urls() %}
         {% for code, name in (("en", "English"), ("de", "Deutsch")) %}
-        <a lang="{{ code }}" hreflang="{{ code }}" href="{{ alternates.get(code) or url_for('views.start', lang=code) }}"{% if code == g.lang %} aria-current="true"{% endif %}>{{ name }}</a>
+        <a lang="{{ code }}" hreflang="{{ code }}" href="{{ url_for('views.set_language', lang=code, next=alternates.get(code) or url_for('views.start', lang=code)) }}" rel="nofollow"{% if code == g.lang %} aria-current="true"{% endif %}>{{ name }}</a>
         {% endfor %}
       </nav>
     </div>

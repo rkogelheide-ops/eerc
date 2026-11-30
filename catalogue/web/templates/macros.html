@@ -31,7 +31,14 @@
 
 {% macro pager(page) -%}
 {%- set args = query_args() -%}
-{%- if page.has_previous or page.has_next -%}
+{%- if page.page > page.last_page -%}
+{#- Past the end: an empty list gets no link, otherwise one back to the last page. -#}
+{%- if page.total -%}
+<nav class="pager" aria-label="{{ _('Pages') }}">
+  <a rel="prev" href="{{ url_for(request.endpoint, **dict(request.view_args or {}, **dict(args, page=page.last_page))) }}">{{ _("Back to the last page") }}</a>
+</nav>
+{%- endif -%}
+{%- elif page.has_previous or page.has_next -%}
 <nav class="pager" aria-label="{{ _('Pages') }}">
   {% if page.has_previous %}
   <a rel="prev" href="{{ url_for(request.endpoint, **dict(request.view_args or {}, **dict(args, page=page.page - 1))) }}">{{ _("Previous") }}</a>
@@ -98,7 +105,7 @@
   {% if s.credits %}
   <ul class="credits">
     {% for c in s.credits %}
-    <li><span class="main">{{ c.person_name or c.name }}</span>{% if c.role_raw %} <span class="fact__source">{{ c.role_raw }}</span>{% endif %}</li>
+    <li><span class="main">{% if c.person_id %}<a href="{{ url_for('views.person', id=c.person_id) }}">{{ c.person_name or c.name }}</a>{% else %}{{ c.person_name or c.name }}{% endif %}</span>{% if c.role_raw %} <span class="fact__source">{{ c.role_raw }}</span>{% endif %}</li>
     {% endfor %}
   </ul>
   {% endif %}

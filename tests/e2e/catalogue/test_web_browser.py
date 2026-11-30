@@ -88,6 +88,7 @@ def test_language_switch_keeps_the_recording(page, catalogue_url, catalogue_data
     expect(page.locator("a.skip-link")).to_have_text("Zum Inhalt springen")
     expect(page.locator("html")).to_have_attribute("lang", "de")
     expect(page.locator(".card__head .mx").first).to_contain_text("Mx.")
+    assert {c["name"]: c["value"] for c in page.context.cookies()}.get("lang") == "de"
 
 
 def test_pages_make_no_third_party_requests_and_declare_alternates(page, catalogue_url, catalogue_data):

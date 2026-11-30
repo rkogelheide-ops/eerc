@@ -4,16 +4,32 @@
 {% block head_extra %}
 {% if json_ld %}<script type="application/ld+json">{{ json_ld | tojson }}</script>{% endif %}
 {% endblock %}
+{% macro person_name(name, person_id) -%}
+{%- if person_id %}<a href="{{ url_for('views.person', id=person_id) }}">{{ name }}</a>{% else %}{{ name }}{% endif -%}
+{%- endmacro %}
 {% macro authority_links(person_id) -%}
 {%- if person_id in authorities -%}
 <span class="ids">{% for label, url in authorities[person_id] %}<a href="{{ url }}" rel="noopener">{{ label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</span>
 {%- endif -%}
 {%- endmacro %}
+{% macro see_also_section() -%}
+{%- if page.see_also -%}
+<section aria-labelledby="h-see">
+  <h2 id="h-see">{{ _("See also") }}</h2>
+  <ul class="credits">
+    {% for rid in page.see_also %}
+    <li><a class="mx-link" href="{{ url_for('views.recording', id=rid) }}">{% if rid in see_also %}{{ matrix_chip(see_also[rid].matrix_raw, see_also[rid].label) }}{% else %}{{ _("Recording") }} {{ rid }}{% endif %}</a>{% if rid in see_also and see_also[rid].title %} <span class="main">{{ see_also[rid].title }}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{%- endif -%}
+{%- endmacro %}
 {% block content %}
 {% if not anchor %}
+{# Nothing of the recording row is shown without a public statement: its matrix key may stem from an unpublishable source. #}
 <h1>{{ _("Recording") }}</h1>
 <p class="note">{{ _("This recording currently has no published source statements.") }}</p>
-<p class="tech"><span class="fact__label">{{ _("Matrix key") }}:</span> <code lang="zxx">{{ page.matrix_key }}</code></p>
+{{ see_also_section() }}
 {% else %}
 <article class="card">
   <div class="card__head">
@@ -38,7 +54,7 @@
   {% if performers %}
   <ul class="credits">
     {% for e in performers %}
-    <li><span class="main">{{ e.name }}</span> <span class="fact__source">{{ e.roles | join(", ") }} · {{ e.sources | join(", ") }}</span> {{ authority_links(e.person_id) }}</li>
+    <li><span class="main">{{ person_name(e.name, e.person_id) }}</span> <span class="fact__source">{{ e.roles | join(", ") }} · {{ e.sources | join(", ") }}</span> {{ authority_links(e.person_id) }}</li>
     {% endfor %}
   </ul>
   {% else %}<p class="who">{{ _("No performers recorded.") }}</p>{% endif %}
@@ -49,7 +65,7 @@
   <h2 id="h-composer">{{ _("Composer / text") }}</h2>
   <ul class="credits">
     {% for e in composers %}
-    <li><span class="main">{{ e.name }}</span> <span class="fact__source">{{ e.roles | join(", ") }} · {{ e.sources | join(", ") }}</span> {{ authority_links(e.person_id) }}</li>
+    <li><span class="main">{{ person_name(e.name, e.person_id) }}</span> <span class="fact__source">{{ e.roles | join(", ") }} · {{ e.sources | join(", ") }}</span> {{ authority_links(e.person_id) }}</li>
     {% endfor %}
   </ul>
 </section>
@@ -124,16 +140,7 @@
   </div>
 </section>
 
-{% if page.see_also %}
-<section aria-labelledby="h-see">
-  <h2 id="h-see">{{ _("See also") }}</h2>
-  <ul class="credits">
-    {% for rid in page.see_also %}
-    <li><a href="{{ url_for('views.recording', id=rid) }}">{{ _("Recording") }} {{ rid }}</a></li>
-    {% endfor %}
-  </ul>
-</section>
-{% endif %}
+{{ see_also_section() }}
 
 <section aria-labelledby="h-cite">
   <h2 id="h-cite">{{ _("Cite this recording") }}</h2>

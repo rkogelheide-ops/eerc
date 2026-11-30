@@ -45,13 +45,21 @@ def test_row_list_linked_and_unlinked(client):
 
 
 def test_pager(client):
-    page = SimpleNamespace(has_previous=True, has_next=True, page=2)
+    page = SimpleNamespace(has_previous=True, has_next=True, page=2, last_page=3, total=150)
     html = _render(client, "{{ pager(page) }}", page=page)
     assert 'rel="prev" href="/en/search?q=x&amp;page=1"' in html
     assert 'rel="next" href="/en/search?q=x&amp;page=3"' in html
 
 
 def test_pager_ignores_url_for_options_in_the_query(client):
-    page = SimpleNamespace(has_previous=False, has_next=True, page=1)
+    page = SimpleNamespace(has_previous=False, has_next=True, page=1, last_page=2, total=60)
     html = _render(client, "{{ pager(page) }}", query="q=x&_external=1&_scheme=javascript&_anchor=a", page=page)
     assert 'rel="next" href="/en/search?q=x&amp;page=2"' in html
+
+
+def test_pager_past_the_end_links_to_the_last_page_only(client):
+    page = SimpleNamespace(has_previous=True, has_next=False, page=9, last_page=2, total=60)
+    html = _render(client, "{{ pager(page) }}", page=page)
+    assert 'href="/en/search?q=x&amp;page=2"' in html and "Previous" not in html
+    empty = SimpleNamespace(has_previous=True, has_next=False, page=9, last_page=1, total=0)
+    assert "href" not in _render(client, "{{ pager(page) }}", page=empty)

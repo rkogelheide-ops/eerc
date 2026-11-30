@@ -34,9 +34,11 @@
   </p>
   {% if page.rows.items %}
   {{ row_list(page.rows.items, show="title") }}
-  {{ pager(page.rows) }}
-  {% else %}
+  {% elif page.rows.total == 0 and confirmed_only and page.counts.with_candidates > 0 %}
+  <p class="who">{{ _("No confirmed links.") }} <a href="{{ url_for('views.person', id=page.id) }}">{{ _("Show unconfirmed links too.") }}</a></p>
+  {% elif page.rows.total == 0 %}
   <p class="who">{{ _("No published source statements credit this person.") }}</p>
   {% endif %}
+  {{ pager(page.rows) }}
 </section>
 {% endblock %}
