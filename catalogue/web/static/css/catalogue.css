@@ -89,7 +89,8 @@ h3 { font-family: var(--text); font-weight: 600; font-size: 1.375rem; line-heigh
 
 /* Matrix chip */
 .mx { font-family: var(--mono); font-weight: 500; font-size: .8125rem; background: var(--accent-soft); color: var(--accent); padding: 3px 8px; border-radius: 5px; white-space: nowrap; display: inline-block; }
-.mx--large { font-size: 1.0625rem; padding: 5px 12px; border-radius: 6px; }
+/* The large header chip may hold "Mx. … · <long label name>": let it wrap instead of overflowing. */
+.mx--large { font-size: 1.0625rem; padding: 5px 12px; border-radius: 6px; white-space: normal; overflow-wrap: anywhere; }
 
 /* Status pills */
 .pill { font-family: var(--display); font-weight: 700; font-size: .6875rem; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; white-space: nowrap; display: inline-block; }
@@ -105,7 +106,9 @@ h3 { font-family: var(--text); font-weight: 600; font-size: 1.375rem; line-heigh
 
 /* Cards, notes, facts */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 1.5rem; }
-.card__head { padding: 1.25rem 1.375rem 1rem; display: grid; gap: .5rem; }
+/* minmax(0, 1fr): grid items may shrink below their longest word, so long titles and labels wrap. */
+.card__head { padding: 1.25rem 1.375rem 1rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; overflow-wrap: break-word; }
+.card__head .facts li { min-width: 0; overflow-wrap: anywhere; }
 .note { padding: .875rem 1.375rem 1.125rem; border-top: 1px solid var(--line); font-size: .9375rem; color: var(--muted); margin: 0; }
 .who { color: var(--muted); margin: 0; font-size: 1rem; }
 .facts { display: flex; flex-wrap: wrap; gap: .375rem 1.125rem; font-size: .9375rem; margin: 2px 0 0; padding: 0; list-style: none; }
