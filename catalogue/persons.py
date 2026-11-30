@@ -127,9 +127,13 @@ def apply_authority_rows(conn, rows: list[dict]) -> dict:
         for k in UNIQUE_IDS:
             values = {p[k] for p in persons if p[k]} | ({row[k]} if row.get(k) else set())
             if len(values) > 1:
-                conn.execute("insert into person_conflict (person_ids, ids, reason) values (%s, %s, %s)",
-                             ([p["id"] for p in persons], Jsonb(row), f"different {k.upper()} IDs: {sorted(values)}"))
-                result["conflicts"] += 1
+                ids, reason = [p["id"] for p in persons], f"different {k.upper()} IDs: {sorted(values)}"
+                # A re-run of the lookup meets the same conflict again; log it once.
+                cur = conn.execute(
+                    "insert into person_conflict (person_ids, ids, reason) select %s::bigint[], %s, %s"
+                    " where not exists (select 1 from person_conflict where person_ids = %s::bigint[] and reason = %s)",
+                    (ids, Jsonb(row), reason, ids, reason))
+                result["conflicts"] += cur.rowcount
                 break
         else:
             keep = persons[0]
