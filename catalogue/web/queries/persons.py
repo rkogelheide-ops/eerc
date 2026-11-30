@@ -74,9 +74,12 @@ def _credited(conn, person_id: int) -> tuple[tuple[str, ...], tuple[str, ...]]:
 
 def get_person(conn, person_id: int, page: int = 1, per_page: int = 50,
                confirmed_only: bool = False) -> PersonPage | None:
-    """The person page; None if the person does not exist (redirects: see resolve_id).
+    """The person page; None if the person does not exist or has no public statement
+    (redirects: see resolve_id). A page number past the end shows the last page.
 
-    A page number past the end shows the last page.
+    Row status and counts["confirmed"] are person-scoped: a recording counts as confirmed
+    for this person only if one of the person's own public statements of it is confirmed,
+    which can differ from RecordingPage.status.
     """
     person = conn.execute(
         f"select id, name, birth_text, death_text, isni, {', '.join(ID_COLUMNS)} from person where id = %s",
@@ -88,6 +91,8 @@ def get_person(conn, person_id: int, page: int = 1, per_page: int = 50,
         ids["isni"] = list(person["isni"])
 
     counts = _counts(conn, person_id)
+    if not any(counts.values()):
+        return None  # known only from closed or withdrawn sources: nothing public to show
     credited_as, categories = _credited(conn, person_id)
     total = (counts["confirmed"] if confirmed_only else counts["with_candidates"]) + counts["entries"]
     page = min(max(page, 1), max(1, -(-total // per_page)))

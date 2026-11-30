@@ -145,7 +145,9 @@ class ListRow:
     """One row of a recording list: a linked recording or an unlinked statement.
 
     Linked rows (recording_id set) carry the values of their anchor statement;
-    unlinked rows (recording_id None) link to their source entry page.
+    unlinked rows (recording_id None) link to their source entry page. On the person
+    page, status is person-scoped: 'confirmed' only if one of the person's own public
+    statements of the recording is confirmed (intentionally unlike RecordingPage.status).
     """
 
     recording_id: int | None
