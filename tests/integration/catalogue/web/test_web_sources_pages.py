@@ -1,0 +1,135 @@
+# Start page, sources page and legal pages; source counts and their cache.
+
+import os
+from datetime import date
+
+from babel.dates import format_date
+
+from catalogue.web import create_app
+from catalogue.web.queries import sources as sources_queries
+from catalogue.web.queries.sources import catalogue_counts, list_sources
+from tests.catalogue_web_data import add_statement, closed_source, load_fixtures
+
+PLACEHOLDER = "[to be filled before going live]"
+
+
+def _app(**config):
+    return create_app({"DATABASE_URL": os.environ["CATALOGUE_DATABASE_URL"], **config})
+
+
+def _import_date(conn, code):
+    return conn.execute(
+        "select max(r.finished_at::date) d from import_run r join source s on s.id = r.source_id"
+        " where s.code = %s and r.status = 'done'", (code,)).fetchone()["d"]
+
+
+def test_start_page_shows_the_four_sources_and_not_closed(web, catalogue_db):
+    load_fixtures(catalogue_db)
+    add_statement(catalogue_db, source=closed_source(catalogue_db), external_id="c1", title="Hidden")
+    html = web.get("/en/").get_data(as_text=True)
+    for name in ("SLUB Dresden", "Deutsche Nationalbibliothek", "Bibliothèque nationale de France", "Discogs"):
+        assert name in html
+    assert "Closed Archive" not in html
+    assert "preserved" in html and "documented" in html
+    assert "Based on what the sources record (library holdings and discographies), not on everything" in html
+    assert 'name="q"' in html and 'action="/en/search"' in html
+
+
+def test_start_page_is_german_and_has_one_search_form_id(web, catalogue_db):
+    load_fixtures(catalogue_db)
+    html = web.get("/de/").get_data(as_text=True)
+    assert "Aufbewahrt" in html or "aufbewahrt" in html
+    assert html.count('id="q"') <= 1
+
+
+def test_start_page_without_data_still_renders(web, catalogue_db):
+    assert web.get("/en/").status_code == 200
+
+
+def test_sources_page_attribution_with_date_and_licence(web, catalogue_db):
+    load_fixtures(catalogue_db)
+    today = _import_date(catalogue_db, "bnf")
+    html = web.get("/en/sources").get_data(as_text=True)
+    assert f"Source : Bibliothèque nationale de France, {format_date(today, locale='en')}" in html
+    assert "Licence Ouverte 2.0" in html and "CC BY 4.0" in html
+    assert "Closed Archive" not in html
+    german = web.get("/de/sources").get_data(as_text=True)
+    assert f"Source : Bibliothèque nationale de France, {format_date(today, locale='de')}" in german
+    assert "/recording/" in html  # how to cite: neutral URL form
+
+
+def test_sources_page_names_platform_for_attribution(catalogue_db):
+    load_fixtures(catalogue_db)
+    html = _app(PLATFORM_NAME="Testplatform").test_client().get("/en/sources").get_data(as_text=True)
+    assert "Testplatform" in html
+
+
+def test_list_sources_publishable_only_with_counts(catalogue_db):
+    load_fixtures(catalogue_db)
+    add_statement(catalogue_db, source=closed_source(catalogue_db), external_id="c1")
+    infos = list_sources(catalogue_db)
+    assert {i.code for i in infos} == {"slub", "dnb", "bnf", "discogs"}
+    bnf = next(i for i in infos if i.code == "bnf")
+    assert bnf.attribution == "Source : Bibliothèque nationale de France"
+    assert bnf.kind == "holding" and bnf.n_statements > 0
+    assert bnf.last_import == _import_date(catalogue_db, "bnf")
+    assert isinstance(bnf.last_import, date)
+
+
+def test_counts_exclude_withdrawn_and_closed(catalogue_db):
+    sources_queries.clear_cache()
+    add_statement(catalogue_db, external_id="a1", recording_key="lindstrom|BE|1|",
+                  copy={"institution": "X", "digitised": True, "listen_url": "https://x.example/1"})
+    add_statement(catalogue_db, external_id="w1", recording_key="lindstrom|BE|2|", withdrawn=True,
+                  copy={"institution": "X", "digitised": True, "listen_url": "https://x.example/2"})
+    catalogue_db.execute("update source_record set withdrawn_at = now() where external_id = 'w1'")
+    add_statement(catalogue_db, source=closed_source(catalogue_db), external_id="c1", recording_key="lindstrom|BE|3|")
+    catalogue_db.commit()
+    assert catalogue_counts(catalogue_db) == {"recordings": 1, "statements": 1, "copies": 1, "listenable": 1}
+    dnb = next(i for i in list_sources(catalogue_db) if i.code == "dnb")
+    assert (dnb.n_statements, dnb.n_digitised) == (1, 1)
+
+
+def test_counts_are_cached_and_create_app_clears_the_cache(catalogue_db):
+    sources_queries.clear_cache()
+    add_statement(catalogue_db, external_id="a1")
+    assert catalogue_counts(catalogue_db)["statements"] == 1
+    add_statement(catalogue_db, external_id="a2", recording_key="lindstrom|BE|9|")
+    assert catalogue_counts(catalogue_db)["statements"] == 1
+    _app()
+    assert catalogue_counts(catalogue_db)["statements"] == 2
+
+
+def test_imprint_shows_configuration_with_line_breaks():
+    app = _app(IMPRINT_NAME="Erika Muster", IMPRINT_ADDRESS="Musterweg 1\n12345 Musterstadt",
+               IMPRINT_EMAIL="erika@example.org")
+    html = app.test_client().get("/en/imprint").get_data(as_text=True)
+    assert "Erika Muster" in html and "Musterweg 1<br>" in html and "12345 Musterstadt" in html
+    assert "mailto:erika@example.org" in html
+    assert PLACEHOLDER not in html
+
+
+def test_imprint_without_configuration_shows_placeholder(monkeypatch):
+    for name in ("IMPRINT_NAME", "IMPRINT_ADDRESS", "IMPRINT_EMAIL"):
+        monkeypatch.delenv(name, raising=False)
+    html = _app().test_client().get("/en/imprint").get_data(as_text=True)
+    assert PLACEHOLDER in html
+    assert "Example Operator" not in html
+    assert "[vor der Veröffentlichung auszufüllen]" in _app().test_client().get("/de/imprint").get_data(as_text=True)
+
+
+def test_privacy_page_statements_and_draft_marker():
+    client = _app().test_client()
+    html = client.get("/en/privacy").get_data(as_text=True)
+    assert "draft, legal review pending" in html
+    for phrase in ("analytics", "cookie", "Azure"):
+        assert phrase in html
+    german = client.get("/de/privacy").get_data(as_text=True)
+    assert "Entwurf, rechtliche Prüfung ausstehend" in german and "Analyse" in german
+
+
+def test_accessibility_page_target_and_contact():
+    app = _app(IMPRINT_EMAIL="erika@example.org")
+    html = app.test_client().get("/en/accessibility").get_data(as_text=True)
+    assert "WCAG 2.2" in html and "mailto:erika@example.org" in html
+    assert "WCAG 2.2" in app.test_client().get("/de/accessibility").get_data(as_text=True)

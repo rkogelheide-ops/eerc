@@ -1,0 +1,131 @@
+"""Browser tests of the catalogue website: main journeys, mobile layout, keyboard, privacy."""
+
+import re
+from urllib.parse import urlparse
+
+import pytest
+from playwright.sync_api import expect
+
+
+def test_search_person_recording_journey(page, catalogue_url):
+    page.goto(f"{catalogue_url}/en/")
+    page.fill("input[name=q]", "Tauber")
+    page.keyboard.press("Enter")
+    expect(page).to_have_url(f"{catalogue_url}/en/search?q=Tauber")
+
+    page.locator(".person-hits a", has_text="Tauber").first.click()
+    expect(page).to_have_url(re.compile(r"/en/person/\d+$"))
+    rows = page.locator("table.row-list tbody tr")
+    assert rows.count() >= 1
+
+    page.locator("table.row-list a.mx-link").first.click()
+    expect(page).to_have_url(re.compile(r"/en/recording/\d+$"))
+    expect(page.locator(".card__head .mx").first).to_contain_text("Mx.")
+    expect(page.locator("table.src-table")).to_be_visible()
+    assert page.locator("table.src-table tbody tr").count() >= 1
+
+
+def test_copy_button_copies_citation_and_announces(page, context, catalogue_url, catalogue_data):
+    context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.goto(f"{catalogue_url}/en/recording/{catalogue_data['recording']}")
+    button = page.locator("[data-copy-target]")
+    expect(button).to_be_visible()
+    button.click()
+    expect(page.locator("#copy-status")).to_have_text("Copied")
+    copied = page.evaluate("navigator.clipboard.readText()")
+    assert copied == page.locator("#citation-text").inner_text().strip()
+    assert copied
+
+
+@pytest.fixture
+def mobile(page):
+    page.set_viewport_size({"width": 375, "height": 740})
+    return page
+
+
+def test_mobile_layout_has_no_horizontal_scroll(mobile, catalogue_url, catalogue_data):
+    urls = [
+        f"{catalogue_url}/en/search?q=Tauber",
+        f"{catalogue_url}/en/person/{catalogue_data['tauber']}",
+        f"{catalogue_url}/en/recording/{catalogue_data['recording']}",
+    ]
+    for url in urls:
+        mobile.goto(url)
+        width = mobile.evaluate("document.documentElement.scrollWidth")
+        assert width <= 375, f"{url}: scrollWidth {width}"
+
+
+def test_mobile_search_field_visible_without_scrolling(mobile, catalogue_url):
+    mobile.goto(f"{catalogue_url}/en/")
+    box = mobile.locator("input[name=q]").first.bounding_box()
+    assert box is not None and box["y"] >= 0 and box["y"] + box["height"] <= 740
+    assert box["x"] >= 0 and box["x"] + box["width"] <= 375
+
+
+def test_mobile_listen_links_are_tall_enough(mobile, catalogue_url, catalogue_data):
+    mobile.goto(f"{catalogue_url}/en/person/{catalogue_data['tauber']}")
+    links = mobile.locator("a.listen")
+    assert links.count() >= 1
+    for i in range(links.count()):
+        box = links.nth(i).bounding_box()
+        assert box is not None and box["height"] >= 44, f"listen link {i}: {box}"
+
+
+def test_skip_link_is_first_tab_stop_and_moves_focus_to_main(page, catalogue_url):
+    # Not the start page: its search field has autofocus on purpose.
+    page.goto(f"{catalogue_url}/en/sources")
+    page.keyboard.press("Tab")
+    expect(page.locator("a.skip-link")).to_be_focused()
+    page.keyboard.press("Enter")
+    assert page.evaluate("document.activeElement.id") == "main"
+
+
+def test_language_switch_keeps_the_recording(page, catalogue_url, catalogue_data):
+    rid = catalogue_data["recording"]
+    page.goto(f"{catalogue_url}/en/recording/{rid}")
+    page.locator(".lang-switch a[lang=de]").click()
+    expect(page).to_have_url(f"{catalogue_url}/de/recording/{rid}")
+    expect(page.locator("a.skip-link")).to_have_text("Zum Inhalt springen")
+    expect(page.locator("html")).to_have_attribute("lang", "de")
+    expect(page.locator(".card__head .mx").first).to_contain_text("Mx.")
+    assert {c["name"]: c["value"] for c in page.context.cookies()}.get("lang") == "de"
+
+
+def test_pages_make_no_third_party_requests_and_declare_alternates(page, catalogue_url, catalogue_data):
+    hosts = set()
+    page.on("request", lambda request: hosts.add(urlparse(request.url).hostname))
+    paths = [
+        "/en/",
+        "/en/sources",
+        "/en/search?q=Tauber",
+        f"/en/person/{catalogue_data['tauber']}",
+        f"/en/recording/{catalogue_data['recording']}",
+    ]
+    for path in paths:
+        page.goto(catalogue_url + path)
+        page.wait_for_load_state("networkidle")
+        for code in ("de", "en"):
+            assert page.locator(f'link[rel=alternate][hreflang="{code}"]').count() == 1, (path, code)
+        inline = page.evaluate(
+            "[...document.scripts].filter(s => !s.src && s.type !== 'application/ld+json').length")
+        assert inline == 0, path
+    hosts.discard(None)  # data: URLs have no host
+    assert hosts == {"127.0.0.1"}
+
+
+def test_mobile_recording_header_stays_inside_its_card(mobile, catalogue_url, catalogue_db):
+    # Long, real-world header values: the card clips overflow, so the page itself never
+    # scrolls sideways and only the element positions reveal text running out of the card.
+    from tests.catalogue_web_data import add_statement
+    rid, _ = add_statement(
+        catalogue_db, external_id="long-header", matrix_raw="2PG.1603-1", recording_key="gramophone|2PG|1603|",
+        label="His Master's Voice (LC 0002)", catalog_no="DB 2101/DB 2104",
+        title='Concerto in D major ("Adelaide") : 1st movement, concl.')
+    mobile.goto(f"{catalogue_url}/en/recording/{rid}")
+    overflow = mobile.evaluate("""() => {
+        const card = document.querySelector('.card').getBoundingClientRect();
+        return [...document.querySelectorAll('.card__head *')]
+            .filter(el => el.getBoundingClientRect().right > card.right + 0.5)
+            .map(el => el.tagName + '.' + el.className);
+    }""")
+    assert overflow == []

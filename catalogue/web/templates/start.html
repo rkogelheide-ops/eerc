@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "macros.html" import source_note with context %}
+{% block header_search %}{% endblock %}
+{% block content %}
+<h1>{{ config.PLATFORM_NAME }}</h1>
+<form class="search search--large" role="search" method="get" action="{{ url_for('views.search') }}">
+  <label class="visually-hidden" for="start-q">{{ _("Search") }}</label>
+  <input id="start-q" name="q" type="search" autofocus placeholder="{{ _('Title, performer or matrix') }}">
+  <button type="submit">{{ _("Search") }}</button>
+</form>
+
+<h2>{{ _("What is in the catalogue") }}</h2>
+<p class="totals">{{ ngettext("%(num)s recording", "%(num)s recordings", counts.recordings, num=counts.recordings | decimalformat) }}</p>
+<section class="sources" aria-label="{{ _('Sources') }}">
+  {% for s in sources %}
+  <div class="src">
+    <b>{{ s.name }}</b>
+    <span class="n">{{ s.n_statements | decimalformat }}</span>
+    <small>{% if s.kind == "holding" %}{{ _("statements about discs preserved in a library") }}{% else %}{{ _("statements documented in a discography") }}{% endif %}</small>
+    {% if s.n_digitised %}<small>{{ ngettext("%(num)s digitised copy", "%(num)s digitised copies", s.n_digitised, num=s.n_digitised | decimalformat) }}</small>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{{ source_note(_("Based on what the sources record (library holdings and discographies), not on everything that was recorded.")) }}
+<p><a href="{{ url_for('views.sources') }}">{{ _("Sources and licence") }}</a></p>
+{% endblock %}

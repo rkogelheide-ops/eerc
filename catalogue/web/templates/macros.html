@@ -1,0 +1,141 @@
+{# Shared building blocks; import "with context" (pager reads the request).
+   row_list takes catalogue.web.model.ListRow objects. #}
+
+{% macro matrix_chip(matrix_raw, label=None, size="normal") -%}
+<span class="mx{% if size == 'large' %} mx--large{% endif %}" lang="zxx">Mx. {{ matrix_raw }}{% if label %} · {{ label }}{% endif %}</span>
+{%- endmacro %}
+
+{% macro status_pill(status) -%}
+{%- if status == "confirmed" -%}
+<span class="pill pill--confirmed">{{ _("confirmed link") }}</span>
+{%- elif status == "candidate" -%}
+<span class="pill pill--candidate">{{ _("unconfirmed link") }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro listen_link(url, access_note=None) -%}
+{%- if access_note -%}
+<a href="{{ url }}" rel="noopener">{{ _("Listen") }}</a> <span class="access-note">{{ access_note }}</span>
+{%- else -%}
+<a class="listen" href="{{ url }}" rel="noopener">{{ _("Listen") }}</a>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro catalogue_link(url) -%}
+<a class="cat" href="{{ url }}" rel="noopener">{{ _("Catalogue") }}</a>
+{%- endmacro %}
+
+{% macro source_note(text) -%}
+<p class="note">{{ text }}</p>
+{%- endmacro %}
+
+{% macro pager(page) -%}
+{%- set args = query_args() -%}
+{%- if page.page > page.last_page -%}
+{#- Past the end: an empty list gets no link, otherwise one back to the last page. -#}
+{%- if page.total -%}
+<nav class="pager" aria-label="{{ _('Pages') }}">
+  <a rel="prev" href="{{ url_for(request.endpoint, **dict(request.view_args or {}, **dict(args, page=page.last_page))) }}">{{ _("Back to the last page") }}</a>
+</nav>
+{%- endif -%}
+{%- elif page.has_previous or page.has_next -%}
+<nav class="pager" aria-label="{{ _('Pages') }}">
+  {% if page.has_previous %}
+  <a rel="prev" href="{{ url_for(request.endpoint, **dict(request.view_args or {}, **dict(args, page=page.page - 1))) }}">{{ _("Previous") }}</a>
+  {% endif %}
+  {% if page.has_next %}
+  <a rel="next" href="{{ url_for(request.endpoint, **dict(request.view_args or {}, **dict(args, page=page.page + 1))) }}">{{ _("Next") }}</a>
+  {% endif %}
+</nav>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro row_list(rows, show="performer") -%}
+{#- rows are ListRow objects: linked recordings (recording_id set) link to the
+    recording page, unlinked statements (recording_id None) to the entry page. -#}
+<div class="rows">
+<table class="row-list">
+  <thead>
+    <tr>
+      <th scope="col">{{ _("Year") }}</th>
+      <th scope="col">{% if show == "title" %}{{ _("Title as on the disc") }}{% else %}{{ _("Performer(s)") }}{% endif %}</th>
+      <th scope="col">{{ _("Matrix") }}</th>
+      <th scope="col">{{ _("Cat. no.") }}</th>
+      <th scope="col">{{ _("Label") }}</th>
+      <th scope="col">{{ _("Listen") }}</th>
+      <th scope="col">{{ _("Status") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for row in rows %}
+    {%- set href = url_for("views.recording", id=row.recording_id) if row.recording_id is not none else url_for("views.entry", source=row.source_code, external_id=row.external_id) -%}
+    {%- set performers = row.performers | join("; ") -%}
+    <tr>
+      <td class="c-year">{% if row.year_from is not none %}{{ row.year_from }}{% else %}{{ row.date_text or "" }}{% endif %}</td>
+      <td class="c-main">
+        {% if show == "title" %}
+        <a class="main" href="{{ href }}">{{ row.title or row.matrix_raw }}</a>{% if performers %}<span class="sub">{{ performers }}</span>{% endif %}
+        {%- if row.categories %}<span class="sub">{% for c in row.categories %}{{ role_label(c) }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}
+        {% else %}
+        <span class="main">{{ performers }}</span>{% if row.title %}<a class="sub" href="{{ href }}">{{ row.title }}</a>{% endif %}
+        {% endif %}
+      </td>
+      <td class="c-mx">{% if row.matrix_raw %}<a class="mx-link" href="{{ href }}">{{ matrix_chip(row.matrix_raw) }}</a>{% endif %}</td>
+      <td class="c-cat">{{ row.catalog_no or "" }}</td>
+      <td class="c-label">{{ row.label or "" }}</td>
+      <td class="c-go">{% if row.listen_url %}{{ listen_link(row.listen_url, row.access_note) }}{% endif %}</td>
+      <td class="c-status">{{ status_pill(row.status) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{%- endmacro %}
+
+{% macro statement_block(s) -%}
+{#- One source statement: matrix chip, title, label, catalogue no., date, credits, copies. -#}
+<article class="card statement">
+  <p>{{ matrix_chip(s.matrix_raw, s.label) }}{% for v in s.matrix_variants %} <span class="mx" lang="zxx">{{ v }}</span>{% endfor %}</p>
+  {% if s.title %}<h2>{{ s.title }}</h2>{% endif %}
+  <ul class="facts">
+    {% if s.label %}<li><span class="fact__label">{{ _("Label") }}</span> {{ s.label }}</li>{% endif %}
+    {% if s.catalog_no %}<li><span class="fact__label">{{ _("Cat. no.") }}</span> {{ s.catalog_no }}</li>{% endif %}
+    {% if s.date_text or s.year_from is not none %}<li><span class="fact__label">{{ _("Date") }}</span> {{ s.date_text or s.year_from }}</li>{% endif %}
+  </ul>
+  {% if s.credits %}
+  <ul class="credits">
+    {% for c in s.credits %}
+    <li><span class="main">{% if c.person_id %}<a href="{{ url_for('views.person', id=c.person_id) }}">{{ c.person_name or c.name }}</a>{% else %}{{ c.person_name or c.name }}{% endif %}</span>{% if c.role_raw %} <span class="fact__source">{{ c.role_raw }}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if s.copies %}
+  <ul class="credits">
+    {% for c in s.copies %}
+    <li><span class="main">{{ c.institution }}</span>
+      {% if c.rism_siglum %}<span class="mx" lang="zxx">{{ c.rism_siglum }}</span>{% endif %}
+      {% if c.shelfmark %}<span class="fact__source">{{ c.shelfmark }}</span>{% endif %}
+      {% if c.listen_url %}{{ listen_link(c.listen_url, c.access_note) }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <p>
+  {% if s.recording_id is not none %}
+    <a href="{{ url_for('views.recording', id=s.recording_id) }}">{{ _("Recording page") }}</a> {{ status_pill(s.link_status) }}
+  {% else %}
+    <span class="note">{{ _("not linked to a recording") }}</span>
+  {% endif %}
+  </p>
+</article>
+{%- endmacro %}
+
+{% macro operator_value(value) -%}
+{#- Imprint data comes from the configuration; while unset, a visible placeholder stands in. -#}
+{%- if value -%}{{ caller(value) if caller else value }}{%- else -%}
+<span class="placeholder">{{ _("[to be filled before going live]") }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro draft_marker() -%}
+<p class="draft-marker" role="note">{{ _("draft, legal review pending") }}</p>
+{%- endmacro %}

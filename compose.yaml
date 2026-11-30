@@ -90,6 +90,28 @@ services:
     restart: unless-stopped
 
 
+  # --- The catalogue website -------------------------------------------------
+  # Read-only web app on the separate "catalogue" database of the "db" server
+  # (create it first, see README). Reachable at http://localhost:5001.
+  catalogue:
+    build:
+      context: .
+      target: runtime
+    environment:
+      APP_ENV: development
+      HOST: 0.0.0.0
+      PORT: "5001"
+      CATALOGUE_DATABASE_URL: postgresql://favorites_user:dev-password@db:5432/catalogue
+    command: ["python", "-m", "catalogue.web"]
+    ports:
+      - "127.0.0.1:5001:5001"
+    volumes:
+      - .:/app
+    depends_on:
+      db:
+        condition: service_healthy
+
+
   # --- The PostgreSQL database ---------------------------------------------
   db:
     # The image to start from: the official PostgreSQL image, version 17.
