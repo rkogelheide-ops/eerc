@@ -138,3 +138,40 @@ class Page:
     @property
     def has_next(self) -> bool:
         return self.page < self.last_page
+
+
+@dataclass(frozen=True)
+class ListRow:
+    """One row of a recording list: a linked recording or an unlinked statement.
+
+    Linked rows (recording_id set) carry the values of their anchor statement;
+    unlinked rows (recording_id None) link to their source entry page.
+    """
+
+    recording_id: int | None
+    source_code: str
+    external_id: str
+    year_from: int | None
+    date_text: str | None
+    title: str | None
+    performers: tuple[str, ...]
+    matrix_raw: str
+    catalog_no: str | None
+    label: str | None
+    listen_url: str | None
+    access_note: str | None
+    status: str | None           # 'confirmed', 'candidate', None for unlinked rows
+    categories: tuple[str, ...]  # role categories of the list's subject in this row
+
+
+@dataclass(frozen=True)
+class PersonPage:
+    id: int
+    name: str
+    birth_text: str | None
+    death_text: str | None
+    ids: dict[str, str | list[str]]  # authority IDs by person column, e.g. {'gnd': '118620967'}
+    credited_as: tuple[str, ...]     # distinct names as credited, most frequent first
+    categories: tuple[str, ...]      # role categories over all public statements
+    counts: dict[str, int]           # confirmed, with_candidates (recordings), entries (unlinked)
+    rows: Page
