@@ -112,6 +112,46 @@ raise these scores. This is left for a later change.
 Relinking all 684,824 recordings with the new threshold took 1,614 s. It
 confirmed 26,690 more mentions.
 
+## Separating matrix reading from grouping
+
+Design: `docs/superpowers/specs/2026-11-30-catalogue-link-status-design.md`.
+Until now every mention with an uncertain key (a label without a researched
+numbering rule) stayed `candidate` / `matrix_uncertain`, whatever the titles
+said. The new rule: such a mention is confirmed (`matrix_uncertain+title`,
+confidence 0.80) if its title reaches the threshold against the anchor and the
+anchor comes from a different source. An anchor with an uncertain key is
+confirmed only if a mention of another source matches its title. Hand
+decisions keep precedence. Mentions with a researched key are unchanged.
+
+| Link status | Method | Mentions before | Mentions after |
+|---|---|---:|---:|
+| confirmed | matrix_exact+title | 385,230 | 385,230 |
+| confirmed | matrix_uncertain+title | – | 11,834 |
+| candidate | matrix_uncertain | 475,168 | 463,334 |
+| candidate | matrix_exact | 13,334 | 13,334 |
+| (none) | (none) | 465,310 | 465,310 |
+
+| Recordings | Before | After |
+|---|---:|---:|
+| with at least one confirmed mention | 268,167 | 272,100 |
+| with a `matrix_uncertain+title` mention | – | 4,513 |
+| total | 684,824 | 684,824 |
+
+11,834 of the 475,168 mentions with uncertain keys (2.5 %) now have support
+from a second source. Before the change, 5,145 recordings had an uncertain key
+and mentions from at least two sources, so 4,513 of those (88 %) are now
+confirmed by title. The other uncertain mentions are alone on their recording
+or do not match by title, and stay candidates. Relinking all recordings took
+1,635 s; `python -m catalogue.figures` was run afterwards (its figures do not
+read link status: 1,339,042 statements, 684,824 recordings).
+
+The website no longer shows a status per row. Lists (search, person page)
+and the entry page mark the matrix chip with a dashed outline where the key is
+uncertain. The recording page shows per source row whether its title matches
+the anchor's ("matches the title" / "different title", or "linked by hand").
+The person page counts all recordings in which the person was recognised, and
+the "hide unconfirmed links" filter on search and person pages is gone.
+
 ## Overlap with Discogs compared with phase 0
 
 | Source | Keys | Also in Discogs | Full import | Phase 0 |
