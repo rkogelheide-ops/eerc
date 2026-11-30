@@ -64,16 +64,24 @@ def create_persons_from_hints(conn) -> int:
 def resolve_credits(conn) -> int:
     """Link unresolved credits to persons by their hints; returns the number linked."""
     total = 0
-    matches = [
-        "'gnd:' || p.gnd = any(mp.authority_hints)",
-        "'bnf:' || left(p.bnf, 8) = any(mp.authority_hints)",
-        "'discogs:' || p.discogs = any(mp.authority_hints)",
-        "exists (select 1 from unnest(p.isni) i where 'isni:' || i = any(mp.authority_hints))",
+    # Each person's hint strings, in order of preference. Unnesting the credits'
+    # hints turns the match into an equality join (hash join); "= any(array)"
+    # compared every person with every credit.
+    person_keys = [
+        "select id, 'gnd:' || gnd hint from person where gnd is not null",
+        "select id, 'bnf:' || left(bnf, 8) hint from person where bnf is not null",
+        "select id, 'discogs:' || discogs hint from person where discogs is not null",
+        "select p.id, 'isni:' || i hint from person p, unnest(p.isni) i",
     ]
-    for condition in matches:
+    for keys in person_keys:
         cur = conn.execute(
-            "update mention_person mp set person_id = p.id from person p"
-            f" where mp.person_id is null and cardinality(mp.authority_hints) > 0 and {condition}")
+            "update mention_person mp set person_id = x.person_id from ("
+            "  select distinct on (h.mention_id, h.position) h.mention_id, h.position, k.id person_id"
+            "  from (select mention_id, position, unnest(authority_hints) hint from mention_person"
+            "        where person_id is null and cardinality(authority_hints) > 0) h"
+            f"  join ({keys}) k on k.hint = h.hint"
+            "  order by h.mention_id, h.position, k.id) x"
+            " where mp.mention_id = x.mention_id and mp.position = x.position and mp.person_id is null")
         total += cur.rowcount
     conn.commit()
     return total
