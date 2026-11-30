@@ -72,6 +72,16 @@ def test_conflicting_gnd_is_not_merged(catalogue_db):
     assert len(conflict["person_ids"]) == 2 and "gnd" in conflict["reason"].lower()
 
 
+def test_repeated_lookup_logs_a_conflict_once(catalogue_db):
+    # Real case: each re-run of the Wikidata lookup added the same GND conflict again.
+    catalogue_db.execute("insert into person (name, gnd, discogs) values ('A', %s, 'D1'), ('B', %s, 'D1')",
+                         (KIENZL, PHILIPP))
+    row = {"wikidata": "Q9", "discogs": "D1"}
+    apply_authority_rows(catalogue_db, [row])
+    result = apply_authority_rows(catalogue_db, [row])
+    assert result["conflicts"] == 0
+    assert count(catalogue_db, "person_conflict") == 1
+
 def test_isni_only_match_fills_ids(catalogue_db):
     catalogue_db.execute("insert into person (name, isni) values ('A', '{0000000099990001}')")
     result = apply_authority_rows(catalogue_db, [{"wikidata": "Q7", "gnd": "123", "isni": ["0000 0000 9999 0001"],
