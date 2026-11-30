@@ -2,6 +2,7 @@
 
 import json
 import re
+import unicodedata
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -51,4 +52,5 @@ def marc_fields(record: dict, tag: str, ind1: str | None = None) -> list[list]:
 
 
 def subfields(field: list, code: str) -> list[str]:
-    return [value for c, value in field[3] if c == code and value is not None]
+    """Values of one subfield code, NFC-normalised (sources mix composed and decomposed forms)."""
+    return [unicodedata.normalize("NFC", value) for c, value in field[3] if c == code and value is not None]

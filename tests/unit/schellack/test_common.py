@@ -23,3 +23,9 @@ def test_marc_helpers():
     rec = {"df": [["028", "3", "2", [["b", "Odeon (LC 0015)"], ["a", "O-11756"]]],
                   ["028", "1", "2", [["a", "Be 10110-0"]]]]}
     assert [subfields(f, "a") for f in marc_fields(rec, "028", ind1="1")] == [["Be 10110-0"]]
+
+
+def test_subfields_are_nfc():
+    # DNB and BnF records may use decomposed characters ("e" + combining accent).
+    field = ["500", " ", " ", [["a", "Conférence"]]]
+    assert subfields(field, "a") == ["Conférence"]
