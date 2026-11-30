@@ -180,9 +180,9 @@ services:
       APP_ENV: test
       # Points to db-test, never to db.
       DATABASE_URL: postgresql://favorites_user:dev-password@db-test:5432/favorites_test
-      # Shellac catalogue: own database on the same test server. The tests
+      # Catalogue: own database on the same test server. The tests
       # create it if missing; the name ends in "_test" like above.
-      SCHELLACK_DATABASE_URL: postgresql://favorites_user:dev-password@db-test:5432/schellack_test
+      CATALOGUE_DATABASE_URL: postgresql://favorites_user:dev-password@db-test:5432/catalogue_test
     # Mount the project folder, like for "app": changed tests or code are
     # used right away, without rebuilding the image.
     volumes:
