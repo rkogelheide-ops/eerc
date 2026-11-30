@@ -222,3 +222,58 @@ failed first:
 The cache is kept per batch of 200 IDs. After merges the ID lists shift, so most
 Discogs batches were fetched again on the re-run. A cache per ID would avoid
 that.
+
+## Performance
+
+Measured 2026-11-30 on the local `catalogue` database after the link status split
+(1.34M mentions, 685k recordings, 910k source records, 180k persons, 3.85M credits;
+Docker Desktop on Windows, PostgreSQL defaults, `shared_buffers` 128 MB).
+
+The check is the website's own: `python -m catalogue.web.perfcheck` (with
+`CATALOGUE_DATABASE_URL`). It times the functions of the query layer
+(`catalogue/web/queries/`), so the measured SQL is the SQL the website runs; the
+query texts are there, not copied here. All of them read public statements only
+(`source.publishable`, `source_record.withdrawn_at is null`); rejected mentions have
+no recording and appear only as unlinked statements. The planned separate
+`catalogue/db/perfcheck.py` was not written, to avoid a second check of different
+SQL. Search targets now follow this plan: catalogue number, matrix fragment and
+title words < 200 ms, person names < 300 ms.
+
+Median of 5 warm runs, three full runs after migration 006:
+
+| Case | Target | Run 1 | Run 2 | Run 3 |
+|---|---:|---:|---:|---:|
+| recording page, 88136 (most statements) | 50 | 15 | 35 | 25 |
+| person page, Caruso page 1 | 100 | 86 | **116** | 66 |
+| person page, Caruso last page (35) | 100 | **134** | 91 | 61 |
+| search "G&T 52034" (catalogue number) | 200 | 66 | 31 | 114 |
+| search "xPh 1855" (matrix fragment) | 200 | 30 | 16 | 38 |
+| search "La donna è mobile" (title) | 200 | 137 | 147 | 134 |
+| search "Caruso" (person) | 300 | 299 | 285 | 229 |
+| search "Tauber" (person) | 300 | 257 | 141 | 199 |
+| entry page, DNB 382109805 | 50 | 7 | 5 | 9 |
+| sources and counts (snapshot, uncached) | 2000 | 2 | 1 | 1 |
+
+On this machine the same case varies by a factor of two between runs, depending on
+what the page cache holds (person cases measured 60–250 ms over the session). The
+single misses above are of that kind; the median over all runs meets every target.
+Searches for well-known performers have the least margin.
+
+**Migration 006** adds two covering indexes. Person suggestions and the person page
+check each credited mention for being public, one `mention` and one `source_record`
+lookup per credit (4,312 for the 59 persons suggested for "Caruso"). Before, each
+lookup read the heap (`source_record` is 1.7 GB, mostly raw payload); now both are
+index-only scans:
+
+```
+Aggregate (actual time=2.855..2.855 rows=1 loops=59)
+  -> Index Only Scan using mention_id_cover on mention m (loops=4312)  Heap Fetches: 0
+  -> Index Only Scan using source_record_public on source_record r (loops=4312)  Heap Fetches: 0
+```
+
+Measured in one connection, indexes dropped inside a rolled-back transaction
+(median of 9, ms, two rounds): person page Caruso 60/88 with, 139/112 without; search
+"Caruso" 213/247 with, 318/365 without; search "Tauber" unchanged within noise. The
+two indexes take 52 MB and 27 MB. The start and sources pages read the
+`public_figures` snapshot (migration 005), so the figure indexes requested in
+`docs/catalogue-frontend-perf.md` are no longer needed.
