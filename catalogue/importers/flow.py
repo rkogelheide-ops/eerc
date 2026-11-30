@@ -172,7 +172,7 @@ def relink_recordings(conn, recording_ids: set[int]) -> None:
     for start in range(0, len(ids), RELINK_CHUNK):
         chunk = ids[start:start + RELINK_CHUNK]
         rows = conn.execute(
-            "select m.id, m.recording_id, m.source_record_id, s.kind = 'holding' holding, m.title,"
+            "select m.id, m.recording_id, m.source_record_id, r.source_id, s.kind = 'holding' holding, m.title,"
             " m.matrix_uncertain, r.withdrawn_at is not null withdrawn,"
             " exists (select 1 from link_decision d where d.source_id = r.source_id"
             "   and d.external_id = r.external_id and d.matrix_raw = m.matrix_raw"
@@ -182,7 +182,7 @@ def relink_recordings(conn, recording_ids: set[int]) -> None:
         groups = defaultdict(list)
         for r in rows:
             groups[r["recording_id"]].append(LinkInput(
-                r["id"], r["source_record_id"], r["holding"], r["title"], r["matrix_uncertain"],
+                r["id"], r["source_record_id"], r["source_id"], r["holding"], r["title"], r["matrix_uncertain"],
                 r["withdrawn"], r["hand_confirmed"]))
         updates = []
         for mentions in groups.values():

@@ -6,9 +6,16 @@ from catalogue.linking import (LinkInput, LinkResult, choose_anchor, evaluate_re
                                normalise_title, title_similarity)
 
 
-def mk(mention_id, src=None, holding=True, title="Titel", uncertain=False, withdrawn=False, hand_confirmed=False):
-    return LinkInput(mention_id, src if src is not None else mention_id, holding, title,
+def mk(mention_id, src=None, source=None, holding=True, title="Titel", uncertain=False, withdrawn=False,
+       hand_confirmed=False):
+    """A mention; by default each mention has its own source record and its own source."""
+    return LinkInput(mention_id, src if src is not None else mention_id,
+                     source if source is not None else mention_id, holding, title,
                      uncertain, withdrawn, hand_confirmed)
+
+
+UNC_TITLE = LinkResult("confirmed", "matrix_uncertain+title", Decimal("0.80"))
+UNC = LinkResult("candidate", "matrix_uncertain", Decimal("0.40"))
 
 
 def test_normalise_title():
@@ -51,9 +58,40 @@ def test_hand_confirmed_mention_is_manual():
     assert r[2] == LinkResult("confirmed", "manual", Decimal("1.00"))
 
 
-def test_uncertain_key_is_always_candidate():
-    r = evaluate_recording([mk(1, uncertain=True), mk(2, uncertain=True)])
-    assert {v for v in r.values()} == {LinkResult("candidate", "matrix_uncertain", Decimal("0.40"))}
+def test_uncertain_key_confirmed_by_other_source_with_matching_title():
+    r = evaluate_recording([mk(1, source=1, uncertain=True), mk(2, source=2, holding=False, uncertain=True)])
+    assert r == {1: UNC_TITLE, 2: UNC_TITLE}
+
+
+def test_uncertain_key_from_same_source_stays_candidate():          # Review Focus 1
+    r = evaluate_recording([mk(1, source=7, uncertain=True), mk(2, source=7, uncertain=True)])
+    assert r == {1: UNC, 2: UNC}
+
+
+def test_lone_uncertain_mention_stays_candidate():
+    assert evaluate_recording([mk(1, uncertain=True)]) == {1: UNC}
+
+
+def test_uncertain_key_with_different_title_stays_candidate():
+    r = evaluate_recording([mk(1, uncertain=True, title="La mer m'a chanté"),
+                            mk(2, holding=False, uncertain=True, title="Le Temps D'aimer")])
+    assert r == {1: UNC, 2: UNC}
+
+
+def test_uncertain_mention_against_certain_anchor():
+    r = evaluate_recording([mk(1), mk(2, holding=False, uncertain=True),
+                            mk(3, holding=False, uncertain=True, title="Ave Maria")])
+    assert r[1].method == "matrix_exact+title" and r[2] == UNC_TITLE and r[3] == UNC
+
+
+def test_withdrawn_mention_does_not_support_uncertain_anchor():     # Review Focus 2
+    r = evaluate_recording([mk(1, uncertain=True), mk(2, holding=False, uncertain=True, withdrawn=True)])
+    assert r[1] == UNC
+
+
+def test_hand_decision_beats_uncertain_rule():
+    r = evaluate_recording([mk(1, uncertain=True), mk(2, holding=False, uncertain=True, hand_confirmed=True)])
+    assert r[2].method == "manual"
 
 
 def test_missing_titles_give_candidates():           # Review Focus 5
