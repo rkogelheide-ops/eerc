@@ -92,11 +92,8 @@ h3 { font-family: var(--text); font-weight: 600; font-size: 1.375rem; line-heigh
 /* The large header chip may hold "<matrix> · <long label name>": let it wrap instead of overflowing. */
 .mx--large { font-size: 1.0625rem; padding: 5px 12px; border-radius: 6px; white-space: normal; overflow-wrap: anywhere; }
 
-/* Status pills */
-.pill { font-family: var(--display); font-weight: 700; font-size: .6875rem; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; white-space: nowrap; display: inline-block; }
-.pill--confirmed { background: var(--ok-soft); color: var(--ok); }
-.pill--candidate { background: var(--listen-soft); color: var(--listen); }
-.pill--rejected { background: var(--warn-soft); color: var(--warn); }
+/* Matrix key from a label without a researched numbering rule */
+.mx--uncertain { outline: 1px dashed currentColor; outline-offset: -1px; cursor: help; }
 
 /* Listen / catalogue links */
 .listen { font-family: var(--display); font-weight: 700; font-size: .8125rem; color: var(--listen); background: var(--listen-soft); padding: 0 .75rem; min-height: 44px; display: inline-flex; align-items: center; border-radius: 999px; text-decoration: none; }
@@ -141,7 +138,7 @@ h3 { font-family: var(--text); font-weight: 600; font-size: 1.375rem; line-heigh
   .row-list .c-mx { grid-column: 1; grid-row: 1; }
   .row-list .c-year { grid-column: 2; grid-row: 1; text-align: right; color: var(--muted); }
   .row-list .c-main { grid-column: 1 / -1; grid-row: 2; }
-  .row-list .c-label, .row-list .c-cat, .row-list .c-go, .row-list .c-status { grid-column: 1 / -1; }
+  .row-list .c-label, .row-list .c-cat, .row-list .c-go { grid-column: 1 / -1; }
   .row-list .c-label, .row-list .c-cat { color: var(--muted); }
 }
 

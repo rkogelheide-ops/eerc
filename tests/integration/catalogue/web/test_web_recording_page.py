@@ -9,13 +9,43 @@ def test_recording_page_shows_sources_and_copy(web, catalogue_db):
     load_fixtures(catalogue_db)
     rid = recording_of_dnb(catalogue_db, "380749696")
     html = web.get(f"/de/recording/{rid}").get_data(as_text=True)
-    assert "Tauber, Richard" in html and "D-Dl" in html and "Zuordnung" in html
+    assert "Tauber, Richard" in html and "D-Dl" in html and "Titelabgleich" in html
     assert 'class="listen"' in html and '"@type": "MusicRecording"' in html
 
 
-def test_candidate_is_labelled(web, catalogue_db):
-    rid, _ = add_statement(catalogue_db, external_id="c", link_status="candidate", link_method="matrix_uncertain")
-    assert "unconfirmed link" in web.get(f"/en/recording/{rid}").get_data(as_text=True)
+def test_source_table_shows_title_check_and_matrix_reading(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, external_id="a", title="Vier Worte", matrix_uncertain=True,
+                           link_status="candidate", link_method="matrix_uncertain")
+    add_statement(catalogue_db, source="discogs", external_id="b", title="Vier Worte")
+    add_statement(catalogue_db, source="discogs", external_id="c", title="Ave Maria")
+    add_statement(catalogue_db, source="discogs", external_id="d", title="Lied", link_method="manual")
+    html = web.get(f"/de/recording/{rid}").get_data(as_text=True)
+    head = html.split('class="card__head"')[1].split("</p>")[0]
+    assert "mx--uncertain" not in head          # the manual "d" is the anchor, read safely
+    table = html.split('id="h-sources"')[1].split("</table>")[0]
+    assert table.count("passt zum Titel") == 0 and table.count("abweichender Titel") == 3
+    assert table.count("mx--uncertain") == 1
+    assert "Zuordnung ungeprüft" not in html and "Zuordnung bestätigt" not in html
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    assert "different title" in html and "unconfirmed link" not in html
+
+
+def test_uncertain_anchor_is_marked_in_the_header(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, external_id="u", title="Lied", matrix_uncertain=True)
+    add_statement(catalogue_db, source="discogs", external_id="v", title="Lied")
+    add_statement(catalogue_db, source="discogs", external_id="w", title="Lied", link_method="manual")
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    table = html.split('id="h-sources"')[1].split("</table>")[0]
+    assert "linked by hand" not in table          # the manual "w" is the anchor: no verdict on its row
+    rid2, _ = add_statement(catalogue_db, external_id="x", matrix_raw="Be 9", recording_key="lindstrom|BE|9|",
+                            title="Lied", matrix_uncertain=True)
+    add_statement(catalogue_db, source="discogs", external_id="y", matrix_raw="Be 9",
+                  recording_key="lindstrom|BE|9|", title="Lied")
+    html = web.get(f"/en/recording/{rid2}").get_data(as_text=True)
+    head = html.split('class="card__head"')[1].split("</p>")[0]
+    assert "mx--uncertain" in head and "pill" not in head
+    table = html.split('id="h-sources"')[1].split("</table>")[0]
+    assert table.count("matches the title") == 1
 
 
 def test_merged_id_redirects_permanently(web, catalogue_db):
