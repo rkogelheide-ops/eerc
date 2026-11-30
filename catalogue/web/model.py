@@ -106,6 +106,19 @@ class RecordingPage:
 
 
 @dataclass(frozen=True)
+class EntryPage:
+    """One source record; statements are empty for a withdrawn record."""
+
+    source_code: str
+    source_name: str
+    source_kind: str
+    external_id: str
+    catalog_url: str | None
+    withdrawn: bool
+    statements: tuple[Statement, ...]
+
+
+@dataclass(frozen=True)
 class Page:
     """One page of a paginated list; page numbers start at 1."""
 

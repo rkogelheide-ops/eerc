@@ -12,6 +12,7 @@ from catalogue.web import get_db
 from catalogue.web.citation import composer_short, format_citation
 from catalogue.web.language import DEFAULT, SUPPORTED, choose_language
 from catalogue.web.queries.common import resolve_id
+from catalogue.web.queries.entries import get_entry
 from catalogue.web.queries.recordings import get_recording, person_authorities
 from catalogue.web.roles import PERFORMING, category_label
 
@@ -192,9 +193,23 @@ def recording(id):
         title=(anchor.title or anchor.matrix_raw) if anchor else _("Recording"))
 
 
+@bp.route("/entry/<source>/<path:external_id>")
+def entry_neutral(source, external_id):
+    """Language-neutral, citable URL; redirects to the visitor's language."""
+    lang = choose_language(
+        request.cookies.get("lang"), request.headers.get("Accept-Language")
+    )
+    return redirect(url_for("views.entry", lang=lang, source=source, external_id=external_id), 302)
+
+
 @bp.route("/<lang>/entry/<source>/<path:external_id>")
 def entry(source, external_id):
-    return render_template("placeholder.html", title=_("Entry"))
+    page = get_entry(get_db(), source, external_id)
+    if page is None:
+        abort(404)
+    if page.withdrawn:
+        return render_template("entry.html", page=page, title=_("Entry withdrawn")), 410
+    return render_template("entry.html", page=page, title=f"{page.source_name} {page.external_id}")
 
 
 @bp.route("/language/<lang>")
