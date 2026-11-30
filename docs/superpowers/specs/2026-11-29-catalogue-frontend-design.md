@@ -300,3 +300,76 @@ owner. Compared with the draft in briefing section 6, the frontend needs:
 - Search ranking details and the exact patterns that detect a matrix or catalogue
   number.
 - Pagination of long lists (Caruso has several hundred recordings).
+
+## 9. Reconciliation with the delivered schema (2026-11-30)
+
+The database session delivered migrations 001–003 (`catalogue/db/migrations/`) and
+the full import (`docs/catalogue-import-report.md`). This section records what
+the first frontend version can build on that schema and how it deviates from
+sections 5 and 6. The frontend does not add tables or migrations; missing
+indexes are handed to the database session (section 9.4).
+
+### 9.1 What the schema provides (requirements in section 6)
+
+| # | Requirement | Delivered as | Frontend v1 |
+|---|---|---|---|
+| 1 | Work with parts | – (data model non-goal) | **No work view.** See 9.2. |
+| 2 | Recording ↔ work link | – | No work links, no arrangements section. |
+| 3 | Recording set | – | **No set page**, no "side 3 of 8". |
+| 4 | Copies with RISM siglum | `copy` per `mention` (institution, siglum, shelfmark, digitised, listen_url, access_note) | Copies section on the recording page. |
+| 5 | Fuzzy dates | per mention: `date_text`, `year_from`, `year_to` | Dates shown per source as written. A recording's sort year is the earliest `year_from` of its public statements ("earliest year given by a source"). Discogs dates are often release years; they are labelled with their source like every date. |
+| 6 | Persons, roles, IDs | `person` (GND, Wikidata, VIAF, MusicBrainz, Discogs, BnF, ISNI[]), `mention_person` (name as credited, role as given, `person_id`) | Roles are raw source text (SLUB German words, BnF UNIMARC relator codes, Discogs credits, DNB none). The frontend maps them to role categories (`catalogue/web/roles.py`). No pseudonym table: the person page lists the distinct names as credited ("credited as …"). No corporate-body type: ensembles are persons like everyone else. |
+| 7 | Stable IDs, redirects | `recording_redirect`, `person_redirect`, `recording_split` | 301 for merges, "see also" for splits. |
+| 8 | Provenance, licence | one `mention` per source statement; `source.licence`, `source.attribution`, `import_run` | Sources table per recording; licence and attribution page with the retrieval date of the latest run (BnF requirement). |
+| 9 | Search support | trigram on `matrix_raw`, variants, `catalog_no`, `matrix_key`, `person.name`, `name_as_credited`; full text on `mention.title` | As designed in 5.3, see 9.3. |
+| 10 | Status on cross-source links | `mention.link_status/method/confidence`, `link_decision` | Status pills per statement; a recording is "confirmed" if at least one public statement is confirmed. |
+| 11 | Publishable flag | `source.publishable`, `source_record.withdrawn_at` | Every public query filters on both. |
+| 12 | Counting unit | – | Not applicable (no sets). Counts are recordings (matrix keys) and single entries. |
+
+### 9.2 Scope of the first version
+
+Built: start page, search, **recording detail page**, **person page**, a new
+**source entry page**, matrix shortcut, licence/attribution page, legal pages,
+German and English, mobile layout. Deferred until the database session adds
+works and recording sets: work view (incl. timeline and arrangements), set
+page, set context on the recording page. The URL prefixes `/set/` and `/work/`
+stay reserved.
+
+### 9.3 Deviations and additions
+
+- **Source entry page** (new): 465,310 mentions have no recording (no matrix, or
+  no parsed key); for Caruso this is 1,605 of 3,342 credited mentions. They
+  need a citable page. One page per source record, keyed by the source's own
+  identifier, which is stable and never deleted:
+  `/de/entry/<source code>/<external id>` (e.g. `/en/entry/dnb/380749696`), and
+  the neutral form `/entry/dnb/380749696`. It shows every statement of that
+  record, linked to recordings where a link exists.
+- **Recording header:** a recording has several statements, each with its own
+  matrix spelling, label, title and catalogue number. The header shows the
+  *anchor* statement (hand-confirmed first, then holding sources, then lowest
+  source record id, matching `catalogue.linking.choose_anchor`); the other
+  spellings are listed under it.
+- **Recording date and place:** no place in the schema; date per source only.
+- **Session grouping** on the person page (same date and place): not possible
+  without place; rows are sorted by year, then matrix key.
+- **Coupling (other side):** derived from other statements of the same source
+  record that link to a different recording.
+- **Withdrawn records:** a cited entry page of a withdrawn record answers
+  HTTP 410 with a short notice and no data. A recording without any public
+  statement (orphan after re-normalisation, or only withdrawn sources) answers
+  200 with a notice and its "see also" links, so citations keep resolving.
+- **Rejected links:** a rejected mention has `recording_id` null; it appears
+  only as an unlinked statement on its entry page and in search, never linked.
+- **Language without prefix** defaults to German when neither cookie nor
+  `Accept-Language` decide.
+- **Composer pages:** without works, a composer's person page lists the
+  recordings credited to them as composer.
+
+### 9.4 Handed to the database session
+
+- Query timings of the frontend query layer on the full data are measured in
+  the frontend plan's last task; indexes it needs (first measurement: person
+  page for Caruso 465 ms, target 100 ms) are requested from the database
+  session, which owns the migrations, to avoid two branches numbering files.
+- Works, recording sets, pseudonyms and corporate bodies (section 6, items 1–3,
+  6) remain open for the next data model version.
