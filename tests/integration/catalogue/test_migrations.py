@@ -35,3 +35,13 @@ def test_connect_without_url_fails_clearly(monkeypatch):
     monkeypatch.delenv("CATALOGUE_DATABASE_URL", raising=False)
     with pytest.raises(RuntimeError, match="CATALOGUE_DATABASE_URL"):
         connect()
+
+
+def test_person_ids_are_indexed(catalogue_db):
+    # The Wikidata rows match persons by any of these IDs; without indexes each
+    # row scanned all persons (180,000 on full data).
+    rows = catalogue_db.execute("select indexdef from pg_indexes where tablename = 'person'").fetchall()
+    defs = " ".join(r["indexdef"] for r in rows)
+    for column in ("bnf", "discogs", "viaf", "musicbrainz"):
+        assert f"({column})" in defs, column
+    assert "gin (isni)" in defs
