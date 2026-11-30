@@ -14,8 +14,11 @@ from schellack.importers.model import CopyData, MentionData, PersonCredit, Sourc
 SOURCE_CODE = "dnb"
 RECORD_URL = "https://d-nb.info/"
 RESOLVER = "https://nbn-resolving.org/"
-# Access conditions of the digitised copies: set once checked (plan Task 14).
-DNB_ACCESS_NOTE = None
+# Access to the digitised copies, checked 2026-11-30 on three copies without login
+# (e.g. urn:nbn:de:101:1-201511058658): the DNB player answers "Der Zugriff auf
+# die Publikation ist nur an den Lesesaalrechnern der Deutschen Nationalbibliothek
+# möglich."
+DNB_ACCESS_NOTE = "Only in the DNB reading rooms"
 
 RECORDED_NOTE = re.compile(r"aufgenommen|aufnahme", re.IGNORECASE)
 DAY = re.compile(r"\b\d{1,2}\.\d{1,2}\.\d{4}\b")
