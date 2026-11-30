@@ -16,8 +16,11 @@ def test_build_query_uses_property():
         assert f"wdt:{prop}" in q
 
 
-def test_build_query_spaces_isni_like_wikidata():
-    assert '"0000 0005 1335 2029"' in build_query("isni", ["0000000513352029"])
+def test_build_query_sends_isni_unspaced_and_spaced():
+    # Checked 2026-11-30: Wikidata stores P213 without spaces (Q254: "0000000121269154");
+    # the spaced form is kept in case older statements still use it.
+    query = build_query("isni", ["0000000513352029"])
+    assert '"0000000513352029"' in query and '"0000 0005 1335 2029"' in query
 
 
 def test_parse_bindings_groups_isnis_and_flags_ambiguous():
