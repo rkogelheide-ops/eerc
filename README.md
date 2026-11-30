@@ -76,6 +76,8 @@ docker compose run --rm test pytest tests/e2e
 | `tests/integration` | Integration tests | API + `database.py` + a real PostgreSQL: add, list, delete. |
 | `tests/e2e` | Browser tests | A headless Chromium opens the page, types, clicks and checks what is shown. |
 
+The catalogue website has its own tests in subfolders: `tests/unit/catalogue/`, `tests/integration/catalogue/` (database `catalogue_test`, created automatically) and `tests/e2e/catalogue/` (search journey, citation copy, mobile layout, keyboard, language switch, no third-party requests). Run them with e.g. `docker compose run --rm test pytest tests/e2e/catalogue`.
+
 - The tests use their own database `favorites_test` in the `db-test` container. It lives in memory and is thrown away; your development data in `db` is never touched. As a safety net, the tests refuse to run against any database whose name does not end in `_test`.
 - The first run builds the test image (downloads Chromium), which takes several minutes. Later runs start within seconds; a rebuild (`--build`, as in CI) only re-downloads Chromium when `requirements-dev.txt` or the `Dockerfile` changed.
 - The project folder is mounted into the container: changed tests run without rebuilding. Rebuild with `docker compose run --rm --build test` after changing `requirements-dev.txt` or the `Dockerfile`.
@@ -265,6 +267,77 @@ The data lives in the PostgreSQL server, not in Git, so each machine and environ
 | `POST` | `/api/items` | Add an item, body: `{"name": "..."}` |
 | `DELETE` | `/api/items/<id>` | Delete an item |
 | `GET` | `/health` | Health check, returns status and environment |
+
+## Catalogue website
+
+A read-only website for the EERC catalogue of early recordings (code in `catalogue/web/`). It uses its own PostgreSQL database `catalogue` on the same `db` server and is independent of the favorites app. The favorites app and the catalogue can run side by side.
+
+### Create and fill the catalogue database
+
+The commands run on your machine (not in a container), because the harvested data lives in `D:/catalogue-data`. They need the virtual environment from "Without Docker for the app" above and the database container:
+
+```
+docker compose up -d db
+$env:CATALOGUE_DATABASE_URL = "postgresql://favorites_user:dev-password@localhost:5432/catalogue"
+.venv\Scripts\python -m catalogue.db.migrate
+.venv\Scripts\python -m catalogue.importers slub D:/catalogue-data --complete
+.venv\Scripts\python -m catalogue.importers dnb D:/catalogue-data --complete
+.venv\Scripts\python -m catalogue.importers bnf D:/catalogue-data --complete
+.venv\Scripts\python -m catalogue.importers discogs D:/catalogue-data --complete
+.venv\Scripts\python -m catalogue.wikidata D:/catalogue-data/wikidata
+```
+
+- `catalogue.db.migrate` creates the database if it is missing and applies the SQL files in `catalogue/db/migrations/` (only those not applied yet).
+- Each import reads one source from the data folder, matches matrix numbers, links the recordings and creates the persons. `--complete` means the harvest of that source has finished, so records missing from it are withdrawn; leave it out for a partial run.
+- `catalogue.wikidata` adds authority IDs and life dates to the persons. It queries Wikidata and caches the answers in the given folder (any writable folder), so a re-run does not query again.
+- After a change to the matrix normalisation, `python -m catalogue.renormalize` recomputes the matrix keys and links.
+
+### Start
+
+```
+docker compose up -d --build catalogue
+```
+
+The site is then at http://localhost:5001 (it redirects `/` to the language of your browser). The `catalogue` service needs the database from the previous section; it does not start the favorites app.
+
+### Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `CATALOGUE_DATABASE_URL` | none, required | PostgreSQL connection string of the catalogue database. |
+| `APP_ENV` | `development` | `development`, `staging` or `production`. Debug mode is only on in `development`; in `production` the platform name and the imprint data below are required and the app refuses to start without them. |
+| `PLATFORM_NAME` | `EERC` in `development`, otherwise none | Name of the platform: page titles, citation, attribution. |
+| `IMPRINT_NAME`, `IMPRINT_ADDRESS`, `IMPRINT_EMAIL` | none | Operator data for the imprint page. While unset, the page shows a visible placeholder. |
+| `HOST` | `127.0.0.1` | Interface the server listens on (`0.0.0.0` in the container). |
+| `PORT` | `5001` | Port the server listens on. |
+
+### URLs
+
+Paths are in English with a language prefix (`de` or `en`); both languages are indexable and linked via `hreflang`. IDs are permanent numbers.
+
+| Path | Page |
+|---|---|
+| `/` | Redirect to the language of the browser (cookie first) |
+| `/<lang>/` | Start page with search and source totals |
+| `/<lang>/search?q=...` | Search (optional `label`, `from`, `to`, `listen`, `confirmed`, `page`) |
+| `/<lang>/recording/<id>` | Recording: matrix, performers, sources, citation |
+| `/<lang>/person/<id>` | Person with their recordings |
+| `/<lang>/entry/<source>/<id>` | One source statement not linked to a recording |
+| `/<lang>/sources` | Sources and licences |
+| `/<lang>/imprint`, `/privacy`, `/accessibility` | Legal pages |
+| `/recording/<id>`, `/person/<id>`, `/entry/<source>/<id>` | Language-neutral forms for citations; redirect to the language of the browser |
+| `/matrix/<label>/<matrix>` | Shortcut, e.g. `/matrix/gt/2181h`: the recording, otherwise a search |
+| `/language/<lang>?next=...` | Sets the language cookie and returns to `next` |
+
+### Translations
+
+UI strings are written in English in the templates and code (`_("...")`, `{% trans %}`). German lives in `catalogue/web/translations/de/LC_MESSAGES/messages.po`; the compiled `messages.mo` is committed. After adding or changing strings (in the test container, where Babel is installed):
+
+```
+docker compose run --rm test sh -c "pybabel extract -F catalogue/web/babel.cfg -o /tmp/messages.pot catalogue/web && pybabel update -i /tmp/messages.pot -d catalogue/web/translations && pybabel compile -d catalogue/web/translations"
+```
+
+Translate the new empty entries in the `.po` file between `update` and `compile` (so run the three commands separately when you translate in between). A test fails if a string has no German translation. Titles and names as written on the disc are never translated.
 
 ## Branches
 

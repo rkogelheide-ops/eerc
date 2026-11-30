@@ -31,7 +31,7 @@
       </nav>
     </div>
   </header>
-  <main id="main" class="wrap">{% block content %}{% endblock %}</main>
+  <main id="main" class="wrap" tabindex="-1">{% block content %}{% endblock %}</main>
   <footer class="site-footer">
     <nav class="site-footer__inner" aria-label="{{ _('Footer') }}">
       <a href="{{ url_for('views.sources') }}">{{ _("Sources and licence") }}</a>
