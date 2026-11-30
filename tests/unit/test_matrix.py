@@ -1,4 +1,4 @@
-# tests/unit/test_matrix.py - tests for schellack/matrix.py
+# tests/unit/test_matrix.py - tests for catalogue/matrix.py
 #
 # A matrix number identifies the original recording of a shellac disc.
 # Different catalogues write the same matrix differently ("Cc 12009 I",
@@ -7,13 +7,13 @@
 # an equal key, while different recordings stay different.
 #
 # Most cases below are real values: from the project briefing
-# (docs/BRIEFING_schellack-katalog.md, section 7) and from samples of the
+# (docs/BRIEFING_catalogue.md, section 7) and from samples of the
 # SLUB "Archiv der Stimmen" (via the DDB API) and the DNB catalogue,
 # fetched on 2026-11-29.
 
 import pytest
 
-from schellack.matrix import MatrixKey, matrix_family, normalize_matrix
+from catalogue.matrix import MatrixKey, matrix_family, normalize_matrix
 
 
 # --- Which rule set ("family") applies to a label ----------------------------
@@ -563,5 +563,5 @@ def test_decca_label_variants_share_a_key():
 
 
 def test_normalizer_version_is_exposed():
-    from schellack.matrix import NORMALIZER_VERSION
+    from catalogue.matrix import NORMALIZER_VERSION
     assert NORMALIZER_VERSION == "5"

@@ -1,0 +1,63 @@
+# Discogs importer (releases of the Discogs monthly dump, re-extracted with IDs).
+
+from catalogue.importers import discogs
+from catalogue.importers.discogs import side_of
+from catalogue.importers.model import PersonCredit
+from tests.catalogue_helpers import pick
+
+
+def fixture(external_id):
+    return pick(discogs, external_id)
+
+
+def test_side_of():
+    assert side_of("Label side A") == ("A", "label")
+    assert side_of("B side runout") == ("B", "runout")
+    assert side_of("Side A") == ("A", "other")
+    assert side_of("A") == ("A", "other")
+    assert side_of("Label B") == ("B", "label")
+    assert side_of("Etched Side 2") == ("2", "runout")
+    assert side_of("") == (None, "other") and side_of(None) == (None, "other")
+
+
+def test_king_release_one_mention_per_side():
+    a, b = discogs.derive(fixture("372679"))
+    assert (a.side, a.matrix_raw, a.matrix_variants) == ("A", "King.9007", ["K 9007-1-MA"])
+    assert (b.side, b.title) == ("B", "Sleep = Sommeil")
+    assert a.title == "Flamingo" and a.catalog_no == "V. 3137" and a.date_text == "1952"
+    assert (a.year_from, a.year_to) == (1952, 1952)
+    assert a.label == "Vogue Productions"
+    assert a.catalog_url == "https://www.discogs.com/release/372679"
+    assert a.copies == []
+    assert PersonCredit("Earl Bostic His Alto Sax And His Orchestra", None, ["discogs:446642"]) == a.persons[0]
+    assert any(p.authority_hints == ["discogs:706619"] for p in a.persons)       # side A writer
+    assert not any(p.authority_hints == ["discogs:799078"] for p in a.persons)   # side B writer
+
+
+def test_researched_runout_value_is_preferred():
+    release = {"id": "1", "title": "T", "labels": [{"name": "Columbia", "catno": "DB 1"}], "released": None,
+               "artists": [], "extraartists": [], "tracks": [],
+               "identifiers": [{"type": "Matrix / Runout", "desc": "Label side A", "value": "CA 1234"},
+                               {"type": "Matrix / Runout", "desc": "Runout side A", "value": "CA 1234-2"}]}
+    [m] = discogs.derive(release)
+    assert (m.matrix_raw, m.matrix_variants) == ("CA 1234-2", ["CA 1234"])
+
+
+def test_values_without_side_are_separate_mentions():
+    ms = discogs.derive(fixture("772209"))
+    assert [(m.side, m.matrix_raw, m.matrix_variants) for m in ms] == [(None, "MSD 1644", []), (None, "MSD 1645", [])]
+    assert ms[0].title == "Why Baby Why / I'm Just Waiting For You"
+
+
+def test_release_without_identifiers_gives_one_empty_mention():
+    release = {"id": "2", "title": "T", "labels": [], "identifiers": [], "tracks": []}
+    [m] = discogs.derive(release)
+    assert (m.matrix_raw, m.label, m.catalog_no) == ("", None, None)
+
+
+def test_repeated_value_gives_one_mention():
+    # The database allows one mention per record and raw value.
+    release = {"id": "3", "title": "T", "labels": [], "tracks": [],
+               "identifiers": [{"type": "Matrix / Runout", "desc": "", "value": "X 1"},
+                               {"type": "Matrix / Runout", "desc": "", "value": "X 1"}]}
+    assert [m.matrix_raw for m in discogs.derive(release)] == ["X 1"]
