@@ -49,7 +49,8 @@ rule today. Shape analysis per label: `D:\schellack-daten\matrix_patterns_report
 Literature research on matrix numbering per label (≈70 sources, rules with citations,
 parser implications): `D:\schellack-daten\reports\Matrizennummern Schellack nach Label.md`.
 Improving `normalize_matrix` with that research is a separate later task, not part of
-the data model plan.
+the data model plan; the concrete list (incl. three known bugs) is
+`docs/schellack-matrix-backlog.md`.
 
 ## Data on disk (not in Git)
 
