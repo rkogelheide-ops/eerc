@@ -26,7 +26,8 @@ can be heard. Value comes from linking scattered sources, not from own catalogui
 
 - Branch `feature/schellack-katalog` (committed: 82159a8 feasibility + matrix,
   638bbdb frontend design, d06a868 data model design). Not pushed yet.
-- `schellack/matrix.py`: `normalize_matrix(label, raw)`, 103 unit tests.
+- `schellack/matrix.py`: `normalize_matrix(label, raw)`, `NORMALIZER_VERSION = "2"`
+  (backlog items 1–6 done, commit 5e7bf4d), 131 unit tests.
 - Preview page (private artifact): https://claude.ai/artifact/GDeYtbGfeHRBxzVhFKN6Eh
 - Owner decisions: all shellac, no period cut; candidates shown marked; review view
   waits for Keycloak; start small, model grows with the frontend.
@@ -44,8 +45,8 @@ can be heard. Value comes from linking scattered sources, not from own catalogui
 Authority coverage via Wikidata (measured): SLUB GND 92.5 % of persons / 97.9 % of
 credits; BnF ISNI 74 % / 84 %. Details in design section 9.
 
-Matrix normalisation: 1.42M matrix values in total; only 27 % parse with a researched
-rule today. Shape analysis per label: `D:\schellack-daten\matrix_patterns_report.md`.
+Matrix normalisation: 1.42M matrix values in total; 471,362 (33 %) parse with a
+researched rule since v2 (was 27 %). Shape analysis per label: `D:\schellack-daten\matrix_patterns_report.md`.
 Literature research on matrix numbering per label (≈70 sources, rules with citations,
 parser implications): `D:\schellack-daten\reports\Matrizennummern Schellack nach Label.md`.
 Improving `normalize_matrix` with that research is a separate later task, not part of
@@ -61,8 +62,8 @@ the data model plan; the concrete list (incl. three known bugs) is
 - `bnf_records.jsonl` (complete)
 - `discogs_shellac.jsonl` (first extract, names only, do not import)
 - `discogs_shellac_v2.jsonl` (re-extract with artist/label IDs, identifier
-  descriptions, tracks; was still being written by the first session at handoff,
-  complete when the file ends with ~481k lines and the job reported "done")
+  descriptions, tracks; complete 2026-11-30: 481,014 lines, 599 MB, job reported
+  "done: 19,575,942 releases, 481,014 shellac")
 - `raw/discogs_20261101_releases.xml.gz` (10.6 GB dump, local copy)
 - `scripts/` (harvest and analysis scripts; to be moved into `schellack/harvest/`)
 
