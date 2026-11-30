@@ -103,8 +103,9 @@ def test_invalid_roman_numeral_does_not_crash():
 
 
 def test_half_number_with_suffix_and_take():
-    key = normalize_matrix("Grammophon", "11611/2BTVI")
-    assert (key.number, key.suffix, key.take) == ("1161½", "BT", 6)
+    # Gramophone Co.: "½" is an extra matrix between two numbers.
+    key = normalize_matrix("Gramophone", "11611/2bt")
+    assert (key.number, key.suffix) == ("1161½", "bt")
 
 
 def test_equal_matrices_in_different_spellings_get_equal_keys():
@@ -181,7 +182,7 @@ def test_lindstrom(raw, prefix, number, take):
     [
         ("54974-GR+", "54974", "GR+", None),
         ("55619-GR", "55619", "GR", None),
-        ("53105GR+2", "53105", "GR+", 2),
+        ("53105GR+2", "53105", "GR+", None),   # digit after "+" is not a take (no source)
         ("53067-GR", "53067", "GR", None),
         ("30012-WG", "30012", "WG", None),
         ("64053-RA+", "64053", "RA+", None),
@@ -193,6 +194,11 @@ def test_pathe(raw, number, suffix, take):
     key = normalize_matrix("Disque Pathé", raw)
     assert (key.prefix, key.number, key.suffix, key.take) == ("", number, suffix, take)
     assert key.uncertain is False
+
+
+def test_pathe_digit_after_plus_is_kept_uninterpreted():
+    key = normalize_matrix("Pathé", "53105GR+2")
+    assert key.extra == "2"
 
 
 def test_pathe_spellings_with_and_without_hyphen_match():
@@ -280,3 +286,99 @@ def test_matrix_key_is_immutable():
     assert isinstance(key, MatrixKey)
     with pytest.raises(AttributeError):
         key.number = "1"
+
+
+# --- Deutsche Grammophon / Polydor after 1917 --------------------------------
+#
+# DG left the Gramophone Company in 1917 and numbered on its own: number, a take
+# marker ("½" issued take, "-" reserve take; sources conflict on "½"), an engineer
+# letter series that also encodes the size, and a studio digit, e.g. "6565 ½ GR 8".
+# The number is only unique together with its letter series.
+# Source: Bauschke discography and Lehmann League notes, via
+# D:/schellack-daten/reports/Matrizennummern Schellack nach Label.md, section 2.3.
+
+@pytest.mark.parametrize(
+    "label, raw, number, series, take_raw, extra",
+    [
+        ("Grammophon", "886 1/2 GS 8", "886", "GS", "½", "8"),
+        ("Polydor", "6565 ½ GR 8", "6565", "GR", "½", "8"),
+        ("Grammophon", "1863 1/2 BMP", "1863", "BMP", "½", ""),
+        ("Polydor", "02103 KK", "02103", "KK", "", ""),        # leading 0 kept (30 cm)
+        ("Polydor", "4380BKP", "4380", "BKP", "", ""),
+        ("Deutsche Grammophon Gesellschaft", "03921 LSTS", "03921", "LSTS", "", ""),
+    ],
+)
+def test_dg_series_form(label, raw, number, series, take_raw, extra):
+    key = normalize_matrix(label, raw)
+    assert key.family == "dg"
+    assert (key.number, key.suffix, key.take_raw, key.extra) == (number, series, take_raw, extra)
+    assert key.take is None
+    assert key.uncertain is False
+
+
+@pytest.mark.parametrize("raw", ["2307 BH I", "1183 2 GS 9", "4765 2 GN", "11611/2BTVI"])
+def test_dg_forms_with_unexplained_parts_are_uncertain(raw):
+    key = normalize_matrix("Grammophon", raw)
+    assert key.family == "dg"
+    assert key.uncertain is True
+
+
+def test_dg_issued_and_reserve_take_share_a_key():
+    a = normalize_matrix("Polydor", "6565 ½ GR 8")
+    b = normalize_matrix("Polydor", "6565 - GR 8")
+    assert a.key == b.key
+
+
+def test_dg_number_alone_is_not_the_key():
+    a = normalize_matrix("Polydor", "886 ½ GS 8")
+    b = normalize_matrix("Polydor", "886 ½ GR 8")
+    assert a.key != b.key
+
+
+@pytest.mark.parametrize(
+    "label, raw",
+    [("Deutsche Grammophon", "1424bm"), ('Schallplatte "Grammophon"', "419 bf"), ("Grammophon", "2139 c")],
+)
+def test_lower_case_grammophon_forms_stay_gramophone(label, raw):
+    assert normalize_matrix(label, raw).family == "gramophone"
+
+
+# --- Spelling variants (shape analysis 2026-11-30) ---------------------------
+
+@pytest.mark.parametrize(
+    "label, raw, prefix, number, take",
+    [
+        ("Columbia", "WLX.487", "WLX", "487", None),
+        ("Columbia", "LX.487-2", "LX", "487", 2),
+        ("His Master's Voice", "2EA.15889", "2EA", "15889", None),
+        ("Odeon", "Be.8008", "BE", "8008", None),
+        ("Odeon", "KI 10.367", "KI", "10367", None),     # dot as thousands separator
+        ("Columbia", "(CL 8287)", "CL", "8287", None),
+        ("Columbia", "Ⓦ140984", "", "140984", None),      # circled W: Western Electric process mark
+        ("His Master's Voice", "Δ 2EA 1301-1", "2EA", "1301", 1),
+    ],
+)
+def test_spelling_variants(label, raw, prefix, number, take):
+    key = normalize_matrix(label, raw)
+    assert (key.prefix, key.number, key.take) == (prefix, number, take)
+    assert key.uncertain is False
+
+
+def test_dot_and_space_spellings_share_a_key():
+    assert normalize_matrix("Columbia", "WLX.487").key == normalize_matrix("Columbia", "WLX 487").key
+
+
+def test_country_text_is_not_part_of_the_matrix():
+    key = normalize_matrix("Telefunken", "16310 Made in Germany")
+    assert key.number == "16310"
+
+
+def test_cataloguer_brackets_are_parsed_but_uncertain():
+    key = normalize_matrix("Gramophone", "[c 6034]")
+    assert key.number == "6034"
+    assert key.uncertain is True
+
+
+def test_normalizer_version_is_exposed():
+    from schellack.matrix import NORMALIZER_VERSION
+    assert NORMALIZER_VERSION == "2"

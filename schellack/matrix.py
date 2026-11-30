@@ -59,10 +59,19 @@ FAMILIES = [
     ),
 ]
 
+# Version of the rules below. Stored with every normalised value; raising it
+# makes the importer re-normalise (data model design, section 8).
+NORMALIZER_VERSION = "2"
+
 # Families whose rules have been checked against real data. Values of any
 # other label are still parsed with the same general pattern, but marked
 # "uncertain" so that a person looks at matches built on them.
-KNOWN_FAMILIES = {name for name, _ in FAMILIES}
+# "dg" (Deutsche Grammophon / Polydor after 1917) is chosen by value shape,
+# not by label alone, see DG below.
+KNOWN_FAMILIES = {name for name, _ in FAMILIES} | {"dg"}
+
+# Labels whose values are checked against the DG series form first.
+DG_LABEL_WORDS = ["grammophon", "polydor"]
 
 # Fonotipia: the prefix tells the disc size (source: project briefing).
 FONOTIPIA_SIZES = {"PH": "19cm", "XPH": "27cm", "XXPH": "30cm"}
@@ -85,6 +94,32 @@ def roman_to_int(text: str) -> int:
     return total
 
 # --- Regular expressions -----------------------------------------------------
+
+# Marks found next to matrix numbers that are not part of them (literature
+# report, section 2.15): Columbia's circled W and HMV's triangle (Western
+# Electric process), country text.
+NOT_MATRIX = re.compile(r"[ⓌΔ△▲]|\bmade\s+in\s+\w+|\b(?:austria|germany|england)\b", re.IGNORECASE)
+
+# A dot between digits followed by exactly three digits is a thousands
+# separator ("KI 10.367" = 10367); any other dot is a separator like a space
+# ("WLX.487", "2EA.15889"; the dot in Lotz/Englund's "Be.8008" is padding).
+THOUSANDS_DOT = re.compile(r"(?<=\d)\.(?=\d{3}(?!\d))")
+
+# Deutsche Grammophon / Polydor after 1917: number, optional take marker
+# ("½" or "1/2" = issued take, "-" = reserve take; a bare digit is
+# unexplained), an engineer letter series of 2-4 capitals that also encodes
+# the size, then optionally a studio digit. E.g. "6565 ½ GR 8", "02103 KK",
+# "4380BKP". Source: Bauschke discography, Lehmann League (literature report,
+# section 2.3). Lower-case suffixes ("1424bm") are not matched here.
+# A bare digit counts as take marker only when separated by spaces
+# ("1183 2 GS 9"); otherwise it belongs to the number ("02103 KK").
+DG = re.compile(
+    r"^(?P<number>\d+?)(?:\s*(?P<half>½|1/2)|\s+(?P<take>\d|-)(?=\s)|\s*(?P<dash>-))?"
+    r"\s*(?P<series>[A-Z]{2,4})(?:\s*(?P<extra>\S+))?$"
+)
+# A four-letter series ending in a Roman numeral ("BTVI") may be a series
+# plus a take written without a space; the split is not documented.
+GLUED_ROMAN = re.compile(r"^[A-Z]{2}(?:II|IV|VI|IX|XI)$")
 
 # "1/2" written after the digits means a half number: "312 1/2" and the
 # glued form "3121/2" both mean 312½. The lazy \d+? makes "3121/2" split
@@ -131,6 +166,8 @@ class MatrixKey:
     number: str = ""
     suffix: str = ""
     take: int | None = None
+    take_raw: str = ""       # the take token as written ("II", "2", "½")
+    extra: str = ""          # trailing part kept but not interpreted (DG studio digit, Pathé "+2")
     size_hint: str | None = None
     uncertain: bool = False
 
@@ -164,8 +201,40 @@ def normalize_matrix(label: str | None, raw: str) -> MatrixKey:
 
     # Clean up spelling variants that never carry meaning:
     # NFC makes "é" one character however it was encoded; "_" (CHARM)
-    # is just a separator; "1/2" becomes "½".
-    text = unicodedata.normalize("NFC", raw).strip().replace("_", " ")
+    # is just a separator; marks and country text are not the matrix.
+    text = unicodedata.normalize("NFC", raw).replace("_", " ")
+    text = NOT_MATRIX.sub(" ", text)
+    text = THOUSANDS_DOT.sub("", text).replace(".", " ")
+    text = " ".join(text.split())
+    # Round brackets (Discogs) are just wrapping; square brackets mean the
+    # cataloguer supplied the value, so it is parsed but flagged.
+    bracketed = False
+    if len(text) > 2 and text[0] == "(" and text[-1] == ")":
+        text = text[1:-1].strip()
+    elif len(text) > 2 and text[0] == "[" and text[-1] == "]":
+        text = text[1:-1].strip()
+        bracketed = True
+
+    name = unicodedata.normalize("NFC", label or "").casefold()
+    if any(word in name for word in DG_LABEL_WORDS):
+        dg = DG.match(text)
+        if dg:
+            take_raw = "½" if dg.group("half") else (dg.group("take") or dg.group("dash") or "")
+            extra = dg.group("extra") or ""
+            # A bare digit as take marker, anything but one studio digit after
+            # the series, and a glued Roman numeral are not explained by the sources.
+            unexplained = (
+                take_raw.isdigit()
+                or (extra and not (len(extra) == 1 and extra.isdigit()))
+                or GLUED_ROMAN.match(dg.group("series"))
+            )
+            return MatrixKey(
+                family="dg", raw=raw, scope="dg", number=dg.group("number"),
+                suffix=dg.group("series"), take_raw=take_raw, extra=extra,
+                uncertain=bool(unexplained) or bracketed,
+            )
+
+    # Gramophone Co.: "1/2" after the digits means a half number.
     text = HALF.sub(r"\1½", text)
 
     whole = MATRIX.match(text)
@@ -181,11 +250,16 @@ def normalize_matrix(label: str | None, raw: str) -> MatrixKey:
 
     take_text = rest.group("take")
     take = None
+    extra = ""
     roman_take = bool(take_text) and take_text.isalpha()
+    if family == "pathe" and take_text and suffix.endswith("+"):
+        # Pathé "53105GR+2": no source explains the digit after "+", so it
+        # is kept as written instead of being read as a take.
+        extra, take_text, roman_take = take_text, None, False
     if take_text:
         take = roman_to_int(take_text) if roman_take else int(take_text)
 
-    uncertain = family not in KNOWN_FAMILIES
+    uncertain = family not in KNOWN_FAMILIES or bracketed
     # A lone upper-case "I", "V" or "X" after a plain number ("863 X")
     # could be a take or a suffix letter; without a prefix or suffix to
     # tell the era, flag it instead of guessing.
@@ -206,6 +280,8 @@ def normalize_matrix(label: str | None, raw: str) -> MatrixKey:
         number=whole.group("number"),
         suffix=suffix,
         take=take,
+        take_raw=take_text or "",
+        extra=extra,
         size_hint=size_hint,
         uncertain=uncertain,
     )
