@@ -36,7 +36,9 @@ def _spaced_isni(value: str) -> str:
 def build_query(id_type: str, ids: list[str]) -> str:
     if id_type not in LOOKUP_TYPES:
         raise ValueError(f"id_type must be one of {LOOKUP_TYPES}")
-    values = [_spaced_isni(i) if id_type == "isni" else i for i in ids]
+    # Wikidata stores ISNI without spaces today; older statements may still be spaced.
+    values = ([v for i in ids for v in (normalise_isni(i), _spaced_isni(i))] if id_type == "isni"
+              else list(ids))
     literals = " ".join(json.dumps(v) for v in values)
     optional = "\n".join(f"  OPTIONAL {{ ?item wdt:{p} ?{name} . }}" for name, p in PROPERTIES.items())
     return (f"SELECT ?item {' '.join('?' + n for n in PROPERTIES)} WHERE {{\n"
