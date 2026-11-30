@@ -8,8 +8,8 @@ with the superpowers `subagent-driven-development` skill (owner's choice). It
 implements the approved data model design
 `docs/superpowers/specs/2026-11-30-schellack-data-model-design.md`. The frontend
 implementation plan waits for this. Stage 2 needs the finished Discogs v2 extract
-(see "Data on disk") and two owner inputs: BnF licence, title pairs for the
-similarity threshold (plan Task 15).
+(see "Data on disk") and one owner input: title pairs for the similarity
+threshold (plan Task 15). BnF licence resolved 2026-11-30 (design section 10).
 
 Background, if needed, in this order:
 1. `docs/superpowers/specs/2026-11-30-schellack-data-model-design.md` (what to build)

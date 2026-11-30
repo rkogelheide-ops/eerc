@@ -368,8 +368,14 @@ so the importer must compute or match it).
   descriptions and tracks) for the import.
 - **DNB listen access:** whether DNB shellac digitisations are freely listenable or
   reading-room only. Fill `copy.access_note` accordingly.
-- **BnF licence:** confirm the catalogue licence (expected Licence Ouverte) before
-  setting `publishable`.
+- **BnF licence:** resolved 2026-11-30. Catalogue metadata (also via SRU) are under
+  the Licence Ouverte / Open Licence (Etalab) since 1 January 2014, commercial reuse
+  included, with source ("Bibliothèque nationale de France") and date. Exceptions:
+  Dewey authority records (not used) and digital sound-recording data supplied by
+  Sony, Universal, Warner and IDOL (checked via `801 $b` in the full import).
+  Commercial reuse of Gallica content itself is licensed; linking is unaffected.
+  `publishable` = true. Sources: bnf.fr "Conditions de réutilisations des données
+  de la BnF", catalogue.bnf.fr/conditions.do.
 
 ## 11. Coverage of the frontend requirements (frontend design, section 6)
 
