@@ -184,11 +184,14 @@ def test_image_command_loads_catalogue_app():
   holds `favorites_user`; the new `POSTGRES_*` values only apply to empty volumes.
   - `docker run --rm -d --name eerc-migrate -v eerc_db-data:/var/lib/postgresql/data postgres:17`.
     Wait for `pg_isready`.
-  - `docker exec eerc-migrate psql -U favorites_user -d postgres -c "alter role favorites_user rename to eerc"`.
-    Expected: the notice says the MD5 password was cleared only if MD5 was used. With the
-    default SCRAM it stays. If cleared, set it again in the next command with
-    `alter role eerc password 'dev-password'`.
-  - `docker exec eerc-migrate psql -U eerc -d postgres -c "alter database favorites rename to eerc"`.
+  - A role cannot rename itself while logged in, and `favorites_user` is the only
+    superuser. Use a temporary admin. The container's local socket uses `trust`.
+    1. `docker exec eerc-migrate psql -U favorites_user -d postgres -c "create role eerc_migrate superuser login"`
+    2. `docker exec eerc-migrate psql -U eerc_migrate -d postgres -c "alter role favorites_user rename to eerc" -c "alter role eerc password 'dev-password'" -c "alter database favorites rename to eerc"`
+    3. `docker exec eerc-migrate psql -U eerc -d postgres -c "drop role eerc_migrate"`
+  - Expected:
+    - `\du` lists `eerc` (superuser) and no `favorites_user`/`eerc_migrate`
+    - `\l` lists `eerc` and `catalogue`, no `favorites`
   - `docker stop eerc-migrate`.
 - [ ] **Step 9: Start the new project and verify.**
   - `docker compose up -d --build db catalogue`. Compose now uses project `eerc` and volume
