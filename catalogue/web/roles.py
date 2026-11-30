@@ -37,7 +37,7 @@ def _words(*alternatives: str, stem: bool = False) -> re.Pattern:
     """Pattern for whole words or phrases; with stem=True only the start is anchored
     (German stems such as "komponist" also match "komponistin")."""
     body = "|".join(re.escape(a) for a in alternatives)
-    return re.compile(r"\b(?:" + body + ")" + ("" if stem else r"s?\b"))
+    return re.compile(r"\b(?:" + body + ")" + ("" if stem else r"(?:s|in|innen)?\b"))
 
 
 _CONDUCTOR = _words("dirigent", "conductor", stem=True)
