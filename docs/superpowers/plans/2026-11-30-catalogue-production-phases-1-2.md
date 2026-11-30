@@ -32,9 +32,13 @@ gets its own plan when the MVP is near.
 - Branches: feature branches into `main`, never `--force`.
 
 **Local development**
-- Local compose `db` service, credentials (`favorites_user` / `dev-password`), default
-  database `favorites` and volume `db-data` stay **unchanged**. The owner's local
-  `catalogue` database (multi-GB import) lives in that volume.
+- The local compose project is renamed to `eerc` (owner's decision). The owner's local
+  `catalogue` database (multi-GB import) must survive the move:
+  - the volume is copied, never recreated
+  - the old volume `mein-projekt_db-data` is deleted only after verification
+  - see Task 2, Steps 5-8
+- Local credentials after the move: user `eerc`, password `dev-password`, default database
+  `eerc`.
 
 **Comments and language**
 - Code in `catalogue/` gets normal professional comments.
@@ -124,6 +128,13 @@ def test_external_urls_follow_forwarded_proto():
 - Modify: `gunicorn.conf.py` (comments; `preload_app` reasoning)
 - Modify: `compose.yaml` (`catalogue` service; `test` service env)
 - Modify: `tests/unit/test_gunicorn_config.py`
+- Modify (local rename):
+  - `compose.yaml`: top-level `name: eerc`; `db` and `db-test` use `POSTGRES_USER: eerc`;
+    `db` uses `POSTGRES_DB: eerc`; healthchecks and every connection URL become
+    `eerc:dev-password@...`
+  - every other file containing `favorites_user`: `catalogue/db/__init__.py` (error
+    message example), `README.md`, `tests/` (find them with
+    `grep -rln favorites_user --exclude-dir=.git .`)
 
 **Interfaces:**
 - Produces: the runtime image starts `gunicorn "catalogue.web:create_app()"` on
@@ -156,6 +167,42 @@ def test_image_command_loads_catalogue_app():
   Expected: PASS (the favorites unit tests are removed in Task 3; if they fail here on
   `DATABASE_URL`, do Task 3's deletions first).
 - [ ] **Step 5: Commit** with message `Run the catalogue website in the runtime image`.
+
+**Steps 6-10 move the local database to the `eerc` project.**
+- Run them live with the owner, at a moment when no other session runs tests or imports
+  (`docker ps` shows no `test-run` container).
+- Until Step 9 succeeds, the old volume stays untouched.
+
+- [ ] **Step 6: Record the baseline**:
+  `docker compose -p mein-projekt exec db psql -U favorites_user -d catalogue -c "select (select count(*) from mention) mentions, (select count(*) from person) persons, (select count(*) from source_record) records"`.
+  Note the three numbers.
+- [ ] **Step 7: Stop and copy.**
+  - `docker compose -p mein-projekt down`. No `-v`: volumes are kept.
+  - Then `docker volume create eerc_db-data`.
+  - Then `docker run --rm -v mein-projekt_db-data:/from -v eerc_db-data:/to alpine sh -c "cp -a /from/. /to/"`.
+- [ ] **Step 8: Rename role and default database** in the copy. The data directory still
+  holds `favorites_user`; the new `POSTGRES_*` values only apply to empty volumes.
+  - `docker run --rm -d --name eerc-migrate -v eerc_db-data:/var/lib/postgresql/data postgres:17`.
+    Wait for `pg_isready`.
+  - `docker exec eerc-migrate psql -U favorites_user -d postgres -c "alter role favorites_user rename to eerc"`.
+    Expected: the notice says the MD5 password was cleared only if MD5 was used. With the
+    default SCRAM it stays. If cleared, set it again in the next command with
+    `alter role eerc password 'dev-password'`.
+  - `docker exec eerc-migrate psql -U eerc -d postgres -c "alter database favorites rename to eerc"`.
+  - `docker stop eerc-migrate`.
+- [ ] **Step 9: Start the new project and verify.**
+  - `docker compose up -d --build db catalogue`. Compose now uses project `eerc` and volume
+    `eerc_db-data`.
+  - Rerun Step 6's query with `-U eerc` (no `-p`). Expected: the same three numbers.
+  - http://localhost:5001 shows the start page with data.
+  - `docker compose run --rm test pytest tests/integration/catalogue -q` → PASS.
+- [ ] **Step 10: Clean up** after the owner's OK:
+  - `docker volume rm mein-projekt_db-data`
+  - remove the old `mein-projekt` containers in Docker Desktop (including `app-1`) if any
+    are left
+  - Commit the compose/credential changes with message
+    `Rename the local compose project and database credentials to eerc`.
+  - Afterwards the local folder may be renamed freely.
 
 ### Task 3: Remove the favorites app and its Azure wiring
 
@@ -192,8 +239,7 @@ def test_image_command_loads_catalogue_app():
   - Expected: green, "Nothing to stop" or a completed stop.
 - [ ] **Step 1: Delete and modify** the files listed above. Then:
   - `grep -rn "favorites\|database\.py\|import app\b\|DATABASE_URL\b" --include=*.py --include=*.yml --include=*.yaml --include=*.md . | grep -v docs/superpowers`
-  - Expected: no hits outside the compose `db` service lines kept by the Global Constraints,
-    and historic docs under `docs/`.
+  - Expected: no hits except historic docs under `docs/`.
 - [ ] **Step 2: Run** `docker compose run --rm --build test`.
   Expected: all tests PASS, and the count drops by the removed favorites tests only.
 - [ ] **Step 3: Commit** with message `Remove the favorites app; the repository is the EERC catalogue`.
