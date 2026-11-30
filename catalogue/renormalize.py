@@ -49,18 +49,25 @@ def _plan(members, keys, current):
     for m in members:
         by_recording[m["recording_id"]].append(m)
     for rid, ms in by_recording.items():
+        # A hand link may join a mention with another key to this recording, so the
+        # key is decided by the mentions without one (by all if every one has one),
+        # and hand-linked mentions stay with the recording.
+        plain = [m for m in ms if not m["hand"]] or ms
+        hand = [m for m in ms if m not in plain]
         groups = defaultdict(list)
-        for m in ms:
+        for m in plain:
             k = keys.get(m["id"])
             group = current[rid] if k is None else (k.key if k.number else None)
             groups[group].append(m["id"])
         anchor = choose_anchor([LinkInput(m["id"], m["source_record_id"], m["source_id"], m["holding"], m["title"],
-                                          m["matrix_uncertain"], m["withdrawn"], m["hand"]) for m in ms])
+                                          m["matrix_uncertain"], m["withdrawn"], m["hand"]) for m in plain])
         anchor_key = next((g for g, ids in groups.items() if anchor and anchor.mention_id in ids), None)
         if anchor_key is None:
             named = [g for g in groups if g]
             anchor_key = current[rid] if current[rid] in groups else (
                 min(named, key=lambda g: min(groups[g])) if named else None)
+        if hand:
+            groups[anchor_key if anchor_key is not None else current[rid]].extend(m["id"] for m in hand)
         plans[rid] = (anchor_key, groups)
     return plans
 
