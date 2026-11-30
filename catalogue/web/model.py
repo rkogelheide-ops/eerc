@@ -1,0 +1,127 @@
+"""Read-only data objects the query layer hands to the views."""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Credit:
+    name: str                    # name as credited by the source
+    role_raw: str | None         # role as given by the source
+    category: str                # see catalogue.web.roles
+    person_id: int | None
+    person_name: str | None
+
+
+@dataclass(frozen=True)
+class CopyInfo:
+    institution: str
+    rism_siglum: str | None
+    shelfmark: str | None
+    digitised: bool
+    listen_url: str | None
+    access_note: str | None
+
+
+@dataclass(frozen=True)
+class Statement:
+    """What one public source record says about one matrix (one mention)."""
+
+    mention_id: int
+    source_code: str
+    source_name: str
+    source_kind: str
+    external_id: str
+    label: str | None
+    matrix_raw: str
+    matrix_variants: tuple[str, ...]
+    side: str | None
+    catalog_no: str | None
+    take: int | None
+    title: str | None
+    date_text: str | None
+    year_from: int | None
+    year_to: int | None
+    catalog_url: str | None
+    recording_id: int | None
+    link_status: str | None
+    link_method: str | None
+    credits: tuple[Credit, ...]
+    copies: tuple[CopyInfo, ...]
+
+
+@dataclass(frozen=True)
+class RecordingRef:
+    id: int
+    matrix_raw: str
+    label: str | None
+    title: str | None
+
+
+@dataclass(frozen=True)
+class RecordingPage:
+    id: int
+    matrix_key: str
+    statements: tuple[Statement, ...]    # public statements, anchor first
+    see_also: tuple[int, ...]            # recordings split off from this one
+    couplings: tuple[RecordingRef, ...]  # other sides of the same source records
+
+    @property
+    def anchor(self) -> Statement | None:
+        return self.statements[0] if self.statements else None
+
+    @property
+    def status(self) -> str | None:
+        """'confirmed' if any statement is confirmed, 'candidate' otherwise, None without statements."""
+        if not self.statements:
+            return None
+        if any(s.link_status == "confirmed" for s in self.statements):
+            return "confirmed"
+        return "candidate"
+
+    @property
+    def year_from(self) -> int | None:
+        years = [s.year_from for s in self.statements if s.year_from is not None]
+        return min(years) if years else None
+
+    @property
+    def spellings(self) -> tuple[str, ...]:
+        """Distinct matrix spellings other than the anchor's, in statement order."""
+        if not self.statements:
+            return ()
+        seen = {self.anchor.matrix_raw}
+        result = []
+        for s in self.statements:
+            if s.matrix_raw not in seen:
+                seen.add(s.matrix_raw)
+                result.append(s.matrix_raw)
+        return tuple(result)
+
+    @property
+    def preserved(self) -> tuple[Statement, ...]:
+        return tuple(s for s in self.statements if s.source_kind == "holding")
+
+    @property
+    def documented(self) -> tuple[Statement, ...]:
+        return tuple(s for s in self.statements if s.source_kind == "discography")
+
+
+@dataclass(frozen=True)
+class Page:
+    """One page of a paginated list; page numbers start at 1."""
+
+    items: tuple
+    page: int
+    per_page: int
+    total: int
+
+    @property
+    def last_page(self) -> int:
+        return max(1, -(-self.total // self.per_page))
+
+    @property
+    def has_previous(self) -> bool:
+        return self.page > 1
+
+    @property
+    def has_next(self) -> bool:
+        return self.page < self.last_page
