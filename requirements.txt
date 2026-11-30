@@ -30,3 +30,7 @@ psycopg[binary]==3.3.9
 # Docker image (see gunicorn.conf.py and the Dockerfile). Flask's built-in
 # server is only used for local development.
 gunicorn==27.0.1
+
+# flask-babel: translations and number/date formatting for the catalogue
+# web app (catalogue/web).
+flask-babel==4.0.0
