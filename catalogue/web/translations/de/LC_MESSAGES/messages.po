@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-30 16:42+0000\n"
+"POT-Creation-Date: 2026-11-30 16:45+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,6 +17,46 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
+
+#: catalogue/web/roles.py:76
+msgid "Vocal"
+msgstr "Gesang"
+
+#: catalogue/web/roles.py:77
+msgid "Instrument"
+msgstr "Instrument"
+
+#: catalogue/web/roles.py:78
+msgid "Conductor"
+msgstr "Dirigent"
+
+#: catalogue/web/roles.py:79
+msgid "Ensemble"
+msgstr "Ensemble"
+
+#: catalogue/web/roles.py:80
+msgid "Accompaniment"
+msgstr "Begleitung"
+
+#: catalogue/web/roles.py:81
+msgid "Performer"
+msgstr "Mitwirkende"
+
+#: catalogue/web/roles.py:82
+msgid "Composition"
+msgstr "Komposition"
+
+#: catalogue/web/roles.py:83
+msgid "Lyrics"
+msgstr "Text"
+
+#: catalogue/web/roles.py:84
+msgid "Arrangement"
+msgstr "Bearbeitung"
+
+#: catalogue/web/roles.py:85
+msgid "Other"
+msgstr "Sonstige"
 
 #: catalogue/web/templates/base.html:20 catalogue/web/templates/base.html:22
 #: catalogue/web/views.py:65
