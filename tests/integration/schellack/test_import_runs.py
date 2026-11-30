@@ -112,3 +112,24 @@ def test_failed_run_is_marked_failed(schellack_db):
     run = schellack_db.execute("select status, finished_at from import_run order by id desc limit 1").fetchone()
     assert run["status"] == "failed" and run["finished_at"] is not None
     assert count(schellack_db, "source_record") == 0      # the failed batch was rolled back
+
+
+def test_same_unparseable_value_twice_in_one_record(schellack_db):
+    # Real case: DNB record with "H-2-58065" twice in 028 (no key, so no key merge).
+    stats = run_import(schellack_db, Holding, [rec("x", "H-2-58065", "H-2-58065")], complete=True)
+    assert stats.n_new == 1
+    assert [m["matrix_raw"] for m in mentions_of(schellack_db, "x")] == ["H-2-58065"]
+
+
+def test_batches_before_a_failure_are_linked(schellack_db):
+    class FailsOnSecond(Holding):
+        @staticmethod
+        def derive(payload):
+            if payload.get("boom"):
+                raise RuntimeError("broken record")
+            return Holding.derive(payload)
+
+    records = [rec("a", "Be 100"), SourceRecord("b", {"boom": True, "mentions": []})]
+    with pytest.raises(RuntimeError):
+        run_import(schellack_db, FailsOnSecond, records, complete=True, batch_size=1)
+    assert mentions_of(schellack_db, "a")[0]["link_status"] == "confirmed"
