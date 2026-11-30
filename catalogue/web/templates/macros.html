@@ -2,7 +2,7 @@
    row_list takes catalogue.web.model.ListRow objects. #}
 
 {% macro matrix_chip(matrix_raw, label=None, size="normal") -%}
-<span class="mx{% if size == 'large' %} mx--large{% endif %}" lang="zxx">Mx. {{ matrix_raw }}{% if label %} · {{ label }}{% endif %}</span>
+<span class="mx{% if size == 'large' %} mx--large{% endif %}" lang="zxx">{{ matrix_raw }}{% if label %} · {{ label }}{% endif %}</span>
 {%- endmacro %}
 
 {% macro status_pill(status) -%}

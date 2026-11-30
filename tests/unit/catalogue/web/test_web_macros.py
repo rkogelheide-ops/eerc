@@ -15,7 +15,7 @@ def _render(client, body, lang="en", query="q=x", **ctx):
 
 def test_matrix_chip_and_status_pill(client):
     html = _render(client, '{{ matrix_chip("XXB 8238", "Odeon", "large") }}{{ status_pill("candidate") }}{{ status_pill("confirmed") }}{{ status_pill(None) }}')
-    assert 'class="mx mx--large" lang="zxx">Mx. XXB 8238 · Odeon' in html
+    assert 'class="mx mx--large" lang="zxx">XXB 8238 · Odeon' in html
     assert "pill--candidate" in html and "unconfirmed link" in html
     assert "pill--confirmed" in html and "confirmed link" in html
     html = _render(client, '{{ status_pill("candidate") }}', lang="de")

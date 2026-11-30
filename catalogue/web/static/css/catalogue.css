@@ -89,7 +89,7 @@ h3 { font-family: var(--text); font-weight: 600; font-size: 1.375rem; line-heigh
 
 /* Matrix chip */
 .mx { font-family: var(--mono); font-weight: 500; font-size: .8125rem; background: var(--accent-soft); color: var(--accent); padding: 3px 8px; border-radius: 5px; white-space: nowrap; display: inline-block; }
-/* The large header chip may hold "Mx. … · <long label name>": let it wrap instead of overflowing. */
+/* The large header chip may hold "<matrix> · <long label name>": let it wrap instead of overflowing. */
 .mx--large { font-size: 1.0625rem; padding: 5px 12px; border-radius: 6px; white-space: normal; overflow-wrap: anywhere; }
 
 /* Status pills */
@@ -132,6 +132,7 @@ h3 { font-family: var(--text); font-weight: 600; font-size: 1.375rem; line-heigh
 .row-list .sub { display: block; color: var(--muted); font-size: .875rem; }
 .row-list .c-year { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .row-list .c-label, .row-list .c-cat { font-size: .875rem; }
+.row-list .c-cat { white-space: nowrap; }   /* catalogue numbers are short; keep "2-43457" on one line */
 @media (max-width: 39.99rem) {
   .row-list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .row-list, .row-list tbody, .row-list tr, .row-list td { display: block; }
