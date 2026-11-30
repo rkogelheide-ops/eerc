@@ -373,3 +373,24 @@ stay reserved.
   session, which owns the migrations, to avoid two branches numbering files.
 - Works, recording sets, pseudonyms and corporate bodies (section 6, items 1–3,
   6) remain open for the next data model version.
+
+### 9.5 Owner requirements for the next data model version (2026-11-30)
+
+Recorded after reviewing the first frontend version; for the database session.
+
+- **Work level** (section 6, items 1–2): works with parts and recording ↔ work
+  links remain required.
+- **Composer as a first-class search entry:** a visitor must be able to search
+  by composer exactly as by performer ("all recordings of works by Leoncavallo").
+  This needs composers resolved to persons (or via the work's composer) and a
+  query path from composer to recordings, not only free-text credits.
+- **Role normalisation in the data layer:** the mapping from raw source roles
+  (SLUB German terms, BnF UNIMARC relator codes, Discogs credits) to role
+  categories moves out of the website (`catalogue/web/roles.py`) into the import:
+  a normalised role category stored per credit (e.g. a column on
+  `mention_person`), so every consumer (website, API, chatbot) uses the same
+  values. The website then only translates category labels.
+- **JSON endpoint for the chatbot:** a read-only JSON API over the same queries
+  as the website (recording, person, entry, search), with the same public
+  filter, so the chatbot can answer from the catalogue and link every statement
+  to a page (briefing principle 6).
