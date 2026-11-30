@@ -36,6 +36,7 @@ def alternate_urls() -> dict[str, str]:
     """URL of the current page in every supported language."""
     rule = request.url_rule
     args = dict(request.view_args or {})
+    args.pop("lang", None)  # still present when the language was rejected
     if rule is None or "<lang>" not in rule.rule:
         return {}
     urls = {}
@@ -55,6 +56,33 @@ def root():
 @bp.route("/<lang>/")
 def start():
     return render_template("start.html")
+
+
+# Placeholder pages so that the layout can link to them; later tasks replace
+# the search and sources views, and the legal pages get their text.
+@bp.route("/<lang>/search")
+def search():
+    return render_template("placeholder.html", title=_("Search"))
+
+
+@bp.route("/<lang>/sources")
+def sources():
+    return render_template("placeholder.html", title=_("Sources and licence"))
+
+
+@bp.route("/<lang>/imprint")
+def imprint():
+    return render_template("placeholder.html", title=_("Imprint"))
+
+
+@bp.route("/<lang>/privacy")
+def privacy():
+    return render_template("placeholder.html", title=_("Privacy"))
+
+
+@bp.route("/<lang>/accessibility")
+def accessibility():
+    return render_template("placeholder.html", title=_("Accessibility"))
 
 
 @bp.route("/language/<lang>")

@@ -1,0 +1,85 @@
+{# Shared building blocks; import "with context" (pager reads the request). Row objects (dicts or attributes) for row_list:
+   year, title, performer, matrix_raw, catalogue_number, label,
+   listen_url, access_note, catalogue_url, status. #}
+
+{% macro matrix_chip(matrix_raw, label=None, size="normal") -%}
+<span class="mx{% if size == 'large' %} mx--large{% endif %}" lang="zxx">Mx. {{ matrix_raw }}{% if label %} · {{ label }}{% endif %}</span>
+{%- endmacro %}
+
+{% macro status_pill(status) -%}
+{%- if status == "confirmed" -%}
+<span class="pill pill--confirmed">{{ _("confirmed link") }}</span>
+{%- elif status == "candidate" -%}
+<span class="pill pill--candidate">{{ _("unconfirmed link") }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro listen_link(url, access_note=None) -%}
+{%- if access_note -%}
+<a href="{{ url }}" rel="noopener">{{ _("Listen") }}</a> <span class="access-note">{{ access_note }}</span>
+{%- else -%}
+<a class="listen" href="{{ url }}" rel="noopener">{{ _("Listen") }}</a>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro catalogue_link(url) -%}
+<a class="cat" href="{{ url }}" rel="noopener">{{ _("Catalogue") }}</a>
+{%- endmacro %}
+
+{% macro source_note(text) -%}
+<p class="note">{{ text }}</p>
+{%- endmacro %}
+
+{% macro pager(page) -%}
+{%- set args = request.args.to_dict() -%}
+{%- if page.has_prev or page.has_next -%}
+<nav class="pager" aria-label="{{ _('Pages') }}">
+  {% if page.has_prev %}
+  <a rel="prev" href="{{ url_for(request.endpoint, **dict(request.view_args or {}, **dict(args, page=page.number - 1))) }}">{{ _("Previous") }}</a>
+  {% endif %}
+  {% if page.has_next %}
+  <a rel="next" href="{{ url_for(request.endpoint, **dict(request.view_args or {}, **dict(args, page=page.number + 1))) }}">{{ _("Next") }}</a>
+  {% endif %}
+</nav>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro row_list(rows, show="performer") -%}
+<div class="rows">
+<table class="row-list">
+  <thead>
+    <tr>
+      <th scope="col">{{ _("Year") }}</th>
+      <th scope="col">{% if show == "title" %}{{ _("Title as on the disc") }}{% else %}{{ _("Performer(s)") }}{% endif %}</th>
+      <th scope="col">{{ _("Matrix") }}</th>
+      <th scope="col">{{ _("Cat. no.") }}</th>
+      <th scope="col">{{ _("Label") }}</th>
+      <th scope="col">{{ _("Listen") }}</th>
+      <th scope="col">{{ _("Status") }}</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for row in rows %}
+    <tr>
+      <td class="c-year">{{ row.year or "" }}</td>
+      <td class="c-main">
+        {% if show == "title" %}
+        <span class="main">{{ row.title }}</span>{% if row.performer %}<span class="sub">{{ row.performer }}</span>{% endif %}
+        {% else %}
+        <span class="main">{{ row.performer or "" }}</span>{% if row.title %}<span class="sub">{{ row.title }}</span>{% endif %}
+        {% endif %}
+      </td>
+      <td class="c-mx">{% if row.matrix_raw %}{{ matrix_chip(row.matrix_raw) }}{% endif %}</td>
+      <td class="c-cat">{{ row.catalogue_number or "" }}</td>
+      <td class="c-label">{{ row.label or "" }}</td>
+      <td class="c-go">
+        {% if row.listen_url %}{{ listen_link(row.listen_url, row.access_note) }}
+        {% elif row.catalogue_url %}{{ catalogue_link(row.catalogue_url) }}{% endif %}
+      </td>
+      <td class="c-status">{{ status_pill(row.status) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{%- endmacro %}

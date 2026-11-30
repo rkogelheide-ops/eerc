@@ -4,8 +4,39 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ config.PLATFORM_NAME }}{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/catalogue.css') }}">
+  {% for code, url in alternate_urls().items() %}
+  <link rel="alternate" hreflang="{{ code }}" href="{{ url }}">
+  {% endfor %}
+  <script type="module" src="{{ url_for('static', filename='js/enhance.js') }}"></script>
+  {% block head_extra %}{% endblock %}
 </head>
 <body>
-  <main>{% block content %}{% endblock %}</main>
+  <a class="skip-link" href="#main">{{ _("Skip to content") }}</a>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="brand" href="{{ url_for('views.start') }}">{{ config.PLATFORM_NAME }}</a>
+      <form class="search" role="search" method="get" action="{{ url_for('views.search') }}">
+        <label class="visually-hidden" for="q">{{ _("Search") }}</label>
+        <input id="q" name="q" type="search" value="{{ request.args.get('q', '') }}" placeholder="{{ _('Title, performer or matrix') }}">
+        <button type="submit">{{ _("Search") }}</button>
+      </form>
+      <nav class="lang-switch" aria-label="{{ _('Language') }}">
+        {% set alternates = alternate_urls() %}
+        {% for code, name in (("en", "English"), ("de", "Deutsch")) %}
+        <a lang="{{ code }}" hreflang="{{ code }}" href="{{ alternates.get(code) or url_for('views.start', lang=code) }}"{% if code == g.lang %} aria-current="true"{% endif %}>{{ name }}</a>
+        {% endfor %}
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="wrap">{% block content %}{% endblock %}</main>
+  <footer class="site-footer">
+    <nav class="site-footer__inner" aria-label="{{ _('Footer') }}">
+      <a href="{{ url_for('views.sources') }}">{{ _("Sources and licence") }}</a>
+      <a href="{{ url_for('views.imprint') }}">{{ _("Imprint") }}</a>
+      <a href="{{ url_for('views.privacy') }}">{{ _("Privacy") }}</a>
+      <a href="{{ url_for('views.accessibility') }}">{{ _("Accessibility") }}</a>
+    </nav>
+  </footer>
 </body>
 </html>
