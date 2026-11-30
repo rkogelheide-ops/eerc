@@ -57,11 +57,12 @@ FAMILIES = [
             "electrola", "zonophon", "monarch",
         ],
     ),
+    ("decca", ["decca"]),
 ]
 
 # Version of the rules below. Stored with every normalised value; raising it
 # makes the importer re-normalise (data model design, section 8).
-NORMALIZER_VERSION = "2"
+NORMALIZER_VERSION = "3"
 
 # Families whose rules have been checked against real data. Values of any
 # other label are still parsed with the same general pattern, but marked
@@ -75,6 +76,28 @@ DG_LABEL_WORDS = ["grammophon", "polydor"]
 
 # Fonotipia: the prefix tells the disc size (source: project briefing).
 FONOTIPIA_SIZES = {"PH": "19cm", "XPH": "27cm", "XXPH": "30cm"}
+
+# Decca UK 78rpm matrix series (source: Philip Stuart, "Decca Classical
+# 1929-2009", 2009, chapter "Matrix numbers"). The "decca" label also carries
+# US Decca, German Decca and LP-era values; only these series are researched,
+# any other Decca value stays uncertain. Value = disc size where Stuart states
+# it (12" = 30cm, 10" = 25cm), else None.
+DECCA_SERIES = {
+    # 1929-36, Chenil Galleries: MA/MB, export FMA/FMB, M replaced by G 9/1930
+    "MA": "30cm", "MB": "25cm", "FMA": "30cm", "FMB": "25cm",
+    "GA": "30cm", "GB": "25cm",
+    "KA": None, "KB": None,                  # mobile unit 1931-33
+    "TA": None, "TB": None,                  # Thames Street 1933-38
+    "DTA": None, "DTB": None,                # Thames Street from July 1937
+    "R": "25cm", "DR": "25cm", "AR": "30cm",  # Broadhurst Gardens 1937-59
+    "FA": None, "FB": None, "SA": None, "SB": None,  # France 1930
+    # post-war 12" sides: Switzerland, Italy, Holland, France, Vienna, Copenhagen
+    "ARS": "30cm", "SAR": "30cm", "IAR": "30cm", "HAR": "30cm",
+    "FAR": "30cm", "VAR": "30cm", "CAR": "30cm",
+    "SDR": "25cm", "FDR": "25cm",
+    # Maurice Rosengarten's account: MRY/MRZ 1948, MRA/MRB 1949-54
+    "MRY": "30cm", "MRZ": "25cm", "MRA": None, "MRB": None,
+}
 
 # Families whose suffix letters are always upper case in the sources, so
 # case differences are just spelling. For Gramophone the case may carry
@@ -260,6 +283,8 @@ def normalize_matrix(label: str | None, raw: str) -> MatrixKey:
         take = roman_to_int(take_text) if roman_take else int(take_text)
 
     uncertain = family not in KNOWN_FAMILIES or bracketed
+    if family == "decca" and prefix not in DECCA_SERIES:
+        uncertain = True
     # A lone upper-case "I", "V" or "X" after a plain number ("863 X")
     # could be a take or a suffix letter; without a prefix or suffix to
     # tell the era, flag it instead of guessing.
@@ -270,7 +295,11 @@ def normalize_matrix(label: str | None, raw: str) -> MatrixKey:
     if roman_take and suffix and set(suffix) <= set("IVX"):
         uncertain = True
 
-    size_hint = FONOTIPIA_SIZES.get(prefix) if family == "fonotipia" else None
+    size_hint = None
+    if family == "fonotipia":
+        size_hint = FONOTIPIA_SIZES.get(prefix)
+    elif family == "decca":
+        size_hint = DECCA_SERIES.get(prefix)
 
     return MatrixKey(
         family=family,
