@@ -133,3 +133,52 @@ plan with.
 ## Idempotence
 
 A second `dnb --complete` run on unchanged files: 0 new, 0 changed, 0 withdrawn, 327,766 unchanged, in 238 s (a quarter of the first run, because unchanged payloads are skipped by their hash).
+
+## Persons and Wikidata
+
+`create_persons_from_hints` created 186,305 persons from the IDs the sources
+give: 3,159 GND (SLUB), 15,298 BnF, 167,848 Discogs, 8,639 of them with ISNI.
+`resolve_credits` linked all 3,014,156 credits that carry an ID (1,468 s). The
+870,617 other credits are free-text names (mainly DNB) and stay unlinked.
+
+`python -m catalogue.wikidata D:\catalogue-data\wikidata_cache` then looked up
+every GND, BnF, ISNI and Discogs ID (final run 7,703 s, most of it Discogs).
+
+| Persons with source ID | Persons | With Wikidata | Share | Expected (design §9) |
+|---|---:|---:|---:|---:|
+| GND, from SLUB | 3,159 | 2,918 | 92.4 % | 92.5 % |
+| BnF with ISNI, from BnF | 8,775 | 6,804 | 77.5 % | 74.1 % |
+
+Both are within 5 points of the expectation.
+
+| After the lookup | Count |
+|---|---:|
+| persons | 179,767 |
+| merged away (redirects) | 6,538 |
+| with Wikidata ID | 26,045 |
+| with GND / BnF / ISNI | 17,144 / 23,649 / 22,600 |
+| with VIAF / MusicBrainz | 22,844 / 21,544 |
+| with Discogs ID, of these with Wikidata | 168,625 / 23,509 |
+| conflicts (not merged, logged) | 13 |
+| ambiguous IDs (one ID, several Wikidata items) | 44 (32 Discogs, 8 ISNI, 3 GND, 1 VIAF) |
+
+Persons are merged only through an equal GND or Wikidata ID. The 13 conflicts
+are rows that would join persons with different GND or Wikidata IDs, e.g. two
+GND records for the same singer. They wait for a decision by hand.
+
+Three problems turned up on the full data and were fixed, each with a test that
+failed first:
+
+- `resolve_credits` compared every person with every credit (`= any(array)`
+  does not use the GIN index). It is now an equality join over the unnested
+  hints and took 24 minutes instead of not finishing.
+- Wikidata stores ISNI without spaces (checked on Q254). The lookup sent the
+  spaced form and found 0 of 10,458 ISNIs. It now sends both forms and finds
+  8,720.
+- Matching a Wikidata row scanned all persons, because only GND and Wikidata
+  were indexed. Migration 004 indexes the other ID columns. A re-run also logged
+  the same conflict again; conflicts are now logged once.
+
+The cache is kept per batch of 200 IDs. After merges the ID lists shift, so most
+Discogs batches were fetched again on the re-run. A cache per ID would avoid
+that.
