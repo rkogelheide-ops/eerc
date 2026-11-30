@@ -85,6 +85,16 @@ def accessibility():
     return render_template("placeholder.html", title=_("Accessibility"))
 
 
+@bp.route("/<lang>/recording/<int:id>")
+def recording(id):
+    return render_template("placeholder.html", title=_("Recording"))
+
+
+@bp.route("/<lang>/entry/<source>/<path:external_id>")
+def entry(source, external_id):
+    return render_template("placeholder.html", title=_("Entry"))
+
+
 @bp.route("/language/<lang>")
 def set_language(lang):
     if lang not in SUPPORTED:

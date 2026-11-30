@@ -32,19 +32,21 @@
 
 {% macro pager(page) -%}
 {%- set args = request.args.to_dict() -%}
-{%- if page.has_prev or page.has_next -%}
+{%- if page.has_previous or page.has_next -%}
 <nav class="pager" aria-label="{{ _('Pages') }}">
-  {% if page.has_prev %}
-  <a rel="prev" href="{{ url_for(request.endpoint, **dict(request.view_args or {}, **dict(args, page=page.number - 1))) }}">{{ _("Previous") }}</a>
+  {% if page.has_previous %}
+  <a rel="prev" href="{{ url_for(request.endpoint, **dict(request.view_args or {}, **dict(args, page=page.page - 1))) }}">{{ _("Previous") }}</a>
   {% endif %}
   {% if page.has_next %}
-  <a rel="next" href="{{ url_for(request.endpoint, **dict(request.view_args or {}, **dict(args, page=page.number + 1))) }}">{{ _("Next") }}</a>
+  <a rel="next" href="{{ url_for(request.endpoint, **dict(request.view_args or {}, **dict(args, page=page.page + 1))) }}">{{ _("Next") }}</a>
   {% endif %}
 </nav>
 {%- endif -%}
 {%- endmacro %}
 
 {% macro row_list(rows, show="performer") -%}
+{#- rows are ListRow objects: linked recordings (recording_id set) link to the
+    recording page, unlinked statements (recording_id None) to the entry page. -#}
 <div class="rows">
 <table class="row-list">
   <thead>
@@ -60,22 +62,21 @@
   </thead>
   <tbody>
   {% for row in rows %}
+    {%- set href = url_for("views.recording", id=row.recording_id) if row.recording_id is not none else url_for("views.entry", source=row.source_code, external_id=row.external_id) -%}
+    {%- set performers = row.performers | join("; ") -%}
     <tr>
-      <td class="c-year">{{ row.year or "" }}</td>
+      <td class="c-year">{% if row.year_from is not none %}{{ row.year_from }}{% else %}{{ row.date_text or "" }}{% endif %}</td>
       <td class="c-main">
         {% if show == "title" %}
-        <span class="main">{{ row.title }}</span>{% if row.performer %}<span class="sub">{{ row.performer }}</span>{% endif %}
+        <a class="main" href="{{ href }}">{{ row.title or "" }}</a>{% if performers %}<span class="sub">{{ performers }}</span>{% endif %}
         {% else %}
-        <span class="main">{{ row.performer or "" }}</span>{% if row.title %}<span class="sub">{{ row.title }}</span>{% endif %}
+        <span class="main">{{ performers }}</span>{% if row.title %}<a class="sub" href="{{ href }}">{{ row.title }}</a>{% endif %}
         {% endif %}
       </td>
-      <td class="c-mx">{% if row.matrix_raw %}{{ matrix_chip(row.matrix_raw) }}{% endif %}</td>
-      <td class="c-cat">{{ row.catalogue_number or "" }}</td>
+      <td class="c-mx">{% if row.matrix_raw %}<a class="mx-link" href="{{ href }}">{{ matrix_chip(row.matrix_raw) }}</a>{% endif %}</td>
+      <td class="c-cat">{{ row.catalog_no or "" }}</td>
       <td class="c-label">{{ row.label or "" }}</td>
-      <td class="c-go">
-        {% if row.listen_url %}{{ listen_link(row.listen_url, row.access_note) }}
-        {% elif row.catalogue_url %}{{ catalogue_link(row.catalogue_url) }}{% endif %}
-      </td>
+      <td class="c-go">{% if row.listen_url %}{{ listen_link(row.listen_url, row.access_note) }}{% endif %}</td>
       <td class="c-status">{{ status_pill(row.status) }}</td>
     </tr>
   {% endfor %}

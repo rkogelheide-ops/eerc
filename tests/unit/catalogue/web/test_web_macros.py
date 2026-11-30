@@ -28,11 +28,24 @@ def test_links_and_note(client):
     assert "on site" in html and 'class="cat"' in html and '<p class="note">hi</p>' in html
 
 
-def test_row_list_and_pager(client):
-    row = {"year": 1929, "title": "T", "performer": "P", "matrix_raw": "M1", "catalogue_number": "C1",
-           "label": "L", "listen_url": "https://x.example/l", "status": "confirmed"}
-    page = SimpleNamespace(has_prev=True, has_next=True, number=2)
-    html = _render(client, "{{ row_list(rows, 'title') }}{{ pager(page) }}", rows=[row], page=page)
-    assert "1929" in html and "Mx. M1" in html and "C1" in html and "Listen" in html
+def _row(**kw):
+    base = dict(recording_id=7, source_code="slub", external_id="e/1", year_from=1929, date_text=None,
+                title="T", performers=("P1", "P2"), matrix_raw="M1", catalog_no="C1", label="L",
+                listen_url="https://x.example/l", access_note=None, status="confirmed", categories=())
+    base.update(kw)
+    return SimpleNamespace(**base)
+
+
+def test_row_list_linked_and_unlinked(client):
+    rows = [_row(), _row(recording_id=None, year_from=None, date_text="um 1930", status=None, listen_url=None)]
+    html = _render(client, "{{ row_list(rows, 'title') }}", rows=rows)
+    assert "1929" in html and "um 1930" in html and "P1; P2" in html and "C1" in html and "Listen" in html
+    assert 'href="/en/recording/7"' in html
+    assert 'href="/en/entry/slub/e/1"' in html
+
+
+def test_pager(client):
+    page = SimpleNamespace(has_previous=True, has_next=True, page=2)
+    html = _render(client, "{{ pager(page) }}", page=page)
     assert 'rel="prev" href="/en/search?q=x&amp;page=1"' in html
     assert 'rel="next" href="/en/search?q=x&amp;page=3"' in html
