@@ -97,6 +97,10 @@ def _fetch(query: str) -> dict:
                 raise
             wait = e.headers.get("Retry-After")
             time.sleep(int(wait) if wait and wait.isdigit() else 5 * 2 ** attempt)
+        except (TimeoutError, urllib.error.URLError):     # read timeout, connection reset
+            if attempt == MAX_RETRIES - 1:
+                raise
+            time.sleep(5 * 2 ** attempt)
     raise RuntimeError("unreachable")
 
 

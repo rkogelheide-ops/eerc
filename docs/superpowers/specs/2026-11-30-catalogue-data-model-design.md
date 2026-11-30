@@ -46,7 +46,7 @@ Anti-goals (failure even if it works technically):
 - Stack: PostgreSQL, psycopg without ORM, Flask. The repo has no migration tool yet.
 - Own database for the catalogue (frontend design section 7), separate from the
   favourites app; same Postgres server locally (compose), Azure later.
-- Data volumes at the start (harvested 2026-11-29/30, in `D:\schellack-daten\`):
+- Data volumes at the start (harvested 2026-11-29/30, in `D:\catalogue-data\`):
   DNB 327,766 records (323,392 music recordings, 292,122 with matrix), Discogs
   481,014 shellac releases (322,420 with matrix values), BnF 86,876, SLUB 14,118.
 
@@ -412,7 +412,7 @@ descriptions, tracks with positions and credits) were running on 2026-11-30.
   `schema_migrations` table) and `catalogue/importers/` (one module per source).
 - Database `catalogue` (tests: a database whose name ends in `_test`, as the repo's
   test guard requires) in the existing compose Postgres.
-- Raw harvest files stay outside Git (`D:\schellack-daten\`); the importer reads
+- Raw harvest files stay outside Git (`D:\catalogue-data\`); the importer reads
   them. Harvest scripts move from the session scratchpad into the repo
   (`catalogue/harvest/`) as part of this work.
 - Tests: unit tests for each importer (real sample records as fixtures, CC0 sources

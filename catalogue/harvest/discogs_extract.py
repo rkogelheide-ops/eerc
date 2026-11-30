@@ -6,7 +6,7 @@ Output: discogs_shellac_v2.jsonl with artist/label IDs, all identifiers with
 descriptions, tracks with positions and per-track artists/credits. The dump is
 read as a stream; nothing but the shellac releases is written.
 
-Moved from D:/schellack-daten/scripts/discogs_stream_v2.py.
+Moved from D:/catalogue-data/scripts/discogs_stream_v2.py.
 """
 
 import gzip

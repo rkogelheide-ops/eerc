@@ -48,16 +48,16 @@ Authority coverage via Wikidata (measured): SLUB GND 92.5 % of persons / 97.9 % 
 credits; BnF ISNI 74 % / 84 %. Details in design section 9.
 
 Matrix normalisation: 1.42M matrix values in total; 471,362 (33 %) parse with a
-researched rule since v2 (was 27 %). Shape analysis per label: `D:\schellack-daten\matrix_patterns_report.md`.
+researched rule since v2 (was 27 %). Shape analysis per label: `D:\catalogue-data\matrix_patterns_report.md`.
 Literature research on matrix numbering per label (≈70 sources, rules with citations,
-parser implications): `D:\schellack-daten\reports\Matrizennummern Schellack nach Label.md`.
+parser implications): `D:\catalogue-data\reports\Matrizennummern Schellack nach Label.md`.
 Improving `normalize_matrix` with that research is a separate later task, not part of
 the data model plan; the concrete list (incl. three known bugs) is
 `docs/catalogue-matrix-backlog.md`.
 
 ## Data on disk (not in Git)
 
-`D:\schellack-daten\`:
+`D:\catalogue-data\`:
 - `slub_index.json` (search index), `slub_persons.jsonl` (persons + GND per item)
 - `dnb_records_full.jsonl` (complete, harvested in label partitions; de-duplicate by
   IDN). `dnb_records.jsonl` is a truncated first attempt and must not be used.

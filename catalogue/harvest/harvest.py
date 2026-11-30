@@ -10,7 +10,7 @@ Outputs (in <outdir>):
   dnbparts  dnb_records_full.jsonl, state in dnb_parts_state.json
   bnf       bnf_records.jsonl, state in bnf_next_start.txt
 
-Moved from D:/schellack-daten/scripts/harvest.py; the former "wikidata" mode is
+Moved from D:/catalogue-data/scripts/harvest.py; the former "wikidata" mode is
 replaced by catalogue.wikidata.
 """
 

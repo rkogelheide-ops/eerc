@@ -2,10 +2,10 @@
 
 Full import of all four sources into the local `catalogue` database on
 2026-11-30, branch `feature/catalogue`, normaliser version 5. Raw files
-from `D:\schellack-daten\`, each source imported with `--complete`:
+from `D:\catalogue-data\`, each source imported with `--complete`:
 
 ```
-python -m catalogue.importers {slub,dnb,bnf,discogs} D:/schellack-daten --complete
+python -m catalogue.importers {slub,dnb,bnf,discogs} D:/catalogue-data --complete
 ```
 
 ## Runs

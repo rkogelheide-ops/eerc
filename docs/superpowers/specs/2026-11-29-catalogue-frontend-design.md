@@ -275,7 +275,7 @@ owner. Compared with the draft in briefing section 6, the frontend needs:
   backed by in-memory fixtures; the SQL implementation follows the delivered
   schema and its migration style. The frontend does not write its own schema.
 - Fixtures: a small set of real records from the harvested data in
-  `D:\schellack-daten\` (JSON/JSONL), only from CC0 sources (SLUB, DNB, Discogs),
+  `D:\catalogue-data\` (JSON/JSONL), only from CC0 sources (SLUB, DNB, Discogs),
   so they may be committed. Examples: Tauber "Vier Worte", Caruso "Agnus Dei",
   Schorr "Meistersinger", one multi-side set such as Atterberg/Beecham Columbia
   L2160–L2163 if it is in SLUB or DNB, and enough recordings of one aria to fill

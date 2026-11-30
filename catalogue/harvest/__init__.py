@@ -1,1 +1,1 @@
-"""Harvest and extract scripts (moved from D:/schellack-daten/scripts)."""
+"""Harvest and extract scripts (moved from D:/catalogue-data/scripts)."""

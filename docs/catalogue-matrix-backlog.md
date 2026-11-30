@@ -3,9 +3,9 @@
 Collected 2026-11-30 from two analyses that are not yet reflected in
 `catalogue/matrix.py`:
 - shape analysis of all 1.42M matrix values per label:
-  `D:\schellack-daten\matrix_patterns_report.md`
+  `D:\catalogue-data\matrix_patterns_report.md`
 - literature research with citations:
-  `D:\schellack-daten\reports\Matrizennummern Schellack nach Label.md`
+  `D:\catalogue-data\reports\Matrizennummern Schellack nach Label.md`
   (rules resting only on GHT/Lotz material are marked "access to be verified, do
   not publish"; confirm them in a browser before citing publicly)
 
@@ -17,8 +17,8 @@ raising `normalizer_version` triggers re-normalisation (data model design sectio
 
 **Evidence rule (from 2026-11-30):** literature says what a part *means*, the data
 say whether it *identifies* a recording. Before a rule goes in, and to settle open
-questions, run `D:\schellack-daten\scripts\matrix_evidence.py` (report:
-`D:\schellack-daten\reports\matrix_evidence.md`):
+questions, run `D:\catalogue-data\scripts\matrix_evidence.py` (report:
+`D:\catalogue-data\reports\matrix_evidence.md`):
 - *rank*: unparsed values by scope and shape, with share of all unparsed. Work
   from the top; research literature only for large patterns.
 - *variant test*: Discogs v2, same label + catalogue number + side, several
@@ -64,7 +64,7 @@ all 1.42M values: parsed by a researched rule 376,495 → 471,362; unparsed 496,
 355,974; multi-source keys 48,657 → 61,288; share of multi-source keys without a
 shared title word 8.1 % → 7.1 % (manual sample: most are translations or typos, a few
 are source errors that the linking title check turns into candidates). Measurement
-scripts: `D:\schellack-daten\scripts\measure_normalizer.py`, `check_new_rules.py`.
+scripts: `D:\catalogue-data\scripts\measure_normalizer.py`, `check_new_rules.py`.
 Items 7–16 remain open.
 
 **Done 2026-11-30 (`NORMALIZER_VERSION = "3"`): Decca UK part of item 12.** New family
@@ -98,7 +98,7 @@ without a shared title word 4,338 → 4,347. Still open in 9/11: the ambiguous `
 
 ## Local primary sources (added 2026-11-30)
 
-Copies under `D:\schellack-daten\literatur\` (not in the repo; several are
+Copies under `D:\catalogue-data\literatur\` (not in the repo; several are
 "research purposes only", so use them to derive and test rules, do not republish).
 
 | Source | Path | Helps with |

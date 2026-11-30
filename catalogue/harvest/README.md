@@ -1,7 +1,7 @@
 # Harvest scripts
 
 Scripts that fetched the raw data for the catalogue. The data live in
-`D:\schellack-daten\` and stay outside Git. Do not run a harvest again unless a
+`D:\catalogue-data\` and stay outside Git. Do not run a harvest again unless a
 source has to be refreshed; the importers (`python -m catalogue.importers`) read
 the files below.
 
