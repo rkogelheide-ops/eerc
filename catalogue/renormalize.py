@@ -54,7 +54,7 @@ def _plan(members, keys, current):
             k = keys.get(m["id"])
             group = current[rid] if k is None else (k.key if k.number else None)
             groups[group].append(m["id"])
-        anchor = choose_anchor([LinkInput(m["id"], m["source_record_id"], m["holding"], m["title"],
+        anchor = choose_anchor([LinkInput(m["id"], m["source_record_id"], m["source_id"], m["holding"], m["title"],
                                           m["matrix_uncertain"], m["withdrawn"], m["hand"]) for m in ms])
         anchor_key = next((g for g, ids in groups.items() if anchor and anchor.mention_id in ids), None)
         if anchor_key is None:
@@ -84,7 +84,7 @@ def renormalize(conn, normalize=normalize_matrix, version: str = NORMALIZER_VERS
                         " where id = any(%s)", (old_ids,)).fetchall()
     current = {r["id"]: r["matrix_key"] for r in rows}
     members = conn.execute(
-        "select m.id, m.recording_id, m.source_record_id, s.kind = 'holding' holding, m.title,"
+        "select m.id, m.recording_id, m.source_record_id, r.source_id, s.kind = 'holding' holding, m.title,"
         " m.matrix_uncertain, r.withdrawn_at is not null withdrawn,"
         " exists (select 1 from link_decision d where d.source_id = r.source_id and d.external_id = r.external_id"
         "   and d.matrix_raw = m.matrix_raw and d.recording_id = m.recording_id and d.status = 'confirmed') hand"

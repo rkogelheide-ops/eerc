@@ -3,6 +3,12 @@
 All mentions of one recording are evaluated together, so the result does not
 depend on import order: one anchor is chosen deterministically, and every
 other mention is confirmed if its title is similar to the anchor's.
+
+A mention whose matrix key comes from a label without a researched numbering
+rule (uncertain key) needs a second source: it is confirmed only if its title
+matches the anchor's and the anchor comes from a different source. The anchor
+itself, with an uncertain key, is confirmed only if a mention of another source
+matches its title.
 """
 
 import re
@@ -50,6 +56,7 @@ def title_similarity(a: str | None, b: str | None) -> float:
 class LinkInput:
     mention_id: int
     source_record_id: int
+    source_id: int
     holding: bool
     title: str | None
     uncertain: bool
@@ -66,6 +73,7 @@ class LinkResult:
 
 MANUAL = LinkResult("confirmed", "manual", Decimal("1.00"))
 UNCERTAIN = LinkResult("candidate", "matrix_uncertain", Decimal("0.40"))
+UNCERTAIN_CONFIRMED = LinkResult("confirmed", "matrix_uncertain+title", Decimal("0.80"))
 CONFIRMED = LinkResult("confirmed", "matrix_exact+title", Decimal("0.95"))
 CANDIDATE = LinkResult("candidate", "matrix_exact", Decimal("0.70"))
 
@@ -80,14 +88,27 @@ def choose_anchor(mentions: list[LinkInput]) -> LinkInput | None:
 
 def evaluate_recording(mentions: list[LinkInput], threshold: float = TITLE_THRESHOLD) -> dict[int, LinkResult]:
     anchor = choose_anchor(mentions)
+
+    def matches_anchor(m: LinkInput) -> bool:
+        return title_similarity(m.title, anchor.title) >= threshold
+
+    def uncertain_result(m: LinkInput) -> LinkResult:
+        if anchor is None:
+            return UNCERTAIN
+        if m.mention_id == anchor.mention_id:
+            supported = any(o.mention_id != m.mention_id and not o.withdrawn and o.source_id != m.source_id
+                            and matches_anchor(o) for o in mentions)
+        else:
+            supported = m.source_id != anchor.source_id and matches_anchor(m)
+        return UNCERTAIN_CONFIRMED if supported else UNCERTAIN
+
     results = {}
     for m in mentions:
         if m.hand_confirmed:
             results[m.mention_id] = MANUAL
         elif m.uncertain:
-            results[m.mention_id] = UNCERTAIN
-        elif anchor is not None and (m.mention_id == anchor.mention_id
-                                     or title_similarity(m.title, anchor.title) >= threshold):
+            results[m.mention_id] = uncertain_result(m)
+        elif anchor is not None and (m.mention_id == anchor.mention_id or matches_anchor(m)):
             results[m.mention_id] = CONFIRMED
         else:
             results[m.mention_id] = CANDIDATE
