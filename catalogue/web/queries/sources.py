@@ -1,6 +1,8 @@
 """Queries for the start and sources pages: per-source figures and catalogue totals.
 
-The aggregates scan every mention, so both results are cached in-process for an hour.
+The figures need one pass over every mention and source record (several GB on the full
+data, see docs/catalogue-frontend-perf.md), so they are computed together in one
+statement and cached in-process for an hour.
 """
 
 import time
@@ -25,25 +27,41 @@ def _cached(key: str, compute):
     return value
 
 
+# Public statements and their copies, per source and in total (the row with source_id
+# null). Copies are counted per mention first so that a statement counts once.
+FIGURES_SQL = (
+    "select r.source_id, count(*) statements, count(distinct m.recording_id) recordings,"
+    " coalesce(sum(c.copies), 0) copies, coalesce(sum(c.digitised), 0) digitised,"
+    " coalesce(sum(c.listenable), 0) listenable"
+    " from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
+    " left join (select mention_id, count(*) copies, count(*) filter (where digitised) digitised,"
+    "   count(*) filter (where listen_url is not null and access_note is null) listenable"
+    "   from copy group by mention_id) c on c.mention_id = m.id"
+    f" where {PUBLIC_SQL} group by grouping sets ((r.source_id), ())"
+)
+
+
+def _figures(conn) -> dict[int | None, dict]:
+    """FIGURES_SQL rows by source id; key None holds the totals."""
+    return _cached("figures", lambda: {row["source_id"]: row for row in conn.execute(FIGURES_SQL)})
+
+
 def list_sources(conn) -> list[SourceInfo]:
     """Publishable sources in import order, with public statement and digitised-copy counts."""
     return _cached("sources", lambda: _list_sources(conn))
 
 
 def _list_sources(conn) -> list[SourceInfo]:
+    figures = _figures(conn)
     rows = conn.execute(
-        "select s.code, s.name, s.kind, s.licence, s.attribution,"
+        "select s.id, s.code, s.name, s.kind, s.licence, s.attribution,"
         " (select max(i.finished_at)::date from import_run i"
-        "   where i.source_id = s.id and i.status = 'done') last_import,"
-        " count(m.id) n_statements,"
-        " coalesce(sum((select count(*) from copy c where c.mention_id = m.id and c.digitised)), 0) n_digitised"
-        " from source s"
-        " left join source_record r on r.source_id = s.id and r.withdrawn_at is null"
-        " left join mention m on m.source_record_id = r.id"
-        " where s.publishable group by s.id order by s.id").fetchall()
+        "   where i.source_id = s.id and i.status = 'done') last_import"
+        " from source s where s.publishable order by s.id").fetchall()
     return [SourceInfo(code=r["code"], name=r["name"], kind=r["kind"], licence=r["licence"],
                        attribution=r["attribution"], last_import=r["last_import"],
-                       n_statements=r["n_statements"], n_digitised=int(r["n_digitised"]))
+                       n_statements=figures.get(r["id"], {}).get("statements", 0),
+                       n_digitised=int(figures.get(r["id"], {}).get("digitised", 0)))
             for r in rows]
 
 
@@ -53,14 +71,6 @@ def catalogue_counts(conn) -> dict[str, int]:
 
 
 def _catalogue_counts(conn) -> dict[str, int]:
-    base = ("from mention m join source_record r on r.id = m.source_record_id"
-            f" join source s on s.id = r.source_id where {PUBLIC_SQL}")
-    mentions = conn.execute(
-        f"select count(distinct m.recording_id) recordings, count(*) statements {base}").fetchone()
-    copies = conn.execute(
-        "select count(*) copies, count(*) filter (where c.listen_url is not null and c.access_note is null)"
-        f" listenable from copy c join mention m on m.id = c.mention_id"
-        f" join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
-        f" where {PUBLIC_SQL}").fetchone()
-    return {"recordings": mentions["recordings"], "statements": mentions["statements"],
-            "copies": copies["copies"], "listenable": copies["listenable"]}
+    total = _figures(conn)[None]
+    return {"recordings": total["recordings"], "statements": total["statements"],
+            "copies": int(total["copies"]), "listenable": int(total["listenable"])}
