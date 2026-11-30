@@ -86,3 +86,28 @@ def recording_by_matrix(conn, label: str, matrix: str) -> int | None:
     if row is None:
         return None
     return resolve_id(conn, "recording_redirect", row["id"])
+
+
+AUTHORITY_URLS = (
+    ("GND", "gnd", "https://d-nb.info/gnd/{}"),
+    ("Wikidata", "wikidata", "https://www.wikidata.org/wiki/{}"),
+    ("VIAF", "viaf", "https://viaf.org/viaf/{}"),
+    ("MusicBrainz", "musicbrainz", "https://musicbrainz.org/artist/{}"),
+    ("Discogs", "discogs", "https://www.discogs.com/artist/{}"),
+)
+ISNI_URL = "https://isni.org/isni/{}"
+
+
+def person_authorities(conn, person_ids) -> dict[int, list[tuple[str, str]]]:
+    """Authority links (label, URL) per person id, for the persons that have any."""
+    ids = sorted(set(person_ids))
+    if not ids:
+        return {}
+    result = {}
+    for row in conn.execute(
+            "select id, gnd, wikidata, viaf, musicbrainz, discogs, isni from person where id = any(%s)", (ids,)):
+        links = [(label, url.format(row[column])) for label, column, url in AUTHORITY_URLS if row[column]]
+        links += [("ISNI", ISNI_URL.format(isni)) for isni in row["isni"]]
+        if links:
+            result[row["id"]] = links
+    return result

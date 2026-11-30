@@ -3,14 +3,7 @@
 from catalogue.matrix import normalize_matrix
 from catalogue.web.queries.common import like_pattern, page_number, resolve_id
 from catalogue.web.queries.recordings import get_recording, recording_by_matrix
-from tests.catalogue_web_data import add_statement, closed_source, load_fixtures
-
-
-def recording_of_dnb(conn, external_id):
-    return conn.execute(
-        "select m.recording_id from mention m join source_record r on r.id = m.source_record_id"
-        " join source s on s.id = r.source_id where s.code = 'dnb' and r.external_id = %s"
-        " and m.recording_id is not null order by m.id limit 1", (external_id,)).fetchone()["recording_id"]
+from tests.catalogue_web_data import add_statement, closed_source, load_fixtures, recording_of_dnb
 
 
 def new_recordings(conn, n):

@@ -86,3 +86,10 @@ def closed_source(conn) -> str:
                  " on conflict (code) do nothing")
     conn.commit()
     return "closed"
+
+
+def recording_of_dnb(conn, external_id):
+    return conn.execute(
+        "select m.recording_id from mention m join source_record r on r.id = m.source_record_id"
+        " join source s on s.id = r.source_id where s.code = 'dnb' and r.external_id = %s"
+        " and m.recording_id is not null order by m.id limit 1", (external_id,)).fetchone()["recording_id"]
