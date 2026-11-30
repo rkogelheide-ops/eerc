@@ -1,0 +1,78 @@
+# Backlog: improvements to `normalize_matrix`
+
+Collected 2026-11-30 from two analyses that are not yet reflected in
+`schellack/matrix.py`:
+- shape analysis of all 1.42M matrix values per label:
+  `D:\schellack-daten\matrix_patterns_report.md`
+- literature research with citations:
+  `D:\schellack-daten\reports\Matrizennummern Schellack nach Label.md`
+  (rules resting only on GHT/Lotz material are marked "access to be verified, do
+  not publish"; confirm them in a browser before citing publicly)
+
+Work rule for every item: test first with real values, then measure on all 1.42M
+values before and after (share parsed, share uncertain, and **no new key
+collisions** between recordings whose titles differ). Each rule in code cites its
+source in a comment. This is a separate task from the data model implementation;
+raising `normalizer_version` triggers re-normalisation (data model design section 8).
+
+## Bugs in the current code
+
+1. **Deutsche Grammophon after 1917 is mapped to the Gramophone family.**
+   `matrix_family` matches "grammophon"; DG separated from the Gramophone Company
+   in 1917 and numbered differently afterwards (engineer letter series + studio
+   digit). About 22k DNB values (label "Grammophon"), plus Polydor. Needs its own
+   family; the label alone may not tell the era (pre-1917 "Grammophon" discs are
+   Gramophone Co.), so the value shape has to decide.
+2. **"½" / "1/2" means different things per family.** Gramophone Co.: an extra
+   matrix between two numbers (keep as part of the number). DG/Polydor 1930s
+   (e.g. `886 1/2 GS 8`): a take marker (issued take per Bauschke/Lotz; a second
+   take per the Lehmann League; conflict). Today the DG form becomes number "886½".
+3. **Pathé "+digit" is read as a take** (`53105GR+2` → take 2). No source supports
+   that; keep "+" and the digits raw and uninterpreted.
+
+## Spelling variants to accept (large volume)
+
+4. Dot as separator: `WLX.487`, `2EA.15889`, `OA.037632`, `Be.8008` (the Lotz/
+   Englund dot is sorting padding). Roughly 30k+ values at Columbia, HMV, Odeon,
+   Decca alone.
+5. Brackets: `(CL 8287)`, `(Be 7669)`, cataloguer brackets `[WB 1635]` (bracketed
+   values: parse, but mark uncertain).
+6. Marks to strip before parsing: Columbia circled W `Ⓦ`, triangle/Δ, "Made in
+   Germany", "AUSTRIA", italic "CO" copy mark (as plain "CO" in data).
+
+## Run-out parts that are not the matrix (mostly Discogs)
+
+7. Columbia US `140984 1-D-17`, `49498 3-C-19`: matrix, take, mother letter,
+   stamper number; keep only matrix + take. Do not convert letter O to zero there.
+8. Stamper letters: HMV/EMI key GRAMOPHLTD (G=1 … D=10), Decca key BUCKINGHAM
+   (B=1 … M=10); Roman stamper numerals after a catalogue number (early Gramophone).
+9. Lindström process markers in front of the series: W (Western Electric, 1926+),
+   £ (Lindström system), £W, P (from Sept 1933): `PBe 11585` = process P + series Be.
+   Keep as attribute, not as part of the series prefix.
+10. Telefunken "-U" (dubbing), Homocord date codes (`A15B` = 15 Jan 1924), DG
+    mastering dates: not matrix.
+
+## Take tokens per family (store raw token, map per family)
+
+11. Odeon/Lindström: "-1" = take 1; "-0" dubbing, "-00" montage, "-O/-OL/-OP"
+    1932–33 overdubs. Vox: plain number = take 1, "-1" = take 2. Telefunken: plain =
+    take 1, "-I" = take 2, "-II" = take 3. HMV electrical: "-1" or Roman numeral =
+    take. Brunswick before April 1928 and early Gramophone: no take token (each
+    take had its own number). Gennett: no letter = first take, A, B … later takes.
+
+## New families worth adding (by volume without rules)
+
+12. Decca (89k values), Victor/RCA (47k), Polydor/DG (see 1–2), Telefunken (28k),
+    Brunswick (27k), Capitol, Homocord, Kristall, Okeh, Regal (parse Regal by its
+    matrix family: Columbia or Victor forms).
+
+## Open questions (check before changing behaviour)
+
+13. Lindström `xBe` and `Be`: one series per Englund/Lotz (x = size). Merging them
+    in the key could be right or could merge different recordings; verify on data.
+14. HMV `OA.037632`: letter O for zero (0A = 10", Victor USA location)? Verify with
+    titles before normalising O→0.
+15. Columbia UK: the same recording may exist as WAX and CAX; keep them distinct.
+16. Gramophone acoustic suffix letters are recordist + size codes (a/b/c Fred
+    Gaisberg, g/h/i Darby, x/y/z Clarke, …); case is meaningful. Could fill
+    `size_hint` and an engineer attribute; not needed for matching.
