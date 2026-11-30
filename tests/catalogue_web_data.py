@@ -34,7 +34,7 @@ def add_statement(conn, *, source: str = "dnb", external_id: str, matrix_raw: st
                   year_from: int | None = None, year_to: int | None = None,
                   link_status: str | None = "confirmed", link_method: str | None = "matrix_exact+title",
                   credits: tuple[tuple[str, str | None, int | None], ...] = (), copy: dict | None = None,
-                  withdrawn: bool = False) -> tuple[int | None, int]:
+                  withdrawn: bool = False, matrix_uncertain: bool = False) -> tuple[int | None, int]:
     """Insert one mention (and its record and recording if missing); returns (recording_id, mention_id).
 
     credits: (name_as_credited, role, person_id) in source order. copy: columns of one copy row.
@@ -63,10 +63,10 @@ def add_statement(conn, *, source: str = "dnb", external_id: str, matrix_raw: st
 
     mention_id = conn.execute(
         "insert into mention (source_record_id, matrix_raw, label, catalog_no, normalizer_version, title,"
-        " date_text, year_from, year_to, recording_id, link_status, link_method)"
-        " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id",
+        " date_text, year_from, year_to, recording_id, link_status, link_method, matrix_uncertain)"
+        " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id",
         (record["id"], matrix_raw, label, catalog_no, NORMALIZER_VERSION, title, date_text, year_from,
-         year_to, recording_id, link_status, link_method)).fetchone()["id"]
+         year_to, recording_id, link_status, link_method, matrix_uncertain)).fetchone()["id"]
 
     for position, (name, role, person_id) in enumerate(credits):
         conn.execute("insert into mention_person (mention_id, position, name_as_credited, role, person_id)"
