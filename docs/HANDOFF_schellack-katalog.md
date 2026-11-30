@@ -2,14 +2,16 @@
 
 ## Next step for a fresh session
 
-Write the implementation plan for the **approved data model design**
-`docs/superpowers/specs/2026-11-30-schellack-data-model-design.md` (approved by the
-owner 2026-11-30, commit d06a868), using the superpowers `writing-plans` skill.
-Scope (section 12 of the design): schema, migration runner, four importers, linking,
-tests; then the full import of all harvested data, the Wikidata authority lookup and
-a performance check. The frontend implementation plan waits for this.
+Execute the implementation plan
+`docs/superpowers/plans/2026-11-30-schellack-data-model.md` (16 tasks, two stages)
+with the superpowers `subagent-driven-development` skill (owner's choice). It
+implements the approved data model design
+`docs/superpowers/specs/2026-11-30-schellack-data-model-design.md`. The frontend
+implementation plan waits for this. Stage 2 needs the finished Discogs v2 extract
+(see "Data on disk") and two owner inputs: BnF licence, title pairs for the
+similarity threshold (plan Task 15).
 
-Read, in this order:
+Background, if needed, in this order:
 1. `docs/superpowers/specs/2026-11-30-schellack-data-model-design.md` (what to build)
 2. `docs/superpowers/specs/2026-11-29-schellack-frontend-design.md` section 6–7 (what the frontend needs, code layout `schellack/web/`, own database and compose service)
 3. `docs/BRIEFING_schellack-katalog.md` (goal, principles 1–6)
