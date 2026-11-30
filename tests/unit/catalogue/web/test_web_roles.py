@@ -20,6 +20,10 @@ from catalogue.web.roles import CATEGORIES, PERFORMING, category_label, role_cat
         ("Orchestrated By", "arranger"),
         ("Accompanied By", "accompanist"), ("Trumpet [Uncredited]", "instrumental"),
         ("Bass", "instrumental"), ("Producer", "other"),
+        ("Pianist", "instrumental"), ("Guitarist", "instrumental"),
+        ("Drummer", "instrumental"), ("Organized By", "other"),
+        ("Bandoneon", "instrumental"), ("Interpret, Bassbariton", "vocal"),
+        ("Interpret, Countertenor", "vocal"), ("Interpret, Altsaxophon", "instrumental"),
     ],
 )
 def test_role_category(raw, expected):

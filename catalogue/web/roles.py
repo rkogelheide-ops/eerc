@@ -16,25 +16,49 @@ _RELATOR = {
     "250": "conductor", "195": "conductor", "230": "composer",
     "070": "lyricist", "480": "lyricist", "520": "lyricist", "030": "arranger",
 }
-_VOICE_WORDS = ("sopran", "alt", "tenor", "bariton", "bass", "gesang", "mezzosopran")
-_VOICE_PREFIXES = ("sopran", "tenor", "bariton", "mezzosopran", "gesang")
+_VOICE_TOKEN = re.compile(
+    r"(mezzo)?sopran|(counter|kontra)?tenor|(bass)?bariton|gesang|contralto"
+    r"|alt|alto|altist(in)?|bass"
+)
 _INSTRUMENT_WORDS = (
     "instrumentalist", "piano", "klavier", "violin", "violine", "cello", "viola",
     "trumpet", "trombone", "saxophone", "sax", "clarinet", "flute", "oboe", "horn",
     "tuba", "guitar", "banjo", "bass", "drums", "percussion", "organ", "orgel",
-    "accordion", "harp", "vibraphone", "xylophone",
+    "accordion", "harp", "vibraphone", "xylophone", "bandoneon",
+    # Agent nouns as credited on Discogs.
+    "pianist", "violinist", "cellist", "violist", "guitarist", "bassist", "drummer",
+    "percussionist", "organist", "saxophonist", "clarinettist", "clarinetist",
+    "flautist", "flutist", "trumpeter", "trombonist", "harpist", "accordionist",
+    "banjoist", "oboist", "hornist", "tubist", "xylophonist", "vibraphonist",
 )
-_COMPOSER = ("komponist", "composed by", "music by", "written-by", "written by", "songwriter")
-_LYRICIST = ("librettist", "texter", "autor", "lyrics by", "words by", "libretto by")
-_ARRANGER = ("arranged by", "orchestrated by", "bearbeiter")
-_ENSEMBLE = ("orchestra", "band", "ensemble", "choir", "chorus", "chor")
+
+
+def _words(*alternatives: str, stem: bool = False) -> re.Pattern:
+    """Pattern for whole words or phrases; with stem=True only the start is anchored
+    (German stems such as "komponist" also match "komponistin")."""
+    body = "|".join(re.escape(a) for a in alternatives)
+    return re.compile(r"\b(?:" + body + ")" + ("" if stem else r"s?\b"))
+
+
+_CONDUCTOR = _words("dirigent", "conductor", stem=True)
+_VOCAL = _words("vocal", "voice", stem=True)
+_ARRANGER = _words("arranged by", "orchestrated by", "bearbeiter", stem=True)
+_ENSEMBLE = _words("orchestra", "band", "ensemble", "choir", "chorus", "chor")
+_COMPOSER = _words(
+    "komponist", "composed by", "music by", "written-by", "written by", "songwriter",
+    stem=True,
+)
+_LYRICIST = _words(
+    "librettist", "texter", "autor", "lyrics by", "words by", "libretto by", stem=True
+)
+_INSTRUMENT = _words(*_INSTRUMENT_WORDS)
 
 
 def _has_voice_word(rest: str) -> bool:
-    for token in re.findall(r"[^\W\d_]+", rest):
-        if token in _VOICE_WORDS or token.startswith(_VOICE_PREFIXES):
-            return True
-    return False
+    return any(
+        _VOICE_TOKEN.fullmatch(t) or t.startswith(("sopran", "gesang"))
+        for t in re.findall(r"[^\W\d_]+", rest)
+    )
 
 
 def role_category(raw: str | None) -> str:
@@ -43,27 +67,27 @@ def role_category(raw: str | None) -> str:
         return "performer"
     if re.fullmatch(r"\d{3}", text):
         return _RELATOR.get(text, "other")
-    if "dirigent" in text or "conductor" in text:
+    if _CONDUCTOR.search(text):
         return "conductor"
     if "interpret" in text:
         rest = text.partition(",")[2].strip()
         if not rest:
             return "performer"
         return "vocal" if _has_voice_word(rest) else "instrumental"
-    if "vocal" in text or "voice" in text:
+    if _VOCAL.search(text):
         return "vocal"
     if "accompanied by" in text:
         return "accompanist"
     # Arranger before ensemble: "orchestrated by" contains "orchestra".
-    if any(w in text for w in _ARRANGER):
+    if _ARRANGER.search(text):
         return "arranger"
-    if any(w in text for w in _ENSEMBLE):
+    if _ENSEMBLE.search(text):
         return "ensemble"
-    if any(w in text for w in _COMPOSER):
+    if _COMPOSER.search(text):
         return "composer"
-    if any(w in text for w in _LYRICIST):
+    if _LYRICIST.search(text):
         return "lyricist"
-    if any(w in text for w in _INSTRUMENT_WORDS):
+    if _INSTRUMENT.search(text):
         return "instrumental"
     return "other"
 
