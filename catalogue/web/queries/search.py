@@ -195,12 +195,19 @@ def _page(conn, rows: list[dict], linked: bool, page: int, per_page: int) -> Pag
 
 
 def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
-    """Persons whose name is similar to or contains the input, with public credits only."""
+    """Persons whose name is similar to or contains the input, with public credits only.
+
+    Order: identified persons (life dates or GND/Wikidata) first, then by number of
+    public credits, then by name similarity.
+    """
     if not re.search(r"[^\W_]", q.text):
         return ()  # no letter or digit: nothing to compare
     # One branch per operator: with "a or b" the planner estimates the similarity test
     # as cheap and scans every person instead of using person_name_trgm.
-    columns = "select id, name, birth_text, death_text, similarity(name, %s) sim from person"
+    # identified: life dates or a GND/Wikidata ID make a person unambiguous.
+    columns = ("select id, name, birth_text, death_text, similarity(name, %s) sim,"
+               " (birth_text is not null or death_text is not null or gnd is not null or wikidata is not null)"
+               " identified from person")
     matching = f"{columns} where name %% %s"
     params: tuple = (q.text, q.text)
     if _like_source(q.text):
@@ -212,7 +219,7 @@ def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
         " cross join lateral (select count(distinct mp.mention_id) n_credits from mention_person mp"
         "   join mention m on m.id = mp.mention_id join source_record r on r.id = m.source_record_id"
         f"   join source s on s.id = r.source_id where mp.person_id = c.id and {PUBLIC_SQL}) n"
-        " where n.n_credits > 0 order by c.sim desc, n.n_credits desc, c.name, c.id limit %s",
+        " where n.n_credits > 0 order by c.identified desc, n.n_credits desc, c.sim desc, c.name, c.id limit %s",
         params + (PERSON_CANDIDATES, MAX_PERSONS)).fetchall()
     return tuple(PersonHit(id=r["id"], name=r["name"], birth_text=r["birth_text"], death_text=r["death_text"],
                            n_credits=r["n_credits"]) for r in rows)
