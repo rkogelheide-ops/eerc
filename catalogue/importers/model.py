@@ -1,0 +1,50 @@
+"""Plain data produced by the importers; the import flow writes it to the database.
+
+Importer module contract (slub.py, dnb.py, bnf.py, discogs.py):
+    SOURCE_CODE: str
+    read(data_dir: Path) -> Iterator[SourceRecord]
+    derive(payload: dict) -> list[MentionData]
+take, matrix_uncertain and normalizer_version are filled by the flow.
+"""
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class SourceRecord:
+    external_id: str
+    payload: dict
+
+
+@dataclass
+class PersonCredit:
+    name_as_credited: str
+    role: str | None = None
+    # "gnd:<id>", "bnf:<8 digits>", "isni:<16 chars, no spaces>", "discogs:<id>"
+    authority_hints: list[str] = field(default_factory=list)
+
+
+@dataclass
+class CopyData:
+    institution: str
+    rism_siglum: str | None
+    shelfmark: str | None = None
+    digitised: bool = False
+    listen_url: str | None = None
+    access_note: str | None = None
+
+
+@dataclass
+class MentionData:
+    matrix_raw: str
+    label: str | None
+    catalog_no: str | None
+    title: str | None
+    date_text: str | None
+    year_from: int | None
+    year_to: int | None
+    catalog_url: str | None
+    side: str | None = None
+    matrix_variants: list[str] = field(default_factory=list)
+    persons: list[PersonCredit] = field(default_factory=list)
+    copies: list[CopyData] = field(default_factory=list)

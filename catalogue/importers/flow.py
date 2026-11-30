@@ -1,0 +1,295 @@
+"""Shared import flow (data model design, sections 7 and 8).
+
+run_import() writes the records of one source, re-derives changed ones,
+withdraws missing ones after a complete run and links every affected
+recording again. Hand-made decisions (link_decision) are re-applied each time.
+"""
+
+import hashlib
+import json
+from collections import defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from itertools import islice
+
+from psycopg.types.json import Jsonb
+
+from catalogue.importers.model import MentionData, SourceRecord
+from catalogue.linking import LinkInput, evaluate_recording
+from catalogue.matrix import NORMALIZER_VERSION, MatrixKey, normalize_matrix
+
+RELINK_CHUNK = 5000
+
+
+@dataclass
+class RunStats:
+    run_id: int
+    n_new: int = 0
+    n_changed: int = 0
+    n_unchanged: int = 0
+    n_withdrawn: int = 0
+
+
+@dataclass
+class _Pending:
+    """A mention ready to insert, with its normalised key."""
+    source_record_id: int
+    external_id: str
+    data: MentionData
+    key: MatrixKey
+    variants: list[str] = field(default_factory=list)
+
+
+def payload_hash(payload: dict) -> str:
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def _batches(items: Iterable, size: int):
+    it = iter(items)
+    while batch := list(islice(it, size)):
+        yield batch
+
+
+def _source_id(conn, code: str) -> int:
+    row = conn.execute("select id from source where code = %s", (code,)).fetchone()
+    if row is None:
+        raise ValueError(f"unknown source {code!r}")
+    return row["id"]
+
+
+def _recordings_of(conn, record_ids: list[int]) -> set[int]:
+    if not record_ids:
+        return set()
+    rows = conn.execute("select distinct recording_id from mention where source_record_id = any(%s)"
+                        " and recording_id is not null", (record_ids,))
+    return {r["recording_id"] for r in rows}
+
+
+def _merge_equal_keys(pending: list[_Pending]) -> list[_Pending]:
+    """Within one record, mentions with the same parsed key become one (later raws -> variants).
+
+    A raw value repeated in one record (e.g. twice in DNB 028) is kept once.
+    """
+    out, by_key, raws = [], {}, set()
+    for p in pending:
+        if p.data.matrix_raw in raws:
+            continue
+        raws.add(p.data.matrix_raw)
+        if p.key.number:
+            first = by_key.get(p.key.key)
+            if first is not None:
+                first.variants.append(p.data.matrix_raw)
+                first.variants.extend(p.data.matrix_variants)
+                continue
+            by_key[p.key.key] = p
+        out.append(p)
+    return out
+
+
+def _get_recordings(conn, keys: dict[str, MatrixKey]) -> dict[str, int]:
+    if not keys:
+        return {}
+    with conn.cursor() as cur:
+        cur.executemany(
+            "insert into recording (matrix_key, family, prefix, number, suffix) values (%s, %s, %s, %s, %s)"
+            " on conflict (matrix_key) do nothing",
+            [(k.key, k.family, k.prefix, k.number, k.suffix) for k in keys.values()])
+    rows = conn.execute("select id, matrix_key from recording where matrix_key = any(%s)", (list(keys),))
+    return {r["matrix_key"]: r["id"] for r in rows}
+
+
+def _insert_mentions(conn, pending: list[_Pending], recordings: dict[str, int]) -> list[int]:
+    params = []
+    for p in pending:
+        d, k = p.data, p.key
+        params.append((
+            p.source_record_id, d.matrix_raw, list(d.matrix_variants) + p.variants, d.side, d.label,
+            d.catalog_no, k.take, k.uncertain, NORMALIZER_VERSION, d.title, d.date_text,
+            d.year_from, d.year_to, d.catalog_url, recordings.get(k.key) if k.number else None,
+        ))
+    ids = []
+    with conn.cursor() as cur:
+        cur.executemany(
+            "insert into mention (source_record_id, matrix_raw, matrix_variants, side, label, catalog_no,"
+            " take, matrix_uncertain, normalizer_version, title, date_text, year_from, year_to,"
+            " catalog_url, recording_id) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+            " returning id", params, returning=True)
+        while True:
+            ids.append(cur.fetchone()["id"])
+            if not cur.nextset():
+                break
+    return ids
+
+
+def _insert_details(conn, pending: list[_Pending], mention_ids: list[int]) -> None:
+    copies, persons = [], []
+    for p, mid in zip(pending, mention_ids):
+        for c in p.data.copies:
+            copies.append((mid, c.institution, c.rism_siglum, c.shelfmark, c.digitised, c.listen_url, c.access_note))
+        for pos, pc in enumerate(p.data.persons):
+            persons.append((mid, pos, pc.name_as_credited, pc.role, list(pc.authority_hints)))
+    with conn.cursor() as cur:
+        if copies:
+            cur.executemany("insert into copy (mention_id, institution, rism_siglum, shelfmark, digitised,"
+                            " listen_url, access_note) values (%s, %s, %s, %s, %s, %s, %s)", copies)
+        if persons:
+            cur.executemany("insert into mention_person (mention_id, position, name_as_credited, role,"
+                            " authority_hints) values (%s, %s, %s, %s, %s)", persons)
+
+
+def apply_decisions(conn, source_id: int, external_ids: list[str]) -> set[int]:
+    """Re-apply hand decisions to the mentions of these records; returns touched recordings."""
+    if not external_ids:
+        return set()
+    rows = conn.execute(
+        "select d.external_id, d.matrix_raw, d.recording_id, d.status, m.id mention_id,"
+        " m.recording_id current from link_decision d"
+        " join source_record r on r.source_id = d.source_id and r.external_id = d.external_id"
+        " join mention m on m.source_record_id = r.id and m.matrix_raw = d.matrix_raw"
+        " where d.source_id = %s and d.external_id = any(%s)", (source_id, external_ids)).fetchall()
+    touched = set()
+    by_mention = defaultdict(list)
+    for r in rows:
+        by_mention[r["mention_id"]].append(r)
+    for mention_id, decisions in by_mention.items():
+        current = decisions[0]["current"]
+        confirmed = [d for d in decisions if d["status"] == "confirmed"]
+        if current is not None:
+            touched.add(current)
+        if confirmed:
+            target = min(d["recording_id"] for d in confirmed)
+            conn.execute("update mention set recording_id = %s where id = %s", (target, mention_id))
+            touched.add(target)
+        elif any(d["status"] == "rejected" and d["recording_id"] == current for d in decisions):
+            conn.execute("update mention set recording_id = null, link_status = 'rejected',"
+                         " link_method = 'manual', link_confidence = null where id = %s", (mention_id,))
+    return touched
+
+
+def relink_recordings(conn, recording_ids: set[int]) -> None:
+    """Evaluate all mentions of these recordings again and store their link status."""
+    ids = sorted(recording_ids)
+    for start in range(0, len(ids), RELINK_CHUNK):
+        chunk = ids[start:start + RELINK_CHUNK]
+        rows = conn.execute(
+            "select m.id, m.recording_id, m.source_record_id, s.kind = 'holding' holding, m.title,"
+            " m.matrix_uncertain, r.withdrawn_at is not null withdrawn,"
+            " exists (select 1 from link_decision d where d.source_id = r.source_id"
+            "   and d.external_id = r.external_id and d.matrix_raw = m.matrix_raw"
+            "   and d.recording_id = m.recording_id and d.status = 'confirmed') hand_confirmed"
+            " from mention m join source_record r on r.id = m.source_record_id"
+            " join source s on s.id = r.source_id where m.recording_id = any(%s)", (chunk,)).fetchall()
+        groups = defaultdict(list)
+        for r in rows:
+            groups[r["recording_id"]].append(LinkInput(
+                r["id"], r["source_record_id"], r["holding"], r["title"], r["matrix_uncertain"],
+                r["withdrawn"], r["hand_confirmed"]))
+        updates = []
+        for mentions in groups.values():
+            for mid, res in evaluate_recording(mentions).items():
+                updates.append((res.status, res.method, res.confidence, mid))
+        if updates:
+            with conn.cursor() as cur:
+                cur.executemany("update mention set link_status = %s, link_method = %s,"
+                                " link_confidence = %s where id = %s", updates)
+
+
+def run_import(conn, importer, records: Iterable[SourceRecord], complete: bool,
+               batch_size: int = 1000) -> RunStats:
+    source_id = _source_id(conn, importer.SOURCE_CODE)
+    run_id = conn.execute("insert into import_run (source_id) values (%s) returning id",
+                          (source_id,)).fetchone()["id"]
+    conn.commit()
+    stats = RunStats(run_id)
+    try:
+        known = {r["external_id"]: r for r in conn.execute(
+            "select id, external_id, payload_hash, withdrawn_at from source_record where source_id = %s",
+            (source_id,))}
+        seen: set[str] = set()
+        affected: set[int] = set()
+        for batch in _batches(records, batch_size):
+            # Link in the batch's own transaction, so a later failure leaves
+            # every committed batch fully linked.
+            relink_recordings(conn, _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats))
+            conn.commit()
+        if complete:
+            gone = [r["id"] for r in conn.execute(
+                "update source_record set withdrawn_at = now() where source_id = %s"
+                " and withdrawn_at is null and last_run_id is distinct from %s returning id",
+                (source_id, run_id))]
+            stats.n_withdrawn = len(gone)
+            affected |= _recordings_of(conn, gone)
+        relink_recordings(conn, affected)
+        conn.execute(
+            "update import_run set finished_at = now(), status = 'done', n_new = %s, n_changed = %s,"
+            " n_unchanged = %s, n_withdrawn = %s where id = %s",
+            (stats.n_new, stats.n_changed, stats.n_unchanged, stats.n_withdrawn, run_id))
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        conn.execute("update import_run set finished_at = now(), status = 'failed' where id = %s", (run_id,))
+        conn.commit()
+        raise
+    return stats
+
+
+def _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats) -> set[int]:
+    affected: set[int] = set()
+    to_derive: list[tuple[int, SourceRecord]] = []
+    unchanged, revived, changed, new = [], [], [], []
+    for rec in batch:
+        if rec.external_id in seen:
+            continue
+        seen.add(rec.external_id)
+        h = payload_hash(rec.payload)
+        old = known.get(rec.external_id)
+        if old is None:
+            new.append((rec, h))
+        elif old["payload_hash"] == h:
+            unchanged.append(old["id"])
+            if old["withdrawn_at"] is not None:
+                revived.append(old["id"])
+        else:
+            changed.append((old["id"], rec, h))
+
+    if unchanged:
+        conn.execute("update source_record set last_seen_at = now(), last_run_id = %s, withdrawn_at = null"
+                     " where id = any(%s)", (run_id, unchanged))
+        affected |= _recordings_of(conn, revived)
+        stats.n_unchanged += len(unchanged)
+    if changed:
+        ids = [cid for cid, _, _ in changed]
+        affected |= _recordings_of(conn, ids)
+        conn.execute("delete from mention where source_record_id = any(%s)", (ids,))
+        with conn.cursor() as cur:
+            cur.executemany("update source_record set payload = %s, payload_hash = %s, last_seen_at = now(),"
+                            " last_run_id = %s, withdrawn_at = null where id = %s",
+                            [(Jsonb(rec.payload), h, run_id, cid) for cid, rec, h in changed])
+        to_derive += [(cid, rec) for cid, rec, _ in changed]
+        stats.n_changed += len(changed)
+    if new:
+        with conn.cursor() as cur:
+            cur.executemany("insert into source_record (source_id, external_id, payload, payload_hash,"
+                            " last_run_id) values (%s, %s, %s, %s, %s) returning id",
+                            [(source_id, rec.external_id, Jsonb(rec.payload), h, run_id) for rec, h in new],
+                            returning=True)
+            for rec, h in new:
+                rid = cur.fetchone()["id"]
+                known[rec.external_id] = {"id": rid, "payload_hash": h, "withdrawn_at": None}
+                to_derive.append((rid, rec))
+                cur.nextset()
+        stats.n_new += len(new)
+
+    pending: list[_Pending] = []
+    for rid, rec in to_derive:
+        per_record = [_Pending(rid, rec.external_id, d, normalize_matrix(d.label, d.matrix_raw))
+                      for d in importer.derive(rec.payload)]
+        pending += _merge_equal_keys(per_record)
+    if pending:
+        keys = {p.key.key: p.key for p in pending if p.key.number}
+        recordings = _get_recordings(conn, keys)
+        mention_ids = _insert_mentions(conn, pending, recordings)
+        _insert_details(conn, pending, mention_ids)
+        affected |= set(recordings.values())
+    affected |= apply_decisions(conn, source_id, [rec.external_id for _, rec in to_derive])
+    return affected
