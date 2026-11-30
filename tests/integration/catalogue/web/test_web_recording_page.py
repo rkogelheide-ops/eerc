@@ -55,7 +55,7 @@ def test_orphan_keeps_see_also_links_and_hides_the_row(web, catalogue_db):
     html = r.get_data(as_text=True)
     assert r.status_code == 200
     assert "This recording currently has no published source statements." in html
-    assert f'href="/en/recording/{b}"' in html and "Mx. Be 92" in html
+    assert f'href="/en/recording/{b}"' in html and 'lang="zxx">Be 92' in html
     assert "lindstrom|BE|91|" not in html and "Be 7123" not in html
 
 
@@ -119,7 +119,7 @@ def test_couplings_and_see_also(web, catalogue_db):
     catalogue_db.commit()
     html = web.get(f"/en/recording/{a}").get_data(as_text=True)
     assert f"/en/recording/{b}" in html and f"/en/recording/{c}" in html
-    assert "Mx. Be 2" in html
+    assert 'lang="zxx">Be 2' in html
 
 
 def test_matrix_key_and_json_ld_url(web, catalogue_db):

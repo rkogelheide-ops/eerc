@@ -20,7 +20,7 @@ def test_search_person_recording_journey(page, catalogue_url):
 
     page.locator("table.row-list a.mx-link").first.click()
     expect(page).to_have_url(re.compile(r"/en/recording/\d+$"))
-    expect(page.locator(".card__head .mx").first).to_contain_text("Mx.")
+    expect(page.locator(".card__head .mx").first).not_to_contain_text("Mx.")
     expect(page.locator("table.src-table")).to_be_visible()
     assert page.locator("table.src-table tbody tr").count() >= 1
 
@@ -87,7 +87,7 @@ def test_language_switch_keeps_the_recording(page, catalogue_url, catalogue_data
     expect(page).to_have_url(f"{catalogue_url}/de/recording/{rid}")
     expect(page.locator("a.skip-link")).to_have_text("Zum Inhalt springen")
     expect(page.locator("html")).to_have_attribute("lang", "de")
-    expect(page.locator(".card__head .mx").first).to_contain_text("Mx.")
+    expect(page.locator(".card__head .mx").first).not_to_contain_text("Mx.")
     assert {c["name"]: c["value"] for c in page.context.cookies()}.get("lang") == "de"
 
 
