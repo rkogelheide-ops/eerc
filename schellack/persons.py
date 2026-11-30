@@ -1,0 +1,156 @@
+"""Persons from authority IDs (data model design, section 9).
+
+Persons are created only from IDs the sources give (GND, BnF, Discogs; ISNI
+travels along). Wikidata rows fill in the other IDs. Persons are merged
+automatically only through an equal GND or Wikidata ID; if a row would join
+persons with different GND or Wikidata IDs, nothing is merged and the
+conflict is logged.
+"""
+
+from psycopg.types.json import Jsonb
+
+NOID_ALPHABET = "0123456789bcdfghjkmnpqrstvwxz"
+PRIMARY = ("gnd", "bnf", "discogs")      # order of preference for a credit's own person
+SCALAR_IDS = ("gnd", "wikidata", "bnf", "viaf", "musicbrainz", "discogs")
+UNIQUE_IDS = ("gnd", "wikidata")
+
+
+def bnf_check_char(digits: str) -> str:
+    """NOID check character of a BnF authority ID (Wikidata P268 includes it)."""
+    text = "cb" + digits
+    total = sum(pos * (NOID_ALPHABET.index(c) if c in NOID_ALPHABET else 0) for pos, c in enumerate(text, 1))
+    return NOID_ALPHABET[total % 29]
+
+
+def normalise_isni(text: str) -> str:
+    text = (text or "").replace(" ", "")
+    return text[4:] if text.upper().startswith("ISNI") else text
+
+
+def _parse_hints(hints: list[str]) -> dict:
+    ids = {"isni": []}
+    for h in hints or []:
+        kind, _, value = h.partition(":")
+        if kind == "isni":
+            ids["isni"].append(normalise_isni(value))
+        elif kind == "bnf":
+            ids.setdefault("bnf", value + bnf_check_char(value) if len(value) == 8 else value)
+        elif kind in PRIMARY:
+            ids.setdefault(kind, value)
+    return ids
+
+
+def create_persons_from_hints(conn) -> int:
+    """One person per distinct primary ID not yet known; returns the number created."""
+    known = {k: {r[k] for r in conn.execute(f"select {k} from person where {k} is not null")} for k in PRIMARY}
+    rows = conn.execute("select name_as_credited, authority_hints from mention_person"
+                        " where cardinality(authority_hints) > 0 order by mention_id, position").fetchall()
+    new: dict[tuple[str, str], dict] = {}
+    for r in rows:
+        ids = _parse_hints(r["authority_hints"])
+        primary = next((k for k in PRIMARY if ids.get(k)), None)
+        if primary is None or ids[primary] in known[primary]:
+            continue
+        entry = new.setdefault((primary, ids[primary]), {"name": r["name_as_credited"], "isni": []})
+        entry["isni"] += [i for i in ids["isni"] if i not in entry["isni"]]
+    with conn.cursor() as cur:
+        for (kind, value), entry in new.items():
+            cur.execute(f"insert into person (name, {kind}, isni) values (%s, %s, %s)",
+                        (entry["name"], value, entry["isni"]))
+    conn.commit()
+    return len(new)
+
+
+def resolve_credits(conn) -> int:
+    """Link unresolved credits to persons by their hints; returns the number linked."""
+    total = 0
+    matches = [
+        "'gnd:' || p.gnd = any(mp.authority_hints)",
+        "'bnf:' || left(p.bnf, 8) = any(mp.authority_hints)",
+        "'discogs:' || p.discogs = any(mp.authority_hints)",
+        "exists (select 1 from unnest(p.isni) i where 'isni:' || i = any(mp.authority_hints))",
+    ]
+    for condition in matches:
+        cur = conn.execute(
+            "update mention_person mp set person_id = p.id from person p"
+            f" where mp.person_id is null and cardinality(mp.authority_hints) > 0 and {condition}")
+        total += cur.rowcount
+    conn.commit()
+    return total
+
+
+def merge_persons(conn, keep_id: int, drop_id: int) -> None:
+    """Move credits and IDs from drop to keep, leave a redirect, delete drop."""
+    keep = conn.execute("select * from person where id = %s", (keep_id,)).fetchone()
+    drop = conn.execute("select * from person where id = %s", (drop_id,)).fetchone()
+    conn.execute("update mention_person set person_id = %s where person_id = %s", (keep_id, drop_id))
+    fills = {k: drop[k] for k in SCALAR_IDS + ("birth_text", "death_text") if not keep[k] and drop[k]}
+    isni = list(dict.fromkeys(list(keep["isni"]) + list(drop["isni"])))
+    conn.execute("update person set " + ", ".join(f"{k} = null" for k in UNIQUE_IDS) + " where id = %s", (drop_id,))
+    sets = ", ".join([f"{k} = %({k})s" for k in fills] + ["isni = %(isni)s"])
+    conn.execute(f"update person set {sets} where id = %(id)s", {**fills, "isni": isni, "id": keep_id})
+    conn.execute("update person_redirect set new_id = %s where new_id = %s", (keep_id, drop_id))
+    conn.execute("insert into person_redirect (old_id, new_id) values (%s, %s)", (drop_id, keep_id))
+    conn.execute("delete from person where id = %s", (drop_id,))
+
+
+def _matching(conn, row: dict) -> list[dict]:
+    conditions, params = [], {}
+    for k in SCALAR_IDS:
+        if row.get(k):
+            conditions.append(f"{k} = %({k})s")
+            params[k] = row[k]
+    isni = [normalise_isni(i) for i in row.get("isni") or [] if i]
+    if isni:
+        conditions.append("isni && %(isni)s")
+        params["isni"] = isni
+    if not conditions:
+        return []
+    return conn.execute("select * from person where " + " or ".join(conditions) + " order by id", params).fetchall()
+
+
+def apply_authority_rows(conn, rows: list[dict]) -> dict:
+    """Fill IDs and life dates from Wikidata rows; merge through equal GND/Wikidata only."""
+    result = {"updated": 0, "merged": 0, "conflicts": 0}
+    for row in rows:
+        persons = _matching(conn, row)
+        if not persons:
+            continue
+        for k in UNIQUE_IDS:
+            values = {p[k] for p in persons if p[k]} | ({row[k]} if row.get(k) else set())
+            if len(values) > 1:
+                conn.execute("insert into person_conflict (person_ids, ids, reason) values (%s, %s, %s)",
+                             ([p["id"] for p in persons], Jsonb(row), f"different {k.upper()} IDs: {sorted(values)}"))
+                result["conflicts"] += 1
+                break
+        else:
+            keep = persons[0]
+            if len(persons) > 1 and any(row.get(k) for k in UNIQUE_IDS):
+                for p in persons[1:]:
+                    merge_persons(conn, keep["id"], p["id"])
+                    result["merged"] += 1
+                keep = conn.execute("select * from person where id = %s", (keep["id"],)).fetchone()
+                targets = [keep]
+            else:
+                targets = persons
+            for p in targets:
+                if _fill(conn, p, row):
+                    result["updated"] += 1
+    conn.commit()
+    return result
+
+
+def _fill(conn, person: dict, row: dict) -> bool:
+    fills = {k: row[k] for k in SCALAR_IDS if row.get(k) and not person[k]}
+    if row.get("birth") and not person["birth_text"]:
+        fills["birth_text"] = row["birth"]
+    if row.get("death") and not person["death_text"]:
+        fills["death_text"] = row["death"]
+    isni = list(dict.fromkeys(list(person["isni"]) + [normalise_isni(i) for i in row.get("isni") or [] if i]))
+    if isni != list(person["isni"]):
+        fills["isni"] = isni
+    if not fills:
+        return False
+    sets = ", ".join(f"{k} = %({k})s" for k in fills)
+    conn.execute(f"update person set {sets} where id = %(id)s", {**fills, "id": person["id"]})
+    return True
