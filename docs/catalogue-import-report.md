@@ -67,19 +67,50 @@ Recordings: 684,824, all with at least one mention.
 
 So 45,122 recordings (6.6 %) bring mentions from at least two sources together.
 
-| Link status | Method | Mentions |
-|---|---|---:|
-| confirmed | matrix_exact+title | 358,540 |
-| candidate | matrix_uncertain | 475,168 |
-| candidate | matrix_exact | 40,024 |
-| (none) | (none) | 465,310 |
+| Link status | Method | Mentions (threshold 0.5) | Mentions (threshold 0.15) |
+|---|---|---:|---:|
+| confirmed | matrix_exact+title | 358,540 | 385,230 |
+| candidate | matrix_uncertain | 475,168 | 475,168 |
+| candidate | matrix_exact | 40,024 | 13,334 |
+| (none) | (none) | 465,310 | 465,310 |
 
 Confirmed mentions are anchors and title matches. `matrix_uncertain` is the
 largest group. These mentions have keys from labels without a researched rule,
 so they stay candidates even when the title matches. More researched rules in
-the matrix backlog turn them into confirmed links. `matrix_exact` without a
-title match (40,024) is the material for setting the title threshold
-(Task 15).
+the matrix backlog turn them into confirmed links. `matrix_exact` is an equal,
+researched key whose title does not reach the threshold (see below).
+
+## Title threshold
+
+The starting value of `TITLE_THRESHOLD` was 0.5. The owner judged 70
+cross-source mention pairs with an equal matrix key as "same" or "different"
+(`D:\catalogue-data\title_pairs.md` and `title_pairs_round2.md`). The first round
+took 40 pairs between 0.3 and 0.7, 10 per 0.1 band. All were "same", so a second
+round took 30 pairs below 0.3.
+
+| Similarity | same | different |
+|---|---:|---:|
+| 0.00–0.14 | 5 | 9 |
+| 0.14–0.15 | 1 | 0 |
+| 0.15–0.30 | 15 | 0 |
+| 0.30–0.70 | 40 | 0 |
+
+Every "different" pair scored at most 0.133. Every pair from 0.142 up was
+"same". The threshold is now **0.15**, a small margin above the highest
+"different" pair. At 0.15, the sample gives 55 confirmed same pairs, 6 same
+pairs left as candidates, 9 different pairs correctly left as candidates, and 0
+different pairs confirmed. The same pairs below the threshold are translations
+("Auf einem persischen Markt" / "Sur un marché persan" scores 0.159, just above)
+and sources that give only the work ("Carmen") where the other gives the aria.
+They stay candidates for the review view. 9 "different" pairs is a small sample,
+so the boundary is plausible, not precisely measured.
+
+Many low scores come from DNB subtitles ("Moonlight bay : fox-trot" against
+"Moonlight Bay"). Comparing the main title before " : " as a further part would
+raise these scores. This is left for a later change.
+
+Relinking all 684,824 recordings with the new threshold took 1,614 s. It
+confirmed 26,690 more mentions.
 
 ## Overlap with Discogs compared with phase 0
 

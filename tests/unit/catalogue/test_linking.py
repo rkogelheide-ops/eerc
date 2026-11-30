@@ -61,3 +61,13 @@ def test_missing_titles_give_candidates():           # Review Focus 5
     assert r[2].status == "candidate"
     r = evaluate_recording([mk(1, title="Vier Worte"), mk(2, title=None)])
     assert r[2].status == "candidate"
+
+
+def test_threshold_from_owner_judged_pairs():
+    # Owner-judged pairs (D:/catalogue-data/title_pairs*.md, 70 pairs): every
+    # "different" pair scored <= 0.133, every pair from 0.142 up was "same".
+    same = [mk(1, title="Auf einem persischen Markt : In a Persian market. Intermezzo-Szene"),
+            mk(2, holding=False, title="Sur Un Marché Persan")]
+    different = [mk(1, title="La mer m'a chanté"), mk(2, holding=False, title="Le Temps D'aimer")]
+    assert evaluate_recording(same)[2].status == "confirmed"
+    assert evaluate_recording(different)[2].status == "candidate"

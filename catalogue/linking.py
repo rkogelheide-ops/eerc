@@ -10,7 +10,7 @@ import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
 
-TITLE_THRESHOLD: float = 0.5   # starting value, tuned on full data (plan Task 15)
+TITLE_THRESHOLD: float = 0.15  # from 70 owner-judged pairs: "different" <= 0.133, all from 0.142 "same"
 
 NON_ALNUM = re.compile(r"[^0-9a-z]+")
 
