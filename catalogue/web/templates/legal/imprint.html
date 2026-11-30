@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "macros.html" import operator_value with context %}
+{% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p>{{ _("Information according to § 5 DDG") }}</p>
+<address class="imprint">
+  <p>{{ operator_value(config.IMPRINT_NAME) }}</p>
+  <p>{% call(address) operator_value(config.IMPRINT_ADDRESS) %}{% for line in address.splitlines() %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}{% endcall %}</p>
+  <p>{{ _("Email") }}: {% call(email) operator_value(config.IMPRINT_EMAIL) %}<a href="mailto:{{ email }}">{{ email }}</a>{% endcall %}</p>
+</address>
+{% endblock %}

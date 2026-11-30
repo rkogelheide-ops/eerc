@@ -16,11 +16,13 @@
   <header class="site-header">
     <div class="site-header__inner">
       <a class="brand" href="{{ url_for('views.start') }}">{{ config.PLATFORM_NAME }}</a>
+      {% block header_search %}
       <form class="search" role="search" method="get" action="{{ url_for('views.search') }}">
         <label class="visually-hidden" for="q">{{ _("Search") }}</label>
         <input id="q" name="q" type="search" value="{{ request.args.get('q', '') }}" placeholder="{{ _('Title, performer or matrix') }}">
         <button type="submit">{{ _("Search") }}</button>
       </form>
+      {% endblock %}
       <nav class="lang-switch" aria-label="{{ _('Language') }}">
         {% set alternates = alternate_urls() %}
         {% for code, name in (("en", "English"), ("de", "Deutsch")) %}

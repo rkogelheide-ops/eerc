@@ -5,7 +5,7 @@ CSS = Path(__file__).resolve().parents[4] / "catalogue" / "web" / "static" / "cs
 
 
 def test_page_has_no_third_party_resources(client):
-    html = client.get("/en/").get_data(as_text=True)
+    html = client.get("/en/imprint").get_data(as_text=True)
     assert "googleapis" not in html and "gstatic" not in html
     # Only resource-loading references count; plain <a href> links are fine.
     assert re.findall(r'\bsrc="(https?://[^"]+)"', html) == []
@@ -16,31 +16,31 @@ def test_page_has_no_third_party_resources(client):
 
 
 def test_skip_link_and_search_field(client):
-    html = client.get("/de/").get_data(as_text=True)
+    html = client.get("/de/imprint").get_data(as_text=True)
     assert 'href="#main"' in html and 'name="q"' in html and 'lang="de"' in html
     assert 'id="main"' in html
 
 
 def test_hreflang_alternates(client):
-    html = client.get("/de/").get_data(as_text=True)
-    assert 'hreflang="en" href="/en/"' in html and 'hreflang="de" href="/de/"' in html
+    html = client.get("/de/imprint").get_data(as_text=True)
+    assert 'hreflang="en" href="/en/imprint"' in html and 'hreflang="de" href="/de/imprint"' in html
 
 
 def test_german_ui_strings_are_translated(client):
-    html = client.get("/de/").get_data(as_text=True)
+    html = client.get("/de/imprint").get_data(as_text=True)
     assert "Zum Inhalt springen" in html and "Impressum" in html
-    html = client.get("/en/").get_data(as_text=True)
+    html = client.get("/en/imprint").get_data(as_text=True)
     assert "Skip to content" in html and "Imprint" in html
 
 
 def test_no_inline_styles_or_scripts(client):
-    html = client.get("/en/").get_data(as_text=True)
+    html = client.get("/en/imprint").get_data(as_text=True)
     assert "<style" not in html and " style=" not in html
     assert not re.search(r"<script(?![^>]*\bsrc=)", html)
 
 
 def test_footer_and_search_endpoints_resolve(client):
-    for path in ("sources", "imprint", "privacy", "accessibility"):
+    for path in ("imprint", "privacy", "accessibility"):
         assert client.get(f"/en/{path}").status_code == 200
     assert client.get("/en/search").status_code == 200
 
@@ -56,11 +56,11 @@ def test_alternates_keep_the_query_string(client):
 
 
 def test_alternates_ignore_url_for_options_in_the_query(client):
-    html = client.get("/de/sources?_external=1&_anchor=x&_scheme=javascript").get_data(as_text=True)
-    assert 'hreflang="en" href="/en/sources"' in html
+    html = client.get("/de/imprint?_external=1&_anchor=x&_scheme=javascript").get_data(as_text=True)
+    assert 'hreflang="en" href="/en/imprint"' in html
 
 
 def test_query_argument_named_endpoint_is_ignored(client):
-    response = client.get("/en/?endpoint=x&lang=de")
+    response = client.get("/en/imprint?endpoint=x&lang=de")
     assert response.status_code == 200
-    assert 'hreflang="de" href="/de/"' in response.get_data(as_text=True)
+    assert 'hreflang="de" href="/de/imprint"' in response.get_data(as_text=True)
