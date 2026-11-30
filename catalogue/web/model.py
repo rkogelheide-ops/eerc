@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import date
 
+from catalogue.linking import TITLE_THRESHOLD, title_similarity
 from catalogue.web.search_input import ParsedQuery
 
 
@@ -48,6 +49,7 @@ class Statement:
     recording_id: int | None
     link_status: str | None
     link_method: str | None
+    matrix_uncertain: bool       # key from a label without a researched numbering rule
     credits: tuple[Credit, ...]
     copies: tuple[CopyInfo, ...]
 
@@ -72,14 +74,18 @@ class RecordingPage:
     def anchor(self) -> Statement | None:
         return self.statements[0] if self.statements else None
 
-    @property
-    def status(self) -> str | None:
-        """'confirmed' if any statement is confirmed, 'candidate' otherwise, None without statements."""
-        if not self.statements:
+    def grouping(self, s: Statement) -> str | None:
+        """Why s is shown with the anchor: 'manual' (linked by hand), 'same_title' or
+        'different_title' (title compared with the anchor's); None for the anchor itself
+        and where either title is missing."""
+        anchor = self.anchor
+        if anchor is None or s.mention_id == anchor.mention_id:
             return None
-        if any(s.link_status == "confirmed" for s in self.statements):
-            return "confirmed"
-        return "candidate"
+        if s.link_method == "manual":
+            return "manual"
+        if not s.title or not anchor.title:
+            return None
+        return "same_title" if title_similarity(s.title, anchor.title) >= TITLE_THRESHOLD else "different_title"
 
     @property
     def year_from(self) -> int | None:
@@ -148,11 +154,8 @@ class ListRow:
     """One row of a recording list: a linked recording or an unlinked statement.
 
     Linked rows (recording_id set) carry the values of their anchor statement;
-    unlinked rows (recording_id None) link to their source entry page. On the person
-    page, status is person-scoped: 'confirmed' only if one of the person's own public
-    statements of the recording is confirmed (intentionally unlike RecordingPage.status).
-    In search results, status is the recording's status over all its public statements
-    (as RecordingPage.status), whichever statements matched the query; categories are empty.
+    unlinked rows (recording_id None) link to their source entry page. matrix_uncertain
+    belongs to the row's (anchor) statement. In search results categories are empty.
     """
 
     recording_id: int | None
@@ -167,7 +170,7 @@ class ListRow:
     label: str | None
     listen_url: str | None
     access_note: str | None
-    status: str | None           # 'confirmed', 'candidate', None for unlinked rows
+    matrix_uncertain: bool       # the row statement's key has no researched label rule
     categories: tuple[str, ...]  # role categories of the list's subject in this row
 
 
@@ -180,7 +183,7 @@ class PersonPage:
     ids: dict[str, str | list[str]]  # authority IDs by person column, e.g. {'gnd': '118620967'}
     credited_as: tuple[str, ...]     # distinct names as credited, most frequent first
     categories: tuple[str, ...]      # role categories over all public statements
-    counts: dict[str, int]           # confirmed, with_candidates (recordings), entries (unlinked)
+    counts: dict[str, int]           # recordings (linked), entries (unlinked)
     rows: Page
 
 
@@ -190,7 +193,6 @@ class SearchFilters:
     year_from: int | None = None
     year_to: int | None = None
     listenable: bool = False     # a copy with a listen link and no access restriction
-    confirmed_only: bool = False
 
 
 @dataclass(frozen=True)

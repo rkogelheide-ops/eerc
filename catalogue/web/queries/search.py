@@ -113,14 +113,13 @@ def _in_period(row, filters: SearchFilters) -> bool:
 
 
 def _recording_rows(conn, ranks: dict[int, int], filters: SearchFilters) -> list[dict]:
-    """Matched recordings that pass the filters, in result order; anchor and status over all
+    """Matched recordings that pass the filters, in result order; the anchor over all
     public statements of each recording."""
     if not ranks:
         return []
     rows = conn.execute(
         "select m.recording_id, rec.family, rec.matrix_key, min(m.year_from) year_from,"
         " max(coalesce(m.year_to, m.year_from)) year_to,"
-        " bool_or(m.link_status = 'confirmed') confirmed,"
         f" (array_agg(m.id order by {ANCHOR_ORDER}))[1] anchor_id,"
         f" bool_or({LISTENABLE_COPY}) listenable"
         " from mention m join source_record r on r.id = m.source_record_id"
@@ -129,7 +128,6 @@ def _recording_rows(conn, ranks: dict[int, int], filters: SearchFilters) -> list
         " group by m.recording_id, rec.family, rec.matrix_key", (list(ranks),)).fetchall()
     kept = [row for row in rows
             if (filters.family is None or row["family"] == filters.family)
-            and (not filters.confirmed_only or row["confirmed"])
             and (not filters.listenable or row["listenable"])
             and _in_period(row, filters)]
     kept.sort(key=lambda row: (ranks[row["recording_id"]], row["year_from"] is None, row["year_from"] or 0,
@@ -162,7 +160,8 @@ def _list_rows(conn, rows: list[dict], linked: bool) -> tuple[ListRow, ...]:
         return ()
     ids = [row["anchor_id"] for row in rows]
     details = {d["id"]: d for d in conn.execute(
-        "select m.id, s.code source_code, r.external_id, m.date_text, m.title, m.matrix_raw, m.catalog_no,"
+        "select m.id, s.code source_code, r.external_id, m.date_text, m.title, m.matrix_raw, m.matrix_uncertain,"
+        " m.catalog_no,"
         " m.label, c.listen_url, c.access_note"
         " from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
         " left join lateral (select c.listen_url, c.access_note from copy c"
@@ -176,15 +175,12 @@ def _list_rows(conn, rows: list[dict], linked: bool) -> tuple[ListRow, ...]:
     items = []
     for row in rows:
         d = details[row["anchor_id"]]
-        status = None
-        if linked:
-            status = "confirmed" if row["confirmed"] else "candidate"
         items.append(ListRow(
             recording_id=row["recording_id"] if linked else None, source_code=d["source_code"],
             external_id=d["external_id"], year_from=row["year_from"], date_text=d["date_text"],
             title=d["title"], performers=performer_names(credits[d["id"]]), matrix_raw=d["matrix_raw"],
             catalog_no=d["catalog_no"], label=d["label"], listen_url=d["listen_url"],
-            access_note=d["access_note"], status=status, categories=()))
+            access_note=d["access_note"], matrix_uncertain=d["matrix_uncertain"], categories=()))
     return tuple(items)
 
 

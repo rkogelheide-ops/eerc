@@ -39,7 +39,7 @@ def test_page_properties(catalogue_db):
                            link_status="candidate", year_from=1930)
     add_statement(catalogue_db, source="dnb", external_id="2", year_from=1928)
     page = get_recording(catalogue_db, rid)
-    assert page.status == "confirmed" and page.year_from == 1928
+    assert page.year_from == 1928
     assert page.spellings == ("Be 7123-2",)
     assert [s.source_code for s in page.preserved] == ["dnb"]
     assert [s.source_code for s in page.documented] == ["discogs"]
@@ -55,7 +55,7 @@ def test_unpublished_and_withdrawn_statements_hidden(catalogue_db):
 def test_orphan_recording_has_no_statements(catalogue_db):
     rid, _ = add_statement(catalogue_db, external_id="w", withdrawn=True)
     page = get_recording(catalogue_db, rid)
-    assert page is not None and page.statements == () and page.status is None
+    assert page is not None and page.statements == ()
     assert page.anchor is None and page.year_from is None and page.spellings == ()
 
 
@@ -132,3 +132,26 @@ def test_page_navigation():
     p = Page((), 2, 50, 101)
     assert (p.last_page, p.has_previous, p.has_next) == (3, True, True)
     assert Page((), 3, 50, 101).has_next is False
+
+
+def test_grouping_verdicts(catalogue_db):
+    rid, _ = add_statement(catalogue_db, external_id="a", title="Vier Worte", matrix_uncertain=True)
+    add_statement(catalogue_db, source="discogs", external_id="b", title="Vier Worte")
+    add_statement(catalogue_db, source="discogs", external_id="c", title="Ave Maria")
+    add_statement(catalogue_db, source="discogs", external_id="d", title="Ave Maria", link_method="manual")
+    add_statement(catalogue_db, source="discogs", external_id="e", title=None)
+    page = get_recording(catalogue_db, rid)
+    verdicts = {s.external_id: page.grouping(s) for s in page.statements}
+    assert page.anchor.external_id == "d"            # manual comes first in ANCHOR_ORDER
+    assert verdicts == {"d": None, "a": "different_title", "b": "different_title", "c": "same_title", "e": None}
+    assert next(s for s in page.statements if s.external_id == "a").matrix_uncertain is True
+    assert page.anchor.matrix_uncertain is False
+
+
+def test_grouping_marks_hand_links(catalogue_db):
+    rid, _ = add_statement(catalogue_db, external_id="a", title="Vier Worte")
+    add_statement(catalogue_db, source="discogs", external_id="m", title="Ave Maria", link_method="manual")
+    add_statement(catalogue_db, source="discogs", external_id="n", title="Ave Maria", link_method="manual")
+    page = get_recording(catalogue_db, rid)
+    assert [(s.external_id, page.grouping(s)) for s in page.statements] == [
+        ("m", None), ("n", "manual"), ("a", "different_title")]

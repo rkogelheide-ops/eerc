@@ -29,7 +29,7 @@ def test_pagination_and_counts(catalogue_db):
     p1 = get_person(catalogue_db, pid)
     p2 = get_person(catalogue_db, pid, page=2)
     assert p1.rows.total == 61 and len(p1.rows.items) == 50 and len(p2.rows.items) == 11
-    assert p1.counts == {"confirmed": 60, "with_candidates": 60, "entries": 1}
+    assert p1.counts == {"recordings": 60, "entries": 1}
     assert p1.rows.items[0].year_from == 1900 and p2.rows.items[-1].recording_id is None
 
 
@@ -48,7 +48,7 @@ def test_row_values_come_from_the_anchor(catalogue_db):
     rid, _ = add_statement(catalogue_db, source="discogs", external_id="d1", title="Discogs title",
                            year_from=1912, credits=(("A", "Vocals", pid),))
     add_statement(catalogue_db, source="slub", external_id="s1", title="Holding title", catalog_no="O-1",
-                  year_from=1910, link_status="candidate", link_method="matrix_uncertain",
+                  year_from=1910, link_status="candidate", link_method="matrix_uncertain", matrix_uncertain=True,
                   credits=(("Singer, A", "Interpret, Tenor", pid), ("Player, B", "Interpret, Klavier", other),
                            ("Komp, C", "Komponist", None)),
                   copy={"institution": "SLUB", "listen_url": "https://example.org/a"})
@@ -57,23 +57,20 @@ def test_row_values_come_from_the_anchor(catalogue_db):
     assert row.recording_id == rid and row.title == "Holding title" and row.source_code == "slub"
     assert row.year_from == 1910 and row.catalog_no == "O-1" and row.listen_url == "https://example.org/a"
     assert row.performers == ("Singer, A", "Player, B")
-    assert row.status == "confirmed" and row.categories == ("vocal",)
+    assert row.matrix_uncertain is True and row.categories == ("vocal",)
     assert set(page.categories) == {"vocal"} and set(page.credited_as) == {"A", "Singer, A"}
 
 
-def test_confirmed_only_hides_candidates(catalogue_db):
+def test_candidates_are_counted_and_listed(catalogue_db):
     pid = add_person(catalogue_db, "Test, Person")
     add_statement(catalogue_db, external_id="c1", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
                   credits=(("Test", None, pid),))
     add_statement(catalogue_db, external_id="c2", matrix_raw="Be 2", recording_key="lindstrom|BE|2|",
                   link_status="candidate", link_method="matrix_uncertain", credits=(("Test", None, pid),))
     add_statement(catalogue_db, external_id="u", recording_key=None, credits=(("Test", None, pid),))
-    full = get_person(catalogue_db, pid)
-    assert full.counts == {"confirmed": 1, "with_candidates": 2, "entries": 1}
-    assert {r.status for r in full.rows.items} == {"confirmed", "candidate", None}
-    filtered = get_person(catalogue_db, pid, confirmed_only=True)
-    assert filtered.counts == full.counts and filtered.rows.total == 2
-    assert {r.status for r in filtered.rows.items} == {"confirmed", None}
+    page = get_person(catalogue_db, pid)
+    assert page.counts == {"recordings": 2, "entries": 1} and page.rows.total == 3
+    assert [r.matrix_raw for r in page.rows.items if r.recording_id is not None] == ["Be 1", "Be 2"]
 
 
 def test_person_page_hides_unpublished(catalogue_db):
@@ -87,7 +84,7 @@ def test_person_page_hides_unpublished(catalogue_db):
     add_statement(catalogue_db, source=closed_source(catalogue_db), external_id="y", recording_key=None,
                   credits=(("Hidden name", None, pid),))
     page = get_person(catalogue_db, pid)
-    assert page.counts == {"confirmed": 1, "with_candidates": 1, "entries": 0}
+    assert page.counts == {"recordings": 1, "entries": 0}
     assert [r.matrix_raw for r in page.rows.items] == ["Be 1"] and page.credited_as == ("Test",)
 
 
@@ -123,19 +120,8 @@ def test_merged_person_redirects(web, catalogue_db):
     assert r.status_code == 301 and r.headers["Location"].endswith(f"/en/person/{pid}?page=2")
     # Arguments the pages do not know are dropped instead of reaching url_for.
     r = web.get(f"/en/person/{pid + 100}?confirmed=1&endpoint=1&lang=xx&_method=POST")
-    assert r.status_code == 301 and r.headers["Location"].endswith(f"/en/person/{pid}?confirmed=1")
+    assert r.status_code == 301 and r.headers["Location"].endswith(f"/en/person/{pid}")
     assert web.get(r.headers["Location"]).status_code == 200
-
-
-def test_confirmed_filter_with_only_candidates_has_its_own_empty_state(web, catalogue_db):
-    pid = add_person(catalogue_db, "Test, Person")
-    add_statement(catalogue_db, source="discogs", external_id="c1", link_status="candidate",
-                  credits=(("Test", "Vocals", pid),))
-    html = web.get(f"/en/person/{pid}?confirmed=1").get_data(as_text=True)
-    assert "No confirmed links." in html and "No published source statements" not in html
-    assert f'href="/en/person/{pid}">Show unconfirmed links too.' in html
-    html = web.get(f"/de/person/{pid}?confirmed=1").get_data(as_text=True)
-    assert "Keine bestätigten Zuordnungen." in html and "Auch ungeprüfte anzeigen." in html
 
 
 def test_neutral_person_url_redirects_by_language(web, catalogue_db):
@@ -163,9 +149,9 @@ def test_person_known_only_from_withdrawn_record_is_hidden(web, catalogue_db):
     assert web.get(f"/en/person/{pid}").status_code == 404
 
 
-def test_confirmed_filter_on_person_with_only_candidates(web, catalogue_db):
+def test_old_confirmed_parameter_is_ignored(web, catalogue_db):   # Review Focus 5
     pid = add_person(catalogue_db, "Test, Person")
     add_statement(catalogue_db, external_id="cand", link_status="candidate", link_method="matrix_uncertain",
                   credits=(("Test", None, pid),))
-    r = web.get(f"/en/person/{pid}?confirmed=1")
-    assert r.status_code == 200 and get_person(catalogue_db, pid, confirmed_only=True).rows.items == ()
+    html = web.get(f"/en/person/{pid}?confirmed=1").get_data(as_text=True)
+    assert "/en/recording/" in html and "No published source statements" not in html
