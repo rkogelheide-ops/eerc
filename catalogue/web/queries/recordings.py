@@ -4,7 +4,7 @@ from collections import defaultdict
 
 from catalogue.matrix import normalize_matrix
 from catalogue.web.model import CopyInfo, Credit, RecordingPage, RecordingRef, Statement
-from catalogue.web.queries.common import PUBLIC_SQL, resolve_id
+from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention, resolve_id
 from catalogue.web.roles import role_category
 
 # Anchor rule of catalogue.linking.choose_anchor: hand-confirmed first, then
@@ -25,14 +25,10 @@ def load_statements(conn, where_sql: str, params: tuple) -> list[Statement]:
         return []
     ids = [row["id"] for row in rows]
 
-    credits = defaultdict(list)
-    for c in conn.execute(
-            "select mp.mention_id, mp.name_as_credited, mp.role, mp.person_id, p.name person_name"
-            " from mention_person mp left join person p on p.id = mp.person_id"
-            " where mp.mention_id = any(%s) order by mp.mention_id, mp.position", (ids,)):
-        credits[c["mention_id"]].append(Credit(
-            name=c["name_as_credited"], role_raw=c["role"], category=role_category(c["role"]),
-            person_id=c["person_id"], person_name=c["person_name"]))
+    credits = {mention_id: [Credit(
+        name=c["name_as_credited"], role_raw=c["role"], category=role_category(c["role"]),
+        person_id=c["person_id"], person_name=c["person_name"]) for c in rows]
+        for mention_id, rows in credits_by_mention(conn, ids).items()}
 
     copies = defaultdict(list)
     for c in conn.execute(
@@ -49,7 +45,7 @@ def load_statements(conn, where_sql: str, params: tuple) -> list[Statement]:
         catalog_no=row["catalog_no"], take=row["take"], title=row["title"], date_text=row["date_text"],
         year_from=row["year_from"], year_to=row["year_to"], catalog_url=row["catalog_url"],
         recording_id=row["recording_id"], link_status=row["link_status"], link_method=row["link_method"],
-        credits=tuple(credits[row["id"]]), copies=tuple(copies[row["id"]]))
+        credits=tuple(credits.get(row["id"], ())), copies=tuple(copies[row["id"]]))
         for row in rows]
 
 

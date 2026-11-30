@@ -1,14 +1,15 @@
 """Queries for the start and sources pages: per-source figures and catalogue totals.
 
-The figures need one pass over every mention and source record (several GB on the full
-data, see docs/catalogue-frontend-perf.md), so they are computed together in one
-statement and cached in-process for an hour.
+The figures come from the snapshot the pipeline stores (catalogue.figures). Until one
+exists they are computed live, which reads every mention and source record (seconds to
+minutes on the full data, see docs/catalogue-frontend-perf.md). Both are cached
+in-process for an hour.
 """
 
 import time
 
+from catalogue.figures import compute_figures, stored_figures
 from catalogue.web.model import SourceInfo
-from catalogue.web.queries.common import PUBLIC_SQL
 
 CACHE_SECONDS = 3600
 _cache: dict[str, tuple[float, object]] = {}
@@ -27,23 +28,15 @@ def _cached(key: str, compute):
     return value
 
 
-# Public statements and their copies, per source and in total (the row with source_id
-# null). Copies are counted per mention first so that a statement counts once.
-FIGURES_SQL = (
-    "select r.source_id, count(*) statements, count(distinct m.recording_id) recordings,"
-    " coalesce(sum(c.copies), 0) copies, coalesce(sum(c.digitised), 0) digitised,"
-    " coalesce(sum(c.listenable), 0) listenable"
-    " from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
-    " left join (select mention_id, count(*) copies, count(*) filter (where digitised) digitised,"
-    "   count(*) filter (where listen_url is not null and access_note is null) listenable"
-    "   from copy group by mention_id) c on c.mention_id = m.id"
-    f" where {PUBLIC_SQL} group by grouping sets ((r.source_id), ())"
-)
+def _live_figures(conn) -> dict[int | None, dict]:
+    # The live computation is known to be slow; exempt it from the request time limit.
+    conn.execute("set local statement_timeout = 0")
+    return compute_figures(conn)
 
 
 def _figures(conn) -> dict[int | None, dict]:
-    """FIGURES_SQL rows by source id; key None holds the totals."""
-    return _cached("figures", lambda: {row["source_id"]: row for row in conn.execute(FIGURES_SQL)})
+    """Figures by source id; key None holds the totals."""
+    return _cached("figures", lambda: stored_figures(conn) or _live_figures(conn))
 
 
 def list_sources(conn) -> list[SourceInfo]:
@@ -61,7 +54,7 @@ def _list_sources(conn) -> list[SourceInfo]:
     return [SourceInfo(code=r["code"], name=r["name"], kind=r["kind"], licence=r["licence"],
                        attribution=r["attribution"], last_import=r["last_import"],
                        n_statements=figures.get(r["id"], {}).get("statements", 0),
-                       n_digitised=int(figures.get(r["id"], {}).get("digitised", 0)))
+                       n_digitised=figures.get(r["id"], {}).get("digitised", 0))
             for r in rows]
 
 
@@ -73,4 +66,4 @@ def catalogue_counts(conn) -> dict[str, int]:
 def _catalogue_counts(conn) -> dict[str, int]:
     total = _figures(conn)[None]
     return {"recordings": total["recordings"], "statements": total["statements"],
-            "copies": int(total["copies"]), "listenable": int(total["listenable"])}
+            "copies": total["copies"], "listenable": total["listenable"]}

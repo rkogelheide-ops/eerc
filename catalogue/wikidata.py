@@ -140,8 +140,8 @@ def person_ids(conn) -> dict[str, list[str]]:
 
 
 def main(cache_dir: Path) -> None:
-    from catalogue.db import connect
-    with connect() as conn:
+    from catalogue.db import connect, pipeline_lock
+    with connect() as conn, pipeline_lock(conn):
         for id_type, ids in person_ids(conn).items():
             ambiguous: list = []
             rows = lookup(id_type, ids, cache_dir / id_type, ambiguous=ambiguous)
