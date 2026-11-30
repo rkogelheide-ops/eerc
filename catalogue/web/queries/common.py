@@ -1,5 +1,9 @@
 """Helpers shared by the queries of the catalogue website."""
 
+from collections import defaultdict
+
+from catalogue.web.roles import PERFORMING, role_category
+
 # Public statements only: the source is cleared for publication and the record
 # is still delivered. Aliases: m mention, r source_record, s source.
 PUBLIC_SQL = "s.publishable and r.withdrawn_at is null"
@@ -36,3 +40,25 @@ def page_number(value: str | None) -> int:
     except (TypeError, ValueError):
         return 1
     return number if number >= 1 else 1
+
+
+def credits_by_mention(conn, mention_ids) -> dict[int, list]:
+    """Credit rows (name_as_credited, role, person_id, person_name) per mention, in source order."""
+    credits = defaultdict(list)
+    if mention_ids:
+        for c in conn.execute(
+                "select mp.mention_id, mp.name_as_credited, mp.role, mp.person_id, p.name person_name"
+                " from mention_person mp left join person p on p.id = mp.person_id"
+                " where mp.mention_id = any(%s) order by mp.mention_id, mp.position", (list(mention_ids),)):
+            credits[c["mention_id"]].append(c)
+    return credits
+
+
+def performer_names(credit_rows) -> tuple[str, ...]:
+    """Distinct performing names of one mention's credits (person name if resolved), in order."""
+    names = []
+    for c in credit_rows:
+        name = c["person_name"] or c["name_as_credited"]
+        if role_category(c["role"]) in PERFORMING and name not in names:
+            names.append(name)
+    return tuple(names)

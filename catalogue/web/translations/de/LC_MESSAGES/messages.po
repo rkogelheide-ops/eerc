@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-30 17:15+0000\n"
+"POT-Creation-Date: 2026-11-30 17:31+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -59,56 +59,57 @@ msgid "Other"
 msgstr "Sonstige"
 
 #: catalogue/web/templates/base.html:20 catalogue/web/templates/base.html:22
-#: catalogue/web/views.py:73
+#: catalogue/web/templates/search.html:5 catalogue/web/templates/search.html:40
+#: catalogue/web/views.py:107
 msgid "Search"
 msgstr "Suche"
 
-#: catalogue/web/templates/base.html:35 catalogue/web/views.py:78
+#: catalogue/web/templates/base.html:35 catalogue/web/views.py:130
 msgid "Sources and licence"
 msgstr "Quellen und Lizenz"
 
-#: catalogue/web/templates/base.html:36 catalogue/web/views.py:83
+#: catalogue/web/templates/base.html:36 catalogue/web/views.py:135
 msgid "Imprint"
 msgstr "Impressum"
 
-#: catalogue/web/templates/base.html:37 catalogue/web/views.py:88
+#: catalogue/web/templates/base.html:37 catalogue/web/views.py:140
 msgid "Privacy"
 msgstr "Datenschutz"
 
-#: catalogue/web/templates/base.html:38 catalogue/web/views.py:93
+#: catalogue/web/templates/base.html:38 catalogue/web/views.py:145
 msgid "Accessibility"
 msgstr "Barrierefreiheit"
 
-#: catalogue/web/views.py:134
+#: catalogue/web/views.py:186
 msgid "Title"
 msgstr "Titel"
 
-#: catalogue/web/views.py:136
+#: catalogue/web/views.py:188
 msgid "Catalogue no."
 msgstr "Katalognummer"
 
-#: catalogue/web/templates/macros.html:96 catalogue/web/views.py:138
+#: catalogue/web/templates/macros.html:96 catalogue/web/views.py:190
 msgid "Date"
 msgstr "Datum"
 
-#: catalogue/web/templates/recording.html:37 catalogue/web/views.py:140
+#: catalogue/web/templates/recording.html:37 catalogue/web/views.py:192
 msgid "Performers"
 msgstr "Mitwirkende"
 
-#: catalogue/web/views.py:142
+#: catalogue/web/views.py:194
 msgid "Copy"
 msgstr "Exemplar"
 
 #: catalogue/web/templates/recording.html:14
-#: catalogue/web/templates/recording.html:132 catalogue/web/views.py:194
+#: catalogue/web/templates/recording.html:132 catalogue/web/views.py:246
 msgid "Recording"
 msgstr "Aufnahme"
 
-#: catalogue/web/templates/entry.html:6 catalogue/web/views.py:244
+#: catalogue/web/templates/entry.html:6 catalogue/web/views.py:296
 msgid "Entry withdrawn"
 msgstr "Eintrag zurückgezogen"
 
-#: catalogue/web/views.py:270
+#: catalogue/web/views.py:322
 msgid "Page not found"
 msgstr "Seite nicht gefunden"
 
@@ -206,6 +207,7 @@ msgstr "Kat.-Nr."
 #: catalogue/web/templates/macros.html:94
 #: catalogue/web/templates/recording.html:24
 #: catalogue/web/templates/recording.html:104
+#: catalogue/web/templates/search.html:15
 msgid "Label"
 msgstr "Label"
 
@@ -227,6 +229,7 @@ msgid "Credited as"
 msgstr "Genannt als"
 
 #: catalogue/web/templates/person.html:24
+#: catalogue/web/templates/search.html:70
 msgid "Recordings"
 msgstr "Aufnahmen"
 
@@ -252,6 +255,7 @@ msgid "show unconfirmed links"
 msgstr "ungeprüfte Zuordnungen einblenden"
 
 #: catalogue/web/templates/person.html:32
+#: catalogue/web/templates/search.html:37
 msgid "hide unconfirmed links"
 msgstr "ungeprüfte Zuordnungen ausblenden"
 
@@ -334,6 +338,96 @@ msgstr "Kopiert"
 msgid "Copy citation"
 msgstr "Zitat kopieren"
 
-#~ msgid "Entry"
-#~ msgstr "Eintrag"
+#: catalogue/web/templates/search.html:9
+msgid "Title, performer, matrix or catalogue number"
+msgstr "Titel, Interpret, Matrizen- oder Katalognummer"
+
+#: catalogue/web/templates/search.html:13
+msgid "Filters"
+msgstr "Filter"
+
+#: catalogue/web/templates/search.html:17
+msgid "All labels"
+msgstr "Alle Labels"
+
+#: catalogue/web/templates/search.html:24
+msgid "Year from"
+msgstr "Jahr von"
+
+#: catalogue/web/templates/search.html:27
+msgid "to"
+msgstr "bis"
+
+#: catalogue/web/templates/search.html:33
+msgid "Listenable only"
+msgstr "Nur anhörbare"
+
+#: catalogue/web/templates/search.html:44
+msgid ""
+"Enter a title, a performer, a matrix number (e.g. xPh 1855, G&T 2181h) or"
+" a catalogue number."
+msgstr ""
+"Geben Sie einen Titel, einen Interpreten, eine Matrizennummer (z. B. xPh "
+"1855, G&T 2181h) oder eine Katalognummer ein."
+
+#: catalogue/web/templates/search.html:47
+msgid "No results"
+msgstr "Keine Treffer"
+
+#: catalogue/web/templates/search.html:49
+msgid "Try the matrix number without the label."
+msgstr "Versuchen Sie die Matrizennummer ohne Label."
+
+#: catalogue/web/templates/search.html:50
+msgid ""
+"Try the matrix number without the take (e.g. Cc 12009 instead of Cc 12009"
+" I)."
+msgstr ""
+"Versuchen Sie die Matrizennummer ohne Take (z. B. Cc 12009 statt Cc 12009"
+" I)."
+
+#: catalogue/web/templates/search.html:51
+msgid "Try fewer words or another spelling."
+msgstr "Versuchen Sie weniger Wörter oder eine andere Schreibweise."
+
+#: catalogue/web/templates/search.html:53
+msgid ""
+"The catalogue contains what its sources record (library holdings and "
+"discographies), not everything that was recorded."
+msgstr ""
+"Der Katalog enthält, was seine Quellen verzeichnen (Bibliotheksbestände "
+"und Diskografien), nicht alles, was aufgenommen wurde."
+
+#: catalogue/web/templates/search.html:58
+msgid "Persons"
+msgstr "Personen"
+
+#: catalogue/web/templates/search.html:63
+#, python-format
+msgid "%(num)s credit"
+msgid_plural "%(num)s credits"
+msgstr[0] "%(num)s Nennung"
+msgstr[1] "%(num)s Nennungen"
+
+#: catalogue/web/templates/search.html:78
+msgid "Single entries"
+msgstr "Einzeleinträge"
+
+#: catalogue/web/templates/search.html:86
+msgid ""
+"Only the best matches are counted; add words or a label to narrow the "
+"search."
+msgstr ""
+"Gezählt werden nur die besten Treffer; grenzen Sie die Suche mit weiteren"
+" Wörtern oder einem Label ein."
+
+#: catalogue/web/templates/search.html:88
+msgid ""
+"Based on what the sources record (library holdings and discographies), "
+"not on everything that was recorded. Single entries are source statements"
+" not linked to a recording."
+msgstr ""
+"Beruht auf dem, was die Quellen verzeichnen (Bibliotheksbestände und "
+"Diskografien), nicht auf allem, was aufgenommen wurde. Einzeleinträge "
+"sind Quellenangaben, die keiner Aufnahme zugeordnet sind."
 

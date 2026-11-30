@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% from "macros.html" import row_list, pager, source_note with context %}
+{% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
+{% block content %}
+<h1>{{ _("Search") }}</h1>
+
+<form class="search-form" method="get" action="{{ url_for('views.search') }}">
+  <p class="search-form__q">
+    <label for="search-q">{{ _("Title, performer, matrix or catalogue number") }}</label>
+    <input id="search-q" name="q" type="search" value="{{ query.text }}" maxlength="200">
+  </p>
+  <fieldset class="search-form__filters">
+    <legend>{{ _("Filters") }}</legend>
+    <p>
+      <label for="search-label">{{ _("Label") }}</label>
+      <select id="search-label" name="label">
+        <option value="">{{ _("All labels") }}</option>
+        {% for name, display in families %}
+        <option value="{{ name }}"{% if filters.family == name %} selected{% endif %}>{{ display }}</option>
+        {% endfor %}
+      </select>
+    </p>
+    <p>
+      <label for="search-from">{{ _("Year from") }}</label>
+      <input id="search-from" name="from" type="number" inputmode="numeric" min="1800" max="2100"
+             value="{{ filters.year_from if filters.year_from is not none else '' }}">
+      <label for="search-to">{{ _("to") }}</label>
+      <input id="search-to" name="to" type="number" inputmode="numeric" min="1800" max="2100"
+             value="{{ filters.year_to if filters.year_to is not none else '' }}">
+    </p>
+    <p>
+      <input id="search-listen" name="listen" type="checkbox" value="1"{% if filters.listenable %} checked{% endif %}>
+      <label for="search-listen">{{ _("Listenable only") }}</label>
+    </p>
+    <p>
+      <input id="search-confirmed" name="confirmed" type="checkbox" value="1"{% if filters.confirmed_only %} checked{% endif %}>
+      <label for="search-confirmed">{{ _("hide unconfirmed links") }}</label>
+    </p>
+  </fieldset>
+  <button type="submit">{{ _("Search") }}</button>
+</form>
+
+{% if results is none %}
+<p class="who">{{ _("Enter a title, a performer, a matrix number (e.g. xPh 1855, G&T 2181h) or a catalogue number.") }}</p>
+{% elif not results.persons and not results.recordings.total and not results.entries.total %}
+<section aria-labelledby="h-none">
+  <h2 id="h-none">{{ _("No results") }}</h2>
+  <ul class="hints">
+    <li>{{ _("Try the matrix number without the label.") }}</li>
+    <li>{{ _("Try the matrix number without the take (e.g. Cc 12009 instead of Cc 12009 I).") }}</li>
+    <li>{{ _("Try fewer words or another spelling.") }}</li>
+  </ul>
+  {{ source_note(_("The catalogue contains what its sources record (library holdings and discographies), not everything that was recorded.")) }}
+</section>
+{% else %}
+{% if results.persons %}
+<section aria-labelledby="h-persons">
+  <h2 id="h-persons">{{ _("Persons") }} ({{ (results.persons | length) | decimalformat }})</h2>
+  <ul class="person-hits">
+    {% for p in results.persons %}
+    <li><a href="{{ url_for('views.person', id=p.id) }}">{{ p.name }}</a>
+      {%- if p.birth_text or p.death_text %} <span class="who">{{ p.birth_text or "?" }} – {{ p.death_text or "" }}</span>{% endif %}
+      <span class="who">{{ ngettext("%(num)s credit", "%(num)s credits", p.n_credits, num=(p.n_credits) | decimalformat) }}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section aria-labelledby="h-recordings">
+  <h2 id="h-recordings">{{ _("Recordings") }} ({{ (results.recordings.total) | decimalformat }})</h2>
+  {% if results.recordings.items %}
+  {{ row_list(results.recordings.items, show="title") }}
+  {% endif %}
+  {{ pager(results.recordings) }}
+</section>
+
+<section aria-labelledby="h-entries">
+  <h2 id="h-entries">{{ _("Single entries") }} ({{ (results.entries.total) | decimalformat }})</h2>
+  {% if results.entries.items %}
+  {{ row_list(results.entries.items, show="title") }}
+  {% endif %}
+  {{ pager(results.entries) }}
+</section>
+
+{% if results.truncated %}
+{{ source_note(_("Only the best matches are counted; add words or a label to narrow the search.")) }}
+{% endif %}
+{{ source_note(_("Based on what the sources record (library holdings and discographies), not on everything that was recorded. Single entries are source statements not linked to a recording.")) }}
+{% endif %}
+{% endblock %}
