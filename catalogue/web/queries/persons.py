@@ -1,11 +1,11 @@
 """Queries for the person page."""
 
-from collections import Counter, defaultdict
+from collections import Counter
 
 from catalogue.web.model import ListRow, Page, PersonPage
-from catalogue.web.queries.common import PUBLIC_SQL
+from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention, performer_names
 from catalogue.web.queries.recordings import ANCHOR_ORDER
-from catalogue.web.roles import CATEGORIES, PERFORMING, role_category
+from catalogue.web.roles import CATEGORIES, role_category
 
 ID_COLUMNS = ("gnd", "wikidata", "viaf", "musicbrainz", "discogs", "bnf")
 
@@ -98,32 +98,19 @@ def get_person(conn, person_id: int, page: int = 1, per_page: int = 50,
     page = min(max(page, 1), max(1, -(-total // per_page)))
 
     rows = conn.execute(PAGE_SQL, (person_id, not confirmed_only, per_page, (page - 1) * per_page)).fetchall()
-    credits = defaultdict(list)
-    if rows:
-        for c in conn.execute(
-                "select mp.mention_id, mp.name_as_credited, mp.role, mp.person_id, p.name person_name"
-                " from mention_person mp left join person p on p.id = mp.person_id"
-                " where mp.mention_id = any(%s) order by mp.mention_id, mp.position",
-                ([row["mention_id"] for row in rows],)):
-            credits[c["mention_id"]].append(c)
+    credits = credits_by_mention(conn, [row["mention_id"] for row in rows])
 
     items = []
     for row in rows:
-        performers, own = [], []
-        for c in credits[row["mention_id"]]:
-            category = role_category(c["role"])
-            name = c["person_name"] or c["name_as_credited"]
-            if category in PERFORMING and name not in performers:
-                performers.append(name)
-            if c["person_id"] == person_id and category not in own:
-                own.append(category)
+        own = {role_category(c["role"]) for c in credits[row["mention_id"]] if c["person_id"] == person_id}
         status = None
         if row["recording_id"] is not None:
             status = "confirmed" if row["confirmed"] else "candidate"
         items.append(ListRow(
             recording_id=row["recording_id"], source_code=row["source_code"], external_id=row["external_id"],
             year_from=row["year_from"], date_text=row["date_text"], title=row["title"],
-            performers=tuple(performers), matrix_raw=row["matrix_raw"], catalog_no=row["catalog_no"],
+            performers=performer_names(credits[row["mention_id"]]), matrix_raw=row["matrix_raw"],
+            catalog_no=row["catalog_no"],
             label=row["label"], listen_url=row["listen_url"], access_note=row["access_note"],
             status=status, categories=tuple(c for c in CATEGORIES if c in own)))
 

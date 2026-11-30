@@ -30,7 +30,7 @@
 {%- endmacro %}
 
 {% macro pager(page) -%}
-{%- set args = request.args.to_dict() -%}
+{%- set args = query_args() -%}
 {%- if page.has_previous or page.has_next -%}
 <nav class="pager" aria-label="{{ _('Pages') }}">
   {% if page.has_previous %}

@@ -36,10 +36,15 @@ def test_every_ui_string_has_german_translation():
     assert missing == []
 
 
+def _plain(value):
+    """Plural ids and strings come as tuples from .po and as lists from .mo."""
+    return tuple(value) if isinstance(value, (list, tuple)) else value
+
+
 def test_compiled_catalogue_matches_po():
     po = _read_po()
     with open(LOCALE_DIR / "messages.mo", "rb") as f:
         mo = read_mo(f)
-    expected = {m.id: m.string for m in po if m.id and not m.fuzzy and m.string}
-    actual = {m.id: m.string for m in mo if m.id}
+    expected = {_plain(m.id): _plain(m.string) for m in po if m.id and not m.fuzzy and m.string}
+    actual = {_plain(m.id): _plain(m.string) for m in mo if m.id}
     assert actual == expected

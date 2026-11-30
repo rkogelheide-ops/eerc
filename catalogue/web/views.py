@@ -8,14 +8,25 @@ from flask import (
 )
 from flask_babel import format_decimal, gettext as _
 
+from catalogue.matrix import FAMILIES
 from catalogue.web import get_db
 from catalogue.web.citation import composer_short, format_citation
 from catalogue.web.language import DEFAULT, SUPPORTED, choose_language
+from catalogue.web.model import SearchFilters
 from catalogue.web.queries.common import page_number, resolve_id
 from catalogue.web.queries.entries import get_entry
 from catalogue.web.queries.persons import get_person
-from catalogue.web.queries.recordings import get_recording, person_authorities
+from catalogue.web.queries.recordings import get_recording, person_authorities, recording_by_matrix
+from catalogue.web.queries.search import search as run_search
 from catalogue.web.roles import PERFORMING, category_label
+from catalogue.web.search_input import LABEL_ALIASES, parse_query
+
+FAMILY_NAMES = tuple(name for name, _words in FAMILIES)
+# Shown in the label filter; label names, never translated.
+FAMILY_LABELS = {
+    "fonotipia": "Fonotipia", "pathe": "Pathé", "lindstrom": "Lindström (Odeon, Parlophon, Beka)",
+    "columbia": "Columbia", "gramophone": "Gramophone (G&T, HMV, Electrola, Zonophon)", "decca": "Decca",
+}
 
 bp = Blueprint("views", __name__)
 
@@ -40,13 +51,25 @@ def _add_language(endpoint, values):
         values["lang"] = g.lang
 
 
+def _query_args(flat: bool) -> dict:
+    # Names starting with "_" would be url_for options (_external, _scheme, _anchor).
+    return {k: v for k, v in request.args.to_dict(flat=flat).items() if not k.startswith("_")}
+
+
+@bp.app_template_global()
+def query_args() -> dict[str, str]:
+    """The request's query arguments (first value each) that are safe to pass to url_for."""
+    return _query_args(flat=True)
+
+
 def alternate_urls() -> dict[str, str]:
-    """URL of the current page in every supported language."""
+    """URL of the current page in every supported language, with its query string."""
     rule = request.url_rule
-    args = dict(request.view_args or {})
-    args.pop("lang", None)  # still present when the language was rejected
     if rule is None or "<lang>" not in rule.rule:
         return {}
+    args = _query_args(flat=False)
+    args.update(request.view_args or {})  # path arguments win over query arguments
+    args.pop("lang", None)  # still present when the language was rejected
     urls = {}
     for lang in SUPPORTED:
         urls[lang] = url_for(request.endpoint, lang=lang, **args)
@@ -66,13 +89,49 @@ def start():
     return render_template("start.html")
 
 
-# Placeholder pages so that the layout can link to them; later tasks replace
-# the search and sources views, and the legal pages get their text.
+def _year(value: str | None) -> int | None:
+    try:
+        year = int(value)
+    except (TypeError, ValueError):
+        return None
+    return year if 0 < year < 10000 else None
+
+
 @bp.route("/<lang>/search")
 def search():
-    return render_template("placeholder.html", title=_("Search"))
+    query = parse_query(request.args.get("q"))
+    family = request.args.get("label") or None
+    filters = SearchFilters(
+        family=family if family in FAMILY_NAMES else None,
+        year_from=_year(request.args.get("from")), year_to=_year(request.args.get("to")),
+        listenable=request.args.get("listen") == "1", confirmed_only=request.args.get("confirmed") == "1")
+    results = None
+    if query.text:
+        results = run_search(get_db(), query, filters, page=page_number(request.args.get("page")))
+        if results.redirect_to is not None:
+            return redirect(url_for("views.recording", id=results.redirect_to), 302)
+    return render_template(
+        "search.html", query=query, filters=filters, results=results,
+        families=[(name, FAMILY_LABELS.get(name, name)) for name in FAMILY_NAMES],
+        title=_("Search") if not query.text else f"{query.text} - {_('Search')}")
 
 
+@bp.route("/matrix/<label>/<path:matrix>")
+def matrix_neutral(label, matrix):
+    """Readable shortcut, e.g. /matrix/gt/2181h: the recording, otherwise a search for it."""
+    lang = choose_language(
+        request.cookies.get("lang"), request.headers.get("Accept-Language")
+    )
+    label = label.replace("-", " ")
+    label = LABEL_ALIASES.get(label.casefold(), label)
+    recording_id = recording_by_matrix(get_db(), label, matrix)
+    if recording_id is not None:
+        return redirect(url_for("views.recording", lang=lang, id=recording_id), 302)
+    return redirect(url_for("views.search", lang=lang, q=f"{label} {matrix}"), 302)
+
+
+# Placeholder pages so that the layout can link to them; a later task replaces
+# the sources view, and the legal pages get their text.
 @bp.route("/<lang>/sources")
 def sources():
     return render_template("placeholder.html", title=_("Sources and licence"))

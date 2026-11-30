@@ -5,9 +5,9 @@ from flask import g, render_template_string
 IMPORT = '{% from "macros.html" import matrix_chip, status_pill, listen_link, catalogue_link, source_note, pager, row_list with context %}'
 
 
-def _render(client, body, lang="en", **ctx):
+def _render(client, body, lang="en", query="q=x", **ctx):
     app = client.application
-    with app.test_request_context("/" + lang + "/search?q=x"):
+    with app.test_request_context("/" + lang + "/search?" + query):
         g.lang = lang
         app.preprocess_request()
         return render_template_string(IMPORT + body, **ctx)
@@ -49,3 +49,9 @@ def test_pager(client):
     html = _render(client, "{{ pager(page) }}", page=page)
     assert 'rel="prev" href="/en/search?q=x&amp;page=1"' in html
     assert 'rel="next" href="/en/search?q=x&amp;page=3"' in html
+
+
+def test_pager_ignores_url_for_options_in_the_query(client):
+    page = SimpleNamespace(has_previous=False, has_next=True, page=1)
+    html = _render(client, "{{ pager(page) }}", query="q=x&_external=1&_scheme=javascript&_anchor=a", page=page)
+    assert 'rel="next" href="/en/search?q=x&amp;page=2"' in html

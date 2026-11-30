@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from catalogue.web.search_input import ParsedQuery
+
 
 @dataclass(frozen=True)
 class Credit:
@@ -148,6 +150,8 @@ class ListRow:
     unlinked rows (recording_id None) link to their source entry page. On the person
     page, status is person-scoped: 'confirmed' only if one of the person's own public
     statements of the recording is confirmed (intentionally unlike RecordingPage.status).
+    In search results, status is the recording's status over all its public statements
+    (as RecordingPage.status), whichever statements matched the query; categories are empty.
     """
 
     recording_id: int | None
@@ -177,3 +181,38 @@ class PersonPage:
     categories: tuple[str, ...]      # role categories over all public statements
     counts: dict[str, int]           # confirmed, with_candidates (recordings), entries (unlinked)
     rows: Page
+
+
+@dataclass(frozen=True)
+class SearchFilters:
+    family: str | None = None    # recording family (catalogue.matrix.FAMILIES name)
+    year_from: int | None = None
+    year_to: int | None = None
+    listenable: bool = False     # a copy with a listen link and no access restriction
+    confirmed_only: bool = False
+
+
+@dataclass(frozen=True)
+class PersonHit:
+    id: int
+    name: str
+    birth_text: str | None
+    death_text: str | None
+    n_credits: int               # public mentions crediting the person
+
+
+@dataclass(frozen=True)
+class SearchResults:
+    """Results of one search; recordings and entries are Pages of ListRow.
+
+    redirect_to is set when exactly one recording (and no unlinked statement) matched
+    exactly and no filter is set. truncated: a fuzzy kind of match hit its limit, so
+    counts cover only the best matches.
+    """
+
+    query: ParsedQuery
+    redirect_to: int | None
+    persons: tuple[PersonHit, ...]
+    recordings: Page
+    entries: Page
+    truncated: bool = False

@@ -42,4 +42,19 @@ def test_no_inline_styles_or_scripts(client):
 def test_footer_and_search_endpoints_resolve(client):
     for path in ("sources", "imprint", "privacy", "accessibility"):
         assert client.get(f"/en/{path}").status_code == 200
-    assert client.get("/en/search?q=x").status_code == 200
+    assert client.get("/en/search").status_code == 200
+
+
+def test_blank_search_needs_no_database(client):
+    html = client.get("/en/search?q=+").get_data(as_text=True)
+    assert 'name="q"' in html and 'name="label"' in html and 'name="listen"' in html
+
+
+def test_alternates_keep_the_query_string(client):
+    html = client.get("/de/search?q=+&listen=1").get_data(as_text=True)
+    assert 'hreflang="en" href="/en/search?q=+&amp;listen=1"' in html
+
+
+def test_alternates_ignore_url_for_options_in_the_query(client):
+    html = client.get("/de/sources?_external=1&_anchor=x&_scheme=javascript").get_data(as_text=True)
+    assert 'hreflang="en" href="/en/sources"' in html
