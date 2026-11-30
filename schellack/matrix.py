@@ -24,11 +24,14 @@
 #   rules depend on the label ("family"), and parts are kept, not dropped.
 #
 # The result is a MatrixKey:
-#   prefix     letters before the number, upper-cased ("CC", "XXB", "WAX")
+#   prefix     letters before the number, upper-cased ("CC", "BE", "WAX");
+#              Lindström size "x" and process signs are not part of it
 #   number     the digits, with "½" if it is a half number ("312½")
 #   suffix     letters after the number ("bf", "GR+", "RA")
 #   take       which attempt of the recording (Roman or plain digit) as int
-#   size_hint  disc size if the prefix encodes it (Fonotipia only so far)
+#   size_hint  disc size if the prefix encodes it (Fonotipia, Decca UK)
+#   process    electrical-process sign, not part of the key: Lindström
+#              (W, £, £W, P), Columbia and US Decca (W)
 #   uncertain  True if no researched rule applied; such keys need review
 #   key        the string used for matching: scope|prefix|number|suffix
 #              (scope = family, or the label name for unknown labels)
@@ -62,7 +65,7 @@ FAMILIES = [
 
 # Version of the rules below. Stored with every normalised value; raising it
 # makes the importer re-normalise (data model design, section 8).
-NORMALIZER_VERSION = "3"
+NORMALIZER_VERSION = "5"
 
 # Families whose rules have been checked against real data. Values of any
 # other label are still parsed with the same general pattern, but marked
@@ -149,6 +152,17 @@ GLUED_ROMAN = re.compile(r"^[A-Z]{2}(?:II|IV|VI|IX|XI)$")
 # as "312" + "1/2" instead of "3121" + "/2".
 HALF = re.compile(r"(\d+?)\s*1/2(?!\d)")
 
+# Lindström electrical-process signs in front of the series (from 1926):
+# W = Western Electric, £ = Lindström's own system, £W = both, P = new
+# system from 1933 (Englund, "Carl Lindström and the Lindström labels in
+# Scandinavia"; Englund/Lotz master file; Zwarg's GHT lists write them
+# circled: Ⓦ Ⓛ Ⓟ). Letters W and P are also location codes (P = Paris,
+# "Po 1821"), so a plain letter counts as a sign only before a size "x"
+# ("WxxB", "PxxB") or the Berlin series Be/Bo ("WBe", "PBe"). "L" is left
+# alone: it is also London. Ⓦ is removed earlier with NOT_MATRIX.
+LINDSTROM_SIGN = re.compile(r"^(?:(?P<symbol>£W|£|Ⓛ|Ⓟ)\s*|(?P<letter>[WP])(?=[xX]|B[eEoO]))")
+LINDSTROM_SIGN_NAMES = {"Ⓛ": "£", "Ⓟ": "P"}
+
 # The whole value: optional prefix, the number, then the rest.
 #   prefix: letters, optionally after one digit ("2 ER") and with inner
 #           hyphens ("C-WBX"), or a digit plus hyphen before the number
@@ -191,6 +205,7 @@ class MatrixKey:
     take: int | None = None
     take_raw: str = ""       # the take token as written ("II", "2", "½")
     extra: str = ""          # trailing part kept but not interpreted (DG studio digit, Pathé "+2")
+    process: str = ""        # electrical-process sign ("W", "£", "£W", "P"), not part of the key
     size_hint: str | None = None
     uncertain: bool = False
 
@@ -251,14 +266,31 @@ def normalize_matrix(label: str | None, raw: str) -> MatrixKey:
                 or (extra and not (len(extra) == 1 and extra.isdigit()))
                 or GLUED_ROMAN.match(dg.group("series"))
             )
+            number = dg.group("number")
+            if take_raw == "½":
+                # Bauschke/Lotz: issued take; Lehmann League: second take. Both
+                # imply the same matrix, but the data disagree: where "886 ½ GS"
+                # and "886 GS" meet, titles agree in only 65.0 % of 163 keys
+                # (baseline 92.3 %; matrix_evidence.py, 2026-11-30). Conflict:
+                # keep "½" in the number (no merge) and flag the value.
+                number += "½"
+                unexplained = True
             return MatrixKey(
-                family="dg", raw=raw, scope="dg", number=dg.group("number"),
+                family="dg", raw=raw, scope="dg", number=number,
                 suffix=dg.group("series"), take_raw=take_raw, extra=extra,
                 uncertain=bool(unexplained) or bracketed,
             )
 
     # Gramophone Co.: "1/2" after the digits means a half number.
     text = HALF.sub(r"\1½", text)
+
+    process = ""
+    if family == "lindstrom":
+        sign = LINDSTROM_SIGN.match(text)
+        if sign:
+            found = sign.group("symbol") or sign.group("letter")
+            process = LINDSTROM_SIGN_NAMES.get(found, found)
+            text = text[sign.end():]
 
     whole = MATRIX.match(text)
     rest = REST.match(whole.group("rest")) if whole else None
@@ -270,6 +302,26 @@ def normalize_matrix(label: str | None, raw: str) -> MatrixKey:
     suffix = rest.group("suffix")
     if family in UPPERCASE_SUFFIX_FAMILIES:
         suffix = suffix.upper()
+    if family == "lindstrom":
+        # Odeon "x"/"xx"/"xxx" before the location letter is a size code;
+        # all sizes share one number sequence (Englund/Lotz master file:
+        # xBe 1-3994, then Be 3995 on; GHT-O; Zwarg's lists).
+        prefix = re.sub(r"^X{1,3}(?=[A-Z])", "", prefix)
+    elif family == "gramophone" and re.match(r"^O(?=[A-Z])", prefix):
+        # Letter O for the size digit 0 ("OA.037632" = 0A; WIT, DAHR write 0).
+        # Empirical check: 452 keys, titles agree 96.7 % (baseline 93.1 %;
+        # matrix_evidence.py, 2026-11-30).
+        prefix = "0" + prefix[1:]
+    elif family == "columbia" and prefix.startswith("W"):
+        # W = Western Electric process (literature report 2.6), often missing
+        # on labels ("L 2508" = "WL 2508"). Empirical: 3,967 keys, titles
+        # agree 96.9 % (baseline 90.5 %). C (Columbia's own process) stays:
+        # WAX/CAX agree in only 58.7 % of 46 keys (matrix_evidence.py).
+        process, prefix = "W", prefix[1:]
+    elif family == "decca" and prefix in ("W", "WL"):
+        # Empirical (no readable source): US Decca "W73299" = "73299",
+        # "WL 5215" = "L 5215"; 797 keys, titles agree 98.7 % (baseline 96.9 %).
+        process, prefix = "W", prefix[1:]
 
     take_text = rest.group("take")
     take = None
@@ -281,6 +333,18 @@ def normalize_matrix(label: str | None, raw: str) -> MatrixKey:
         extra, take_text, roman_take = take_text, None, False
     if take_text:
         take = roman_to_int(take_text) if roman_take else int(take_text)
+    if family == "lindstrom" and take_text in ("0", "00"):
+        # Englund: "-0" = dubbing, "-00" = montage; kept only in take_raw.
+        take = None
+    if family == "decca" and prefix not in DECCA_SERIES and len(suffix) == 1:
+        # Empirical: outside Stuart's UK series one trailing letter varies on
+        # the same pressing ("73299" / "W73299A"); 5,793 keys, titles agree
+        # 99.3 % (baseline 97.6 %; matrix_evidence.py, 2026-11-30). DAHR
+        # (snippet only) calls it the US Decca take letter. Kept as take_raw,
+        # a digit after it goes to extra.
+        extra = take_text or ""
+        take_text, take, roman_take = suffix, None, False
+        suffix = ""
 
     uncertain = family not in KNOWN_FAMILIES or bracketed
     if family == "decca" and prefix not in DECCA_SERIES:
@@ -311,6 +375,7 @@ def normalize_matrix(label: str | None, raw: str) -> MatrixKey:
         take=take,
         take_raw=take_text or "",
         extra=extra,
+        process=process,
         size_hint=size_hint,
         uncertain=uncertain,
     )
