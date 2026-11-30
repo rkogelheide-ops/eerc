@@ -198,14 +198,16 @@ def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
     """Persons whose name is similar to or contains the input, with public credits only."""
     if not re.search(r"[^\W_]", q.text):
         return ()  # no letter or digit: nothing to compare
-    condition = "name %% %s"
+    # One branch per operator: with "a or b" the planner estimates the similarity test
+    # as cheap and scans every person instead of using person_name_trgm.
+    columns = "select id, name, birth_text, death_text, similarity(name, %s) sim from person"
+    matching = f"{columns} where name %% %s"
     params: tuple = (q.text, q.text)
     if _like_source(q.text):
-        condition += " or name ilike %s"
-        params += (like_pattern(q.text),)
+        matching += f" union {columns} where name ilike %s"
+        params += (q.text, like_pattern(q.text))
     rows = conn.execute(
-        "with candidates as (select id, name, birth_text, death_text, similarity(name, %s) sim"
-        f"   from person where {condition} order by sim desc, id limit %s)"
+        f"with candidates as (select * from ({matching}) matched order by sim desc, id limit %s)"
         " select c.id, c.name, c.birth_text, c.death_text, n.n_credits from candidates c"
         " cross join lateral (select count(distinct mp.mention_id) n_credits from mention_person mp"
         "   join mention m on m.id = mp.mention_id join source_record r on r.id = m.source_record_id"
