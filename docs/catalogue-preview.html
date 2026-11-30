@@ -1,0 +1,222 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Schellack-Katalog Vorschau</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column of recording "dossiers"; each dossier = title block + one row per source. */
+:root {
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --fg: #1d1c22;
+  --muted: #62606c;
+  --line: #dddbe2;
+  --accent: #3b3f8f;      /* matrix key, links */
+  --accent-soft: #e6e7f4;
+  --listen: #8a5a00;      /* audio available */
+  --listen-soft: #f6ecd8;
+  --warn: #a3321f;
+  --warn-soft: #f8e3de;
+  --ok: #2f6b3f;
+  --ok-soft: #e1efe4;
+  --display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --text: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #15151a; --surface: #1d1d24; --fg: #ebeaf0; --muted: #a09fab; --line: #33333d;
+  --accent: #a9adf5; --accent-soft: #2a2c4a; --listen: #e8b85a; --listen-soft: #3a2f1a;
+  --warn: #f09a87; --warn-soft: #3d221d; --ok: #8fd19f; --ok-soft: #1f3324; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #15151a; --surface: #1d1d24; --fg: #ebeaf0; --muted: #a09fab; --line: #33333d;
+  --accent: #a9adf5; --accent-soft: #2a2c4a; --listen: #e8b85a; --listen-soft: #3a2f1a;
+  --warn: #f09a87; --warn-soft: #3d221d; --ok: #8fd19f; --ok-soft: #1f3324; color-scheme: dark; }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--text); font-size: 17px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 920px; margin: 0 auto; padding-block: 40px 64px; display: grid; gap: 40px; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+
+header { display: grid; gap: 14px; }
+.eyebrow { font-family: var(--display); font-weight: 700; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+h1 { font-family: var(--display); font-weight: 800; font-size: clamp(30px, 5vw, 44px); line-height: 1.08; margin: 0; text-wrap: balance; letter-spacing: -.01em; }
+.lede { max-width: 64ch; margin: 0; color: var(--fg); }
+.lede em { font-style: normal; font-family: var(--mono); font-size: .88em; background: var(--accent-soft); color: var(--accent); padding: 1px 6px; border-radius: 4px; }
+
+.sources { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.src { background: var(--surface); padding: 14px 16px; display: grid; gap: 2px; min-width: 0; }
+.src b { font-family: var(--display); font-size: 14px; }
+.src .n { font-family: var(--display); font-weight: 800; font-size: 24px; font-variant-numeric: tabular-nums; }
+.src small { font-size: 13px; color: var(--muted); line-height: 1.35; }
+@media (max-width: 640px) { .sources { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+h2 { font-family: var(--display); font-weight: 700; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 -20px; }
+
+.rec { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.rec-head { padding: 20px 22px 16px; display: grid; gap: 8px; }
+.rec-top { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.key { font-family: var(--mono); font-size: 13px; background: var(--accent-soft); color: var(--accent); padding: 3px 8px; border-radius: 5px; white-space: nowrap; }
+.pill { font-family: var(--display); font-weight: 700; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.cand { background: var(--listen-soft); color: var(--listen); }
+.pill.no { background: var(--warn-soft); color: var(--warn); }
+.rec h3 { font-family: var(--text); font-weight: 600; font-size: 22px; line-height: 1.25; margin: 0; text-wrap: balance; }
+.who { color: var(--muted); margin: 0; font-size: 16px; }
+.facts { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 15px; margin: 2px 0 0; padding: 0; list-style: none; }
+.facts li span { color: var(--muted); }
+
+.rows { border-top: 1px solid var(--line); overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; min-width: 620px; }
+th { font-family: var(--display); font-weight: 700; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); text-align: left; padding: 10px 14px 6px; }
+td { padding: 9px 14px; border-top: 1px solid var(--line); vertical-align: top; }
+td.s { font-family: var(--display); font-weight: 700; font-size: 14px; white-space: nowrap; }
+td.m { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+td.adds { color: var(--fg); }
+td.go { white-space: nowrap; text-align: right; }
+.listen { font-family: var(--display); font-weight: 700; font-size: 13px; color: var(--listen); background: var(--listen-soft); padding: 3px 9px; border-radius: 999px; text-decoration: none; }
+.listen:hover { text-decoration: underline; }
+.cat { font-size: 14px; }
+
+.note { padding: 14px 22px 18px; border-top: 1px solid var(--line); font-size: 15px; color: var(--muted); margin: 0; }
+.rec.rejected { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
+
+footer { color: var(--muted); font-size: 14px; max-width: 70ch; display: grid; gap: 8px; }
+footer p { margin: 0; }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Vorschau · Stand 29.11.2026 · Stichproben, kein fertiger Katalog</div>
+    <h1>Eine Aufnahme, viele Quellen</h1>
+    <p class="lede">Jede Karte ist eine Aufnahme. Gefunden wurde sie in mehreren Katalogen über dieselbe Matrizennummer, auch wenn sie dort verschieden geschrieben ist. Der blaue Schlüssel ist die normalisierte Form, z.&nbsp;B. <em>lindstrom|XXB|8238</em>. Jede Zeile sagt, was die jeweilige Quelle beiträgt.</p>
+  </header>
+
+  <section class="sources" aria-label="Datenbasis dieser Vorschau">
+    <div class="src"><b>SLUB Dresden</b><span class="n">14.100</span><small>Platten, vollständig geladen, alle mit Audio</small></div>
+    <div class="src"><b>DNB</b><span class="n">868</span><small>Platten als Stichprobe von geschätzt 100.000</small></div>
+    <div class="src"><b>BnF Paris</b><span class="n">500</span><small>Platten als Stichprobe von rund 87.000</small></div>
+    <div class="src"><b>Discogs</b><span class="n">80.000</span><small>Schellack-Releases, Durchlauf noch nicht fertig</small></div>
+  </section>
+
+  <h2>Verknüpfte Aufnahmen</h2>
+
+  <article class="rec">
+    <div class="rec-head">
+      <div class="rec-top"><span class="key">lindstrom|XXB|8238</span><span class="pill ok">3 Quellen</span></div>
+      <h3>Vier Worte möcht’ ich dir jetzt sagen</h3>
+      <p class="who">Richard Tauber, Tenor · Dajos Béla Orchester · Musik: Ralph Erwin, Text: Fritz Rotter</p>
+      <ul class="facts"><li><span>Aufgenommen</span> 28.11.1928 (DNB)</li><li><span>Erschienen</span> Februar 1929 (Discogs)</li><li><span>Format</span> 30 cm (DNB)</li></ul>
+    </div>
+    <div class="rows"><table>
+      <thead><tr><th>Quelle</th><th>Label</th><th>Matrize wie erfasst</th><th>Trägt bei</th><th></th></tr></thead>
+      <tbody>
+        <tr><td class="s">SLUB</td><td>Odeon</td><td class="m">xxB 8238 · xxB 8238 2</td><td class="adds">Komponist und Texter, zwei Exemplare digitalisiert</td><td class="go"><a class="listen" href="https://www.deutsche-digitale-bibliothek.de/item/EJW2JRJ6S4CGJJDYTW7DPKC6CEID6LD4">Anhören</a></td></tr>
+        <tr><td class="s">DNB</td><td>Parlophon</td><td class="m">xxB 8238 · XXB 8238-2</td><td class="adds">Aufnahmedatum aus den Odeon-Aufnahmebüchern, Orchester</td><td class="go"><a class="cat" href="https://d-nb.info/380831171">Katalog</a></td></tr>
+        <tr><td class="s">Discogs</td><td>Odeon</td><td class="m">XXB 8238</td><td class="adds">Erscheinungsdatum, Rückseite „Wenn der weiße Flieder wieder blüht“</td><td class="go"><a class="cat" href="https://www.discogs.com/release/4292841">Release</a></td></tr>
+      </tbody></table></div>
+    <p class="note">Dieselbe Aufnahme erschien unter zwei Labels (Odeon und Parlophon, beide Lindström-Konzern). Die Verknüpfung erkennt das, weil beide Labels dieselben Matrizenregeln nutzen. Take 2 („8238 2“, „8238-2“) wird als eigene Angabe behalten.</p>
+  </article>
+
+  <article class="rec">
+    <div class="rec-head">
+      <div class="rec-top"><span class="key">gramophone|A|12942</span><span class="pill ok">2 Quellen</span></div>
+      <h3>Agnus Dei</h3>
+      <p class="who">Enrico Caruso, Tenor · Gaetano Scognamiglio, Klavier · Musik: Georges Bizet</p>
+      <ul class="facts"><li><span>Exemplare</span> 2 bei der SLUB, 3 bei der DNB, unter 4 Labelnamen</li></ul>
+    </div>
+    <div class="rows"><table>
+      <thead><tr><th>Quelle</th><th>Label</th><th>Matrize wie erfasst</th><th>Trägt bei</th><th></th></tr></thead>
+      <tbody>
+        <tr><td class="s">SLUB</td><td>Schallplatte „Grammophon“, Monarch Record</td><td class="m">A 12942</td><td class="adds">Pianist namentlich, zwei Digitalisate</td><td class="go"><a class="listen" href="https://www.deutsche-digitale-bibliothek.de/item/36SJIXQB2UKN2GHZWKMTWXSWVBTTQRYJ">Anhören</a></td></tr>
+        <tr><td class="s">DNB</td><td>His Master’s Voice, Gramophone, Disque „Gramophone“</td><td class="m">A 12942</td><td class="adds">Besetzung „Tenor with orch. and piano“, Sprache Latein</td><td class="go"><a class="cat" href="https://d-nb.info/382616324">Katalog</a></td></tr>
+      </tbody></table></div>
+  </article>
+
+  <article class="rec">
+    <div class="rec-head">
+      <div class="rec-top"><span class="key">gramophone|CR|2495</span><span class="pill ok">2 Quellen</span></div>
+      <h3>„Aha! Da streicht die Lene schon um’s Haus“ – Die Meistersinger von Nürnberg, 3. Akt</h3>
+      <p class="who">Friedrich Schorr, Bariton · London Symphony Orchestra · Albert Coates · Musik: Richard Wagner</p>
+      <ul class="facts"><li><span>Take</span> I</li><li><span>Exemplare</span> 3 bei der SLUB, 3 bei der DNB</li></ul>
+    </div>
+    <div class="rows"><table>
+      <thead><tr><th>Quelle</th><th>Label</th><th>Matrize wie erfasst</th><th>Trägt bei</th><th></th></tr></thead>
+      <tbody>
+        <tr><td class="s">SLUB</td><td>Electrola, His Master’s Voice</td><td class="m">CR 2495 I</td><td class="adds">Szene (III. Akt, 4. Szene), drei Digitalisate</td><td class="go"><a class="listen" href="https://www.deutsche-digitale-bibliothek.de/item/7JD6DKXFRW7PPHGSZMF5YABO2KGSDTPR">Anhören</a></td></tr>
+        <tr><td class="s">DNB</td><td>Electrola, His Master’s Voice</td><td class="m">CR 2495-I · CR 2495 I</td><td class="adds">Orchester (London Symphony Orchestra)</td><td class="go"><a class="cat" href="https://d-nb.info/380158655">Katalog</a></td></tr>
+      </tbody></table></div>
+  </article>
+
+  <article class="rec">
+    <div class="rec-head">
+      <div class="rec-top"><span class="key">columbia|WLX|1291</span><span class="pill ok">2 Quellen</span></div>
+      <h3>Sapho: „Ah! qu’il est loin, mon pays“</h3>
+      <p class="who">Georges Thill, Tenor · Musik: Jules Massenet</p>
+      <ul class="facts"><li><span>Normdaten</span> ISNI für Thill und Massenet (BnF)</li></ul>
+    </div>
+    <div class="rows"><table>
+      <thead><tr><th>Quelle</th><th>Label</th><th>Matrize wie erfasst</th><th>Trägt bei</th><th></th></tr></thead>
+      <tbody>
+        <tr><td class="s">SLUB</td><td>Columbia</td><td class="m">WLX 1291</td><td class="adds">Digitalisat</td><td class="go"><a class="listen" href="https://www.deutsche-digitale-bibliothek.de/item/V5ZRDNYTUJK3BWN6YT4EWJHRIHXLUBFC">Anhören</a></td></tr>
+        <tr><td class="s">BnF</td><td>Columbia</td><td class="m">WLX 1291</td><td class="adds">Personen mit ISNI 0000 0001 1477 5649 (Thill)</td><td class="go"><a class="cat" href="http://catalogue.bnf.fr/ark:/12148/cb383076815">Katalog</a></td></tr>
+      </tbody></table></div>
+    <p class="note">Ein deutscher und ein französischer Bestand treffen sich hier nur, weil beide die Matrize erfasst haben. Die SLUB liefert den Ton, die BnF die Normdaten.</p>
+  </article>
+
+  <article class="rec">
+    <div class="rec-head">
+      <div class="rec-top"><span class="key">generic:swing|OLA|2220</span><span class="pill cand">Kandidat</span></div>
+      <h3>Sweet Georgia Brown</h3>
+      <p class="who">Django Reinhardt, Gitarre · Stéphane Grappelli · Louis Vola</p>
+      <ul class="facts"><li><span>Erschienen</span> 1938, Frankreich (Discogs)</li></ul>
+    </div>
+    <div class="rows"><table>
+      <thead><tr><th>Quelle</th><th>Label</th><th>Matrize wie erfasst</th><th>Trägt bei</th><th></th></tr></thead>
+      <tbody>
+        <tr><td class="s">BnF</td><td>Swing</td><td class="m">OLA 2220</td><td class="adds">Vollständige Besetzung mit ISNI</td><td class="go"><a class="cat" href="http://catalogue.bnf.fr/ark:/12148/cb38462646v">Katalog</a></td></tr>
+        <tr><td class="s">Discogs</td><td>Swing</td><td class="m">OLA 2220-1</td><td class="adds">Jahr, Land, Rückseite „You Rascal You“</td><td class="go"><a class="cat" href="https://www.discogs.com/release/5260508">Release</a></td></tr>
+      </tbody></table></div>
+    <p class="note">Titel und Interpreten passen. Trotzdem nur „Kandidat“: Für das Label Swing gibt es noch keine geprüften Matrizenregeln, also bestätigt das ein Mensch.</p>
+  </article>
+
+  <article class="rec">
+    <div class="rec-head">
+      <div class="rec-top"><span class="key">generic:paramount|1613</span><span class="pill cand">Kandidat</span></div>
+      <h3>Walking Blues</h3>
+      <p class="who">Ma Rainey, Gesang · Lovie Austin and her Blue Serenaders</p>
+      <ul class="facts"><li><span>Erschienen</span> 19.04.1924, USA (Discogs)</li></ul>
+    </div>
+    <div class="rows"><table>
+      <thead><tr><th>Quelle</th><th>Label</th><th>Matrize wie erfasst</th><th>Trägt bei</th><th></th></tr></thead>
+      <tbody>
+        <tr><td class="s">BnF</td><td>Paramount</td><td class="m">1613-2</td><td class="adds">Begleitband, ISNI für Rainey und Austin</td><td class="go"><a class="cat" href="http://catalogue.bnf.fr/ark:/12148/cb47525579k">Katalog</a></td></tr>
+        <tr><td class="s">Discogs</td><td>Paramount</td><td class="m">1613</td><td class="adds">Erscheinungsdatum, Rückseite „Barrel House Blues“</td><td class="go"><a class="cat" href="https://www.discogs.com/release/4865528">Release</a></td></tr>
+      </tbody></table></div>
+    <p class="note">Eine amerikanische Aufnahme in der Pariser Nationalbibliothek. Discogs ist hier die Brücke, die kein Bibliothekskatalog schlägt.</p>
+  </article>
+
+  <h2>Warum es eine Prüfansicht braucht</h2>
+
+  <article class="rec rejected">
+    <div class="rec-head">
+      <div class="rec-top"><span class="key">columbia|CL|6829</span><span class="pill no">Verworfen</span></div>
+      <h3>Gleiche Nummer, andere Aufnahme</h3>
+      <p class="who">„Petit tout petit“ (Charpini &amp; Brancato) gegen „Ah ! Dis, Ah ! Dis, Ah ! Bonjour“ (Charles Trenet)</p>
+    </div>
+    <div class="rows"><table>
+      <thead><tr><th>Quelle</th><th>Label</th><th>Matrize wie erfasst</th><th>Titel</th><th></th></tr></thead>
+      <tbody>
+        <tr><td class="s">BnF</td><td>Columbia</td><td class="m">CL 6829</td><td class="adds">Petit tout petit</td><td class="go"><a class="cat" href="http://catalogue.bnf.fr/ark:/12148/cb38090248w">Katalog</a></td></tr>
+        <tr><td class="s">Discogs</td><td>Columbia</td><td class="m">CL 6829</td><td class="adds">Ah ! Dis, Ah ! Dis, Ah ! Bonjour / La Vie Qui Va</td><td class="go"><a class="cat" href="https://www.discogs.com/release/5644709">Release</a></td></tr>
+      </tbody></table></div>
+    <p class="note">Die Nummern sind gleich, die Titel nicht. Wahrscheinlich hat eine der beiden Quellen eine andere Nummer in das Matrizenfeld eingetragen, etwa die Katalognummer. Solche Fälle werden nicht automatisch verknüpft: Weichen die Titel stark ab, landet der Treffer zur Prüfung bei einem Menschen.</p>
+  </article>
+
+  <footer>
+    <p>Daten: SLUB Dresden über die Deutsche Digitale Bibliothek (Metadaten CC0), Deutsche Nationalbibliothek (CC0), Bibliothèque nationale de France, Discogs-Datendump November 2026 (CC0). Tondateien werden nur verlinkt, nie kopiert.</p>
+    <p>Alle Zahlen stammen aus Stichproben vom 29.11.2026. Die Beispiele sind von Hand ausgewählt und zeigen, wie eine Detailseite des Katalogs aussehen könnte.</p>
+  </footer>
+</div>
+
+</body></html>

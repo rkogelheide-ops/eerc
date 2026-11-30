@@ -1,0 +1,85 @@
+"""BnF importer: UNIMARC records of the BnF audiovisual department (bnf_records.jsonl)."""
+
+from collections.abc import Iterator
+from pathlib import Path
+
+from catalogue.importers.common import marc_fields, parse_year_range, read_jsonl, subfields
+from catalogue.importers.model import CopyData, MentionData, PersonCredit, SourceRecord
+
+SOURCE_CODE = "bnf"
+PERSON_TAGS = ("700", "701", "702", "710", "711", "712")
+DIGITISED_ITEM = "Document numérisé"
+
+
+def _ark(record: dict) -> str | None:
+    url = record.get("cf", {}).get("003") or ""
+    i = url.find("ark:/")
+    return url[i:] if i >= 0 else None
+
+
+def read(data_dir: Path) -> Iterator[SourceRecord]:
+    for record in read_jsonl(Path(data_dir) / "bnf_records.jsonl"):
+        ark = _ark(record)
+        if ark:
+            yield SourceRecord(ark, record)
+
+
+def _first(field: list | None, code: str) -> str | None:
+    values = subfields(field, code) if field else []
+    return values[0] if values else None
+
+
+def _date(record: dict) -> str | None:
+    d = next((v for f in marc_fields(record, "210") for v in subfields(f, "d")), None)
+    if d and d.strip().lower() != "[s.d.]":
+        return d.strip()
+    coded = next((v for f in marc_fields(record, "100") for v in subfields(f, "a")), "")[9:13]
+    if len(coded) == 4 and coded[:2].isdigit():
+        return coded.replace(".", "x")
+    return None
+
+
+def _persons(record: dict) -> list[PersonCredit]:
+    credits = []
+    for f in record.get("df", []):
+        if f[0] not in PERSON_TAGS:
+            continue
+        surname, forename = _first(f, "a"), _first(f, "b")
+        if not surname:
+            continue
+        hints = [f"bnf:{v}" for v in subfields(f, "3")]
+        hints += [f"isni:{v[4:].replace(' ', '')}" for v in subfields(f, "o") if v.upper().startswith("ISNI")]
+        credits.append(PersonCredit(f"{surname}, {forename}" if forename else surname, _first(f, "4"), hints))
+    return credits
+
+
+def _copies(record: dict) -> list[CopyData]:
+    gallica = next((u for f in marc_fields(record, "856") for u in subfields(f, "u")
+                    if "gallica.bnf.fr" in u), None)
+    copies, seen = [], set()
+    for f in marc_fields(record, "930"):
+        shelfmark = _first(f, "a")
+        if not shelfmark or shelfmark in seen or _first(f, "c") == DIGITISED_ITEM:
+            continue
+        seen.add(shelfmark)
+        copies.append(CopyData("Bibliothèque nationale de France", "F-Pn", shelfmark,
+                               digitised=gallica is not None, listen_url=gallica))
+    return copies
+
+
+def derive(payload: dict) -> list[MentionData]:
+    issue = next(iter(marc_fields(payload, "071", ind1="0")), None)
+    title = " / ".join(v for f in marc_fields(payload, "200") for v in subfields(f, "a")) or None
+    date_text = _date(payload)
+    year_from, year_to = parse_year_range(date_text)
+    url = (payload.get("cf", {}).get("003") or "").replace("http://", "https://", 1) or None
+    persons, copies = _persons(payload), _copies(payload)
+    matrices = [(v, _first(f, "b")) for f in marc_fields(payload, "071", ind1="1") for v in subfields(f, "a")]
+    return [
+        MentionData(
+            matrix_raw=raw, label=label or _first(issue, "b"), catalog_no=_first(issue, "a"),
+            title=title, date_text=date_text, year_from=year_from, year_to=year_to,
+            catalog_url=url, persons=list(persons), copies=list(copies),
+        )
+        for raw, label in (matrices or [("", None)])
+    ]
