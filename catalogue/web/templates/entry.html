@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "macros.html" import statement_block, catalogue_link with context %}
+{% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
+{% block content %}
+{% if page.withdrawn %}
+<h1>{{ _("Entry withdrawn") }}</h1>
+<p class="note">{{ _("The source no longer provides this record.") }}</p>
+{% else %}
+<h1>{{ page.source_name }}</h1>
+<ul class="facts">
+  <li><span class="fact__label">{{ _("Kind") }}</span> {% if page.source_kind == "holding" %}{{ _("Holding") }}{% else %}{{ _("Discography") }}{% endif %}</li>
+  <li><span class="fact__label">{{ _("Record ID") }}</span> <code lang="zxx">{{ page.external_id }}</code></li>
+  {% if page.catalog_url %}<li>{{ catalogue_link(page.catalog_url) }}</li>{% endif %}
+</ul>
+{% for s in page.statements %}{{ statement_block(s) }}{% endfor %}
+{% endif %}
+{% endblock %}
