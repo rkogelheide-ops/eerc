@@ -1,0 +1,119 @@
+# German translations for PROJECT.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as the PROJECT project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: PROJECT VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-11-30 16:37+0000\n"
+"PO-Revision-Date: 2026-11-30 16:38+0000\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: de\n"
+"Language-Team: de <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: catalogue/web/templates/base.html:20 catalogue/web/templates/base.html:22
+#: catalogue/web/views.py:64
+msgid "Search"
+msgstr "Suche"
+
+#: catalogue/web/templates/base.html:35 catalogue/web/views.py:69
+msgid "Sources and licence"
+msgstr "Quellen und Lizenz"
+
+#: catalogue/web/templates/base.html:36 catalogue/web/views.py:74
+msgid "Imprint"
+msgstr "Impressum"
+
+#: catalogue/web/templates/base.html:37 catalogue/web/views.py:79
+msgid "Privacy"
+msgstr "Datenschutz"
+
+#: catalogue/web/templates/base.html:38 catalogue/web/views.py:84
+msgid "Accessibility"
+msgstr "Barrierefreiheit"
+
+#: catalogue/web/views.py:109
+msgid "Page not found"
+msgstr "Seite nicht gefunden"
+
+#: catalogue/web/templates/base.html:15
+msgid "Skip to content"
+msgstr "Zum Inhalt springen"
+
+#: catalogue/web/templates/base.html:21
+msgid "Title, performer or matrix"
+msgstr "Titel, Interpret oder Matrize"
+
+#: catalogue/web/templates/base.html:24
+msgid "Language"
+msgstr "Sprache"
+
+#: catalogue/web/templates/base.html:34
+msgid "Footer"
+msgstr "Fußbereich"
+
+#: catalogue/web/templates/macros.html:11
+msgid "confirmed link"
+msgstr "Zuordnung bestätigt"
+
+#: catalogue/web/templates/macros.html:13
+msgid "unconfirmed link"
+msgstr "Zuordnung ungeprüft"
+
+#: catalogue/web/templates/macros.html:19
+#: catalogue/web/templates/macros.html:21
+#: catalogue/web/templates/macros.html:57
+msgid "Listen"
+msgstr "Anhören"
+
+#: catalogue/web/templates/macros.html:26
+msgid "Catalogue"
+msgstr "Katalog"
+
+#: catalogue/web/templates/macros.html:36
+msgid "Pages"
+msgstr "Seiten"
+
+#: catalogue/web/templates/macros.html:38
+msgid "Previous"
+msgstr "Zurück"
+
+#: catalogue/web/templates/macros.html:41
+msgid "Next"
+msgstr "Weiter"
+
+#: catalogue/web/templates/macros.html:52
+msgid "Year"
+msgstr "Jahr"
+
+#: catalogue/web/templates/macros.html:53
+msgid "Title as on the disc"
+msgstr "Titel wie auf der Platte"
+
+#: catalogue/web/templates/macros.html:53
+msgid "Performer(s)"
+msgstr "Interpret(en)"
+
+#: catalogue/web/templates/macros.html:54
+msgid "Matrix"
+msgstr "Matrize"
+
+#: catalogue/web/templates/macros.html:55
+msgid "Cat. no."
+msgstr "Kat.-Nr."
+
+#: catalogue/web/templates/macros.html:56
+msgid "Label"
+msgstr "Label"
+
+#: catalogue/web/templates/macros.html:58
+msgid "Status"
+msgstr "Status"
+
