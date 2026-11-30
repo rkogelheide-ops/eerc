@@ -61,10 +61,20 @@ def _credits(entries: list[dict] | None) -> list[PersonCredit]:
             for e in entries or [] if e.get("anv") or e.get("name")]
 
 
+def _on_side(position: str, side: str) -> bool:
+    """Whether a track position ("A1", "B", "1-2") is on the side: the side token must
+    not continue in the same kind of character ("10" is not on side "1", "AA1" not on "A")."""
+    position = position.upper()
+    if not position.startswith(side):
+        return False
+    following = position[len(side):len(side) + 1]
+    return not (following.isdigit() if side.isdigit() else following.isalpha())
+
+
 def _side_tracks(release: dict, side: str | None) -> list[dict]:
     if not side:
         return []
-    return [t for t in release.get("tracks") or [] if (t.get("position") or "").upper().startswith(side)]
+    return [t for t in release.get("tracks") or [] if _on_side(t.get("position") or "", side)]
 
 
 def derive(payload: dict) -> list[MentionData]:

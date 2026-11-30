@@ -133,3 +133,20 @@ def test_accessibility_page_target_and_contact():
     html = app.test_client().get("/en/accessibility").get_data(as_text=True)
     assert "WCAG 2.2" in html and "mailto:erika@example.org" in html
     assert "WCAG 2.2" in app.test_client().get("/de/accessibility").get_data(as_text=True)
+
+
+def test_start_page_uses_stored_figures(catalogue_db):
+    from catalogue.figures import refresh_figures
+    add_statement(catalogue_db, external_id="snap-1")
+    refresh_figures(catalogue_db)
+    add_statement(catalogue_db, external_id="snap-2", matrix_raw="Be 7124", recording_key="lindstrom|BE|7124|")
+    sources_queries.clear_cache()
+    # The snapshot is what the pipeline stored, not the live state.
+    assert catalogue_counts(catalogue_db)["statements"] == 1
+
+
+def test_web_connection_has_statement_timeout(web):
+    from catalogue.web import create_app, get_db
+    app = create_app({"DATABASE_URL": os.environ["CATALOGUE_DATABASE_URL"], "STATEMENT_TIMEOUT_MS": "1234"})
+    with app.app_context():
+        assert get_db().execute("show statement_timeout").fetchone()["statement_timeout"] == "1234ms"

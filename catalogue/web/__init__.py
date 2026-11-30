@@ -21,7 +21,8 @@ def get_db():
     if "db" not in g:
         from flask import current_app
 
-        conn = db.connect(current_app.config["DATABASE_URL"])
+        timeout = int(current_app.config["STATEMENT_TIMEOUT_MS"])
+        conn = db.connect(current_app.config["DATABASE_URL"], options=f"-c statement_timeout={timeout}")
         conn.read_only = True
         g.db = conn
     return g.db
@@ -43,6 +44,9 @@ def create_app(config: dict | None = None) -> Flask:
     app.config.update(
         APP_ENV=env.get("APP_ENV", "development"),
         DATABASE_URL=env.get(db.ENV_VAR),
+        # A query running longer than this is cancelled, so one slow search cannot
+        # block a worker indefinitely. 0 disables the limit.
+        STATEMENT_TIMEOUT_MS=env.get("STATEMENT_TIMEOUT_MS", "10000"),
         PLATFORM_NAME=env.get("PLATFORM_NAME"),
         IMPRINT_NAME=env.get("IMPRINT_NAME"),
         IMPRINT_ADDRESS=env.get("IMPRINT_ADDRESS"),

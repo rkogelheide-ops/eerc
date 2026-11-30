@@ -84,11 +84,14 @@ def alternate_urls() -> dict[str, str]:
     return urls
 
 
+def _visitor_language() -> str:
+    """Language for redirects without a language in the path: cookie, then browser."""
+    return choose_language(request.cookies.get("lang"), request.headers.get("Accept-Language"))
+
+
 @bp.route("/")
 def root():
-    lang = choose_language(
-        request.cookies.get("lang"), request.headers.get("Accept-Language")
-    )
+    lang = _visitor_language()
     return redirect(url_for("views.start", lang=lang), 302)
 
 
@@ -129,9 +132,7 @@ def search():
 @bp.route("/matrix/<label>/<path:matrix>")
 def matrix_neutral(label, matrix):
     """Readable shortcut, e.g. /matrix/gt/2181h: the recording, otherwise a search for it."""
-    lang = choose_language(
-        request.cookies.get("lang"), request.headers.get("Accept-Language")
-    )
+    lang = _visitor_language()
     label = label.replace("-", " ")
     label = LABEL_ALIASES.get(label.casefold(), label)
     conn = get_db()
@@ -164,9 +165,7 @@ def accessibility():
 @bp.route("/recording/<int:id>")
 def recording_neutral(id):
     """Language-neutral, citable URL; redirects to the visitor's language."""
-    lang = choose_language(
-        request.cookies.get("lang"), request.headers.get("Accept-Language")
-    )
+    lang = _visitor_language()
     return redirect(url_for("views.recording", lang=lang, id=id), 302)
 
 
@@ -271,9 +270,7 @@ def role_label(category: str) -> str:
 @bp.route("/person/<int:id>")
 def person_neutral(id):
     """Language-neutral, citable URL; redirects to the visitor's language."""
-    lang = choose_language(
-        request.cookies.get("lang"), request.headers.get("Accept-Language")
-    )
+    lang = _visitor_language()
     return redirect(url_for("views.person", lang=lang, id=id), 302)
 
 
@@ -298,9 +295,7 @@ def person(id):
 @bp.route("/entry/<source>/<path:external_id>")
 def entry_neutral(source, external_id):
     """Language-neutral, citable URL; redirects to the visitor's language."""
-    lang = choose_language(
-        request.cookies.get("lang"), request.headers.get("Accept-Language")
-    )
+    lang = _visitor_language()
     return redirect(url_for("views.entry", lang=lang, source=source, external_id=external_id), 302)
 
 

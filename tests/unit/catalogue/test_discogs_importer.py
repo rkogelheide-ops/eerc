@@ -61,3 +61,12 @@ def test_repeated_value_gives_one_mention():
                "identifiers": [{"type": "Matrix / Runout", "desc": "", "value": "X 1"},
                                {"type": "Matrix / Runout", "desc": "", "value": "X 1"}]}
     assert [m.matrix_raw for m in discogs.derive(release)] == ["X 1"]
+
+
+def test_track_side_token_must_end():
+    from catalogue.importers.discogs import _on_side
+    assert _on_side("A1", "A") and _on_side("a", "A") and _on_side("A-2", "A")
+    assert not _on_side("AA1", "A")      # double-A side is not side A
+    assert _on_side("1", "1") and _on_side("1-2", "1")
+    assert not _on_side("10", "1") and not _on_side("11", "1")
+    assert not _on_side("B1", "A")
