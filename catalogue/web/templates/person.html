@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "macros.html" import row_list, pager, source_note with context %}
+{% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
+{% block content %}
+<article class="card">
+  <div class="card__head">
+    <h1>{{ page.name }}</h1>
+    {% if page.birth_text or page.death_text %}
+    <p class="who">{{ page.birth_text or "?" }} – {{ page.death_text or "" }}</p>
+    {% endif %}
+    {% if page.categories %}
+    <p class="who">{% for c in page.categories %}{{ role_label(c) }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+    {% endif %}
+    {% if authorities %}
+    <p class="ids">{% for label, url in authorities %}<a href="{{ url }}" rel="noopener">{{ label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+    {% endif %}
+    {% if page.credited_as %}
+    <p class="who">{{ _("Credited as") }}: {{ page.credited_as | join("; ") }}</p>
+    {% endif %}
+  </div>
+</article>
+
+<section aria-labelledby="h-recordings">
+  <h2 id="h-recordings">{{ _("Recordings") }}</h2>
+  <p>{{ _("confirmed %(confirmed)s / incl. candidates %(with_candidates)s recordings, plus %(entries)s single entries",
+         confirmed=counts.confirmed, with_candidates=counts.with_candidates, entries=counts.entries) }}</p>
+  {{ source_note(_("Based on what the sources record (library holdings and discographies), not on everything that was recorded.")) }}
+  <p>
+  {% if confirmed_only %}
+    <a href="{{ url_for('views.person', id=page.id) }}">{{ _("show unconfirmed links") }}</a>
+  {% else %}
+    <a href="{{ url_for('views.person', id=page.id, confirmed=1) }}">{{ _("hide unconfirmed links") }}</a>
+  {% endif %}
+  </p>
+  {% if page.rows.items %}
+  {{ row_list(page.rows.items, show="title") }}
+  {{ pager(page.rows) }}
+  {% else %}
+  <p class="who">{{ _("No published source statements credit this person.") }}</p>
+  {% endif %}
+</section>
+{% endblock %}

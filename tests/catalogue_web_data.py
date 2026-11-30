@@ -93,3 +93,9 @@ def recording_of_dnb(conn, external_id):
         "select m.recording_id from mention m join source_record r on r.id = m.source_record_id"
         " join source s on s.id = r.source_id where s.code = 'dnb' and r.external_id = %s"
         " and m.recording_id is not null order by m.id limit 1", (external_id,)).fetchone()["recording_id"]
+
+
+def person_id(conn, **ids) -> int:
+    """Id of the person with the given ID columns, e.g. person_id(conn, gnd='118620967')."""
+    where = " and ".join(f"{column} = %s" for column in ids)
+    return conn.execute(f"select id from person where {where}", tuple(ids.values())).fetchone()["id"]

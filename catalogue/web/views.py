@@ -6,13 +6,14 @@ from urllib.parse import urlsplit
 from flask import (
     Blueprint, abort, current_app, g, redirect, render_template, request, url_for,
 )
-from flask_babel import gettext as _
+from flask_babel import format_decimal, gettext as _
 
 from catalogue.web import get_db
 from catalogue.web.citation import composer_short, format_citation
 from catalogue.web.language import DEFAULT, SUPPORTED, choose_language
-from catalogue.web.queries.common import resolve_id
+from catalogue.web.queries.common import page_number, resolve_id
 from catalogue.web.queries.entries import get_entry
+from catalogue.web.queries.persons import get_person
 from catalogue.web.queries.recordings import get_recording, person_authorities
 from catalogue.web.roles import PERFORMING, category_label
 
@@ -191,6 +192,38 @@ def recording(id):
         authorities=authorities, citation=citation, json_ld=json_ld,
         contributes={s.mention_id: _contributes(s) for s in page.statements},
         title=(anchor.title or anchor.matrix_raw) if anchor else _("Recording"))
+
+
+@bp.app_template_global()
+def role_label(category: str) -> str:
+    return category_label(category)
+
+
+@bp.route("/person/<int:id>")
+def person_neutral(id):
+    """Language-neutral, citable URL; redirects to the visitor's language."""
+    lang = choose_language(
+        request.cookies.get("lang"), request.headers.get("Accept-Language")
+    )
+    return redirect(url_for("views.person", lang=lang, id=id), 302)
+
+
+@bp.route("/<lang>/person/<int:id>")
+def person(id):
+    conn = get_db()
+    final = resolve_id(conn, "person_redirect", id)
+    if final is None:
+        abort(404)
+    if final != id:
+        return redirect(url_for("views.person", id=final, **request.args.to_dict()), 301)
+    confirmed_only = request.args.get("confirmed") == "1"
+    page = get_person(conn, id, page=page_number(request.args.get("page")), confirmed_only=confirmed_only)
+    if page is None:
+        abort(404)
+    return render_template(
+        "person.html", page=page, confirmed_only=confirmed_only,
+        counts={key: format_decimal(value) for key, value in page.counts.items()},
+        authorities=person_authorities(conn, [id]).get(id, []), title=page.name)
 
 
 @bp.route("/entry/<source>/<path:external_id>")
