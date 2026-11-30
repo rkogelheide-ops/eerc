@@ -23,6 +23,27 @@ are source errors that the linking title check turns into candidates). Measureme
 scripts: `D:\schellack-daten\scripts\measure_normalizer.py`, `check_new_rules.py`.
 Items 7–16 remain open.
 
+## Local primary sources (added 2026-11-30)
+
+Copies under `D:\schellack-daten\literatur\` (not in the repo; several are
+"research purposes only", so use them to derive and test rules, do not republish).
+
+| Source | Path | Helps with |
+|---|---|---|
+| Christian Zwarg for GHT Wien: Odeon matrix lists (`odmxBe…`, `odmxBo…`, `odmxP…`, `odmxPh…`, `odmxA/B`; folder is named "Fonotipia" but holds Odeon) | `server-dissertation\Fonotipia\` | 9 (Lindström process markers), 11 (Odeon take tokens), 13 (lists keep `xBe 1–249` "Berlin: Jumbola" apart from the `Be` series) |
+| Zwarg/GHT: Parlophon matrix lists (`2-250` …) | `server-dissertation\Parlophon\` | 9, 11; Parlophon series forms such as `2-250` |
+| Zwarg/GHT: Beka block numbering | `server-dissertation\Beka\` | Lindström family, Beka number forms |
+| Zwarg/GHT: Vox catalogue lists with masters (`master 11 B`) | `server-dissertation\Vox\` | 11 (Vox take convention), 12 (Vox family) |
+| Zwarg: Odeon incl. Fonotipia spreadsheet | `server-dissertation\odeon inkl. fonotipia (christian zwarg).xls` | test values for Lindström/Fonotipia rules |
+| Robert Johannesson, 78opera.com artist discographies A–Z | `server-dissertation\ROBERT JOHANNESSON\` | real spellings with takes across many labels (e.g. HMV `0CS1386-1`, Felix `FX165-2D`); 8, 11, 14 |
+| Philip Stuart, *Decca Classical 1929–2009* (text PDF), chapter "MATRIX NUMBERS" | `stuart\DeccaComplete.pdf` | 12 (Decca): MA/MB 12"/10"; FMA/FMB export from Oct 1929; G replaces M from Sept 1930 (to GB7730, Mar 1936); KA/KB mobile unit 1931–33; TA/TB 1001–3663; Crystalate/Rex F500–2243 continued as R/DR (10") and AR (12") from 1937 to DR26636 (1959); FA/FB, SA/SB France 1930; ARS, SAR, IAR, HAR, FAR, VAR, CAR (12") and SDR, FDR (10") post-war; MRY/MRZ 1948, MRA/MRB 1949–54 (Rosengarten); `X` before matrix from 1959 = licensed recording |
+| Philip Stuart, LSO and ASMF discographies (text PDFs) | `stuart\LSO.pdf`, `stuart\ASMF.pdf` | a few HMV/Columbia/Decca 78 matrices as test values; mostly LP era |
+| Clough & Cuming, *WERM* vol. 1 and supplements 2–3 (image scans, CHARM) | `charm\WERM1.pdf`, `charm\WERMThirdSupplement.pdf`, `charm\WERMSecondSupplement.pdf` | label abbreviations and dating; few matrix numbers |
+| Gray & Gibson, *Bibliography of Discographies* vols. 1–2 (image scans) | `charm\GrayBib1.pdf`, `charm\GrayBib2.pdf` | finding further label/artist matrix lists |
+
+Not useful for matrix rules: `Gramophones.pdf` (Wilson, playback technology),
+`Weberndiscog.xls` (no matrix column), `METSProfile.zip` (METS/MIX schemas).
+
 ## Bugs in the current code (fixed in v2)
 
 1. **Deutsche Grammophon after 1917 is mapped to the Gramophone family.**
