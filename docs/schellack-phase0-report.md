@@ -104,8 +104,8 @@ Top labels: Gramophone, Columbia, Pathé, HMV, Ultraphone, Odéon, Telefunken.
 Of 431 matrix values, 172 parse with a researched rule, 218 are uncertain
 (labels without rules yet), 41 fail. The repertoire is largely French, so the
 overlap with SLUB is very small; the overlap with the DNB is not measured yet.
-Metadata licence still to be confirmed (BnF catalogue data is generally under
-the French Licence Ouverte).
+Metadata licence: Licence Ouverte / Open Licence (Etalab) since 2014, confirmed
+2026-11-30 (details in the data model design, section 10).
 
 ## Discogs (2026-11-29, first look)
 

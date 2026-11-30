@@ -20,7 +20,7 @@
 - Do not start harvests again. The Wikidata lookup (client Task 12, run in Task 15) is the only network access.
 - Never delete `source_record`, and never let a recording or person ID stop resolving: merged rows are removed only together with a redirect row; orphaned recordings stay.
 - A re-import never overwrites `link_decision`; decisions are re-applied after every derive.
-- `source.publishable`: `true` for `slub`, `dnb`, `discogs` (CC0); `false` for `bnf` until the owner confirms the licence (§10).
+- `source.publishable`: `true` for `slub`, `dnb`, `discogs` (CC0); `true` for `bnf` too (Licence Ouverte 2.0, confirmed by the owner 2026-11-30, see §10); BnF records not catalogued by the BnF itself are checked in Task 14 before going public.
 - Tests run with `docker compose run --rm test` (CI runs the same). Single files: `docker compose run --rm test pytest <path> -v`.
 - Commit after each task on `feature/schellack-katalog`; never push with `--force`.
 
@@ -87,7 +87,7 @@ Schema = §6 verbatim, with these refinements (allowed by §6 "types and names m
 `002_sources.sql` rows (`code`, `name`, `kind`, `licence`, `attribution`, `publishable`):
 - `slub`, `SLUB Dresden (via Deutsche Digitale Bibliothek)`, `holding`, `CC0`, null, true
 - `dnb`, `Deutsche Nationalbibliothek`, `holding`, `CC0`, null, true
-- `bnf`, `Bibliothèque nationale de France`, `holding`, `Licence Ouverte 2.0 (to be confirmed)`, `Source : Bibliothèque nationale de France`, false
+- `bnf`, `Bibliothèque nationale de France`, `holding`, `Licence Ouverte 2.0`, `Source : Bibliothèque nationale de France`, true (the frontend adds the retrieval date from the latest `import_run`, as the licence requires)
 - `discogs`, `Discogs`, `discography`, `CC0`, null, true
 
 - [ ] **Step 1: Write the failing tests** in `tests/integration/schellack/test_migrations.py`
@@ -108,7 +108,8 @@ def test_sources_seeded(schellack_db):
     rows = {r["code"]: r for r in schellack_db.execute("select * from source")}
     assert set(rows) == {"slub", "dnb", "bnf", "discogs"}
     assert rows["discogs"]["kind"] == "discography"
-    assert rows["bnf"]["publishable"] is False and rows["dnb"]["publishable"] is True
+    assert all(r["publishable"] for r in rows.values())
+    assert rows["bnf"]["licence"] == "Licence Ouverte 2.0"
 
 def test_unaccent_wrapper_is_usable_in_index(schellack_db):
     assert schellack_db.execute("select schellack_unaccent('Pathé Frères') as v").fetchone()["v"] == "Pathe Freres"
@@ -618,6 +619,7 @@ All stage-2 steps run on the host against the local database (`SCHELLACK_DATABAS
 - [ ] **Step 1: Preconditions** — `dnb_parts_state.json` is `{"part": 24, "start": 1}`; the Discogs v2 extract has finished (`discogs_shellac_v2.jsonl` has about 481,014 lines and no Python process still writes it). If Discogs is not finished, import the other three first and Discogs last.
 - [ ] **Step 2: DNB access check (§10)** — open the listen URL of three digitised DNB copies (e.g. `https://d-nb.info/1123240140/34`) without login. Set `DNB_ACCESS_NOTE` to `None` if freely playable, else to the observed condition (e.g. `"Only in the DNB reading rooms"`). Commit `Set DNB access note`.
 - [ ] **Step 3: Import** each source with `--complete`, in this order, timing each: `slub`, `dnb`, `bnf`, `discogs` (`.venv\Scripts\python -m schellack.importers dnb D:\schellack-daten --complete`). Expected `n_new`: SLUB 14,118; DNB 327,766 (after IDN de-duplication; reproductions included); BnF 86,876; Discogs 481,014. A difference over 0.1 % is investigated before continuing.
+- [ ] **Step 3a: BnF partner records** — count BnF `source_record` rows whose UNIMARC `801 $b` is not `FR-751131015` (the BnF itself). The BnF terms exclude substantial commercial reuse of digital sound-recording data supplied by Sony Music, Universal Music, Warner Music and IDOL. Expected for 78 rpm discs: 0. If not 0, list the agencies and 5 examples in the report and ask the owner before the frontend shows them.
 - [ ] **Step 4: Idempotence** — re-run `dnb --complete`: `n_new = n_changed = n_withdrawn = 0`.
 - [ ] **Step 5: Counts** — record in the report: recordings; recordings with mentions from ≥2 sources; mentions linked / unlinked / by status and method; copies digitised per source; run durations. Compare the cross-source overlap with phase 0 (§ phase-0 report: SLUB 9.6 %, DNB sample 23.9 %).
 - [ ] **Step 6: Commit** `Add report on the full shellac import`.
@@ -642,7 +644,7 @@ Queries and targets (median, warm, local): search by matrix fragment (trigram on
 - [ ] **Step 1: Write and run** `perfcheck.py` on the full data.
 - [ ] **Step 2: Fix misses** — add indexes in `003_indexes.sql` (applied by the runner), re-run until all targets are met or the report explains why not.
 - [ ] **Step 3: Report** — timings and the final query texts into `docs/schellack-import-report.md`; these queries are the starting point of the frontend's query layer.
-- [ ] **Step 4: Handoff** — update `docs/HANDOFF_schellack-katalog.md`: data model done, database state, how to rebuild it (`migrate`, four imports, persons, wikidata), open owner decision on the BnF licence (`publishable` stays `false`), next step = frontend implementation plan.
+- [ ] **Step 4: Handoff** — update `docs/HANDOFF_schellack-katalog.md`: data model done, database state, how to rebuild it (`migrate`, four imports, persons, wikidata), result of the BnF 801 $b check, next step = frontend implementation plan.
 - [ ] **Step 5: Run all tests** `docker compose run --rm test` → green. Commit `Add performance check and update shellac handoff`.
 
 ---
