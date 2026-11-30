@@ -14,7 +14,8 @@ from catalogue.web.search_input import ParsedQuery
 MAX_HITS = 1000
 MAX_PERSONS = 20
 PERSON_CANDIDATES = 100
-# Substring (ILIKE) matches need at least one trigram to use their index.
+# Substring (ILIKE) matches run only if the input has a letter/digit run this long,
+# so that the trigram index can be used (see _like_source).
 MIN_LIKE_LENGTH = 3
 
 RANK_EXACT, RANK_NUMBER, RANK_TITLE, RANK_NAME = 0, 1, 2, 3
@@ -38,15 +39,11 @@ def _family_patterns(family: str) -> list[str]:
     return [like_pattern(word) for word in words]
 
 
-def _catalog_prefilter(rest: str) -> str:
-    """ILIKE pattern that every catalogue number normalising like rest contains.
-
-    The longest run of letters and digits survives any change of separators
-    ("O-2181" and "O 2181" both contain "2181"); with only short runs, rest as typed.
-    """
-    runs = re.findall(r"[0-9A-Za-z]+", rest)
-    longest = max(runs, key=len, default="")
-    return like_pattern(longest if len(longest) >= MIN_LIKE_LENGTH else rest)
+def _like_source(text: str) -> str | None:
+    """The longest run of letters and digits in text if an ILIKE on it can use a trigram
+    index (at least MIN_LIKE_LENGTH characters), else None."""
+    longest = max(re.findall(r"[^\W_]+", text), key=len, default="")
+    return longest if len(longest) >= MIN_LIKE_LENGTH else None
 
 
 def _hit_branches(q: ParsedQuery) -> list[tuple[str, tuple]]:
@@ -59,15 +56,18 @@ def _hit_branches(q: ParsedQuery) -> list[tuple[str, tuple]]:
         branches.append((
             exact + " and m.recording_id in (select id from recording where matrix_key = any(%s))",
             (sorted(q.matrix_keys),)))
-    if q.catalog_norm:
+    # The pre-filter is the longest letter/digit run of rest: it survives any change
+    # of separators ("O-2181" and "O 2181" both contain "2181").
+    catalog_run = _like_source(q.rest)
+    if q.catalog_norm and catalog_run:
         sql = (exact + " and m.catalog_no ilike %s"
                " and regexp_replace(lower(m.catalog_no), '[^0-9a-z]', '', 'g') = %s")
-        params = (_catalog_prefilter(q.rest), q.catalog_norm)
+        params = (like_pattern(catalog_run), q.catalog_norm)
         if q.family:
             sql += " and m.label ilike any(%s)"
             params += (_family_patterns(q.family),)
         branches.append((sql + " limit %s", params + (MAX_HITS,)))
-    if q.number_like and len(q.rest) >= MIN_LIKE_LENGTH:
+    if q.number_like and _like_source(q.rest):
         pattern = like_pattern(q.rest)
         branches.append((
             fuzzy.format(rank=RANK_NUMBER) + " and (m.matrix_raw ilike %s"
@@ -77,7 +77,7 @@ def _hit_branches(q: ParsedQuery) -> list[tuple[str, tuple]]:
         fuzzy.format(rank=RANK_TITLE)
         + f" and {TITLE_TSVECTOR} @@ plainto_tsquery('simple', catalogue_unaccent(%s)) limit %s",
         (q.text, MAX_HITS)))
-    if len(q.text) >= MIN_LIKE_LENGTH:
+    if _like_source(q.text):
         branches.append((
             fuzzy.format(rank=RANK_NAME) + " and m.id in (select mention_id from mention_person"
             " where name_as_credited ilike %s) limit %s",
@@ -196,9 +196,11 @@ def _page(conn, rows: list[dict], linked: bool, page: int, per_page: int) -> Pag
 
 def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
     """Persons whose name is similar to or contains the input, with public credits only."""
+    if not re.search(r"[^\W_]", q.text):
+        return ()  # no letter or digit: nothing to compare
     condition = "name %% %s"
     params: tuple = (q.text, q.text)
-    if len(q.text) >= MIN_LIKE_LENGTH:
+    if _like_source(q.text):
         condition += " or name ilike %s"
         params += (like_pattern(q.text),)
     rows = conn.execute(
