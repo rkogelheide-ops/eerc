@@ -1,0 +1,134 @@
+# Recording query layer: statements, anchor, public filter, redirects, couplings.
+
+from catalogue.matrix import normalize_matrix
+from catalogue.web.queries.common import like_pattern, page_number, resolve_id
+from catalogue.web.queries.recordings import get_recording, recording_by_matrix
+from tests.catalogue_web_data import add_statement, closed_source, load_fixtures, recording_of_dnb
+
+
+def new_recordings(conn, n):
+    ids = [conn.execute("insert into recording (matrix_key, family, number) values (%s, 'generic', %s)"
+                        " returning id", (f"test|{i}", str(i))).fetchone()["id"] for i in range(n)]
+    conn.commit()
+    return ids
+
+
+def test_fixture_recording_joins_slub_and_dnb(catalogue_db):
+    load_fixtures(catalogue_db)
+    rid = recording_of_dnb(catalogue_db, "380749696")
+    page = get_recording(catalogue_db, rid)
+    assert {s.source_code for s in page.statements} >= {"slub", "dnb"}
+    assert page.anchor.source_kind == "holding"
+    slub = next(s for s in page.statements if s.source_code == "slub")
+    assert slub.copies[0].rism_siglum == "D-Dl"
+    assert slub.copies[0].listen_url.startswith("https://www.deutsche-digitale-bibliothek.de/item/")
+    tauber = [c for s in page.statements for c in s.credits if c.person_name == "Tauber, Richard"]
+    assert tauber and tauber[0].category == "vocal"
+
+
+def test_anchor_prefers_manual_then_holding(catalogue_db):
+    add_statement(catalogue_db, source="discogs", external_id="1", link_status="candidate")
+    rid, _ = add_statement(catalogue_db, source="dnb", external_id="2")
+    assert get_recording(catalogue_db, rid).anchor.source_code == "dnb"
+    add_statement(catalogue_db, source="discogs", external_id="3", link_method="manual")
+    assert get_recording(catalogue_db, rid).anchor.external_id == "3"
+
+
+def test_page_properties(catalogue_db):
+    rid, _ = add_statement(catalogue_db, source="discogs", external_id="1", matrix_raw="Be 7123-2",
+                           link_status="candidate", year_from=1930)
+    add_statement(catalogue_db, source="dnb", external_id="2", year_from=1928)
+    page = get_recording(catalogue_db, rid)
+    assert page.status == "confirmed" and page.year_from == 1928
+    assert page.spellings == ("Be 7123-2",)
+    assert [s.source_code for s in page.preserved] == ["dnb"]
+    assert [s.source_code for s in page.documented] == ["discogs"]
+
+
+def test_unpublished_and_withdrawn_statements_hidden(catalogue_db):
+    rid, _ = add_statement(catalogue_db, external_id="a")
+    add_statement(catalogue_db, source=closed_source(catalogue_db), external_id="b")
+    add_statement(catalogue_db, external_id="c", withdrawn=True)
+    assert [s.external_id for s in get_recording(catalogue_db, rid).statements] == ["a"]
+
+
+def test_orphan_recording_has_no_statements(catalogue_db):
+    rid, _ = add_statement(catalogue_db, external_id="w", withdrawn=True)
+    page = get_recording(catalogue_db, rid)
+    assert page is not None and page.statements == () and page.status is None
+    assert page.anchor is None and page.year_from is None and page.spellings == ()
+
+
+def test_missing_recording_is_none(catalogue_db):
+    assert get_recording(catalogue_db, 999) is None
+
+
+def test_split_gives_see_also(catalogue_db):
+    a, _ = add_statement(catalogue_db, external_id="s1", recording_key="lindstrom|BE|1|")
+    b, _ = add_statement(catalogue_db, external_id="s2", recording_key="lindstrom|BE|2|")
+    catalogue_db.execute("insert into recording_split (from_id, to_id) values (%s, %s)", (a, b))
+    catalogue_db.commit()
+    assert get_recording(catalogue_db, a).see_also == (b,)
+    assert get_recording(catalogue_db, b).see_also == ()
+
+
+def test_coupling_from_same_record(catalogue_db):
+    a, _ = add_statement(catalogue_db, external_id="x", matrix_raw="Be 1", recording_key="lindstrom|BE|1|")
+    b, _ = add_statement(catalogue_db, external_id="x", matrix_raw="Be 2", recording_key="lindstrom|BE|2|")
+    couplings = get_recording(catalogue_db, a).couplings
+    assert [c.id for c in couplings] == [b]
+    assert (couplings[0].matrix_raw, couplings[0].label, couplings[0].title) == ("Be 2", "Odeon", "Vier Worte")
+
+
+def test_coupling_ignores_withdrawn_record(catalogue_db):
+    a, _ = add_statement(catalogue_db, external_id="x", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
+                         withdrawn=True)
+    add_statement(catalogue_db, external_id="x", matrix_raw="Be 2", recording_key="lindstrom|BE|2|",
+                  withdrawn=True)
+    assert get_recording(catalogue_db, a).couplings == ()
+
+
+def test_redirect_chain_resolves_to_last(catalogue_db):
+    r1, r2, r3 = new_recordings(catalogue_db, 3)
+    catalogue_db.execute("insert into recording_redirect (old_id, new_id) values (%s, %s), (%s, %s)",
+                         (r1, r2, r2, r3))
+    catalogue_db.commit()
+    assert resolve_id(catalogue_db, "recording_redirect", r1) == r3
+    assert resolve_id(catalogue_db, "recording_redirect", r3) == r3
+
+
+def test_redirect_cycle_gives_none(catalogue_db):
+    r1, r2 = new_recordings(catalogue_db, 2)
+    catalogue_db.execute("insert into recording_redirect (old_id, new_id) values (%s, %s), (%s, %s)",
+                         (r1, r2, r2, r1))
+    catalogue_db.commit()
+    assert resolve_id(catalogue_db, "recording_redirect", r1) is None
+
+
+def test_person_redirect(catalogue_db):
+    keep = catalogue_db.execute("insert into person (name) values ('A') returning id").fetchone()["id"]
+    catalogue_db.execute("insert into person_redirect (old_id, new_id) values (%s, %s)", (keep + 100, keep))
+    catalogue_db.commit()
+    assert resolve_id(catalogue_db, "person_redirect", keep + 100) == keep
+
+
+def test_recording_by_matrix(catalogue_db):
+    rid, _ = add_statement(catalogue_db, external_id="m", recording_key=normalize_matrix("Odeon", "xxB 8238").key)
+    assert recording_by_matrix(catalogue_db, "Odeon", "xxB 8238") == rid
+    assert recording_by_matrix(catalogue_db, "Odeon", "xxB 9999") is None
+
+
+def test_like_pattern_escapes():
+    assert like_pattern("50%_\\") == "%50\\%\\_\\\\%"
+
+
+def test_page_number():
+    assert [page_number(v) for v in (None, "", "x", "0", "-3", "2")] == [1, 1, 1, 1, 1, 2]
+
+
+def test_page_navigation():
+    from catalogue.web.model import Page
+    assert (Page((), 1, 50, 0).last_page, Page((), 1, 50, 0).has_next) == (1, False)
+    p = Page((), 2, 50, 101)
+    assert (p.last_page, p.has_previous, p.has_next) == (3, True, True)
+    assert Page((), 3, 50, 101).has_next is False

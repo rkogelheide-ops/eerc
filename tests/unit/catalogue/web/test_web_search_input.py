@@ -1,0 +1,93 @@
+# Search input: label, matrix keys and catalogue numbers recognised in one field.
+
+from catalogue.matrix import normalize_matrix
+from catalogue.web.search_input import (
+    LABEL_ALIASES, MAX_LENGTH, REPRESENTATIVE_LABELS, normalise_catalog, parse_query,
+)
+
+
+def test_label_and_catalogue_number():
+    q = parse_query("G&T 52034")
+    assert q.family == "gramophone" and q.rest == "52034" and q.number_like
+    assert normalize_matrix("G&T", "52034").key in q.matrix_keys and q.catalog_norm == "52034"
+
+
+def test_alias_gt():
+    assert parse_query("gt 2181h").family == "gramophone"
+
+
+def test_matrix_without_label_tries_all_families():
+    assert normalize_matrix("Fonotipia", "xPh 1855").key in parse_query("xPh 1855").matrix_keys
+
+
+def test_multiword_label():
+    assert parse_query("His Master's Voice 30-4557").family == "gramophone"
+
+
+def test_text_query():
+    q = parse_query("Vier Worte")
+    assert not q.number_like and q.matrix_keys == frozenset()
+
+
+def test_parse_query_limits_length():
+    assert len(parse_query("a" * 5000).text) == 200
+
+
+def test_blank():
+    assert parse_query("   ").text == "" and parse_query(None).text == ""
+
+
+def test_constants():
+    assert MAX_LENGTH == 200 and LABEL_ALIASES == {"gt": "G&T"}
+    assert REPRESENTATIVE_LABELS == ("fonotipia", "pathé", "odeon", "columbia", "gramophone", "decca", "Polydor")
+
+
+def test_whitespace_is_collapsed():
+    q = parse_query("  Odeon \t xxB   8238 ")
+    assert q.text == "Odeon xxB 8238" and q.label == "Odeon" and q.rest == "xxB 8238"
+    assert q.matrix_keys == frozenset({normalize_matrix("Odeon", "xxB 8238").key})
+
+
+def test_matrix_prefix_is_not_part_of_the_label():
+    q = parse_query("Columbia WAX 1234")
+    assert q.label == "Columbia" and q.rest == "WAX 1234"
+    q = parse_query("Pathé Frères 1234")
+    assert q.label == "Pathé Frères" and q.rest == "1234"
+
+
+def test_unknown_first_word_is_not_a_label():
+    q = parse_query("Be 7123")
+    assert q.label is None and q.family is None and q.rest == "Be 7123"
+
+
+def test_more_than_five_tokens_is_text():
+    assert not parse_query("1 2 3 4 5 6").number_like
+
+
+def test_short_catalogue_number_is_ignored():
+    assert parse_query("G&T 12").catalog_norm is None
+
+
+def test_normalise_catalog():
+    assert normalise_catalog("Od. O-2.181 A") == "odo2181a"
+
+
+def test_ordinary_words_do_not_extend_the_label():
+    q = parse_query("Odeon Orchester 1910")
+    assert q.label == "Odeon" and q.rest == "Orchester 1910"
+
+
+def test_label_words_extend_the_label():
+    q = parse_query("His Master's Voice 30-4557")
+    assert q.family == "gramophone" and q.rest == "30-4557"
+    q = parse_query("Odeon xxB 8238")
+    assert q.label == "Odeon" and q.rest == "xxB 8238"
+
+
+def test_no_substring_search_without_a_trigram():
+    from catalogue.web.queries.search import _hit_branches, _like_source
+    for text in ("%%%", "\\\\\\", "...", "a b", "1 2 3 4", "ab-cd"):
+        q = parse_query(text)
+        assert all("ilike" not in sql for sql, _params in _hit_branches(q)), text
+        assert _like_source(q.text) is None
+    assert any("ilike" in sql for sql, _params in _hit_branches(parse_query("Tauber")))

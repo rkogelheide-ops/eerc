@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "macros.html" import operator_value with context %}
+{% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p>{{ _("The target for this site is conformance with WCAG 2.2, level AA. It has not been audited by a third party.") }}</p>
+
+<h2>{{ _("Known gaps") }}</h2>
+<ul>
+  <li>{{ _("Titles, names and notes are shown as on the source record, in the language of the source; they are not translated and may lack a language attribute.") }}</li>
+  <li>{{ _("Linked audio and catalogue pages belong to other institutions and may not be accessible.") }}</li>
+  <li>{{ _("Wide tables are shown as stacked blocks on small screens; screen reader behaviour has not been tested with every combination.") }}</li>
+</ul>
+
+<h2>{{ _("Feedback") }}</h2>
+<p>{{ _("If you meet a barrier, please write to:") }}
+  {% call(email) operator_value(config.IMPRINT_EMAIL) %}<a href="mailto:{{ email }}">{{ email }}</a>{% endcall %}</p>
+{% endblock %}

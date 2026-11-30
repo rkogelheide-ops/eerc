@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "macros.html" import source_note with context %}
+{% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+
+<h2>{{ _("Sources") }}</h2>
+{% for s in sources %}
+<article class="card">
+  <div class="card__head">
+    <h3>{{ s.name }}</h3>
+    <ul class="facts">
+      <li><span class="fact__label">{{ _("Kind") }}</span> {% if s.kind == "holding" %}{{ _("library holdings") }}{% else %}{{ _("discography") }}{% endif %}</li>
+      <li><span class="fact__label">{{ _("Licence") }}</span> {{ s.licence }}</li>
+      {% if s.last_import %}<li><span class="fact__label">{{ _("Data as of") }}</span> {{ s.last_import | dateformat }}</li>{% endif %}
+    </ul>
+    {% if s.attribution %}
+    <p class="attribution">{{ s.attribution }}{% if s.last_import %}, {{ s.last_import | dateformat }}{% endif %}</p>
+    {% endif %}
+  </div>
+</article>
+{% endfor %}
+
+<h2>{{ _("Data of this platform") }}</h2>
+<p>{{ _("The links between sources, normalised matrix keys and person records compiled by this platform are published under") }}
+  <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>.
+  {{ _("Please attribute them to") }} <strong>{{ config.PLATFORM_NAME }}</strong>.</p>
+<p>{{ _("Statements taken from a source remain under that source's licence, listed above.") }}</p>
+
+<h2>{{ _("How to cite") }}</h2>
+<p>{{ _("Cite a recording or person by its permanent address, which does not depend on the language:") }}</p>
+<p><code>{{ config.PLATFORM_NAME }}, {{ url_for('views.recording_neutral', id=12345, _external=True) }}</code></p>
+{{ source_note(_("Based on what the sources record (library holdings and discographies), not on everything that was recorded.")) }}
+{% endblock %}
