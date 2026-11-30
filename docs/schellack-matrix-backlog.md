@@ -15,6 +15,50 @@ collisions** between recordings whose titles differ). Each rule in code cites it
 source in a comment. This is a separate task from the data model implementation;
 raising `normalizer_version` triggers re-normalisation (data model design section 8).
 
+**Evidence rule (from 2026-11-30):** literature says what a part *means*, the data
+say whether it *identifies* a recording. Before a rule goes in, and to settle open
+questions, run `D:\schellack-daten\scripts\matrix_evidence.py` (report:
+`D:\schellack-daten\reports\matrix_evidence.md`):
+- *rank*: unparsed values by scope and shape, with share of all unparsed. Work
+  from the top; research literature only for large patterns.
+- *variant test*: Discogs v2, same label + catalogue number + side, several
+  spellings (each distinct value once). A part that varies while the number stays
+  is take/stamper/pressing, not identity.
+- *title test*: merge two spellings of one number and compare titles with a
+  baseline of identical spellings (plus a negative control).
+
+Rules without literature are allowed when the tests are clear; the code comment
+says "empirical" and gives n, agreement, baseline, date and script. Where
+literature and data conflict, the rule is not adopted, the conflict is documented
+here and the value stays uncertain.
+
+## Evidence review 2026-11-30 (normalize_matrix v5)
+
+Unparsed values (v4): 354,927 of 1.42M. By scope: Gramophone 16.1 %, Columbia
+14.1 %, Decca 6.1 %, Lindström 5.8 %, Victor 4.7 %, RCA Victor 4.2 %, Capitol 3.4 %,
+Philips 3.3 %, Polydor 2.6 %, Brunswick 2.1 % (top 10 = 62 %). The shapes are
+fragmented: the 60 largest scope/shape patterns cover only 19.5 % of unparsed
+values. Largest single patterns: Gramophone `9-9` (`30-793`, 2.0 %), RCA Victor
+`9-9-A` (`11-9957-A`, 0.9 %), Columbia US `Ⓦ9 9-A-9` (`Ⓦ140984 1-D-17`, 0.8 %),
+Gramophone `A9-A-9` (`D5-VB-1034`, 0.7 %), Decca `A9A9A` (`WL5953T12A`, 0.7 %).
+
+| Item | Data | Literature | Decision |
+|---|---|---|---|
+| 2 DG "½" | Title test: 163 keys, agree 65.0 % (baseline 92.3 %). Same-title cases (Euryanthe, Regenlied) next to clearly different ones (`1554 ½ BM` Moldau vs `1554 BM` Zauberflöte). | Bauschke/Lotz: issued take; Lehmann League: second take. Both imply one matrix. | **Conflict → not adopted (v5).** "½" stays in the number, value uncertain. 6,306 DG values ok → uncertain. |
+| 7 Columbia US `1-D-17` | Rank: Columbia `Ⓦ9 9-A-9`, `9 9-A-9`, `9-A-9 9`, `9-A-9  9` together ≈ 6,000 values (1.7 % of unparsed). Not yet tested. | Matrix, take, mother letter, stamper (report). | **Next** by volume: parse matrix + take, test the rest with the variant test. |
+| 8 Stamper letters | Variant test: Gramophone suffix varies in 28 % of stable groups, mostly `''`/`T` (`AMP.3056` / `AMP.3056 T 1`, 735) and `''`/`IBTR` (99). | GRAMOPHLTD / BUCKINGHAM keys (report). | Open: title-test `T`, `IBTR`, `IP` before removing them from the key. |
+| 9 Lindström signs | — | Englund, LMF. | **Done (v4)** for £, Ⓛ, Ⓟ and W/P before x or Be/Bo; plain `L` (`L-CE`, 1,226) stays open. |
+| 10 Telefunken `-U`, Homocord dates | Telefunken `9 9` (`20 392`) 686 unparsed. | Report. | Open, small volume. |
+| 11 Take tokens | Variant test: the take varies on one pressing in 62 % (Columbia), 72 % (Gramophone), 30 % (Lindström), 99 % (Paramount) of stable groups; mostly missing vs `1`/`I`/`2`. Confirms: take is not identity. | Per family (report). | Design confirmed (take not in key). Lindström `-0`/`-00` done (v4); US Decca letter as take (v5, empirical). |
+| 12 New families | Decca UK done (v3). Decca outside UK: W missing 797 keys, 98.7 % (baseline 96.9 %); one trailing letter 5,793 keys, 99.3 % (baseline 97.6 %). | Stuart (UK); DAHR snippet only for US Decca. | **v5, empirical:** Decca `W`/`WL` → process W; outside the UK series one trailing letter = take. Values stay uncertain (meaning not researched). Victor/RCA (8.9 % of unparsed) next. |
+| 13 `xBe`/`Be` | Title test: 3,200 keys, 98.2 % (baseline 89.4 %). | LMF, GHT-O, Zwarg lists. | **Done (v4).** |
+| 14 HMV `OA`/`0A` | Title test: 452 keys, 96.7 % (baseline 93.1 %). | 0 = size digit (WIT, DAHR). | **Done (v5):** leading O before a letter → 0. |
+| 15 Columbia WAX/CAX | Title test: 46 keys, 58.7 %; control (W vs C, shifted numbers) 28.8 %. But W missing vs W present: 3,967 keys, 96.9 % (baseline 90.5 %); variant test `L`/`WL` ×65, `''`/`W` ×161. | W = Western Electric, C = Columbia's own process. | **Done (v5):** W → process attribute (`WL 2508` = `L 2508`); W vs C stay distinct. |
+| 16 Gramophone suffix letters | Not tested (acoustic lower-case suffixes rarely vary in Discogs groups). | Recordist + size codes. | Keep in key; no change. |
+
+Result v4 → v5 on all values: distinct keys 702,936 → 692,140; multi-source keys
+without a shared title word 4,347 → 4,333.
+
 **Done 2026-11-30 (commit 5e7bf4d, `NORMALIZER_VERSION = "2"`): items 1–6.** Effect on
 all 1.42M values: parsed by a researched rule 376,495 → 471,362; unparsed 496,178 →
 355,974; multi-source keys 48,657 → 61,288; share of multi-source keys without a
@@ -31,6 +75,26 @@ where Stuart states one. All other Decca values (US Decca `DLA`, plain numbers, 
 multi-source keys without a shared title word unchanged (4,338); among Decca keys
 found in several sources 129 of 2,422 (5.3 %) share no title word, all already
 present in v2. Open for Decca: US Decca series, German Decca, `DRX`.
+
+**Done 2026-11-30 (`NORMALIZER_VERSION = "4"`): item 13 and the Odeon part of items 9
+and 11.**
+- 13: the Odeon size code `x`/`xx`/`xxx` is no longer part of the key (`xBe 377` =
+  `Be 377`, `xxB` = `B`). Evidence: LMF (xBe 1–3994 continues as Be 3995), GHT-O, and
+  Zwarg's GHT lists, where no number of the A, B, Be, Bo or P series occurs with two
+  different x forms. Series letters stay distinct (`Be` ≠ `B`).
+- 9: process signs go into the new field `MatrixKey.process`, not the key: `£`, `£W`,
+  `Ⓛ` (= £), `Ⓟ` (= P), and the letters W/P only directly before a size `x` or the
+  Berlin series `Be`/`Bo`. Plain `L`, `Po`, `Wo`, `Pho`, `Lb` stay untouched (London,
+  Paris and other location series).
+- 11 (Lindström): take tokens `-0` (dubbing) and `-00` (montage) give no take number;
+  the token stays in `take_raw`.
+
+Effect: Lindström failures 21,663 → 20,616; distinct keys 705,675 → 702,936; 3,207
+keys now merge several prefix spellings, titles agree in 3,133, disagree in 55 (1.7 %:
+translations, swapped sides, and source errors; spot checks against Zwarg, e.g.
+`xxB 5779`, `xxB 5586`, `Be 8296`, all confirmed the merged reading). Multi-source keys
+without a shared title word 4,338 → 4,347. Still open in 9/11: the ambiguous `L` sign
+(`L-CE`, `L-E`), Vox and Telefunken take conventions, `-O/-OL/-OP` overdub suffixes.
 
 ## Local primary sources (added 2026-11-30)
 

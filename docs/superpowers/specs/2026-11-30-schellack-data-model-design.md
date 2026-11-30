@@ -63,7 +63,7 @@ The owner accepted A in the lean form described here.
 ## 5. Concepts
 
 - **Recording:** one matrix, i.e. one recorded disc side, identified by the
-  normalised matrix key (`lindstrom|XXB|8238|`). Takes are attributes of mentions,
+  normalised matrix key (`lindstrom|B|8238|`). Takes are attributes of mentions,
   not separate recordings (the key excludes the take).
 - **Mention:** what one source record says about one matrix: label as written,
   matrix as written, title as on the disc, catalogue number, date as written, and
@@ -129,7 +129,7 @@ create table source_record (
 -- A recording = one normalised matrix key. Public, permanent ID.
 create table recording (
   id           bigserial primary key,
-  matrix_key   text not null unique,          -- MatrixKey.key, e.g. 'lindstrom|XXB|8238|'
+  matrix_key   text not null unique,          -- MatrixKey.key, e.g. 'lindstrom|B|8238|'
   family       text not null,                 -- MatrixKey.family
   prefix       text not null default '',
   number       text not null,
