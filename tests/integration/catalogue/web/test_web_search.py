@@ -274,3 +274,19 @@ def test_search_view_survives_odd_arguments(web, catalogue_db):
     for text in ("%25%25%25", "%5C%5C%5C"):
         html = web.get("/en/search?q=" + text).get_data(as_text=True)
         assert "No results" in html
+
+
+def test_identified_persons_first_then_by_credits(catalogue_db):
+    # Persons with life dates or an authority ID are the unambiguous ones: they lead,
+    # then everyone by number of credits, whatever the name similarity.
+    plain = add_person(catalogue_db, "Hugo")
+    frey = add_person(catalogue_db, "Hugo Frey")
+    wolf = add_person(catalogue_db, "Wolf, Hugo", birth_text="1860-03-13", death_text="1903-02-22")
+    hoske = add_person(catalogue_db, "Hoske, Hugo", gnd="000000001")
+    credits = {plain: 5, frey: 3, wolf: 1, hoske: 2}
+    for pid, n in credits.items():
+        for i in range(n):
+            add_statement(catalogue_db, external_id=f"h{pid}-{i}", matrix_raw=f"Be {pid}{i}",
+                          recording_key=f"lindstrom|BE|{pid}0{i}|", credits=(("Hugo", None, pid),))
+    hits = search(catalogue_db, parse_query("Hugo"), SearchFilters()).persons
+    assert [h.id for h in hits] == [hoske, wolf, plain, frey]
