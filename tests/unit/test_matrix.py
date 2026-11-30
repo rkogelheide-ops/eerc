@@ -39,6 +39,9 @@ from schellack.matrix import MatrixKey, matrix_family, normalize_matrix
         ("Parlophon", "lindstrom"),
         ("Beka", "lindstrom"),
         ("Columbia Graphophone", "columbia"),
+        ("Decca", "decca"),
+        ("Decca. The Supreme Record", "decca"),
+        ("Rex (Decca)", "decca"),
         ("Homokord", "generic"),
         ("", "generic"),
         (None, "generic"),
@@ -379,6 +382,53 @@ def test_cataloguer_brackets_are_parsed_but_uncertain():
     assert key.uncertain is True
 
 
+# --- Decca (UK) --------------------------------------------------------------
+#
+# Philip Stuart, "Decca Classical 1929-2009", chapter "Matrix numbers",
+# lists the prefixes of Decca's UK 78rpm matrix series. Values from DNB and
+# Discogs, label "Decca". The size is set only where Stuart states it.
+
+@pytest.mark.parametrize(
+    "raw, prefix, number, take, size",
+    [
+        ("DR.5570", "DR", "5570", None, "25cm"),
+        ("AR 14217", "AR", "14217", None, "30cm"),
+        ("AR 10092-2", "AR", "10092", 2, "30cm"),
+        ("GB.4984", "GB", "4984", None, "25cm"),
+        ("MB.943", "MB", "943", None, "25cm"),
+        ("SAR 525", "SAR", "525", None, "30cm"),
+        ("TB 1708-2", "TB", "1708", 2, None),
+        ("DTB.3451", "DTB", "3451", None, None),
+        ("MRB 1268", "MRB", "1268", None, None),
+    ],
+)
+def test_decca_uk_series(raw, prefix, number, take, size):
+    key = normalize_matrix("Decca", raw)
+    assert (key.prefix, key.number, key.take, key.size_hint) == (prefix, number, take, size)
+    assert key.uncertain is False
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "DLA 3005",     # US Decca, Los Angeles: not covered by Stuart
+        "73299",        # plain number: US Decca or a catalogue number
+        "DRX.22898",    # not in Stuart's list of 78rpm series
+        "L 5215",
+    ],
+)
+def test_decca_values_outside_stuarts_series_stay_uncertain(raw):
+    key = normalize_matrix("Decca", raw)
+    assert key.family == "decca"
+    assert key.uncertain is True
+
+
+def test_decca_label_variants_share_a_key():
+    a = normalize_matrix("Decca", "DR 5570")
+    b = normalize_matrix("Decca. The Supreme Record", "DR.5570")
+    assert a.key == b.key
+
+
 def test_normalizer_version_is_exposed():
     from schellack.matrix import NORMALIZER_VERSION
-    assert NORMALIZER_VERSION == "2"
+    assert NORMALIZER_VERSION == "3"

@@ -23,6 +23,15 @@ are source errors that the linking title check turns into candidates). Measureme
 scripts: `D:\schellack-daten\scripts\measure_normalizer.py`, `check_new_rules.py`.
 Items 7–16 remain open.
 
+**Done 2026-11-30 (`NORMALIZER_VERSION = "3"`): Decca UK part of item 12.** New family
+`decca`; the UK 78rpm series from Stuart's *Decca Classical* (MA/MB … MRA/MRB, see
+`DECCA_SERIES` in `schellack/matrix.py`) are no longer uncertain and get a size hint
+where Stuart states one. All other Decca values (US Decca `DLA`, plain numbers, `W`,
+`L`, `DRX`, LP era) stay uncertain. Effect on all 1.42M values: ok 471,362 → 491,128;
+multi-source keys without a shared title word unchanged (4,338); among Decca keys
+found in several sources 129 of 2,422 (5.3 %) share no title word, all already
+present in v2. Open for Decca: US Decca series, German Decca, `DRX`.
+
 ## Local primary sources (added 2026-11-30)
 
 Copies under `D:\schellack-daten\literatur\` (not in the repo; several are
