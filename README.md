@@ -284,11 +284,13 @@ $env:CATALOGUE_DATABASE_URL = "postgresql://favorites_user:dev-password@localhos
 .venv\Scripts\python -m catalogue.importers dnb D:/catalogue-data --complete
 .venv\Scripts\python -m catalogue.importers bnf D:/catalogue-data --complete
 .venv\Scripts\python -m catalogue.importers discogs D:/catalogue-data --complete
-.venv\Scripts\python -m catalogue.wikidata D:/catalogue-data/wikidata
+.venv\Scripts\python -c "from catalogue.db import connect; from catalogue.persons import create_persons_from_hints, resolve_credits; c = connect(); print(create_persons_from_hints(c), resolve_credits(c))"
+.venv\Scripts\python -m catalogue.wikidata D:/catalogue-data/wikidata_cache
 ```
 
 - `catalogue.db.migrate` creates the database if it is missing and applies the SQL files in `catalogue/db/migrations/` (only those not applied yet).
-- Each import reads one source from the data folder, matches matrix numbers, links the recordings and creates the persons. `--complete` means the harvest of that source has finished, so records missing from it are withdrawn; leave it out for a partial run.
+- Each import reads one source from the data folder, matches matrix numbers and links the recordings. `--complete` means the harvest of that source has finished, so records missing from it are withdrawn; leave it out for a partial run.
+- The `python -c` line creates the persons from the identifiers found in the imported records and links the credits to them (there is no command-line module for this yet); run it after the imports.
 - `catalogue.wikidata` adds authority IDs and life dates to the persons. It queries Wikidata and caches the answers in the given folder (any writable folder), so a re-run does not query again.
 - After a change to the matrix normalisation, `python -m catalogue.renormalize` recomputes the matrix keys and links.
 
