@@ -30,14 +30,14 @@ def test_switch_rejects_protocol_relative_next(client):
 
 
 def test_security_headers(client):
-    h = client.get("/en/").headers
+    h = client.get("/en/imprint").headers
     assert "default-src 'self'" in h["Content-Security-Policy"]
     assert h["X-Content-Type-Options"] == "nosniff"
 
 
 def test_html_lang_follows_language(client):
-    assert '<html lang="en"' in client.get("/en/").get_data(as_text=True)
-    assert '<html lang="de"' in client.get("/de/").get_data(as_text=True)
+    assert '<html lang="en"' in client.get("/en/imprint").get_data(as_text=True)
+    assert '<html lang="de"' in client.get("/de/imprint").get_data(as_text=True)
 
 
 def test_production_requires_identity(monkeypatch):

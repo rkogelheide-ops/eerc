@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "macros.html" import operator_value, draft_marker with context %}
+{% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+{{ draft_marker() }}
+
+<h2>{{ _("Controller") }}</h2>
+<p>{{ operator_value(config.IMPRINT_NAME) }}, <a href="{{ url_for('views.imprint') }}">{{ _("Imprint") }}</a></p>
+
+<h2>{{ _("What this site does not do") }}</h2>
+<ul>
+  <li>{{ _("No analytics and no tracking.") }}</li>
+  <li>{{ _("No third-party resources: fonts, scripts and images come from this site only.") }}</li>
+  <li>{{ _("Audio is only linked. Following a link to a library or archive leaves this site; their privacy policies apply there.") }}</li>
+</ul>
+
+<h2>{{ _("Cookie") }}</h2>
+<p>{{ _("This site sets one cookie, \"lang\", which remembers the language you chose. It is strictly necessary for that function, lasts one year and holds no personal data. No consent banner is needed.") }}</p>
+
+<h2>{{ _("Server logs") }}</h2>
+<p>{{ _("The server logs technical data of each request (time, requested address, status, browser type, shortened or full IP address) to run and secure the site. Logs are kept for a short time and then deleted.") }}</p>
+
+<h2>{{ _("Processor") }}</h2>
+<p>{{ _("The site is hosted on Microsoft Azure in a region of the European Union. Microsoft acts as processor on our behalf.") }}</p>
+
+<h2>{{ _("Your rights") }}</h2>
+<p>{{ _("You have the right of access, rectification, erasure, restriction, objection and complaint to a supervisory authority. Contact:") }}
+  {% call(email) operator_value(config.IMPRINT_EMAIL) %}<a href="mailto:{{ email }}">{{ email }}</a>{% endcall %}</p>
+{% endblock %}

@@ -1,6 +1,7 @@
 """Read-only data objects the query layer hands to the views."""
 
 from dataclasses import dataclass
+from datetime import date
 
 from catalogue.web.search_input import ParsedQuery
 
@@ -216,3 +217,17 @@ class SearchResults:
     recordings: Page
     entries: Page
     truncated: bool = False
+
+
+@dataclass(frozen=True)
+class SourceInfo:
+    """A publishable source with its licence and what it contributes."""
+
+    code: str
+    name: str
+    kind: str                    # 'holding' or 'discography'
+    licence: str
+    attribution: str | None
+    last_import: date | None     # day the latest successful import run finished
+    n_statements: int            # public statements of this source
+    n_digitised: int             # public copies marked digitised

@@ -20,6 +20,7 @@ from catalogue.web.queries.recordings import (
     get_recording, has_public_statement, person_authorities, recording_by_matrix,
 )
 from catalogue.web.queries.search import search as run_search
+from catalogue.web.queries.sources import catalogue_counts, list_sources
 from catalogue.web.roles import PERFORMING, category_label
 from catalogue.web.search_input import LABEL_ALIASES, parse_query
 
@@ -92,7 +93,8 @@ def root():
 
 @bp.route("/<lang>/")
 def start():
-    return render_template("start.html")
+    conn = get_db()
+    return render_template("start.html", sources=list_sources(conn), counts=catalogue_counts(conn))
 
 
 def _year(value: str | None) -> int | None:
@@ -137,26 +139,24 @@ def matrix_neutral(label, matrix):
     return redirect(url_for("views.search", lang=lang, q=f"{label} {matrix}"), 302)
 
 
-# Placeholder pages so that the layout can link to them; a later task replaces
-# the sources view, and the legal pages get their text.
 @bp.route("/<lang>/sources")
 def sources():
-    return render_template("placeholder.html", title=_("Sources and licence"))
+    return render_template("sources.html", sources=list_sources(get_db()), title=_("Sources and licence"))
 
 
 @bp.route("/<lang>/imprint")
 def imprint():
-    return render_template("placeholder.html", title=_("Imprint"))
+    return render_template("legal/imprint.html", title=_("Imprint"))
 
 
 @bp.route("/<lang>/privacy")
 def privacy():
-    return render_template("placeholder.html", title=_("Privacy"))
+    return render_template("legal/privacy.html", title=_("Privacy"))
 
 
 @bp.route("/<lang>/accessibility")
 def accessibility():
-    return render_template("placeholder.html", title=_("Accessibility"))
+    return render_template("legal/accessibility.html", title=_("Accessibility"))
 
 
 @bp.route("/recording/<int:id>")

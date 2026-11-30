@@ -54,9 +54,6 @@ def create_app(config: dict | None = None) -> Flask:
 
     if app.config["APP_ENV"] == "development":
         app.config["PLATFORM_NAME"] = app.config["PLATFORM_NAME"] or "EERC"
-        app.config["IMPRINT_NAME"] = app.config["IMPRINT_NAME"] or "Example Operator"
-        app.config["IMPRINT_ADDRESS"] = app.config["IMPRINT_ADDRESS"] or "Example Street 1, 00000 Example City"
-        app.config["IMPRINT_EMAIL"] = app.config["IMPRINT_EMAIL"] or "contact@example.invalid"
 
     if app.config["APP_ENV"] == "production":
         missing = [v for v in IDENTITY_VARS if not app.config.get(v)]
@@ -65,6 +62,9 @@ def create_app(config: dict | None = None) -> Flask:
                 "Missing configuration for production: " + ", ".join(missing)
             )
 
+    from catalogue.web.queries.sources import clear_cache
+
+    clear_cache()  # tests create a fresh app per test
     app.json.compact = False  # readable JSON-LD, e.g. "@type": "MusicRecording"
     Babel(app, locale_selector=_select_locale)
     app.teardown_appcontext(_close_db)

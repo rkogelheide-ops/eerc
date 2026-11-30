@@ -121,3 +121,14 @@
   </p>
 </article>
 {%- endmacro %}
+
+{% macro operator_value(value) -%}
+{#- Imprint data comes from the configuration; while unset, a visible placeholder stands in. -#}
+{%- if value -%}{{ caller(value) if caller else value }}{%- else -%}
+<span class="placeholder">{{ _("[to be filled before going live]") }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro draft_marker() -%}
+<p class="draft-marker" role="note">{{ _("draft, legal review pending") }}</p>
+{%- endmacro %}
