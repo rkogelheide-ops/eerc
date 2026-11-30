@@ -104,7 +104,7 @@ def test_wildcards_match_literally(catalogue_db):
     add_statement(catalogue_db, external_id="w1", title="Vier Worte", catalog_no="O 1",
                   credits=(("Tauber", None, None),))
     add_person(catalogue_db, "Tauber, Richard")
-    for text in ("%", "_", "\\", "%%", "a%", "1_"):
+    for text in ("%", "_", "\\", "%%", "a%", "1_", "%%%", "\\\\\\", "...", "a b"):
         results = _search(catalogue_db, text)
         assert results.recordings.total == 0 and results.entries.total == 0, text
 
@@ -211,3 +211,20 @@ def test_matrix_shortcut_unknown_goes_to_search(web, catalogue_db):
     response = web.get("/matrix/odeon/xxB%209999", headers={"Accept-Language": "en"})
     assert response.status_code == 302
     assert response.headers["Location"].endswith("/en/search?q=odeon+xxB+9999")
+
+
+def test_matrix_shortcut_hides_closed_recordings(web, catalogue_db):
+    closed = closed_source(catalogue_db)
+    add_statement(catalogue_db, source=closed, external_id="m3", matrix_raw="xxB 8238", recording_key=ODEON_KEY)
+    response = web.get("/matrix/odeon/xxB%208238", headers={"Accept-Language": "en"})
+    assert response.status_code == 302 and "/en/search?q=" in response.headers["Location"]
+
+
+def test_search_view_survives_odd_arguments(web, catalogue_db):
+    load_fixtures(catalogue_db)
+    for query in ("q=Tauber&page=999", "q=Tauber&page=-1", "q=Tauber&page=" + "9" * 5000,
+                  "q=" + "a" * 5000, "q=Tauber&endpoint=1", "q=Tauber&_external=1"):
+        assert web.get("/en/search?" + query).status_code == 200, query[:40]
+    for text in ("%25%25%25", "%5C%5C%5C"):
+        html = web.get("/en/search?q=" + text).get_data(as_text=True)
+        assert "No results" in html

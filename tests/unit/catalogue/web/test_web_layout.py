@@ -58,3 +58,9 @@ def test_alternates_keep_the_query_string(client):
 def test_alternates_ignore_url_for_options_in_the_query(client):
     html = client.get("/de/sources?_external=1&_anchor=x&_scheme=javascript").get_data(as_text=True)
     assert 'hreflang="en" href="/en/sources"' in html
+
+
+def test_query_argument_named_endpoint_is_ignored(client):
+    response = client.get("/en/?endpoint=x&lang=de")
+    assert response.status_code == 200
+    assert 'hreflang="de" href="/de/"' in response.get_data(as_text=True)

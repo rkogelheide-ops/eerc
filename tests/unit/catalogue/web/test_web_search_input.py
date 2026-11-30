@@ -70,3 +70,24 @@ def test_short_catalogue_number_is_ignored():
 
 def test_normalise_catalog():
     assert normalise_catalog("Od. O-2.181 A") == "odo2181a"
+
+
+def test_ordinary_words_do_not_extend_the_label():
+    q = parse_query("Odeon Orchester 1910")
+    assert q.label == "Odeon" and q.rest == "Orchester 1910"
+
+
+def test_label_words_extend_the_label():
+    q = parse_query("His Master's Voice 30-4557")
+    assert q.family == "gramophone" and q.rest == "30-4557"
+    q = parse_query("Odeon xxB 8238")
+    assert q.label == "Odeon" and q.rest == "xxB 8238"
+
+
+def test_no_substring_search_without_a_trigram():
+    from catalogue.web.queries.search import _hit_branches, _like_source
+    for text in ("%%%", "\\\\\\", "...", "a b", "1 2 3 4", "ab-cd"):
+        q = parse_query(text)
+        assert all("ilike" not in sql for sql, _params in _hit_branches(q)), text
+        assert _like_source(q.text) is None
+    assert any("ilike" in sql for sql, _params in _hit_branches(parse_query("Tauber")))

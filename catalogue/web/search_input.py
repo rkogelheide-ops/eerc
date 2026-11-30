@@ -35,20 +35,26 @@ def normalise_catalog(text: str) -> str:
     return re.sub(r"[^0-9a-z]", "", text.casefold())
 
 
+# Words that may continue a label name after a known label ("His Master's Voice",
+# "Pathé Frères"): the words of catalogue.matrix.FAMILIES plus a few common ones.
+LABEL_WORDS = frozenset(
+    {w for _family, words in FAMILIES for word in words for w in word.split()}
+    | {"voice", "master's", "master’s", "frères", "freres", "records", "record"})
+
+
 def _label_word(token: str) -> bool:
-    """A word that can continue a label name ("Voice", "Frères"), unlike a matrix
-    prefix ("xxB", "WAX", "Cc"): letters only, at least four, not all upper case."""
-    letters = token.replace("'", "").replace("’", "")
-    return len(letters) >= 4 and letters.isalpha() and not letters.isupper()
+    """A word that can continue a label name, unlike a matrix prefix ("xxB") or an
+    ordinary word ("Orchester")."""
+    return token.casefold() in LABEL_WORDS
 
 
 def _label_prefix(tokens: list[str]) -> tuple[str | None, int]:
     """The label at the start of the input (aliases resolved) and its number of tokens.
 
     The label is made of 1-3 digit-free tokens and at least one token must remain.
-    The shortest known label prefix is taken and extended by following label words
-    while it stays a known label, so that "His Master's Voice" is one label but the
-    matrix prefix in "Odeon xxB 8238" is not part of it.
+    The shortest known label prefix is taken and extended by following LABEL_WORDS
+    while it stays a known label, so that "His Master's Voice" is one label but neither
+    the matrix prefix in "Odeon xxB 8238" nor "Orchester" in "Odeon Orchester 1910" is.
     """
     limit = min(MAX_LABEL_TOKENS, len(tokens) - 1)
 

@@ -16,7 +16,9 @@ from catalogue.web.model import SearchFilters
 from catalogue.web.queries.common import page_number, resolve_id
 from catalogue.web.queries.entries import get_entry
 from catalogue.web.queries.persons import get_person
-from catalogue.web.queries.recordings import get_recording, person_authorities, recording_by_matrix
+from catalogue.web.queries.recordings import (
+    get_recording, has_public_statement, person_authorities, recording_by_matrix,
+)
 from catalogue.web.queries.search import search as run_search
 from catalogue.web.roles import PERFORMING, category_label
 from catalogue.web.search_input import LABEL_ALIASES, parse_query
@@ -51,14 +53,18 @@ def _add_language(endpoint, values):
         values["lang"] = g.lang
 
 
+# Query arguments the pages understand; only these are carried into rebuilt URLs
+# (others could clash with url_for's own arguments: endpoint, lang, _external, ...).
+QUERY_ARGS = ("q", "label", "from", "to", "listen", "confirmed", "page")
+
+
 def _query_args(flat: bool) -> dict:
-    # Names starting with "_" would be url_for options (_external, _scheme, _anchor).
-    return {k: v for k, v in request.args.to_dict(flat=flat).items() if not k.startswith("_")}
+    return {k: v for k, v in request.args.to_dict(flat=flat).items() if k in QUERY_ARGS}
 
 
 @bp.app_template_global()
 def query_args() -> dict[str, str]:
-    """The request's query arguments (first value each) that are safe to pass to url_for."""
+    """The request's known query arguments (first value each), safe to pass to url_for."""
     return _query_args(flat=True)
 
 
@@ -124,8 +130,9 @@ def matrix_neutral(label, matrix):
     )
     label = label.replace("-", " ")
     label = LABEL_ALIASES.get(label.casefold(), label)
-    recording_id = recording_by_matrix(get_db(), label, matrix)
-    if recording_id is not None:
+    conn = get_db()
+    recording_id = recording_by_matrix(conn, label, matrix)
+    if recording_id is not None and has_public_statement(conn, recording_id):
         return redirect(url_for("views.recording", lang=lang, id=recording_id), 302)
     return redirect(url_for("views.search", lang=lang, q=f"{label} {matrix}"), 302)
 

@@ -88,6 +88,14 @@ def recording_by_matrix(conn, label: str, matrix: str) -> int | None:
     return resolve_id(conn, "recording_redirect", row["id"])
 
 
+def has_public_statement(conn, recording_id: int) -> bool:
+    """Whether any public statement is linked to the recording."""
+    return conn.execute(
+        "select exists (select 1 from mention m join source_record r on r.id = m.source_record_id"
+        f" join source s on s.id = r.source_id where {PUBLIC_SQL} and m.recording_id = %s) found",
+        (recording_id,)).fetchone()["found"]
+
+
 AUTHORITY_URLS = (
     ("GND", "gnd", "https://d-nb.info/gnd/{}"),
     ("Wikidata", "wikidata", "https://www.wikidata.org/wiki/{}"),
