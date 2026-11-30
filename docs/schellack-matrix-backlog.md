@@ -15,7 +15,15 @@ collisions** between recordings whose titles differ). Each rule in code cites it
 source in a comment. This is a separate task from the data model implementation;
 raising `normalizer_version` triggers re-normalisation (data model design section 8).
 
-## Bugs in the current code
+**Done 2026-11-30 (commit 5e7bf4d, `NORMALIZER_VERSION = "2"`): items 1–6.** Effect on
+all 1.42M values: parsed by a researched rule 376,495 → 471,362; unparsed 496,178 →
+355,974; multi-source keys 48,657 → 61,288; share of multi-source keys without a
+shared title word 8.1 % → 7.1 % (manual sample: most are translations or typos, a few
+are source errors that the linking title check turns into candidates). Measurement
+scripts: `D:\schellack-daten\scripts\measure_normalizer.py`, `check_new_rules.py`.
+Items 7–16 remain open.
+
+## Bugs in the current code (fixed in v2)
 
 1. **Deutsche Grammophon after 1917 is mapped to the Gramophone family.**
    `matrix_family` matches "grammophon"; DG separated from the Gramophone Company
