@@ -1,60 +1,68 @@
-# Handoff: shellac catalogue (state 2026-11-29 evening)
+# Handoff: shellac catalogue (state 2026-11-30 midday)
 
-Read first: `docs/BRIEFING_schellack-katalog.md` (goal, principles, data model draft)
-and `docs/schellack-phase0-report.md` (all measurements so far).
+## Next step for a fresh session
+
+Write the implementation plan for the **approved data model design**
+`docs/superpowers/specs/2026-11-30-schellack-data-model-design.md` (approved by the
+owner 2026-11-30, commit d06a868), using the superpowers `writing-plans` skill.
+Scope (section 12 of the design): schema, migration runner, four importers, linking,
+tests; then the full import of all harvested data, the Wikidata authority lookup and
+a performance check. The frontend implementation plan waits for this.
+
+Read, in this order:
+1. `docs/superpowers/specs/2026-11-30-schellack-data-model-design.md` (what to build)
+2. `docs/superpowers/specs/2026-11-29-schellack-frontend-design.md` section 6–7 (what the frontend needs, code layout `schellack/web/`, own database and compose service)
+3. `docs/BRIEFING_schellack-katalog.md` (goal, principles 1–6)
+4. `docs/schellack-phase0-report.md` (sources and measurements)
+5. Existing code: `schellack/matrix.py` + `tests/unit/test_matrix.py`; repo patterns in `database.py`, `compose.yaml`, `tests/helpers.py` (`_test` database guard), `Dockerfile`
 
 ## Goal in one line
 
 A website where you enter a shellac recording (label + matrix number, title, person)
-and see everything the open sources know about it, with links to listen. Value comes
-from linking scattered sources, not from own cataloguing.
+and see everything the open sources know about it, where a copy survives and where it
+can be heard. Value comes from linking scattered sources, not from own cataloguing.
 
 ## State
 
-- Branch `feature/schellack-katalog` in this repo (not committed yet). Own repo to be
-  decided before the website goes live.
-- `schellack/matrix.py`: `normalize_matrix(label, raw)` splits matrix numbers into
-  prefix/number/suffix/take and builds a matching key. 103 unit tests in
-  `tests/unit/test_matrix.py`. Three bugs were found by running it on real data.
-- Preview page (private artifact, hand-picked examples, shows the intended detail page):
-  https://claude.ai/artifact/GDeYtbGfeHRBxzVhFKN6Eh
+- Branch `feature/schellack-katalog` (committed: 82159a8 feasibility + matrix,
+  638bbdb frontend design, d06a868 data model design). Not pushed yet.
+- `schellack/matrix.py`: `normalize_matrix(label, raw)`, 103 unit tests.
+- Preview page (private artifact): https://claude.ai/artifact/GDeYtbGfeHRBxzVhFKN6Eh
+- Owner decisions: all shellac, no period cut; candidates shown marked; review view
+  waits for Keycloak; start small, model grows with the frontend.
+- Comments in `schellack/` are normal professional comments, not teaching style.
 
-## Sources (all metadata CC0 or open licence; audio only linked, never copied)
+## Sources (complete harvests, 2026-11-29/30)
 
-| Source | Size | Matrix | Persons | Audio |
+| Source | Records | Matrix | Persons | Copies / audio |
 |---|---|---|---|---|
-| SLUB via DDB API v2 | ~14,100 discs | ~95 % | GND IDs in full records | 100 % (MP3 via DDB) |
-| DNB SRU | ~100,000 originals (estimate) | ~90 % | free text only | ~4,400 digitised |
-| BnF SRU | ~87,000 discs | 35 % | BnF authority + ISNI | ~17 % via Gallica |
-| Discogs dump (CC0) | 481,000 shellac releases | 67 % | Discogs artist IDs | none |
+| SLUB via DDB API v2 | 14,118 | ~95 % | GND IDs in full records (3,159 persons) | all digitised (DDB item page) |
+| DNB SRU | 327,766 (323,392 music recordings, 292,122 with matrix; 4,371 reproduction records) | ~90 % | free text only | ~4,400 digitised (access to check) |
+| BnF SRU | 86,876 | 35 % | BnF authority IDs, 8,637 with ISNI | ~17 % via Gallica |
+| Discogs dump Nov 2026 (CC0) | 481,014 shellac releases | 67 % | Discogs artist IDs (in v2 extract) | none (documentation only) |
 
-Overlap is small between libraries (SLUB/DNB 2–3 %, SLUB/BnF ~0 %); Discogs is the
-bridge between them (9.6 % of SLUB keys, ~24 % of DNB and ~14 % of BnF sample keys
-also occur at Discogs). Discogs matrix values are messy (run-out text): 408k values
-not yet parsed. A title check is needed as second signal; ~3 of 23 sampled
-matrix matches were wrong. Authority data: Wikidata maps GND ↔ ISNI ↔ VIAF ↔ MusicBrainz ↔
-Discogs (tested with Richard Tauber, GND 118620967 → Q78632).
+Authority coverage via Wikidata (measured): SLUB GND 92.5 % of persons / 97.9 % of
+credits; BnF ISNI 74 % / 84 %. Details in design section 9.
 
-## Data on disk
+Matrix normalisation: 1.42M matrix values in total; only 27 % parse with a researched
+rule today. Shape analysis per label: `D:\schellack-daten\matrix_patterns_report.md`.
+Literature research on matrix numbering per label (≈70 sources, rules with citations,
+parser implications): `D:\schellack-daten\reports\Matrizennummern Schellack nach Label.md`.
+Improving `normalize_matrix` with that research is a separate later task, not part of
+the data model plan.
 
-`D:\schellack-daten\` (re-downloadable, not in Git):
+## Data on disk (not in Git)
+
+`D:\schellack-daten\`:
 - `slub_index.json` (search index), `slub_persons.jsonl` (persons + GND per item)
-- `dnb_records.jsonl`, `bnf_records.jsonl` (MARC/UNIMARC fields as JSON)
-- `discogs_shellac.jsonl` (481k shellac releases from the November 2026 dump)
+- `dnb_records_full.jsonl` (complete, harvested in label partitions; de-duplicate by
+  IDN). `dnb_records.jsonl` is a truncated first attempt and must not be used.
+- `bnf_records.jsonl` (complete)
+- `discogs_shellac.jsonl` (first extract, names only, do not import)
+- `discogs_shellac_v2.jsonl` (re-extract with artist/label IDs, identifier
+  descriptions, tracks; was still being written by the first session at handoff,
+  complete when the file ends with ~481k lines and the job reported "done")
+- `raw/discogs_20261101_releases.xml.gz` (10.6 GB dump, local copy)
+- `scripts/` (harvest and analysis scripts; to be moved into `schellack/harvest/`)
 
-Harvests were running in the first session at handoff time; do not start them again.
-
-## Frontend: what is known so far
-
-- Briefing phase 4: search by label + matrix, catalogue number, person, title; detail
-  page per recording with all statements and their source, all listenable copies as
-  links, authority IDs; server-side rendered and indexable (schema.org `MusicRecording`).
-- Stack of this repo: Flask, psycopg (no ORM), plain HTML/CSS/JS, PostgreSQL, Azure
-  Container Apps (staging/prod). Keycloak planned, not needed for a public catalogue.
-- The preview page shows the intended detail layout: one card per recording, one row
-  per source with label, matrix as written, what the source adds, and a listen or
-  catalogue link. Uncertain matches are labelled "Kandidat"; a review view is needed
-  to confirm or reject them (briefing section 8).
-- Open questions for the frontend: start page and search UX, how to show uncertain
-  matches publicly (hide or mark), person pages, URL scheme for recordings, language
-  (German UI first?), review view for the user only.
+Do not start harvests again; all source data is on disk.
