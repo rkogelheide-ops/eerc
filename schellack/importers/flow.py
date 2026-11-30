@@ -66,9 +66,15 @@ def _recordings_of(conn, record_ids: list[int]) -> set[int]:
 
 
 def _merge_equal_keys(pending: list[_Pending]) -> list[_Pending]:
-    """Within one record, mentions with the same parsed key become one (later raws -> variants)."""
-    out, by_key = [], {}
+    """Within one record, mentions with the same parsed key become one (later raws -> variants).
+
+    A raw value repeated in one record (e.g. twice in DNB 028) is kept once.
+    """
+    out, by_key, raws = [], {}, set()
     for p in pending:
+        if p.data.matrix_raw in raws:
+            continue
+        raws.add(p.data.matrix_raw)
         if p.key.number:
             first = by_key.get(p.key.key)
             if first is not None:
@@ -202,7 +208,9 @@ def run_import(conn, importer, records: Iterable[SourceRecord], complete: bool,
         seen: set[str] = set()
         affected: set[int] = set()
         for batch in _batches(records, batch_size):
-            affected |= _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats)
+            # Link in the batch's own transaction, so a later failure leaves
+            # every committed batch fully linked.
+            relink_recordings(conn, _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats))
             conn.commit()
         if complete:
             gone = [r["id"] for r in conn.execute(
