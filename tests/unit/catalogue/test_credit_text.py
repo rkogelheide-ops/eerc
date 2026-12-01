@@ -1,9 +1,11 @@
 # Parsing DNB credit lines (245 $c, 500 $a) into names and roles.
 
 import json
+import re
 
 import pytest
 
+from catalogue.importers import credit_text
 from catalogue.importers.credit_text import parse_note, parse_responsibility, split_authors
 from catalogue.roles import CATEGORIES, TERMS
 from tests.catalogue_helpers import FIXTURES
@@ -114,3 +116,105 @@ def test_no_credit_without_letters(text):
 
 def test_place_after_unnamed_orchestra_is_no_person():
     assert parse_note("Orchester, Berlin") == []
+
+
+# ---------------------------------------------------------------- review fixes
+
+@pytest.mark.parametrize("text,expected", [
+    ("Barrientos, Gordon, Hackett, Stracciari",
+     [("Barrientos", "performer", None), ("Gordon", "performer", None), ("Hackett", "performer", None),
+      ("Stracciari", "performer", None)]),
+    ("Cortot (Klavier), Thibaud (Violine), Cortet (Flöte)",
+     [("Cortot", "instrumental", "piano"), ("Thibaud", "instrumental", "violin"),
+      ("Cortet", "instrumental", "flute")]),
+    ("Knud Pheiffer med Bruno Henriksens Rytme-Ensemble",
+     [("Knud Pheiffer", "performer", None), ("Bruno Henriksens Rytme-Ensemble", "ensemble", None)]),
+    ("Pippo Barzizza e la sua orchestra", [("Pippo Barzizza", "performer", None)]),
+    ("Exécuté par le New Yorker Band", [("New Yorker Band", "ensemble", None)]),
+    ("Frieda Hempel und Herm. Jadlowker mit Orchesterbegleitung",
+     [("Frieda Hempel", "performer", None), ("Herm. Jadlowker", "performer", None)]),
+    ("Capt. Glenn Miller and the 418 th AAF Band", None),
+    ("Bayr. Oberlandler-Orchester Alois Kneitlinger mit Chorgesang",
+     [("Bayr. Oberlandler-Orchester Alois Kneitlinger", "ensemble", None)]),
+    ("Interprété par Mr. Ch. Friant, Ténor de l'Opéra-Comique", [("Ch. Friant", "vocal", "tenor")]),
+    ("Jos. Alex mit seinen Solisten mit Gesang", [("Jos. Alex", "performer", None)]),
+    ("In Spanish with orch.", []), ("In Russian with orch.", []), ("In Latin with strin quintet & organ", []),
+    ("Tenor in Danish with piano", []), ("German. Cither", []), ("Novelty and xylophone", []),
+    ("Orchestral", []), ("Swing", []),
+    ("Richard Tauber. Acomp. Orq. Direc. Mtro. Franz Lehar",
+     [("Richard Tauber", "performer", None), ("Franz Lehar", "conductor", "conductor")]),
+    ("Elisabeth Rethberg - sop. & Ezio Pinza - bass",
+     [("Elisabeth Rethberg", "vocal", "soprano"), ("Ezio Pinza", "vocal", "bass")]),
+    ("Par Richard Tauber, ténor. Accompagnement d'orchestre", [("Richard Tauber", "vocal", "tenor")]),
+    ("Horst Schimmelpfennig, Wurlitzer Orgel", [("Horst Schimmelpfennig", "instrumental", "organ")]),
+    ("Gespielt von Arnold Müller", [("Arnold Müller", "performer", None)]),
+    ("Gespielt vom Anker-Orchester", [("Anker-Orchester", "ensemble", None)]),
+    ("Hans Albers mit Orchesterbegleitung. Leitg.: Theo Mackeben",
+     [("Hans Albers", "performer", None), ("Theo Mackeben", "conductor", "conductor")]),
+    ("Das Winterthurer Streichquartett: Peter Rybar, Clemens Dahinden",
+     [("Das Winterthurer Streichquartett", "ensemble", None), ("Peter Rybar", "performer", None),
+      ("Clemens Dahinden", "performer", None)]),
+])
+def test_review_note_cases(text, expected):
+    credits = parse_note(text)
+    if expected is None:  # not split at "Capt.": the name stays whole, in one credit or the other
+        assert any("Glenn Miller" in c.name_as_credited for c in credits)
+        assert not any(c.name_as_credited in ("Capt", "Capt.") for c in credits)
+        return
+    assert parsed(credits) == expected
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Musik: Rob. Stolz. Text: Rob. Gilbert - A. Robinson",
+     [("Rob. Stolz", "composer", "composer"), ("Rob. Gilbert", "lyricist", "lyricist"),
+      ("A. Robinson", "author", None)]),
+    ("av Sten Axelson, Paddock", [("Sten Axelson", "author", None), ("Paddock", "author", None)]),
+    ("C. Krebs - arrangiert von Schmidt, Köln",
+     [("C. Krebs", "author", None), ("Schmidt", "arranger", "arranger")]),
+    ("Arr. Krenger", [("Krenger", "arranger", "arranger")]),
+    ("R. de León y M. L. Quiroga", [("R. de León", "author", None), ("M. L. Quiroga", "author", None)]),
+    ("M. Villar y Jimenez", [("M. Villar y Jimenez", "author", None)]),
+    ("1) F. Doelle, 2) G. Enders, 3) H. Mortensen",
+     [("F. Doelle", "author", None), ("G. Enders", "author", None), ("H. Mortensen", "author", None)]),
+    ("Mus. de Léo Delibes - Liv. de Gondinet et Ph. Gille",
+     [("Léo Delibes", "composer", "composer"), ("Gondinet", "lyricist", "lyricist"),
+      ("Ph. Gille", "lyricist", "lyricist")]),
+])
+def test_review_responsibility_cases(text, expected):
+    assert parsed(parse_responsibility(text)) == expected
+
+
+@pytest.mark.parametrize("raw,category,term", [
+    ("Tenor-Saxophon", "instrumental", "saxophone"), ("baryton", "vocal", "baritone"),
+    ("violoncello", "instrumental", "cello"), ("mezzo-soprano", "vocal", "mezzo-soprano"),
+])
+def test_roles_map_free_text_role_words(raw, category, term):
+    from catalogue.roles import role_category, role_term
+    assert (role_category(raw), role_term(raw)) == (category, term)
+
+
+HELDOUT = [tuple(line.split("\t", 1)) for line in
+           (FIXTURES / "dnb_credit_heldout.txt").read_text(encoding="utf-8").splitlines() if "\t" in line]
+_ENUMERATOR = re.compile(r"^(?:\d{1,2}|[a-z])\)")
+
+
+def _abbreviation_fragment(name: str, text: str) -> bool:
+    """"Herm" from "Herm. Jadlowker": a short word the line writes with a period."""
+    if " " in name:
+        return False
+    word = name.rstrip(".")
+    return word.isalpha() and len(word) <= 5 and (
+        name.endswith(".") or re.search(rf"(?<!\w){re.escape(word)}\.\s+\S", text) is not None)
+
+
+@pytest.mark.parametrize("field,text", HELDOUT, ids=[f"{i + 1}" for i in range(len(HELDOUT))])
+def test_heldout_invariants(field, text):
+    credits = (parse_responsibility if field == "245c" else parse_note)(text)
+    for c in credits:
+        name = c.name_as_credited
+        assert not _abbreviation_fragment(name, text), name
+        first = name.split()[0]
+        assert not (first[:1].islower() and first not in credit_text._PARTICLES), name
+        assert not name.startswith(("&", "In ", "Par ")) and not _ENUMERATOR.match(name), name
+        assert c.source_text == text
+    assert credit_text.uncovered_words(text, credits, field) == set()

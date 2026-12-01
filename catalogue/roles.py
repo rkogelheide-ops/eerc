@@ -1,6 +1,7 @@
 """Map raw credit role strings from the various sources to categories and terms."""
 
 import re
+import unicodedata
 
 CATEGORIES = (
     "vocal", "instrumental", "conductor", "ensemble", "accompanist",
@@ -62,6 +63,15 @@ def _has_voice_word(rest: str) -> bool:
 
 
 def role_category(raw: str | None) -> str:
+    category = _base_category(raw)
+    if category == "other":
+        hit = role_word(raw or "")
+        if hit:
+            return hit[0]
+    return category
+
+
+def _base_category(raw: str | None) -> str:
     text = re.sub(r"\[[^\]]*\]", "", raw or "").strip().casefold()
     if not text:
         return "performer"
@@ -157,7 +167,10 @@ def role_term(raw: str | None) -> str | None:
         return "lyricist"
     tokens = re.findall(r"[^\W\d_]+", text)
     # Only look for terms that fit the category, so "Tenor Saxophone" is not a tenor.
-    category = role_category(raw)
+    hit = role_word(text)
+    if hit and text not in ("bass", "baß"):  # a bare "Bass" stays ambiguous (voice or instrument)
+        return hit[1]
+    category = _base_category(raw)
     # Foreign single words ("tenore", "sopr.") have no category; they are voice terms only.
     candidates = (_INSTRUMENT_TERMS,) if category == "instrumental" else (_VOICE_TERMS,)
     for patterns in candidates:
@@ -170,4 +183,87 @@ def role_term(raw: str | None) -> str | None:
         return "bass"
     if category == "vocal" and _VOCAL.search(text):
         return "voice"
+    return None
+
+
+# Role words as written in free-text credits (DNB notes) in German, English, Italian,
+# French, Spanish, Dutch and Swedish: phrase -> (category, term). Matched against a
+# whole casefolded phrase of one to four words.
+def _instr(core: str) -> str:
+    return (r"(?:am |an der |a\. d\. |at the |au |al |à |mit |with |solo de |assolo di )?(?:" + core + r")"
+            r"(?:[- ]?(?:begleitung|begl\.|solo|accomp\.|accompaniment|acc\.|obbligato)"
+            r"(?: (?:by|played by|par|de|von))?)?")
+
+
+_ROLE_WORD_SPEC = (
+    (r"dir\.?|dirig\.?|dirigent(?:in)?|dirigiert von|dirigé par|direction|sous la direction de"
+     r"|under the direction of|cond\.?|cond\. by|conducted by|conductor|conducting|leitung|ltg\.?|leitg\.?"
+     r"|(?:unter|unt\.) (?:der |d\. )?leit(?:ung|g?\.)(?: von)?(?: (?:seines|ihres|des|d\.) \w+)?"
+     r"|(?:hof|ober)?kapellm(?:eister|str)?\.?|(?:ober)?musikm(?:eister|str)?\.?|(?:general)?musikdirektor"
+     r"|chef d'orch(?:estre|\.)?|diretta da|diretto da|diretti da|diretto dal m\.o|direttore|direc\.?"
+     r"|dirección|dirigida por(?: el)?|dirigido por(?: el)?|mtro\.?|onder leiding van|o\.l\.v\."
+     r"|chormeister|chorleiter|bandmaster|sob a regencia de|vezényel", "conductor", "conductor"),
+    (r"mezzo-?sopran(?:o|istin)?", "vocal", "mezzo-soprano"),
+    (r"sopran(?:o|istin)?(?:-léger)?|sopr\.?|sop\.|soprani|tiple", "vocal", "soprano"),
+    (r"(?:counter|kontra)tenor", "vocal", "countertenor"),
+    (r"tenor(?:e|ist)?|ténor|ten\.", "vocal", "tenor"),
+    (r"bass-?bariton(?:e)?|baß-bariton", "vocal", "bass-baritone"),
+    (r"bariton(?:e|o)?|baryton|bartion|bar\.", "vocal", "baritone"),
+    (r"alt(?:istin)?|alto|contralto|cont\.?", "vocal", "contralto"),
+    (r"bass|baß|basso|basse(?: chantante)?", "vocal", "bass"),
+    (r"gesang|ges\.|gesungen von(?: der| dem)?|gesungen vom|sung by|vocal(?:s| by)?|vocalists?"
+     r"|vocalistin|(?:with )?vocal (?:chorus|refrain)(?: by)?|refrain(?:gesang)?|chanté par|chantée par"
+     r"|chanteuse(?: légère)?|chanteur|cantato da|cantado por(?: el| la)?|gezongen door|sjungen a[fv]"
+     r"|sunget af|sang av|zpívá|(?:gesangs)?duett|duet|(?:kammer|opern|hofopern|konzert|rundfunk)?s[äa]nger(?:in)?"
+     r"|(?:ober)?kantor|cantor|vissångar(?:e|en)", "vocal", "voice"),
+    (_instr(r"flügelhorn|zither|cither|mandoline?|glockenspiel|celesta|cembalo|harmonium|okarina|ocarina"
+            r"|mundharmonika|harmonica|vibraphon(?:e)?|tuba|fagott|bassoon|posthorn|laute"), "instrumental", None),
+    (_instr(r"[\w-]*flügel|piano(?:forte)?|pianof\.|klavier|hammerklavier|pianist(?:in)?|[\w-]*flygel"),
+     "instrumental", "piano"),
+    (_instr(r"(?:violon)?cello|'cello|violoncelle|cellist(?:in)?"), "instrumental", "cello"),
+    (_instr(r"violine?|violin\w*|geige|violon|violino|violinist(?:in)?"), "instrumental", "violin"),
+    (_instr(r"viola|bratsche|violist(?:in)?"), "instrumental", "viola"),
+    (_instr(r"kontrabass|kontrabaß|double-bass|contrabass|string bass"), "instrumental", "double-bass"),
+    (_instr(r"(?:tenor-|alt-|bariton-|sopran-)?saxophon(?:e|ist)?|(?:tenor |alto |baritone )?sax(?:es)?"),
+     "instrumental", "saxophone"),
+    (_instr(r"klarinette|clarinet(?:te)?|clarinetto|clarionet|klarinettist|clarinettist"),
+     "instrumental", "clarinet"),
+    (_instr(r"flöte|flute|flûte|flauto|flötist(?:in)?|flautist|flutist"), "instrumental", "flute"),
+    (_instr(r"oboe|hautbois|oboist"), "instrumental", "oboe"),
+    (_instr(r"trompete|trumpet|tromp\.|trompette|tromba|kornett|cornet|trompeter|trumpeter"),
+     "instrumental", "trumpet"),
+    (_instr(r"posaune|trombone|posaunist|trombonist"), "instrumental", "trombone"),
+    (_instr(r"horn|waldhorn|hornist"), "instrumental", "horn"),
+    (_instr(r"harfe|harp|harpe|arpa|harfenist(?:in)?|harpist"), "instrumental", "harp"),
+    (_instr(r"(?:\w+[- ])?(?:orgel|organ)|orgue|organo|organist(?:in)?"), "instrumental", "organ"),
+    (_instr(r"gitarre|guitar|guitare|chitarra|gitarrist|guitarist"), "instrumental", "guitar"),
+    (_instr(r"banjo"), "instrumental", "banjo"),
+    (_instr(r"akkordeon|accordion|accordéon|ziehharmonika|handharmonika|harmonika|fisarmonica"),
+     "instrumental", "accordion"),
+    (_instr(r"bandoneon"), "instrumental", "bandoneon"),
+    (_instr(r"xylophon(?:e)?"), "instrumental", "xylophone"),
+    (_instr(r"schlagzeug|drums|drummer"), "instrumental", "drums"),
+    (_instr(r"percussion"), "instrumental", "percussion"),
+    (r"begleitung|accompanied by|accompaniment by|accomp\.?(?: by)?|acc\.?(?: by)?|acomp\.?"
+     r"|begleitet v(?:on|\.)|begleiter(?:in)?|ackomp\.?|accompagnement(?: de| par)?|kisér",
+     "accompanist", None),
+    (r"gespielt von(?: der| dem)?|gespielt vom|played by|joué par|exécuté par|interprété par|interprétée par"
+     r"|eseguito da|vorgetragen von|gesprochen von|solist(?:in)?|soloist|humorist|komiker|kunstpfeifer",
+     "performer", None),
+)
+_ROLE_WORDS = [(re.compile(p), c, t) for p, c, t in _ROLE_WORD_SPEC]
+
+
+def normalize(text: str) -> str:
+    """Composed accents: DNB writes "te\u0301nor" and "Sae\u034f\u0308ns" with combining marks."""
+    return unicodedata.normalize("NFC", text.replace("\u034f", ""))
+
+
+def role_word(phrase: str) -> tuple[str, str | None] | None:
+    """(category, term) of a role word or phrase as written ("Dir.", "am Flügel",
+    "Tenor-Saxophon", "sous la direction de"), or None."""
+    key = re.sub(r"\s+", " ", normalize(phrase).strip().rstrip(":").strip()).casefold()
+    for pattern, category, term in _ROLE_WORDS:
+        if pattern.fullmatch(key):
+            return category, term
     return None
