@@ -89,6 +89,16 @@ def _visitor_language() -> str:
     return choose_language(request.cookies.get("lang"), request.headers.get("Accept-Language"))
 
 
+@bp.route("/health")
+def health():
+    """Liveness/readiness answer for the ingress and deploy checks.
+
+    Deliberately touches no database: a stopped staging database must not make the
+    revision unhealthy, and the probe must stay cheap.
+    """
+    return {"status": "ok", "env": current_app.config["APP_ENV"]}
+
+
 @bp.route("/")
 def root():
     lang = _visitor_language()

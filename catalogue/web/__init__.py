@@ -4,6 +4,7 @@ import os
 
 from flask import Flask, g
 from flask_babel import Babel
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from catalogue import db
 from catalogue.web.language import DEFAULT
@@ -40,6 +41,9 @@ def _select_locale():
 
 def create_app(config: dict | None = None) -> Flask:
     app = Flask(__name__)
+    # Behind the Container Apps ingress (one proxy hop) the request arrives as http;
+    # trust its X-Forwarded-* headers so external URLs (citation, JSON-LD) use https.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     env = os.environ
     app.config.update(
         APP_ENV=env.get("APP_ENV", "development"),
