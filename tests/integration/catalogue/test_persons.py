@@ -2,8 +2,8 @@
 
 from catalogue.importers import bnf, discogs, dnb, slub
 from catalogue.importers.flow import run_import
-from catalogue.persons import (apply_authority_rows, bnf_check_char, create_persons_from_hints,
-                               resolve_credits)
+from catalogue.persons import (apply_authority_rows, backfill_roles, bnf_check_char,
+                               create_persons_from_hints, resolve_credits)
 from tests.catalogue_helpers import FIXTURES
 
 KIENZL = "118777149"
@@ -97,3 +97,26 @@ def test_dnb_free_text_credits_stay_unresolved(catalogue_db):
     resolve_credits(catalogue_db)
     assert count(catalogue_db, "mention_person where person_id is not null") == 0
     assert count(catalogue_db, "mention_person") > 0
+
+
+def test_resolve_sets_link_method(catalogue_db):
+    run_import(catalogue_db, slub, slub.read(FIXTURES), complete=True)
+    create_persons_from_hints(catalogue_db)
+    assert resolve_credits(catalogue_db) > 0
+    methods = {r["link_method"] for r in catalogue_db.execute(
+        "select link_method from mention_person where person_id is not null")}
+    assert methods == {"authority"}
+
+
+def test_backfill_roles(catalogue_db):
+    run_import(catalogue_db, slub, slub.read(FIXTURES), complete=True)
+    before = catalogue_db.execute("select mention_id, position, role_category, role_term from mention_person"
+                                  " order by 1, 2").fetchall()
+    assert any(r["role_category"] for r in before)
+    catalogue_db.execute("update mention_person set role_category = null, role_term = null")
+    catalogue_db.commit()
+    assert backfill_roles(catalogue_db) == len(before)
+    after = catalogue_db.execute("select mention_id, position, role_category, role_term from mention_person"
+                                 " order by 1, 2").fetchall()
+    assert after == before
+    assert backfill_roles(catalogue_db) == 0

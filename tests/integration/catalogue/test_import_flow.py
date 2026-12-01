@@ -144,3 +144,17 @@ def test_payload_is_stored_unchanged(catalogue_db):
     row = catalogue_db.execute("select payload from source_record where external_id = '382109805'").fetchone()
     original = next(r.payload for r in records if r.external_id == "382109805")
     assert json.dumps(row["payload"], sort_keys=True) == json.dumps(original, sort_keys=True)
+
+
+def test_import_fills_role_columns(catalogue_db):
+    run_import(catalogue_db, slub, slub.read(FIXTURES), complete=True)
+    row = catalogue_db.execute("select role_category, role_term from mention_person"
+                               " where role = 'Interpret, Tenor' limit 1").fetchone()
+    assert (row["role_category"], row["role_term"]) == ("vocal", "tenor")
+
+
+def test_run_stats_recordings(catalogue_db):
+    stats = run_import(catalogue_db, slub, slub.read(FIXTURES), complete=True)
+    expected = {r["recording_id"] for r in catalogue_db.execute(
+        "select recording_id from mention where recording_id is not null")}
+    assert stats.recordings and stats.recordings == expected
