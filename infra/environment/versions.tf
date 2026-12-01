@@ -46,7 +46,7 @@ terraform {
   # ARM_CLIENT_ID, ARM_TENANT_ID, ARM_SUBSCRIPTION_ID), which the backend
   # reads as well.
   backend "azurerm" {
-    resource_group_name = "rg-favorites-shared"
+    resource_group_name = "rg-eerc-shared"
     container_name      = "tfstate"
     key                 = "environment.tfstate"
     use_azuread_auth    = true
