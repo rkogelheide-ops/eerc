@@ -5,7 +5,7 @@ from collections import Counter
 from catalogue.web.model import ListRow, Page, PersonPage
 from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention, performer_names
 from catalogue.web.queries.recordings import ANCHOR_ORDER
-from catalogue.web.roles import CATEGORIES, role_category
+from catalogue.roles import CATEGORIES, role_category
 
 ID_COLUMNS = ("gnd", "wikidata", "viaf", "musicbrainz", "discogs", "bnf")
 

@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 
-from catalogue.web.roles import PERFORMING, role_category
+from catalogue.roles import PERFORMING, role_category
 
 # Public statements only: the source is cleared for publication and the record
 # is still delivered. Aliases: m mention, r source_record, s source.

@@ -5,7 +5,7 @@ from collections import defaultdict
 from catalogue.matrix import normalize_matrix
 from catalogue.web.model import CopyInfo, Credit, RecordingPage, RecordingRef, Statement
 from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention, resolve_id
-from catalogue.web.roles import role_category
+from catalogue.roles import role_category
 
 # Anchor rule of catalogue.linking.choose_anchor: hand-confirmed first, then
 # holding sources, then the lowest source record id.
