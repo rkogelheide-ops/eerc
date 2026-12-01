@@ -21,7 +21,10 @@ from catalogue.web.search_input import parse_query
 
 RUNS = 5
 CARUSO_GND = "118667335"
-SEARCHES = ("G&T 52034", "xPh 1855", "La donna è mobile", "Caruso", "Tauber")
+# (input, target in ms): catalogue number, matrix fragment and title words < 200 ms,
+# person names < 300 ms (targets of the data model plan, Task 16).
+SEARCHES = (("G&T 52034", 200), ("xPh 1855", 200), ("La donna è mobile", 200),
+            ("Caruso", 300), ("Tauber", 300))
 
 
 def _median_ms(call) -> float:
@@ -64,9 +67,9 @@ def _cases(conn) -> list[tuple[str, float, object]]:
                       lambda: get_person(conn, caruso["id"])))
         cases.append((f"get_person {caruso['id']} (Caruso) page {last_page}", 100,
                       lambda: get_person(conn, caruso["id"], page=last_page)))
-    for text in SEARCHES:
+    for text, target in SEARCHES:
         query = parse_query(text)
-        cases.append((f"search {text!r}", 300,
+        cases.append((f"search {text!r}", target,
                       lambda query=query: search(conn, query, SearchFilters())))
     if dnb:
         cases.append((f"get_entry dnb {dnb['external_id']}", 50,

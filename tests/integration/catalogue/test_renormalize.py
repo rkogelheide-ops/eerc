@@ -120,3 +120,23 @@ def test_anchor_moves_while_up_to_date_mentions_stay(catalogue_db):
     assert catalogue_db.execute("select matrix_key from recording where id = %s", (other,)).fetchone()["matrix_key"] \
         == "lindstrom|BE|100|"
     assert result["split"] == 1
+
+
+def test_hand_link_to_other_key_does_not_move_recording(catalogue_db):
+    # c (Be 300) is linked by hand to a's recording (Be 100); b holds Be 300 itself.
+    # A version bump with an unchanged normaliser must change nothing: the hand link
+    # neither renames a's recording nor merges b's into it.
+    run_import(catalogue_db, Holding, [rec("a", "Be 100"), rec("b", "Be 300", title="Other")], complete=True)
+    run_import(catalogue_db, Discography, [rec("c", "Be 300")], complete=True)
+    ra, rb = recording_of(catalogue_db, "a"), recording_of(catalogue_db, "b")
+    m_c = catalogue_db.execute("select m.id from mention m join source_record r on r.id = m.source_record_id"
+                               " where r.external_id = 'c'").fetchone()["id"]
+    record_decision(catalogue_db, m_c, ra, "confirmed", "test")
+    before = catalogue_db.execute("select id, matrix_key from recording order by id").fetchall()
+
+    result = renormalize(catalogue_db, normalize=normalize_matrix, version="next")
+
+    assert result["merged"] == 0 and result["split"] == 0
+    assert catalogue_db.execute("select id, matrix_key from recording order by id").fetchall() == before
+    assert (recording_of(catalogue_db, "a"), recording_of(catalogue_db, "b"), recording_of(catalogue_db, "c")) \
+        == (ra, rb, ra)

@@ -1,22 +1,42 @@
-# Handoff: EERC (state 2026-11-30 midday)
+# Handoff: EERC (state 2026-11-30 evening)
 
 ## Next step for a fresh session
 
-Execute the implementation plan
-`docs/superpowers/plans/2026-11-30-catalogue-data-model.md` (16 tasks, two stages)
-with the superpowers `subagent-driven-development` skill (owner's choice). It
-implements the approved data model design
-`docs/superpowers/specs/2026-11-30-catalogue-data-model-design.md`. The frontend
-implementation plan waits for this. Stage 2 needs the finished Discogs v2 extract
-(see "Data on disk") and one owner input: title pairs for the similarity
-threshold (plan Task 15). BnF licence resolved 2026-11-30 (design section 10).
+The data model plan (`docs/superpowers/plans/2026-11-30-catalogue-data-model.md`,
+16 tasks), the frontend v1 (PR #10) and the link status split
+(`docs/superpowers/plans/2026-11-30-catalogue-link-status.md`) are done; branch
+`feature/catalogue-review` goes to `main` by pull request. Next: the approved
+production plan `docs/superpowers/plans/2026-11-30-catalogue-production-phases-1-2.md`
+(drop the favorites app, rename to eerc, Azure staging with import jobs).
 
 Background, if needed, in this order:
-1. `docs/superpowers/specs/2026-11-30-catalogue-data-model-design.md` (what to build)
-2. `docs/superpowers/specs/2026-11-29-catalogue-frontend-design.md` section 6–7 (what the frontend needs, code layout `catalogue/web/`, own database and compose service)
-3. `docs/BRIEFING_catalogue.md` (goal, principles 1–6)
-4. `docs/catalogue-phase0-report.md` (sources and measurements)
-5. Existing code: `catalogue/matrix.py` + `tests/unit/test_matrix.py`; repo patterns in `database.py`, `compose.yaml`, `tests/helpers.py` (`_test` database guard), `Dockerfile`
+1. `docs/superpowers/specs/2026-11-30-catalogue-production-design.md` (what comes next)
+2. `docs/superpowers/specs/2026-11-30-catalogue-data-model-design.md` and
+   `docs/superpowers/specs/2026-11-30-catalogue-link-status-design.md` (data model)
+3. `docs/superpowers/specs/2026-11-29-catalogue-frontend-design.md` (website)
+4. `docs/catalogue-import-report.md` (full import, persons, title threshold, performance)
+5. `docs/BRIEFING_catalogue.md` (goal, principles 1–6)
+
+## Data model: done
+
+- Code in `catalogue/` (importers, linking, decisions, renormalize, persons, wikidata,
+  figures) and the website in `catalogue/web/`; migrations 001–006 in
+  `catalogue/db/migrations/`.
+- Local database `catalogue` (CATALOGUE_DATABASE_URL=postgresql://favorites_user:dev-password@localhost:5432/catalogue),
+  full data: 909,772 source records, 1,339,042 mentions, 684,824 recordings,
+  179,767 persons, 3,854,773 credits; normaliser version 5; migrations up to 006.
+- Rebuild from the files in `D:\catalogue-data\` (README, "EERC catalogue"):
+  `python -m catalogue.db.migrate`, the four imports
+  (`python -m catalogue.importers {slub,dnb,bnf,discogs} D:/catalogue-data --complete`;
+  each also creates persons, links credits and stores the public figures), then
+  `python -m catalogue.wikidata D:/catalogue-data/wikidata_cache`.
+- BnF `801 $b` check: all 86,874 BnF records are catalogued by the BnF itself
+  (`FR-751131015`), no partner records; nothing to exclude.
+- Performance: `python -m catalogue.web.perfcheck`; all targets met warm (report,
+  section "Performance"); name searches for well-known performers have the least margin.
+- Open items: `docs/catalogue-matrix-backlog.md` (matrix normalisation), GND `sameAs`
+  via lobid for persons missing in Wikidata, works/pseudonyms/corporate bodies
+  (design section 2 non-goals; owner requirements in the frontend design 9.5).
 
 ## Goal in one line
 
@@ -24,16 +44,11 @@ A website where you enter a shellac recording (label + matrix number, title, per
 and see everything the open sources know about it, where a copy survives and where it
 can be heard. Value comes from linking scattered sources, not from own cataloguing.
 
-## State
+## Conventions
 
-- Branch `feature/catalogue` (committed: 82159a8 feasibility + matrix,
-  638bbdb frontend design, d06a868 data model design). Not pushed yet.
-- `catalogue/matrix.py`: `normalize_matrix(label, raw)`, `NORMALIZER_VERSION = "2"`
-  (backlog items 1–6 done, commit 5e7bf4d), 131 unit tests.
-- Preview page (private artifact): https://claude.ai/artifact/GDeYtbGfeHRBxzVhFKN6Eh
+- Comments in `catalogue/` are normal professional comments, not teaching style.
 - Owner decisions: all shellac, no period cut; candidates shown marked; review view
   waits for Keycloak; start small, model grows with the frontend.
-- Comments in `catalogue/` are normal professional comments, not teaching style.
 
 ## Sources (complete harvests, 2026-11-29/30)
 

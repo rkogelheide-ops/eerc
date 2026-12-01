@@ -22,20 +22,11 @@
 
 <section aria-labelledby="h-recordings">
   <h2 id="h-recordings">{{ _("Recordings") }}</h2>
-  <p>{{ _("confirmed %(confirmed)s / incl. candidates %(with_candidates)s recordings, plus %(entries)s single entries",
-         confirmed=counts.confirmed, with_candidates=counts.with_candidates, entries=counts.entries) }}</p>
+  <p>{{ _("%(recordings)s recordings, plus %(entries)s single entries",
+         recordings=counts.recordings, entries=counts.entries) }}</p>
   {{ source_note(_("Based on what the sources record (library holdings and discographies), not on everything that was recorded.")) }}
-  <p>
-  {% if confirmed_only %}
-    <a href="{{ url_for('views.person', id=page.id) }}">{{ _("show unconfirmed links") }}</a>
-  {% else %}
-    <a href="{{ url_for('views.person', id=page.id, confirmed=1) }}">{{ _("hide unconfirmed links") }}</a>
-  {% endif %}
-  </p>
   {% if page.rows.items %}
   {{ row_list(page.rows.items, show="title") }}
-  {% elif page.rows.total == 0 and confirmed_only and page.counts.with_candidates > 0 %}
-  <p class="who">{{ _("No confirmed links.") }} <a href="{{ url_for('views.person', id=page.id) }}">{{ _("Show unconfirmed links too.") }}</a></p>
   {% elif page.rows.total == 0 %}
   <p class="who">{{ _("No published source statements credit this person.") }}</p>
   {% endif %}

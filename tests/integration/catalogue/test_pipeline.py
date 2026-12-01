@@ -72,7 +72,7 @@ def test_pipeline_lock_is_exclusive(catalogue_db):
 
 def _anchors_python(conn) -> dict[int, int]:
     rows = conn.execute(
-        "select m.id, m.recording_id, m.source_record_id, s.kind = 'holding' holding, m.title,"
+        "select m.id, m.recording_id, m.source_record_id, r.source_id, s.kind = 'holding' holding, m.title,"
         " m.matrix_uncertain, r.withdrawn_at is not null withdrawn,"
         " exists (select 1 from link_decision d where d.source_id = r.source_id"
         "   and d.external_id = r.external_id and d.matrix_raw = m.matrix_raw"
@@ -82,7 +82,7 @@ def _anchors_python(conn) -> dict[int, int]:
     groups: dict[int, list[LinkInput]] = {}
     for r in rows:
         groups.setdefault(r["recording_id"], []).append(LinkInput(
-            r["id"], r["source_record_id"], r["holding"], r["title"], r["matrix_uncertain"],
+            r["id"], r["source_record_id"], r["source_id"], r["holding"], r["title"], r["matrix_uncertain"],
             r["withdrawn"], r["hand"]))
     return {rid: choose_anchor(ms).mention_id for rid, ms in groups.items() if choose_anchor(ms)}
 

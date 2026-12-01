@@ -27,9 +27,17 @@ def test_exact_matrix_redirects(web, catalogue_db):
 
 def test_filter_prevents_redirect(web, catalogue_db):
     rid, _ = add_statement(catalogue_db, external_id="m1", matrix_raw="xxB 8238", recording_key=ODEON_KEY)
-    results = _search(catalogue_db, "Odeon xxB 8238", listenable=False, confirmed_only=True)
+    family = normalize_matrix("Odeon", "xxB 8238").family
+    results = _search(catalogue_db, "Odeon xxB 8238", family=family)
     assert results.redirect_to is None and _recording_ids(results) == [rid]
-    assert web.get("/en/search?q=Odeon+xxB+8238&confirmed=1").status_code == 200
+    assert web.get(f"/en/search?q=Odeon+xxB+8238&label={family}").status_code == 200
+
+
+def test_old_confirmed_parameter_is_ignored(web, catalogue_db):   # Review Focus 5
+    rid, _ = add_statement(catalogue_db, external_id="m1", title="Lied", link_status="candidate")
+    add_statement(catalogue_db, external_id="m2", matrix_raw="Be 2", recording_key="lindstrom|BE|2|", title="Lied")
+    html = web.get("/en/search?q=Lied&confirmed=1").get_data(as_text=True)
+    assert f"/en/recording/{rid}" in html
 
 
 def test_same_catalogue_number_lists_both(web, catalogue_db):
@@ -96,7 +104,7 @@ def test_unlinked_statement_in_entries(web, catalogue_db):
     results = _search(catalogue_db, "Lose Blätter")
     assert results.recordings.total == 0 and results.entries.total == 1
     (row,) = results.entries.items
-    assert row.recording_id is None and row.source_code == "dnb" and row.external_id == "u1" and row.status is None
+    assert row.recording_id is None and row.source_code == "dnb" and row.external_id == "u1" and row.matrix_uncertain is False
     assert "/en/entry/dnb/u1" in web.get("/en/search?q=Lose+Bl%C3%A4tter").get_data(as_text=True)
 
 
@@ -146,7 +154,7 @@ def test_period_filter(web, catalogue_db):
     assert f"/en/recording/{late}" in html and f"/en/recording/{early}" not in html
 
 
-def test_label_and_confirmed_filters(catalogue_db):
+def test_label_filter(catalogue_db):
     odeon, _ = add_statement(catalogue_db, external_id="f1", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
                              title="Lied")
     gram, _ = add_statement(catalogue_db, external_id="f2", matrix_raw="2181h", label="G&T",
@@ -154,15 +162,19 @@ def test_label_and_confirmed_filters(catalogue_db):
     _, mid = add_statement(catalogue_db, external_id="f3", recording_key=None, label="Gramophone", title="Lied")
     results = _search(catalogue_db, "Lied", family="gramophone")
     assert _recording_ids(results) == [gram] and results.entries.total == 1
-    results = _search(catalogue_db, "Lied", confirmed_only=True)
-    assert _recording_ids(results) == [odeon] and results.entries.total == 1
+    assert set(_recording_ids(_search(catalogue_db, "Lied"))) == {odeon, gram}
 
 
-def test_row_status_is_the_recordings_status(catalogue_db):
-    rid, _ = add_statement(catalogue_db, external_id="s1", title="Lied", link_status="candidate")
-    add_statement(catalogue_db, source="discogs", external_id="s2", title="Anderer Titel")
+def test_row_carries_the_anchors_matrix_reading(catalogue_db):   # Review Focus 3
+    rid, _ = add_statement(catalogue_db, external_id="s1", title="Lied", matrix_uncertain=True)
+    add_statement(catalogue_db, source="discogs", external_id="s2", title="Lied")
     (row,) = _search(catalogue_db, "Lied").recordings.items
-    assert row.recording_id == rid and row.status == "confirmed" and row.source_code == "dnb"
+    assert row.recording_id == rid and row.matrix_uncertain is True and row.source_code == "dnb"
+    add_statement(catalogue_db, source="discogs", external_id="s3", matrix_raw="Be 9", title="Lied",
+                  recording_key="lindstrom|BE|9|", matrix_uncertain=True)
+    add_statement(catalogue_db, external_id="s4", matrix_raw="Be 9", title="Lied", recording_key="lindstrom|BE|9|")
+    row = next(r for r in _search(catalogue_db, "Lied").recordings.items if r.recording_id != rid)
+    assert row.source_code == "dnb" and row.matrix_uncertain is False
 
 
 def test_pagination(web, catalogue_db):

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-30 18:37+0000\n"
+"POT-Creation-Date: 2026-11-30 22:11+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -59,60 +59,60 @@ msgid "Other"
 msgstr "Sonstige"
 
 #: catalogue/web/templates/base.html:21 catalogue/web/templates/base.html:23
-#: catalogue/web/templates/search.html:5 catalogue/web/templates/search.html:40
+#: catalogue/web/templates/search.html:5 catalogue/web/templates/search.html:36
 #: catalogue/web/templates/start.html:7 catalogue/web/templates/start.html:9
-#: catalogue/web/views.py:126
+#: catalogue/web/views.py:129
 msgid "Search"
 msgstr "Suche"
 
 #: catalogue/web/templates/base.html:37 catalogue/web/templates/start.html:25
-#: catalogue/web/views.py:146
+#: catalogue/web/views.py:147
 msgid "Sources and licence"
 msgstr "Quellen und Lizenz"
 
 #: catalogue/web/templates/base.html:38
-#: catalogue/web/templates/legal/privacy.html:9 catalogue/web/views.py:151
+#: catalogue/web/templates/legal/privacy.html:9 catalogue/web/views.py:152
 msgid "Imprint"
 msgstr "Impressum"
 
-#: catalogue/web/templates/base.html:39 catalogue/web/views.py:156
+#: catalogue/web/templates/base.html:39 catalogue/web/views.py:157
 msgid "Privacy"
 msgstr "Datenschutz"
 
-#: catalogue/web/templates/base.html:40 catalogue/web/views.py:161
+#: catalogue/web/templates/base.html:40 catalogue/web/views.py:162
 msgid "Accessibility"
 msgstr "Barrierefreiheit"
 
-#: catalogue/web/views.py:202
+#: catalogue/web/views.py:201
 msgid "Title"
 msgstr "Titel"
 
-#: catalogue/web/views.py:204
+#: catalogue/web/views.py:203
 msgid "Catalogue no."
 msgstr "Katalognummer"
 
-#: catalogue/web/templates/macros.html:100 catalogue/web/views.py:206
+#: catalogue/web/templates/macros.html:95 catalogue/web/views.py:205
 msgid "Date"
 msgstr "Datum"
 
-#: catalogue/web/templates/recording.html:53 catalogue/web/views.py:208
+#: catalogue/web/templates/recording.html:53 catalogue/web/views.py:207
 msgid "Performers"
 msgstr "Mitwirkende"
 
-#: catalogue/web/views.py:210
+#: catalogue/web/views.py:209
 msgid "Copy"
 msgstr "Exemplar"
 
 #: catalogue/web/templates/recording.html:21
-#: catalogue/web/templates/recording.html:30 catalogue/web/views.py:263
+#: catalogue/web/templates/recording.html:30 catalogue/web/views.py:262
 msgid "Recording"
 msgstr "Aufnahme"
 
-#: catalogue/web/templates/entry.html:6 catalogue/web/views.py:313
+#: catalogue/web/templates/entry.html:6 catalogue/web/views.py:307
 msgid "Entry withdrawn"
 msgstr "Eintrag zurückgezogen"
 
-#: catalogue/web/views.py:339
+#: catalogue/web/views.py:333
 msgid "Page not found"
 msgstr "Seite nicht gefunden"
 
@@ -153,91 +153,82 @@ msgstr "Diskografie"
 msgid "Record ID"
 msgstr "Datensatz-ID"
 
-#: catalogue/web/templates/macros.html:10
-msgid "confirmed link"
-msgstr "Zuordnung bestätigt"
+#: catalogue/web/templates/macros.html:6
+msgid "Reading not based on a researched label scheme"
+msgstr "Lesart nicht nach recherchiertem Labelschema"
 
 #: catalogue/web/templates/macros.html:12
-msgid "unconfirmed link"
-msgstr "Zuordnung ungeprüft"
-
-#: catalogue/web/templates/macros.html:18
-#: catalogue/web/templates/macros.html:20
-#: catalogue/web/templates/macros.html:62
+#: catalogue/web/templates/macros.html:14
+#: catalogue/web/templates/macros.html:59
 msgid "Listen"
 msgstr "Anhören"
 
-#: catalogue/web/templates/macros.html:25
+#: catalogue/web/templates/macros.html:19
 #: catalogue/web/templates/recording.html:123
 msgid "Catalogue"
 msgstr "Katalog"
 
-#: catalogue/web/templates/macros.html:35
-#: catalogue/web/templates/macros.html:39
+#: catalogue/web/templates/macros.html:31
+#: catalogue/web/templates/macros.html:36
 msgid "Pages"
 msgstr "Seiten"
 
-#: catalogue/web/templates/macros.html:36
+#: catalogue/web/templates/macros.html:32
 msgid "Back to the last page"
 msgstr "Zurück zur letzten Seite"
 
-#: catalogue/web/templates/macros.html:41
+#: catalogue/web/templates/macros.html:38
 msgid "Previous"
 msgstr "Zurück"
 
-#: catalogue/web/templates/macros.html:44
+#: catalogue/web/templates/macros.html:41
 msgid "Next"
 msgstr "Weiter"
 
-#: catalogue/web/templates/macros.html:57
+#: catalogue/web/templates/macros.html:54
 #: catalogue/web/templates/recording.html:44
 msgid "Year"
 msgstr "Jahr"
 
-#: catalogue/web/templates/macros.html:58
+#: catalogue/web/templates/macros.html:55
 msgid "Title as on the disc"
 msgstr "Titel wie auf der Platte"
 
-#: catalogue/web/templates/macros.html:58
+#: catalogue/web/templates/macros.html:55
 msgid "Performer(s)"
 msgstr "Interpret(en)"
 
-#: catalogue/web/templates/macros.html:59
+#: catalogue/web/templates/macros.html:56
 msgid "Matrix"
 msgstr "Matrize"
 
-#: catalogue/web/templates/macros.html:60
-#: catalogue/web/templates/macros.html:99
+#: catalogue/web/templates/macros.html:57
+#: catalogue/web/templates/macros.html:94
 #: catalogue/web/templates/recording.html:42
 msgid "Cat. no."
 msgstr "Kat.-Nr."
 
-#: catalogue/web/templates/macros.html:61
-#: catalogue/web/templates/macros.html:98
+#: catalogue/web/templates/macros.html:58
+#: catalogue/web/templates/macros.html:93
 #: catalogue/web/templates/recording.html:40
 #: catalogue/web/templates/recording.html:120
 #: catalogue/web/templates/search.html:15
 msgid "Label"
 msgstr "Label"
 
-#: catalogue/web/templates/macros.html:63
-#: catalogue/web/templates/recording.html:124
-msgid "Status"
-msgstr "Status"
-
-#: catalogue/web/templates/macros.html:121
+#: catalogue/web/templates/macros.html:116
 msgid "Recording page"
 msgstr "Aufnahmeseite"
 
-#: catalogue/web/templates/macros.html:123
+#: catalogue/web/templates/macros.html:118
 msgid "not linked to a recording"
 msgstr "keiner Aufnahme zugeordnet"
 
-#: catalogue/web/templates/macros.html:132
+#: catalogue/web/templates/macros.html:127
 msgid "[to be filled before going live]"
 msgstr "[vor der Veröffentlichung auszufüllen]"
 
-#: catalogue/web/templates/macros.html:137
+#: catalogue/web/templates/macros.html:132
 msgid "draft, legal review pending"
 msgstr "Entwurf, rechtliche Prüfung ausstehend"
 
@@ -246,18 +237,14 @@ msgid "Credited as"
 msgstr "Genannt als"
 
 #: catalogue/web/templates/person.html:24
-#: catalogue/web/templates/search.html:70
+#: catalogue/web/templates/search.html:66
 msgid "Recordings"
 msgstr "Aufnahmen"
 
 #: catalogue/web/templates/person.html:25
 #, python-format
-msgid ""
-"confirmed %(confirmed)s / incl. candidates %(with_candidates)s "
-"recordings, plus %(entries)s single entries"
-msgstr ""
-"bestätigt %(confirmed)s / einschl. ungeprüfter %(with_candidates)s "
-"Aufnahmen, dazu %(entries)s Einzeleinträge"
+msgid "%(recordings)s recordings, plus %(entries)s single entries"
+msgstr "%(recordings)s Aufnahmen, dazu %(entries)s Einzeleinträge"
 
 #: catalogue/web/templates/person.html:27
 #: catalogue/web/templates/sources.html:33
@@ -269,24 +256,7 @@ msgstr ""
 "Beruht auf dem, was die Quellen verzeichnen (Bibliotheksbestände und "
 "Diskografien), nicht auf allem, was aufgenommen wurde."
 
-#: catalogue/web/templates/person.html:30
-msgid "show unconfirmed links"
-msgstr "ungeprüfte Zuordnungen einblenden"
-
-#: catalogue/web/templates/person.html:32
-#: catalogue/web/templates/search.html:37
-msgid "hide unconfirmed links"
-msgstr "ungeprüfte Zuordnungen ausblenden"
-
-#: catalogue/web/templates/person.html:38
-msgid "No confirmed links."
-msgstr "Keine bestätigten Zuordnungen."
-
-#: catalogue/web/templates/person.html:38
-msgid "Show unconfirmed links too."
-msgstr "Auch ungeprüfte anzeigen."
-
-#: catalogue/web/templates/person.html:40
+#: catalogue/web/templates/person.html:31
 msgid "No published source statements credit this person."
 msgstr "Keine veröffentlichte Quellenangabe nennt diese Person."
 
@@ -349,19 +319,35 @@ msgstr "Matrize wie verzeichnet"
 msgid "Contributes"
 msgstr "Liefert"
 
-#: catalogue/web/templates/recording.html:146
+#: catalogue/web/templates/recording.html:124
+msgid "Title check"
+msgstr "Titelabgleich"
+
+#: catalogue/web/templates/recording.html:136
+msgid "matches the title"
+msgstr "passt zum Titel"
+
+#: catalogue/web/templates/recording.html:136
+msgid "different title"
+msgstr "abweichender Titel"
+
+#: catalogue/web/templates/recording.html:136
+msgid "linked by hand"
+msgstr "von Hand zugeordnet"
+
+#: catalogue/web/templates/recording.html:147
 msgid "Cite this recording"
 msgstr "Diese Aufnahme zitieren"
 
-#: catalogue/web/templates/recording.html:149
+#: catalogue/web/templates/recording.html:150
 msgid "Copied"
 msgstr "Kopiert"
 
-#: catalogue/web/templates/recording.html:149
+#: catalogue/web/templates/recording.html:150
 msgid "Copy citation"
 msgstr "Zitat kopieren"
 
-#: catalogue/web/templates/recording.html:154
+#: catalogue/web/templates/recording.html:155
 msgid "Matrix key"
 msgstr "Matrizenschlüssel"
 
@@ -389,7 +375,7 @@ msgstr "bis"
 msgid "Listenable only"
 msgstr "Nur anhörbare"
 
-#: catalogue/web/templates/search.html:44
+#: catalogue/web/templates/search.html:40
 msgid ""
 "Enter a title, a performer, a matrix number (e.g. xPh 1855, G&T 2181h) or"
 " a catalogue number."
@@ -397,15 +383,15 @@ msgstr ""
 "Geben Sie einen Titel, einen Interpreten, eine Matrizennummer (z. B. xPh "
 "1855, G&T 2181h) oder eine Katalognummer ein."
 
-#: catalogue/web/templates/search.html:47
+#: catalogue/web/templates/search.html:43
 msgid "No results"
 msgstr "Keine Treffer"
 
-#: catalogue/web/templates/search.html:49
+#: catalogue/web/templates/search.html:45
 msgid "Try the matrix number without the label."
 msgstr "Versuchen Sie die Matrizennummer ohne Label."
 
-#: catalogue/web/templates/search.html:50
+#: catalogue/web/templates/search.html:46
 msgid ""
 "Try the matrix number without the take (e.g. Cc 12009 instead of Cc 12009"
 " I)."
@@ -413,11 +399,11 @@ msgstr ""
 "Versuchen Sie die Matrizennummer ohne Take (z. B. Cc 12009 statt Cc 12009"
 " I)."
 
-#: catalogue/web/templates/search.html:51
+#: catalogue/web/templates/search.html:47
 msgid "Try fewer words or another spelling."
 msgstr "Versuchen Sie weniger Wörter oder eine andere Schreibweise."
 
-#: catalogue/web/templates/search.html:53
+#: catalogue/web/templates/search.html:49
 msgid ""
 "The catalogue contains what its sources record (library holdings and "
 "discographies), not everything that was recorded."
@@ -425,22 +411,22 @@ msgstr ""
 "Der Katalog enthält, was seine Quellen verzeichnen (Bibliotheksbestände "
 "und Diskografien), nicht alles, was aufgenommen wurde."
 
-#: catalogue/web/templates/search.html:58
+#: catalogue/web/templates/search.html:54
 msgid "Persons"
 msgstr "Personen"
 
-#: catalogue/web/templates/search.html:63
+#: catalogue/web/templates/search.html:59
 #, python-format
 msgid "%(num)s credit"
 msgid_plural "%(num)s credits"
 msgstr[0] "%(num)s Nennung"
 msgstr[1] "%(num)s Nennungen"
 
-#: catalogue/web/templates/search.html:78
+#: catalogue/web/templates/search.html:74
 msgid "Single entries"
 msgstr "Einzeleinträge"
 
-#: catalogue/web/templates/search.html:86
+#: catalogue/web/templates/search.html:82
 #, python-format
 msgid ""
 "Only the first %(num)s matches of each kind are counted; add words or a "
@@ -449,7 +435,7 @@ msgstr ""
 "Es werden nur die ersten %(num)s Treffer je Trefferart gezählt; mit "
 "weiteren Wörtern oder einem Label lässt sich die Suche eingrenzen."
 
-#: catalogue/web/templates/search.html:88
+#: catalogue/web/templates/search.html:84
 msgid ""
 "Based on what the sources record (library holdings and discographies), "
 "not on everything that was recorded. Single entries are source statements"
@@ -675,4 +661,25 @@ msgid ""
 msgstr ""
 "Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung, "
 "Widerspruch und Beschwerde bei einer Aufsichtsbehörde. Kontakt:"
+
+#~ msgid "confirmed link"
+#~ msgstr "Zuordnung bestätigt"
+
+#~ msgid "unconfirmed link"
+#~ msgstr "Zuordnung ungeprüft"
+
+#~ msgid "Status"
+#~ msgstr "Status"
+
+#~ msgid "show unconfirmed links"
+#~ msgstr "ungeprüfte Zuordnungen einblenden"
+
+#~ msgid "hide unconfirmed links"
+#~ msgstr "ungeprüfte Zuordnungen ausblenden"
+
+#~ msgid "No confirmed links."
+#~ msgstr "Keine bestätigten Zuordnungen."
+
+#~ msgid "Show unconfirmed links too."
+#~ msgstr "Auch ungeprüfte anzeigen."
 
