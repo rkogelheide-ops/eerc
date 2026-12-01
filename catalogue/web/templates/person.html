@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import row_list, pager, source_note with context %}
+{% from "macros.html" import row_list, pager with context %}
 {% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
 {% block content %}
 <article class="card">
@@ -21,10 +21,7 @@
 </article>
 
 <section aria-labelledby="h-recordings">
-  <h2 id="h-recordings">{{ _("Recordings") }}</h2>
-  <p>{{ _("%(recordings)s recordings, plus %(entries)s single entries",
-         recordings=counts.recordings, entries=counts.entries) }}</p>
-  {{ source_note(_("Based on what the sources record (library holdings and discographies), not on everything that was recorded.")) }}
+  <h2 id="h-recordings">{{ _("Recordings") }} <span class="count">{{ page.rows.total | decimalformat }}</span></h2>
   {% if page.rows.items %}
   {{ row_list(page.rows.items, show="title") }}
   {% elif page.rows.total == 0 %}

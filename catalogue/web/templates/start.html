@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from "macros.html" import source_note with context %}
 {% block header_search %}{% endblock %}
 {% block content %}
 <h1>{{ config.PLATFORM_NAME }}</h1>
@@ -21,6 +20,4 @@
   </div>
   {% endfor %}
 </section>
-{{ source_note(_("Based on what the sources record (library holdings and discographies), not on everything that was recorded.")) }}
-<p><a href="{{ url_for('views.sources') }}">{{ _("Sources and licence") }}</a></p>
 {% endblock %}
