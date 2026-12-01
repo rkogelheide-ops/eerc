@@ -10,7 +10,7 @@
 variable "budget_amount" {
   description = "Monthly budget in the subscription's currency. Alerts are sent at 50 % and 100 %."
   type        = number
-  default     = 20
+  default     = 50
 }
 
 variable "alert_email" {
@@ -24,16 +24,28 @@ variable "alert_email" {
 # numeric IDs of the account and the repository instead of only their names
 # (names can be reused after a rename, IDs cannot). The numbers are public
 # identifiers, not secrets. Look the prefix up with:
-#   gh api repos/rkogelheide-ops/favorites-app/actions/oidc/customization/sub
+#   gh api repos/rkogelheide-ops/eerc/actions/oidc/customization/sub
 # and copy "sub_claim_prefix" from the answer.
 variable "github_oidc_subject_prefix" {
   description = "Prefix of the GitHub OIDC subject claim (sub_claim_prefix), identifies the repository whose workflows may sign in to Azure."
   type        = string
-  default     = "repo:rkogelheide-ops@360173445/favorites-app@1468831507"
+  default     = "repo:rkogelheide-ops@360173445/eerc@1468831507"
 }
 
 variable "location" {
   description = "Azure region for the resource group and the storage account."
   type        = string
   default     = "germanywestcentral"
+}
+
+variable "registry_location" {
+  description = "Azure region of the container registry: the region of the environments, so image pulls stay inside it."
+  type        = string
+  default     = "swedencentral"
+}
+
+variable "staging_login_redirect_uris" {
+  description = "Redirect URIs of the staging login app, e.g. [\"https://<staging host>/.auth/login/aad/callback\"]. Empty until the staging web app exists."
+  type        = list(string)
+  default     = []
 }

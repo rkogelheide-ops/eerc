@@ -34,3 +34,8 @@ gunicorn==27.0.1
 # flask-babel: translations and number/date formatting for the catalogue
 # web app (catalogue/web).
 flask-babel==4.0.0
+
+# Azure SDK: the import job (catalogue/jobs.py) downloads harvest files from
+# Blob Storage, signed in with the job's managed identity.
+azure-identity==1.27.0
+azure-storage-blob==12.31.1

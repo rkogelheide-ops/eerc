@@ -1,6 +1,23 @@
 # variables.tf - the inputs of this stack
 #
 # See infra/bootstrap/variables.tf for a short explanation of variables.
+# The workflows pass them with -var; the values of the shared resources come
+# from GitHub repository variables (outputs of infra/bootstrap).
+
+variable "environment" {
+  description = "Which environment this state describes: staging or prod."
+  type        = string
+
+  validation {
+    condition     = contains(["staging", "prod"], var.environment)
+    error_message = "environment must be \"staging\" or \"prod\"."
+  }
+}
+
+variable "app_image" {
+  description = "Full image reference the website and the job are created with, e.g. <registry>.azurecr.io/catalogue:<sha>. Later deploys change the image outside Terraform."
+  type        = string
+}
 
 # Sweden Central on purpose. Regions can be closed to a subscription:
 #   - germanywestcentral: PostgreSQL Flexible Server provisioning is
@@ -11,21 +28,68 @@
 # Note: "az postgres flexible-server list-skus --location <region>" shows the
 # first restriction but NOT the "not accepting new customers" block; only
 # really creating a resource reveals that one.
-# Only the on-demand environment lives here; the permanent bootstrap
-# resources (state and backups) stay in Germany West Central.
 variable "location" {
   description = "Azure region for all resources of the environment."
   type        = string
   default     = "swedencentral"
 }
 
-# The workflows apply this stack twice per start:
-#   1. with app_image = ""  -> registry, key vault, database etc. but NO apps
-#      (the apps cannot start before an image has been pushed to the registry)
-#   2. with the full image reference -> creates the two container apps
-# Destroy runs with app_image = "" as well.
-variable "app_image" {
-  description = "Full image reference, e.g. <registry>.azurecr.io/favorites:<tag>. Empty means: do not create the container apps yet."
+variable "acr_id" {
+  description = "Resource ID of the shared container registry (bootstrap output acr_id)."
+  type        = string
+}
+
+variable "acr_login_server" {
+  description = "Login server of the shared container registry (bootstrap output acr_login_server)."
+  type        = string
+}
+
+variable "harvest_account_url" {
+  description = "Blob endpoint of the shared storage account (bootstrap output harvest_account_url)."
+  type        = string
+}
+
+variable "harvest_container_id" {
+  description = "Resource ID of the harvest container (bootstrap output harvest_container_id)."
+  type        = string
+}
+
+variable "wikidata_cache_container_id" {
+  description = "Resource ID of the Wikidata cache container (bootstrap output wikidata_cache_container_id)."
+  type        = string
+}
+
+variable "staging_login_client_id" {
+  description = "Client ID of the staging login app (bootstrap output staging_login_client_id). Required for staging, unused for prod."
   type        = string
   default     = ""
+}
+
+variable "platform_name" {
+  description = "Name of the platform shown on the website (PLATFORM_NAME)."
+  type        = string
+  default     = "EERC"
+}
+
+# Operator data for the imprint. Personal data: from GitHub secrets, never
+# from Git. Only production uses them.
+variable "imprint_name" {
+  description = "IMPRINT_NAME of the production website."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "imprint_address" {
+  description = "IMPRINT_ADDRESS of the production website."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "imprint_email" {
+  description = "IMPRINT_EMAIL of the production website."
+  type        = string
+  default     = ""
+  sensitive   = true
 }

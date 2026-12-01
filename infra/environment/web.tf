@@ -1,0 +1,112 @@
+# web.tf - the catalogue website
+#
+# The image is set when the environment is created; later deploys switch it
+# with "az containerapp update --image" (see .github/workflows/ci.yml), so
+# Terraform ignores image changes.
+
+locals {
+  # Operator data for the imprint. Personal data: it comes from GitHub
+  # secrets, never from Git. Only production sets it; staging shows the
+  # visible placeholder.
+  imprint = {
+    IMPRINT_NAME    = var.imprint_name
+    IMPRINT_ADDRESS = var.imprint_address
+    IMPRINT_EMAIL   = var.imprint_email
+  }
+}
+
+resource "azurerm_container_app" "web" {
+  name                         = "eerc-web-${var.environment}"
+  resource_group_name          = azurerm_resource_group.env.name
+  container_app_environment_id = azurerm_container_app_environment.env.id
+
+  # Single = only the newest revision receives traffic.
+  revision_mode = "Single"
+
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.apps.id]
+  }
+
+  # Pull the image from the shared registry with the identity (no password).
+  registry {
+    server   = var.acr_login_server
+    identity = azurerm_user_assigned_identity.apps.id
+  }
+
+  # Read from the key vault with the identity. versionless_id always points
+  # to the newest version of the secret.
+  secret {
+    name                = "catalogue-database-url"
+    key_vault_secret_id = azurerm_key_vault_secret.catalogue_database_url.versionless_id
+    identity            = azurerm_user_assigned_identity.apps.id
+  }
+
+  template {
+    # 0 replicas = scale to zero when idle (no cost, but a cold start).
+    min_replicas = 0
+    max_replicas = 1
+
+    container {
+      name   = "web"
+      image  = var.app_image
+      cpu    = 0.5
+      memory = "1Gi"
+
+      env {
+        name  = "APP_ENV"
+        value = local.app_env
+      }
+
+      env {
+        name        = "CATALOGUE_DATABASE_URL"
+        secret_name = "catalogue-database-url"
+      }
+
+      env {
+        name  = "PLATFORM_NAME"
+        value = var.platform_name
+      }
+
+      env {
+        name  = "STATEMENT_TIMEOUT_MS"
+        value = "10000"
+      }
+
+      dynamic "env" {
+        for_each = var.environment == "prod" ? local.imprint : {}
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+
+      # Traffic only goes to a revision once GET /health succeeds. /health
+      # does not touch the database, so a stopped staging database does not
+      # keep the website from starting (pages then show an error page).
+      readiness_probe {
+        transport = "HTTP"
+        path      = "/health"
+        port      = 5000
+      }
+    }
+  }
+
+  ingress {
+    # Reachable from the internet over HTTPS; gunicorn listens on 5000.
+    # Staging is protected by the login in auth.tf.
+    external_enabled = true
+    target_port      = 5000
+
+    traffic_weight {
+      latest_revision = true
+      percentage      = 100
+    }
+  }
+
+  depends_on = [time_sleep.apps_rbac_propagation]
+
+  lifecycle {
+    ignore_changes = [template[0].container[0].image]
+  }
+}
