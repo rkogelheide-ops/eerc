@@ -26,9 +26,16 @@ log = logging.getLogger("catalogue.jobs")
 
 
 def _migrate(_args) -> None:
-    from catalogue.db import migrate
+    from catalogue.db import connect, database_url, pipeline_lock
+    from catalogue.db.migrate import apply_migrations, ensure_database
 
-    migrate.main()
+    url = database_url()
+    ensure_database(url)   # the lock needs the database to exist
+    # Under the pipeline lock, so a migration never changes the schema
+    # under a running import (spec 5.4).
+    with connect(url) as conn, pipeline_lock(conn):
+        for name in apply_migrations(conn):
+            log.info("applied %s", name)
 
 
 def _import(args) -> None:
