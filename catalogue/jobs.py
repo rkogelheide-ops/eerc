@@ -84,6 +84,9 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # The Azure SDK logs every request (each download chunk, with all headers)
+    # at INFO; only its warnings belong in the job log.
+    logging.getLogger("azure").setLevel(logging.WARNING)
     if argv is None:
         argv = sys.argv[1:]
     # "az containerapp job start --args" cannot pass a value like "--complete"

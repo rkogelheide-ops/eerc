@@ -44,11 +44,13 @@ resource "azurerm_container_app_job" "pipeline" {
       image   = var.app_image
       command = ["python", "-m", "catalogue.jobs"]
       args    = ["migrate"]
-      # Measured need of a full Discogs import: see README "Azure: staging".
-      # Ephemeral storage (for the downloaded harvest files) grows with the
-      # CPU share and holds the largest file (~600 MB) at 1 vCPU.
-      cpu    = 1
-      memory = "2Gi"
+      # Measured on staging (2026-12-01): a full Discogs import peaks at
+      # about 2.0 GB while it resolves persons and refreshes the figures
+      # (dnb 0.8 GB, bnf 0.4 GB). 2 GiB was the limit, so the job gets 4 GiB;
+      # Container Apps ties memory to CPU (2 GiB per vCPU), hence 2 vCPU.
+      # It only costs while an execution runs.
+      cpu    = 2
+      memory = "4Gi"
 
       env {
         name  = "APP_ENV"
