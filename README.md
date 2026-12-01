@@ -36,7 +36,7 @@ Open http://localhost:5000.
 
 ### Database
 
-PostgreSQL runs in the `db` container with user `favorites_user`, password `dev-password` and database `favorites`. The `items` table is created automatically on first start. Data is kept in a Docker volume between restarts.
+PostgreSQL runs in the `db` container with user `eerc`, password `dev-password` and default database `eerc`. The `items` table is created automatically on first start. Data is kept in a Docker volume between restarts.
 
 The password is only for this local development database, which is reachable from this computer only. Never commit passwords of real (staging/production) databases.
 
@@ -48,7 +48,7 @@ The app can also run directly with Python, using the database container:
 py -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 docker compose up -d db
-$env:DATABASE_URL = "postgresql://favorites_user:dev-password@localhost:5432/favorites"
+$env:DATABASE_URL = "postgresql://eerc:dev-password@localhost:5432/eerc"
 .venv\Scripts\python app.py
 ```
 
@@ -278,7 +278,7 @@ The commands run on your machine (not in a container), because the harvested dat
 
 ```
 docker compose up -d db
-$env:CATALOGUE_DATABASE_URL = "postgresql://favorites_user:dev-password@localhost:5432/catalogue"
+$env:CATALOGUE_DATABASE_URL = "postgresql://eerc:dev-password@localhost:5432/catalogue"
 .venv\Scripts\python -m catalogue.db.migrate
 .venv\Scripts\python -m catalogue.importers slub D:/catalogue-data --complete
 .venv\Scripts\python -m catalogue.importers dnb D:/catalogue-data --complete
