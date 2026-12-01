@@ -1,8 +1,8 @@
 # compose.yaml - the project's local environment, written as code
 #
 # What this file does:
-#   The project consists of two running parts: the Flask app and a
-#   PostgreSQL server. Instead of installing and starting them by hand,
+#   The project consists of two running parts: the catalogue website (a
+#   Flask app) and a PostgreSQL server. Instead of installing and starting them by hand,
 #   this file DESCRIBES both, and Docker builds and starts them for you.
 #   Every developer, on every machine, gets exactly the same setup with one
 #   command. That idea is called "infrastructure as code".
@@ -20,7 +20,7 @@
 #                            same, but rebuild the app image first; needed
 #                            after changing requirements.txt or the Dockerfile
 #   docker compose ps        show what is running
-#   docker compose logs -f app
+#   docker compose logs -f catalogue
 #                            follow the app's output ("-f"), Ctrl + C to leave
 #   docker compose logs db   show the output of the database container
 #   docker compose stop      stop the containers, data is kept
@@ -41,65 +41,21 @@ name: eerc
 
 
 # "services" lists the containers that belong to this project.
-# Each service gets a name of our choice: "app" and "db".
+# Each service gets a name of our choice: "catalogue" and "db".
 #
 # Inside Compose, the services can reach each other by these names, like
 # host names in a small private network. That is why the app connects to
-# the host "db" and not to "localhost": inside the app container,
-# "localhost" would mean the app container itself.
+# the host "db" and not to "localhost": inside the catalogue container,
+# "localhost" would mean that container itself.
 services:
 
-  # --- The Flask app --------------------------------------------------------
-  app:
-    # Build the image from the Dockerfile in this folder (".") instead of
-    # downloading one. The Dockerfile has several stages; "target: runtime"
-    # picks the app stage. (runtime is also the last stage, which Docker
-    # builds when no target is given - stating it here makes it explicit.)
-    build:
-      context: .
-      target: runtime
-
-    # Configuration via environment variables, exactly like before - only
-    # now it is written down here instead of being typed into a terminal.
-    environment:
-      APP_ENV: development
-      # Same user, password and database as in the "db" service below.
-      # Host "db" = the database container (see the note above).
-      DATABASE_URL: postgresql://eerc:dev-password@db:5432/eerc
-
-    # The image starts gunicorn by default (the production server, see the
-    # Dockerfile). For development we override that with Flask's own server:
-    # together with APP_ENV=development it runs in debug mode and restarts
-    # by itself when you save a file.
-    command: ["python", "app.py"]
-
-    # Make the app reachable at http://localhost:5000 on this computer.
-    # "127.0.0.1:" again limits access to this computer only.
-    ports:
-      - "127.0.0.1:5000:5000"
-
-    # Development convenience: mount the project folder into the container,
-    # on top of the code copied in by the Dockerfile. The container then
-    # always sees your current files. Together with Flask's debug mode
-    # (APP_ENV=development) the server restarts by itself when you save a
-    # file, no rebuild needed. (Packages are NOT in /app but in the image's
-    # Python installation, so they are not affected by this.)
-    volumes:
-      - .:/app
-
-    # Start the app only after the database reports "healthy" (see the
-    # healthcheck below). Without this, app.py could start first, fail to
-    # connect in create_table() and crash.
-    depends_on:
-      db:
-        condition: service_healthy
-
-    restart: unless-stopped
-
-
   # --- The catalogue website -------------------------------------------------
-  # Read-only web app on the separate "catalogue" database of the "db" server
+  # Read-only web app on the "catalogue" database of the "db" server
   # (create it first, see README). Reachable at http://localhost:5001.
+  # The image starts gunicorn by default (the production server, see the
+  # Dockerfile). For development we override that with Flask's own server,
+  # which restarts by itself when you save a file; the project folder is
+  # mounted over the copied code so the container always sees your files.
   catalogue:
     build:
       context: .
@@ -138,10 +94,10 @@ services:
       POSTGRES_DB: eerc
 
     # Port mapping "<computer>:<container>".
-    # PostgreSQL listens on port 5432 inside the container. The app
+    # PostgreSQL listens on port 5432 inside the container. The catalogue
     # container does not need this mapping (it uses the host "db"), but it
     # lets tools on your computer connect via localhost:5432, e.g. a
-    # database viewer, or app.py started directly with Python.
+    # database viewer, or "python -m catalogue.web" started directly.
     # The "127.0.0.1:" prefix limits access to this computer: other devices
     # in the network cannot reach the database.
     ports:
@@ -187,14 +143,14 @@ services:
       POSTGRES_PASSWORD: dev-password
       # The name ends in "_test" on purpose: the tests refuse to run
       # against any database whose name does not (see tests/helpers.py).
-      POSTGRES_DB: favorites_test
+      POSTGRES_DB: catalogue_test
     # No volume: the data lives in "tmpfs", a folder held in memory. It is
     # fast and disappears when the container stops - exactly right for
     # test data. No "ports" either: only the test container needs access.
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "eerc", "-d", "favorites_test"]
+      test: ["CMD", "pg_isready", "-U", "eerc", "-d", "catalogue_test"]
       interval: 2s
       timeout: 3s
       retries: 15
@@ -207,12 +163,9 @@ services:
     profiles: [test]
     environment:
       APP_ENV: test
-      # Points to db-test, never to db.
-      DATABASE_URL: postgresql://eerc:dev-password@db-test:5432/favorites_test
-      # Catalogue: own database on the same test server. The tests
-      # create it if missing; the name ends in "_test" like above.
+      # Points to db-test, never to db. The name ends in "_test" (see above).
       CATALOGUE_DATABASE_URL: postgresql://eerc:dev-password@db-test:5432/catalogue_test
-    # Mount the project folder, like for "app": changed tests or code are
+    # Mount the project folder, like for "catalogue": changed tests or code are
     # used right away, without rebuilding the image.
     volumes:
       - .:/app
