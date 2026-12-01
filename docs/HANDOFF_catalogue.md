@@ -22,7 +22,7 @@ Background, if needed, in this order:
 - Code in `catalogue/` (importers, linking, decisions, renormalize, persons, wikidata,
   figures) and the website in `catalogue/web/`; migrations 001–006 in
   `catalogue/db/migrations/`.
-- Local database `catalogue` (CATALOGUE_DATABASE_URL=postgresql://favorites_user:dev-password@localhost:5432/catalogue),
+- Local database `catalogue` (CATALOGUE_DATABASE_URL=postgresql://eerc:dev-password@localhost:5432/catalogue),
   full data: 909,772 source records, 1,339,042 mentions, 684,824 recordings,
   179,767 persons, 3,854,773 credits; normaliser version 5; migrations up to 006.
 - Rebuild from the files in `D:\catalogue-data\` (README, "EERC catalogue"):
