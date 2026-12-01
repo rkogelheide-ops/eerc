@@ -82,3 +82,30 @@ def test_fetch_retries_after_a_read_timeout(monkeypatch):
     monkeypatch.setattr(wd.time, "sleep", lambda s: None)
     assert wd._fetch("select 1") == {"results": {"bindings": []}}
     assert len(calls) == 2
+
+
+def test_fetch_retries_when_the_answer_breaks_off(monkeypatch):
+    # Real case (staging, 2026-12-01): Wikidata closed the connection in the
+    # middle of a chunked answer; json.load raised http.client.IncompleteRead
+    # and the whole lookup failed after almost an hour.
+    import http.client
+    import io
+
+    import catalogue.wikidata as wd
+
+    calls = []
+
+    class Broken(io.BytesIO):
+        def read(self, *args):
+            raise http.client.IncompleteRead(b"")
+
+    def urlopen(request, timeout):
+        calls.append(1)
+        if len(calls) == 1:
+            return Broken()
+        return io.BytesIO(b'{"results": {"bindings": []}}')
+
+    monkeypatch.setattr(wd.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(wd.time, "sleep", lambda s: None)
+    assert wd._fetch("select 1") == {"results": {"bindings": []}}
+    assert len(calls) == 2
