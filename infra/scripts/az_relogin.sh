@@ -17,7 +17,10 @@ if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
   exit 0
 fi
 
-token="$(curl -sS --fail -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+# GitHub's token service answers 503 now and then (seen on staging,
+# 2026-12-01): retry for about a minute before giving up.
+token="$(curl -sS --fail --retry 6 --retry-delay 10 --retry-all-errors \
+  -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
   "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=api://AzureADTokenExchange" | jq -r .value)"
 az login --service-principal --username "$AZURE_CLIENT_ID" --tenant "$AZURE_TENANT_ID" \
   --federated-token "$token" --output none
