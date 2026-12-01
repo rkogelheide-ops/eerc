@@ -22,7 +22,8 @@ from catalogue.web.queries.recordings import (
 from catalogue.web.queries import search as search_queries
 from catalogue.web.queries.search import search as run_search
 from catalogue.web.queries.sources import catalogue_counts, list_sources
-from catalogue.web.roles import PERFORMING, category_label
+from catalogue.roles import PERFORMING
+from catalogue.web.roles import category_label
 from catalogue.web.search_input import LABEL_ALIASES, parse_query
 
 FAMILY_NAMES = tuple(name for name, _words in FAMILIES)

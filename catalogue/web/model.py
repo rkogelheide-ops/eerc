@@ -11,7 +11,7 @@ from catalogue.web.search_input import ParsedQuery
 class Credit:
     name: str                    # name as credited by the source
     role_raw: str | None         # role as given by the source
-    category: str                # see catalogue.web.roles
+    category: str                # see catalogue.roles
     person_id: int | None
     person_name: str | None
 
