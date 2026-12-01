@@ -41,7 +41,7 @@ def test_author_category_exists():
     assert AUTHORING == {"composer", "lyricist", "arranger", "author"}
 
 
-@pytest.mark.parametrize("raw,expected", [
+_CASES = [
     ("Interpret, Tenor", "tenor"), ("Tenor Vocals", "tenor"), ("Interpretin, Sopran", "soprano"),
     ("Interpret, Bassbariton", "bass-baritone"), ("721", None), ("Vocals", "voice"),
     ("Interpret, Klavier", "piano"), ("Piano", "piano"), ("Pianist", "piano"),
@@ -50,13 +50,38 @@ def test_author_category_exists():
     ("Lyrics By", "lyricist"), ("Librettist", "lyricist"), ("Arranged By", "arranger"),
     ("tenore", "tenor"), ("ténor", "tenor"), ("sopr.", "soprano"), ("Bariton", "baritone"),
     ("Bass", None), ("Interpret, Bass", "bass"), ("Producer", None), (None, None),
-])
+]
+
+
+@pytest.mark.parametrize("raw,expected", _CASES)
 def test_role_term(raw, expected):
     assert role_term(raw) == expected
 
 
-def test_terms_are_a_controlled_vocabulary():
-    assert len(TERMS) == len(set(TERMS))
-    for raw in ["Interpret, Altsaxophon", "Trumpet [Uncredited]", "Interpret, Countertenor",
-                "Interpretin, Mezzosopran", "Cellist", "Organized By"]:
-        assert role_term(raw) in TERMS + (None,)
+@pytest.mark.parametrize("raw", [
+    "Tenor Saxophone", "Baritone Saxophone", "Soprano Saxophone", "Alto Saxophone",
+])
+def test_qualified_saxophone_is_an_instrument(raw):
+    assert role_category(raw) == "instrumental"
+    assert role_term(raw) == "saxophone"
+
+
+_VOICE = {"soprano", "mezzo-soprano", "contralto", "countertenor", "tenor", "baritone",
+          "bass-baritone", "bass", "voice"}
+_INSTRUMENT = set(TERMS) - _VOICE - {"conductor", "composer", "lyricist", "arranger"}
+_EXTRA = ["Interpret, Altsaxophon", "Trumpet [Uncredited]", "Interpret, Countertenor",
+          "Interpretin, Mezzosopran", "Cellist", "Organized By", "Tenor Saxophone",
+          "Alto Saxophone", "Interpret, Bass", "Interpret, Sopran"]
+
+
+@pytest.mark.parametrize("raw", [c[0] for c in _CASES] + _EXTRA)
+def test_role_term_in_vocabulary_and_consistent_with_category(raw):
+    term = role_term(raw)
+    if term is None:
+        return
+    assert term in TERMS
+    if term in _VOICE:
+        # Foreign words like "tenore" have no vocal category, but are never instrumental.
+        assert role_category(raw) != "instrumental"
+    elif term in _INSTRUMENT:
+        assert role_category(raw) == "instrumental"

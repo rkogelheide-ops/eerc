@@ -156,14 +156,18 @@ def role_term(raw: str | None) -> str | None:
     if _LYRICIST.search(text):
         return "lyricist"
     tokens = re.findall(r"[^\W\d_]+", text)
-    for patterns in (_VOICE_TERMS, _INSTRUMENT_TERMS):
+    # Only look for terms that fit the category, so "Tenor Saxophone" is not a tenor.
+    category = role_category(raw)
+    # Foreign single words ("tenore", "sopr.") have no category; they are voice terms only.
+    candidates = (_INSTRUMENT_TERMS,) if category == "instrumental" else (_VOICE_TERMS,)
+    for patterns in candidates:
         for token in tokens:
             for pattern, term in patterns:
                 if pattern.fullmatch(token):
                     return term
     # A bare "Bass" is voice or instrument; only the Interpret form is taken as the voice.
-    if "interpret" in text and "bass" in tokens:
+    if category == "vocal" and "interpret" in text and "bass" in tokens:
         return "bass"
-    if _VOCAL.search(text):
+    if category == "vocal" and _VOCAL.search(text):
         return "voice"
     return None
