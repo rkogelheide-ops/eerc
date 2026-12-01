@@ -1,0 +1,82 @@
+"""The job entry point (python -m catalogue.jobs) against the test database.
+
+Blob Storage is replaced by an in-memory client serving tests/fixtures/catalogue
+under the harvest folder 2026-11-30/.
+"""
+
+from pathlib import Path
+
+import pytest
+
+from catalogue import jobs
+from catalogue.db import pipeline_lock
+from tests.fake_blob import FakeClient
+
+FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "catalogue"
+
+
+@pytest.fixture
+def fake_harvest(monkeypatch):
+    harvest = FakeClient({f"2026-11-30/{p.name}": p.read_bytes() for p in FIXTURES.iterdir()
+                          if p.suffix in (".json", ".jsonl")})
+    cache = FakeClient({})
+    clients = {"harvest": harvest, "wikidata-cache": cache}
+    monkeypatch.setattr("catalogue.harvest_store.container_client", lambda name: clients[name])
+    harvest.cache = cache
+    return harvest
+
+
+def test_import_job_imports_and_resolves(catalogue_db, fake_harvest):
+    assert jobs.main(["import", "slub", "2026-11-30", "--complete"]) == 0
+    catalogue_db.rollback()
+    assert catalogue_db.execute(
+        "select count(*) n from mention_person where person_id is not null").fetchone()["n"] > 0
+
+
+def test_import_partial_download_imports_nothing(catalogue_db, fake_harvest):
+    fake_harvest.fail_on("slub_persons.jsonl")
+    assert jobs.main(["import", "slub", "2026-11-30", "--complete"]) != 0
+    catalogue_db.rollback()
+    assert catalogue_db.execute("select count(*) n from import_run").fetchone()["n"] == 0
+
+
+def test_import_missing_harvest_date_fails(catalogue_db, fake_harvest):
+    assert jobs.main(["import", "dnb", "2026-12-24"]) != 0
+    catalogue_db.rollback()
+    assert catalogue_db.execute("select count(*) n from import_run").fetchone()["n"] == 0
+
+
+def test_import_holds_pipeline_lock(catalogue_db, fake_harvest):
+    with pipeline_lock(catalogue_db):
+        assert jobs.main(["import", "slub", "2026-11-30"]) != 0
+    catalogue_db.rollback()
+    assert catalogue_db.execute("select count(*) n from import_run").fetchone()["n"] == 0
+
+
+def test_unknown_source_is_rejected(catalogue_db):
+    with pytest.raises(SystemExit):
+        jobs.main(["import", "nope", "2026-11-30"])
+
+
+def test_migrate_job_succeeds_on_current_schema(catalogue_db):
+    assert jobs.main(["migrate"]) == 0
+
+
+def test_persons_and_renormalize_jobs_run(catalogue_db, fake_harvest):
+    assert jobs.main(["import", "dnb", "2026-11-30", "--complete"]) == 0
+    assert jobs.main(["persons"]) == 0
+    assert jobs.main(["renormalize"]) == 0
+
+
+def test_wikidata_job_syncs_the_cache_both_ways(catalogue_db, fake_harvest, monkeypatch):
+    fake_harvest.cache.blobs["gnd/old.json"] = b"{}"
+    seen = {}
+
+    def fake_lookup(cache_dir):
+        seen["had_old"] = (cache_dir / "gnd" / "old.json").exists()
+        (cache_dir / "gnd" / "new.json").write_bytes(b"{}")
+
+    monkeypatch.setattr("catalogue.wikidata.main", fake_lookup)
+    assert jobs.main(["wikidata"]) == 0
+    assert seen["had_old"] is True
+    assert fake_harvest.cache.uploaded == ["gnd/new.json"]

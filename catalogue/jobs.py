@@ -1,0 +1,101 @@
+"""Entry point of the Azure Container Apps Job: one pipeline command per execution.
+
+    python -m catalogue.jobs migrate
+    python -m catalogue.jobs import <source> <YYYY-MM-DD> [--complete]
+    python -m catalogue.jobs persons
+    python -m catalogue.jobs wikidata
+    python -m catalogue.jobs renormalize
+
+`import` downloads the named harvest folder from Blob Storage into a temporary
+folder first and imports only when every file arrived. All commands that write
+hold the pipeline lock, so a second job fails at once instead of interleaving.
+Exit code 0 on success, 1 on a known failure (harvest unusable, lock held).
+"""
+
+import argparse
+import logging
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+from catalogue import harvest_store
+
+log = logging.getLogger("catalogue.jobs")
+
+
+def _migrate(_args) -> None:
+    from catalogue.db import migrate
+
+    migrate.main()
+
+
+def _import(args) -> None:
+    from catalogue.importers.__main__ import run
+
+    client = harvest_store.container_client(os.environ.get("HARVEST_CONTAINER", "harvest"))
+    with tempfile.TemporaryDirectory(prefix="harvest-") as tmp:
+        paths = harvest_store.download_harvest(client, args.date, args.source, Path(tmp))
+        log.info("downloaded %s", ", ".join(p.name for p in paths))
+        run(args.source, Path(tmp), args.complete)
+
+
+def _persons(_args) -> None:
+    from catalogue import persons
+
+    persons.main()
+
+
+def _wikidata(_args) -> None:
+    from catalogue import wikidata
+
+    client = harvest_store.container_client(os.environ.get("WIKIDATA_CACHE_CONTAINER", "wikidata-cache"))
+    with tempfile.TemporaryDirectory(prefix="wikidata-cache-") as tmp:
+        cache = Path(tmp)
+        log.info("cache files downloaded: %d", harvest_store.sync_down(client, cache))
+        try:
+            wikidata.main(cache)
+        finally:
+            # Keep what was fetched even if the run failed halfway; the cache only grows.
+            log.info("cache files uploaded: %d", harvest_store.sync_up(client, cache))
+
+
+def _renormalize(_args) -> None:
+    from catalogue import renormalize
+
+    renormalize.main()
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m catalogue.jobs")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("migrate").set_defaults(func=_migrate)
+    imp = commands.add_parser("import")
+    imp.add_argument("source", choices=sorted(harvest_store.REQUIRED_FILES))
+    imp.add_argument("date", help="harvest folder, YYYY-MM-DD")
+    imp.add_argument("--complete", action="store_true", help="withdraw records missing from this harvest")
+    imp.set_defaults(func=_import)
+    commands.add_parser("persons").set_defaults(func=_persons)
+    commands.add_parser("wikidata").set_defaults(func=_wikidata)
+    commands.add_parser("renormalize").set_defaults(func=_renormalize)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    args = _parser().parse_args(argv)
+    log.info("command: %s", " ".join(argv if argv is not None else sys.argv[1:]))
+    try:
+        args.func(args)
+    except harvest_store.HarvestError as exc:
+        log.error("harvest unusable, nothing imported: %s", exc)
+        return 1
+    except RuntimeError as exc:   # e.g. the pipeline lock is held by another run
+        log.error("%s", exc)
+        return 1
+    log.info("done")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

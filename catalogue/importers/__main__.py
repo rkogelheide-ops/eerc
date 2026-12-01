@@ -14,10 +14,24 @@ from pathlib import Path
 from catalogue.db import connect, pipeline_lock
 from catalogue.figures import refresh_figures
 from catalogue.importers import bnf, discogs, dnb, slub
-from catalogue.importers.flow import run_import
+from catalogue.importers.flow import RunStats, run_import
 from catalogue.persons import create_persons_from_hints, resolve_credits
 
 IMPORTERS = {m.SOURCE_CODE: m for m in (slub, dnb, bnf, discogs)}
+
+
+def run(source: str, data_dir: Path, complete: bool) -> RunStats:
+    """Import one source from data_dir, then resolve persons and store the figures.
+
+    Holds the pipeline lock; raises RuntimeError at once if another run holds it.
+    """
+    importer = IMPORTERS[source]
+    with connect() as conn, pipeline_lock(conn):
+        stats = run_import(conn, importer, importer.read(data_dir), complete=complete)
+        print(stats)
+        print("persons created:", create_persons_from_hints(conn), "credits linked:", resolve_credits(conn))
+        refresh_figures(conn)
+    return stats
 
 
 def main() -> None:
@@ -26,12 +40,7 @@ def main() -> None:
     parser.add_argument("data_dir", type=Path)
     parser.add_argument("--complete", action="store_true", help="withdraw records missing from this run")
     args = parser.parse_args()
-    importer = IMPORTERS[args.source]
-    with connect() as conn, pipeline_lock(conn):
-        stats = run_import(conn, importer, importer.read(args.data_dir), complete=args.complete)
-        print(stats)
-        print("persons created:", create_persons_from_hints(conn), "credits linked:", resolve_credits(conn))
-        refresh_figures(conn)
+    run(args.source, args.data_dir, args.complete)
 
 
 if __name__ == "__main__":
