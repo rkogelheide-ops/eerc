@@ -129,3 +129,25 @@ def test_mobile_recording_header_stays_inside_its_card(mobile, catalogue_url, ca
             .map(el => el.tagName + '.' + el.className);
     }""")
     assert overflow == []
+
+
+def test_mobile_start_page_does_not_scroll_sideways(mobile, catalogue_url, catalogue_data):
+    # The showcase quotes long titles and the sources table has long names; neither may widen the page,
+    # and no table column may hide in the table's own sideways scroller.
+    for width in (320, 375):
+        mobile.set_viewport_size({"width": width, "height": 740})
+        for lang in ("en", "de"):
+            mobile.goto(f"{catalogue_url}/{lang}/")
+            assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), (width, lang)
+            assert mobile.evaluate(
+                "[...document.querySelectorAll('.start .rows')].every(r => r.scrollWidth <= r.clientWidth)"), (width, lang)
+
+
+def test_start_page_showcase_titles_stay_readable_at_tablet_width(page, catalogue_url, catalogue_data):
+    # Between phone and desktop the showcase must not squeeze the quoted titles into a narrow column.
+    for width in (768, 960, 1280):
+        page.set_viewport_size({"width": width, "height": 900})
+        page.goto(f"{catalogue_url}/de/")
+        narrowest = page.evaluate(
+            "Math.min(...[...document.querySelectorAll('.converge__title')].map(e => e.getBoundingClientRect().width))")
+        assert narrowest >= 200, (width, narrowest)
