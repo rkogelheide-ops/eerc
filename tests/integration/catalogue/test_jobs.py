@@ -89,3 +89,11 @@ def test_wikidata_job_syncs_the_cache_both_ways(catalogue_db, fake_harvest, monk
     assert jobs.main(["wikidata"]) == 0
     assert seen["had_old"] is True
     assert fake_harvest.cache.uploaded == ["gnd/new.json"]
+
+
+def test_azure_sdk_logs_only_warnings(catalogue_db):
+    # The SDK logs every download chunk with all headers at INFO; that would
+    # bury the job's own lines in the job log.
+    import logging
+    jobs.main(["migrate"])
+    assert logging.getLogger("azure").level == logging.WARNING
