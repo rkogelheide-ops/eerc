@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-30 22:11+0000\n"
+"POT-Creation-Date: 2026-12-01 15:00+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -60,59 +60,58 @@ msgstr "Sonstige"
 
 #: catalogue/web/templates/base.html:21 catalogue/web/templates/base.html:23
 #: catalogue/web/templates/search.html:5 catalogue/web/templates/search.html:36
-#: catalogue/web/templates/start.html:7 catalogue/web/templates/start.html:9
-#: catalogue/web/views.py:129
+#: catalogue/web/templates/start.html:6 catalogue/web/templates/start.html:8
+#: catalogue/web/views.py:139
 msgid "Search"
 msgstr "Suche"
 
-#: catalogue/web/templates/base.html:37 catalogue/web/templates/start.html:25
-#: catalogue/web/views.py:147
+#: catalogue/web/templates/base.html:37 catalogue/web/views.py:157
 msgid "Sources and licence"
 msgstr "Quellen und Lizenz"
 
 #: catalogue/web/templates/base.html:38
-#: catalogue/web/templates/legal/privacy.html:9 catalogue/web/views.py:152
+#: catalogue/web/templates/legal/privacy.html:9 catalogue/web/views.py:162
 msgid "Imprint"
 msgstr "Impressum"
 
-#: catalogue/web/templates/base.html:39 catalogue/web/views.py:157
+#: catalogue/web/templates/base.html:39 catalogue/web/views.py:167
 msgid "Privacy"
 msgstr "Datenschutz"
 
-#: catalogue/web/templates/base.html:40 catalogue/web/views.py:162
+#: catalogue/web/templates/base.html:40 catalogue/web/views.py:172
 msgid "Accessibility"
 msgstr "Barrierefreiheit"
 
-#: catalogue/web/views.py:201
+#: catalogue/web/views.py:211
 msgid "Title"
 msgstr "Titel"
 
-#: catalogue/web/views.py:203
+#: catalogue/web/views.py:213
 msgid "Catalogue no."
 msgstr "Katalognummer"
 
-#: catalogue/web/templates/macros.html:95 catalogue/web/views.py:205
+#: catalogue/web/templates/macros.html:95 catalogue/web/views.py:215
 msgid "Date"
 msgstr "Datum"
 
-#: catalogue/web/templates/recording.html:53 catalogue/web/views.py:207
+#: catalogue/web/templates/recording.html:53 catalogue/web/views.py:217
 msgid "Performers"
 msgstr "Mitwirkende"
 
-#: catalogue/web/views.py:209
+#: catalogue/web/views.py:219
 msgid "Copy"
 msgstr "Exemplar"
 
 #: catalogue/web/templates/recording.html:21
-#: catalogue/web/templates/recording.html:30 catalogue/web/views.py:262
+#: catalogue/web/templates/recording.html:30 catalogue/web/views.py:272
 msgid "Recording"
 msgstr "Aufnahme"
 
-#: catalogue/web/templates/entry.html:6 catalogue/web/views.py:307
+#: catalogue/web/templates/entry.html:6 catalogue/web/views.py:317
 msgid "Entry withdrawn"
 msgstr "Eintrag zurückgezogen"
 
-#: catalogue/web/views.py:333
+#: catalogue/web/views.py:343
 msgid "Page not found"
 msgstr "Seite nicht gefunden"
 
@@ -120,7 +119,7 @@ msgstr "Seite nicht gefunden"
 msgid "Skip to content"
 msgstr "Zum Inhalt springen"
 
-#: catalogue/web/templates/base.html:22 catalogue/web/templates/start.html:8
+#: catalogue/web/templates/base.html:22 catalogue/web/templates/start.html:7
 msgid "Title, performer or matrix"
 msgstr "Titel, Interpret oder Matrize"
 
@@ -241,22 +240,7 @@ msgstr "Genannt als"
 msgid "Recordings"
 msgstr "Aufnahmen"
 
-#: catalogue/web/templates/person.html:25
-#, python-format
-msgid "%(recordings)s recordings, plus %(entries)s single entries"
-msgstr "%(recordings)s Aufnahmen, dazu %(entries)s Einzeleinträge"
-
-#: catalogue/web/templates/person.html:27
-#: catalogue/web/templates/sources.html:33
-#: catalogue/web/templates/start.html:24
-msgid ""
-"Based on what the sources record (library holdings and discographies), "
-"not on everything that was recorded."
-msgstr ""
-"Beruht auf dem, was die Quellen verzeichnen (Bibliotheksbestände und "
-"Diskografien), nicht auf allem, was aufgenommen wurde."
-
-#: catalogue/web/templates/person.html:31
+#: catalogue/web/templates/person.html:28
 msgid "No published source statements credit this person."
 msgstr "Keine veröffentlichte Quellenangabe nennt diese Person."
 
@@ -303,7 +287,7 @@ msgid "known, no copy in a public collection found"
 msgstr "bekannt, kein Exemplar in einer öffentlichen Sammlung gefunden"
 
 #: catalogue/web/templates/recording.html:114
-#: catalogue/web/templates/sources.html:7 catalogue/web/templates/start.html:14
+#: catalogue/web/templates/sources.html:7 catalogue/web/templates/start.html:13
 msgid "Sources"
 msgstr "Quellen"
 
@@ -497,26 +481,34 @@ msgstr ""
 "Zitieren Sie eine Aufnahme oder Person mit ihrer dauerhaften, "
 "sprachunabhängigen Adresse:"
 
-#: catalogue/web/templates/start.html:12
+#: catalogue/web/templates/sources.html:33
+msgid ""
+"Based on what the sources record (library holdings and discographies), "
+"not on everything that was recorded."
+msgstr ""
+"Beruht auf dem, was die Quellen verzeichnen (Bibliotheksbestände und "
+"Diskografien), nicht auf allem, was aufgenommen wurde."
+
+#: catalogue/web/templates/start.html:11
 msgid "What is in the catalogue"
 msgstr "Was der Katalog enthält"
 
-#: catalogue/web/templates/start.html:13
+#: catalogue/web/templates/start.html:12
 #, python-format
 msgid "%(num)s recording"
 msgid_plural "%(num)s recordings"
 msgstr[0] "%(num)s Aufnahme"
 msgstr[1] "%(num)s Aufnahmen"
 
-#: catalogue/web/templates/start.html:19
+#: catalogue/web/templates/start.html:18
 msgid "statements about discs preserved in a library"
 msgstr "Angaben zu Platten, die in einer Bibliothek aufbewahrt werden"
 
-#: catalogue/web/templates/start.html:19
+#: catalogue/web/templates/start.html:18
 msgid "statements documented in a discography"
 msgstr "Angaben, die in einer Diskografie dokumentiert sind"
 
-#: catalogue/web/templates/start.html:20
+#: catalogue/web/templates/start.html:19
 #, python-format
 msgid "%(num)s digitised copy"
 msgid_plural "%(num)s digitised copies"
@@ -682,4 +674,7 @@ msgstr ""
 
 #~ msgid "Show unconfirmed links too."
 #~ msgstr "Auch ungeprüfte anzeigen."
+
+#~ msgid "%(recordings)s recordings, plus %(entries)s single entries"
+#~ msgstr "%(recordings)s Aufnahmen, dazu %(entries)s Einzeleinträge"
 

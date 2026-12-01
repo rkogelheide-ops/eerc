@@ -31,7 +31,7 @@ def test_start_page_shows_the_four_sources_and_not_closed(web, catalogue_db):
         assert name in html
     assert "Closed Archive" not in html
     assert "preserved" in html and "documented" in html
-    assert "Based on what the sources record (library holdings and discographies), not on everything" in html
+    assert "Based on what the sources record" not in html
     assert 'name="q"' in html and 'action="/en/search"' in html
 
 

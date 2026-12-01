@@ -108,9 +108,16 @@ h3 { font-family: var(--text); font-weight: 600; font-size: 1.375rem; line-heigh
 .card__head .facts li { min-width: 0; overflow-wrap: anywhere; }
 .note { padding: .875rem 1.375rem 1.125rem; border-top: 1px solid var(--line); font-size: .9375rem; color: var(--muted); margin: 0; }
 .who { color: var(--muted); margin: 0; font-size: 1rem; }
-.facts { display: flex; flex-wrap: wrap; gap: .375rem 1.125rem; font-size: .9375rem; margin: 2px 0 0; padding: 0; list-style: none; }
+.facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: .375rem 1.125rem; font-size: .9375rem; margin: 2px 0 0; padding: 0; list-style: none; }
 .fact__label { color: var(--muted); }
 .fact__source { color: var(--muted); font-size: .875rem; }
+/* Source statement on the entry page: padded like a card head; also holds sparse records (no matrix, no credits). */
+.statement { padding: 1.25rem 1.375rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .625rem; overflow-wrap: break-word; }
+.statement > * { margin: 0; }
+.statement h2 { font-size: 1.25rem; letter-spacing: 0; text-transform: none; color: inherit; }
+
+/* Number of hits next to a section heading */
+.count { display: inline-block; margin-left: .5rem; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); letter-spacing: 0; font-variant-numeric: tabular-nums; }
 
 /* Sources table */
 .sources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
@@ -130,6 +137,10 @@ h3 { font-family: var(--text); font-weight: 600; font-size: 1.375rem; line-heigh
 .row-list .c-year { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .row-list .c-label, .row-list .c-cat { font-size: .875rem; }
 .row-list .c-cat { white-space: nowrap; }   /* catalogue numbers are short; keep "2-43457" on one line */
+/* Some matrix readings are long ("Side B; J 11929B; II Diamond VE; ..."): cap the column and let those chips wrap,
+   so one long reading does not leave a wide empty matrix column on every other row. */
+.row-list .c-mx .mx { white-space: normal; overflow-wrap: anywhere; }
+@media (min-width: 40rem) { .row-list .c-mx { width: 10rem; } }
 @media (max-width: 39.99rem) {
   .row-list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .row-list, .row-list tbody, .row-list tr, .row-list td { display: block; }
