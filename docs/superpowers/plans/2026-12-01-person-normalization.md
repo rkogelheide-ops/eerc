@@ -140,12 +140,12 @@ Also `test_author_category_exists`: `"author" in CATEGORIES and "author" not in 
 - Modify: `catalogue/importers/__main__.py` (`run`), `catalogue/persons.py` (`main`)
 
 **Interfaces:**
-- Produces: `name_key(name: str) -> NameKey` with `NameKey(surname: str, given: tuple[str, ...])` — casefolded, accents stripped, accepts "Surname, Given" and "Given Surname", drops particles (`van, von, de, di, da, del, la, le`) from the surname comparison, drops titles (`Dr., Prof., comm., M.o, Lieut.`). `compatible(a: NameKey, b: NameKey) -> bool`: surnames equal and, where both have given names, first given names agree (an initial agrees with any name starting with it). `link_by_name(conn, recording_ids: set[int] | None = None) -> dict[str, int]` returning counts per `link_method` and `"cleared"`; `None` means the whole catalogue.
+- Produces: `name_key(name: str) -> NameKey` with `NameKey(surname: str, given: tuple[str, ...])` — casefolded, accents stripped, accepts "Surname, Given" and "Given Surname", drops particles (`van, von, de, di, da, dal, del, della, dei, du, des, la, le`) from the surname comparison, drops titles (`Dr., Prof., comm., M.o, Lieut.`). `compatible(a: NameKey, b: NameKey) -> bool`: surnames equal and, where both have given names, first given names agree (an initial agrees with any name starting with it). `link_by_name(conn, recording_ids: set[int] | None = None) -> dict[str, int]` returning counts per `link_method` and `"cleared"`; `None` means the whole catalogue.
 - Algorithm of `link_by_name` (per spec "Linking rule"):
   1. Clear `person_id`/`link_method` of `recording_context`/`unique_name` rows in scope.
   2. Variants per person: `person.name` + distinct `name_as_credited` of its `authority` credits; categories per person = categories of its `authority` credits. Exclude pseudo-persons (Global Constraints).
   3. For each unlinked credit in scope with no authority hints and category ≠ `ensemble`: context candidates = persons with `authority` credits on non-`rejected` mentions of the same recording (the credit's own mention must be non-`rejected` too), whose variants are `compatible` and whose categories on that recording are not only `{"ensemble"}`; for `author` credits the candidate must have an `AUTHORING` category there. Exactly one → `recording_context`.
-  4. Still unlinked: global. Credit has a given name or initial → exactly one person in the catalogue with a compatible variant → `unique_name`. Surname only → only for `author` credits, exactly one person with that surname who has an `AUTHORING` category → `unique_name`.
+  4. Still unlinked: global. Credit has a given name or initial → exactly one person in the catalogue with a compatible variant → `unique_name`; owner's V1: persons whose variants carry no given name at all do not compete when exactly one person's given name positively agrees. Surname only → only for `author` credits, exactly one compatible person with an `AUTHORING` category, and (owner's V2) that person has a GND or Wikidata ID; persons without an ID still count as competitors → `unique_name`.
   5. Linked `author` credits get `composer` or `lyricist` from the person's majority between those two among its authority credits; tie or none → stays `author`.
   Write back in batches; run as one transaction, commit at the end.
 - `run()` calls `link_by_name(conn, stats.recordings)` after `resolve_credits`; `persons.main()` calls `link_by_name(conn)` (after a Wikidata merge any link can change).
@@ -197,11 +197,29 @@ Also `test_author_category_exists`: `"author" in CATEGORIES and "author" not in 
 - Modify: `docs/catalogue-import-report.md` (new section), `README.md` (re-derive command, import step order), spec status line
 
 **Interfaces:**
-- `python -m catalogue.check_credit_sample tests/fixtures/catalogue/dnb_credit_sample.jsonl`: for each sample credit with `gnd`, find the credit row by DNB idn + `source_text` + parsed name and compare the linked person's GND; prints wrong links, missed links, and exits 1 on any wrong link.
+- `python -m catalogue.check_credit_sample tests/fixtures/catalogue/dnb_credit_sample.jsonl`: for each sample credit with `gnd` or `discogs` (optional key added in the sample review: expected link to a person without GND), find the credit row by DNB idn + `source_text` + parsed name and compare the linked person's GND; prints wrong links, missed links, and exits 1 on any wrong link.
 
 - [ ] **Step 1:** `docker compose up -d --build`, then `docker compose exec catalogue python -m catalogue.db.migrate`.
-- [ ] **Step 2:** `docker compose exec catalogue python -m catalogue.rederive_credits dnb`, then `... discogs`; note runtimes.
+- [ ] **Step 2:** `docker compose exec catalogue python -m catalogue.person_names /app/.cache/person-names` (Task 9), then `docker compose exec catalogue python -m catalogue.rederive_credits dnb`, then `... discogs`; note runtimes. Check that person 19574 now reads "Breuer, Franz Josef".
 - [ ] **Step 3:** `docker compose exec catalogue python -m catalogue.check_credit_sample tests/fixtures/catalogue/dnb_credit_sample.jsonl` → 0 wrong links. Any wrong link: fix the rule (back to Task 3/5 with a new test), re-run.
 - [ ] **Step 4:** Measure and write to the report: DNB credits per `link_method`, share unlinked, share of unreadable segments (category `performer`, no term, no person), share of DNB-only recordings with ≥1 linked person, re-derive runtimes, `link_by_name(None)` runtime (relevant for the 2 vCPU staging job).
 - [ ] **Step 5:** Open http://localhost:5001/en/recording/3094 and compare with the spec's target; screenshot for the owner.
 - [ ] **Step 6:** Update README and the spec status; commit `Report person normalisation on the full import`.
+
+### Task 9: Display names from the authority files (run before Task 8)
+
+Added 2026-12-01 by the owner. Execution order: Tasks 1–7, then 9, then 8.
+
+**Files:**
+- Create: `catalogue/person_names.py`, `tests/unit/catalogue/test_person_names.py`, `tests/integration/catalogue/test_person_names.py`
+- Modify: `catalogue/jobs.py` (subcommand `person-names`), `README.md` (pipeline step)
+
+**Interfaces:**
+- `gnd_preferred_name(record: dict) -> str | None` reads `preferredName` from a lobid-gnd JSON record (`https://lobid.org/gnd/<id>.json`).
+- `wikidata_label(entity: dict, qid: str) -> str | None` reads the `de` label, else `en`, from `Special:EntityData/<qid>.json`.
+- `fetch_names(ids: list[tuple[str, str]], cache_dir: Path, fetch=None) -> dict[tuple[str, str], str]` — `("gnd", id)` / `("wikidata", qid)` → name; each answer cached as a file in `cache_dir` (same pattern as `catalogue.wikidata.lookup`), injectable `fetch` for tests, polite pacing and retry on HTTP 429/5xx.
+- `refresh_person_names(conn, cache_dir: Path, fetch=None) -> int`: for every person with a GND (preferred) or else a Wikidata ID, set `person.name` to the fetched name when it differs; persons without an ID untouched. Returns rows changed. CLI `python -m catalogue.person_names <cache_dir>` with the pipeline lock; jobs subcommand uses the Blob cache like `wikidata`.
+
+- [ ] **Step 1: Tests:** unit — `gnd_preferred_name({"preferredName": "Breuer, Franz Josef"}) == "Breuer, Franz Josef"`, missing field → `None`; `wikidata_label` prefers `de`, falls back to `en`, `None` without labels. Integration — person "Breuer" with GND 120553686 and fake fetch → renamed to "Breuer, Franz Josef"; person with only Wikidata → label; person with no ID unchanged; second run returns 0; a cached answer is not fetched again (fetch counter).
+- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** `docker compose run --rm test pytest tests/unit tests/integration` → PASS.
+- [ ] **Step 5:** Commit `Take person display names from GND and Wikidata`.
