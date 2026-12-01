@@ -1,4 +1,5 @@
 import pytest
+from flask import url_for
 
 from catalogue.web import create_app
 
@@ -45,3 +46,22 @@ def test_production_requires_identity(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     with pytest.raises(RuntimeError, match="PLATFORM_NAME.*IMPRINT_NAME"):
         create_app({"APP_ENV": "production", "DATABASE_URL": "postgresql://x/y"})
+
+
+def test_health_needs_no_database(client):
+    response = client.get("/health")
+    assert response.status_code == 200
+    expected_env = client.application.config["APP_ENV"]  # "test" inside the test container
+    assert response.get_json() == {"status": "ok", "env": expected_env}
+
+
+def test_health_has_no_language_redirect(client):
+    assert client.get("/health").status_code == 200  # not 302 to /de/...
+
+
+def test_external_urls_follow_forwarded_proto():
+    app = create_app({"DATABASE_URL": "postgresql://x/none_test"})
+    app.add_url_rule("/_external", "probe", lambda: url_for("views.health", _external=True))
+    body = app.test_client().get("/_external", headers={
+        "X-Forwarded-Proto": "https", "X-Forwarded-Host": "eerc.example"}).get_data(as_text=True)
+    assert body == "https://eerc.example/health"

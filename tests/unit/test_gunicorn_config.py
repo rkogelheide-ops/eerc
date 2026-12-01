@@ -27,8 +27,9 @@ def test_bind_uses_host_and_port(monkeypatch):
     assert load(monkeypatch, HOST="0.0.0.0", PORT="8000")["bind"] == "0.0.0.0:8000"
 
 
-def test_bind_defaults_match_app_py(monkeypatch):
-    # Same defaults as the __main__ block in app.py.
+def test_bind_defaults_to_localhost(monkeypatch):
+    # Outside a container gunicorn only listens on this machine; the image
+    # sets HOST=0.0.0.0 itself.
     assert load(monkeypatch)["bind"] == "127.0.0.1:5000"
 
 
@@ -38,6 +39,18 @@ def test_workers_default_and_override(monkeypatch):
 
 
 def test_preload_app_is_on(monkeypatch):
-    # create_app() (and with it create_table()) must run once in the master,
-    # not in every worker at the same time (see gunicorn.conf.py).
+    # The app is loaded once in the master and then forked (see gunicorn.conf.py).
     assert load(monkeypatch)["preload_app"] is True
+
+
+def test_image_command_loads_catalogue_app():
+    from gunicorn.app.wsgiapp import WSGIApplication  # noqa: F401  (gunicorn importable)
+    import catalogue.web
+    app = catalogue.web.create_app({"DATABASE_URL": "postgresql://x/none_test"})
+    assert app.name == "catalogue.web"
+
+
+def test_runtime_image_starts_the_catalogue():
+    # The last CMD of the Dockerfile is the runtime stage's start command.
+    cmds = [line for line in open("Dockerfile", encoding="utf-8") if line.startswith("CMD ")]
+    assert cmds[-1].strip() == 'CMD ["gunicorn", "catalogue.web:create_app()"]'

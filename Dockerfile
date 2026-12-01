@@ -1,4 +1,4 @@
-# Dockerfile - build instructions for the app's container image
+# Dockerfile - build instructions for the catalogue's container image
 #
 # What this file does:
 #   compose.yaml starts containers from "images". For PostgreSQL we download
@@ -12,7 +12,7 @@
 #
 # You normally do not run this file yourself: "docker compose up --build"
 # builds the image and starts it. To build it on its own:
-#   docker build -t favorites-app .
+#   docker build -t eerc .
 #   ("-t" gives the image a name, "." = use the current folder)
 # Without "--target", Docker builds the LAST stage of the file. That is why
 # "runtime" comes last: a plain "docker build ." gives the app image, never
@@ -146,8 +146,9 @@ ENV HOST=0.0.0.0     PORT=5000
 
 # The command that runs when the container starts.
 # gunicorn is a production web server. It reads its settings (address,
-# number of workers, logging) from gunicorn.conf.py and starts the app by
-# calling create_app() in app.py. compose.yaml overrides this command for
-# local development, where Flask's development server with auto-reload is
-# more convenient.
-CMD ["gunicorn", "app:create_app()"]
+# number of workers, logging) from gunicorn.conf.py and starts the catalogue
+# website by calling create_app() in catalogue/web/__init__.py. compose.yaml
+# overrides this command for local development, where Flask's development
+# server with auto-reload is more convenient. The Azure job runs the same
+# image with "python -m catalogue.jobs ..." instead.
+CMD ["gunicorn", "catalogue.web:create_app()"]

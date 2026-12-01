@@ -14,7 +14,7 @@ def database_url(url: str | None = None) -> str:
     if not url:
         raise RuntimeError(
             f"{ENV_VAR} is not set. Example: "
-            "postgresql://favorites_user:dev-password@localhost:5432/catalogue"
+            "postgresql://eerc:dev-password@localhost:5432/catalogue"
         )
     return url
 
