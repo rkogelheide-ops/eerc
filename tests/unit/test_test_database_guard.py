@@ -12,17 +12,17 @@ from tests.helpers import assert_test_database
 
 
 def test_refuses_non_test_database():
-    # "favorites" is the development database: must be refused.
+    # "catalogue" is the development database: must be refused.
     with pytest.raises(RuntimeError):
-        assert_test_database("postgresql://u:p@db:5432/favorites")
+        assert_test_database("postgresql://u:p@db:5432/catalogue")
 
 
 def test_refuses_missing_url():
-    # No DATABASE_URL at all is refused too, instead of failing later.
+    # No database URL at all is refused too, instead of failing later.
     with pytest.raises(RuntimeError):
         assert_test_database(None)
 
 
 def test_accepts_test_database():
     # Must not raise.
-    assert_test_database("postgresql://u:p@db-test:5432/favorites_test")
+    assert_test_database("postgresql://u:p@db-test:5432/catalogue_test")

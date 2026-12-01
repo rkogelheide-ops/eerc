@@ -4,11 +4,13 @@ Instructions for AI coding assistants (GitHub Copilot, Claude Code, Codex, Curso
 
 ## Project
 
-Small web app for a list of favorite things: Flask backend (`app.py`), PostgreSQL storage (`database.py`), plain HTML/CSS/JS frontend (`static/`). Locally everything runs in Docker via `compose.yaml` (`docker compose up -d --build`, app at http://localhost:5000). Run all tests with `docker compose run --rm test` (unit, integration and browser tests, see README "Tests"). See `README.md` for setup, configuration and API.
+EERC, a catalogue of early recordings (package `catalogue/`): importers for the harvested sources, PostgreSQL storage with SQL migrations (`catalogue/db/`), and a read-only Flask website (`catalogue/web/`). Locally everything runs in Docker via `compose.yaml` (Compose project `eerc`; `docker compose up -d --build`, website at http://localhost:5001). Run all tests with `docker compose run --rm test` (unit, integration and browser tests, see README "Tests"). See `README.md` for setup, import commands, configuration and URLs.
+
+- The local `catalogue` database holds a full import (several GB; a re-import takes hours). Never run `docker compose down -v`, `docker volume prune` or anything else that removes the volume `eerc_db-data` without the user's explicit OK.
 
 - Project language is English: code, comments, commit messages and docs.
 - Reply to the user in the language they write in.
-- Configuration comes from environment variables (`APP_ENV`, `DATABASE_URL`, `HOST`, `PORT`). Do not hard-code environment-specific values.
+- Configuration comes from environment variables (`APP_ENV`, `CATALOGUE_DATABASE_URL`, `HOST`, `PORT`). Do not hard-code environment-specific values.
 - Branches: `main` is the trunk; work happens on feature branches merged into `main`. There is no `staging` branch; staging is an environment.
 
 ## Workflow: sync with GitHub
