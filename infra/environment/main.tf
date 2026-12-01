@@ -196,6 +196,15 @@ resource "azurerm_postgresql_flexible_server_firewall_rule" "azure_services" {
   end_ip_address   = "0.0.0.0"
 }
 
+# Azure only lets a database create extensions that are allow-listed on the
+# server. The migrations need pg_trgm (similarity search) and unaccent
+# (accent-insensitive search), see catalogue/db/migrations/001_initial.sql.
+resource "azurerm_postgresql_flexible_server_configuration" "extensions" {
+  name      = "azure.extensions"
+  server_id = azurerm_postgresql_flexible_server.env.id
+  value     = "pg_trgm,unaccent"
+}
+
 resource "azurerm_postgresql_flexible_server_database" "catalogue" {
   name      = "catalogue"
   server_id = azurerm_postgresql_flexible_server.env.id

@@ -40,10 +40,18 @@ relogin() {
 
 relogin
 started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+# Set image and arguments in the job DEFINITION, then start it unchanged.
+# Overrides on "az containerapp job start" (--image/--args) do not patch the
+# definition: they replace the whole container and drop its command,
+# environment variables and secret reference. The workflows run one at a
+# time (concurrency group azure-<env>), so changing the definition per run
+# is safe.
 # All arguments as ONE value: az would read "--complete" as its own option.
 # catalogue.jobs splits the string again.
+az containerapp job update --name "$job" --resource-group "$rg" \
+  --image "$image" --args "$*" --output none
 execution="$(az containerapp job start --name "$job" --resource-group "$rg" \
-  --image "$image" --args "$*" --query name --output tsv)"
+  --query name --output tsv)"
 echo "Execution ${execution} of ${job} started at ${started_at}: $*"
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
   echo "execution=${execution}" >> "$GITHUB_OUTPUT"

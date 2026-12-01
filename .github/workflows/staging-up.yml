@@ -1,11 +1,13 @@
 # staging-up.yml - "Start staging"
 #
 # Starts the staging environment and brings it up to date:
-#   - staging does not exist yet: create it with Terraform (infra/environment)
-#     and the image of main's newest commit (CI must be green for it);
-#   - staging exists: start its PostgreSQL server if it is stopped.
-# Then, if the website does not run main's newest commit, migrate and deploy
-# that image (pushes to main while staging was stopped did not deploy).
+#   1. start the PostgreSQL server if it is stopped;
+#   2. if the website does not run main's newest commit: require green CI
+#      for it and build its image;
+#   3. apply Terraform (infra/environment): creates staging the first time,
+#      afterwards applies infrastructure changes merged since the last start;
+#   4. if the website ran an older commit: migrate with the new image and
+#      deploy it (pushes to main while staging was stopped did not deploy).
 # The website and the job scale to zero by themselves; nothing else starts.
 #
 # Run it from the Actions tab or with:  gh workflow run staging-up.yml
@@ -55,6 +57,14 @@ jobs:
         id: check
         run: bash infra/scripts/staging_state.sh staging --wait
 
+      # "start" waits until the server is running (a few minutes). Terraform
+      # cannot change the settings of a stopped server, so this comes first.
+      - name: Start the database server
+        if: steps.check.outputs.state == 'Stopped'
+        run: |
+          az postgres flexible-server start --resource-group rg-eerc-staging \
+            --name "${{ steps.check.outputs.server }}" --output none
+
       # Does the website run main's newest commit? Missing staging counts as
       # "not current" as well.
       - name: Compare the website's image with main
@@ -62,6 +72,7 @@ jobs:
         env:
           STATE: ${{ steps.check.outputs.state }}
         run: |
+          bash infra/scripts/az_relogin.sh
           current=""
           if [ "$STATE" != "missing" ]; then
             current="$(az containerapp show --name eerc-web-staging --resource-group rg-eerc-staging \
@@ -87,17 +98,17 @@ jobs:
           docker push "$IMAGE"
 
       - name: Set up Terraform
-        if: steps.check.outputs.state == 'missing'
         uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: 1.17.2
           terraform_wrapper: false
 
-      # Creating the environment takes 10-15 minutes (the PostgreSQL server
-      # alone takes most of it). Terraform signs in with the ARM_* variables
-      # and requests its own OIDC tokens, so the az sign-in does not matter.
-      - name: Create staging
-        if: steps.check.outputs.state == 'missing'
+      # The first time this creates staging (10-15 minutes, mostly the
+      # PostgreSQL server); afterwards it applies infrastructure changes, or
+      # nothing. The image only matters on creation: later deploys change it
+      # outside Terraform. Terraform signs in with the ARM_* variables and
+      # requests its own OIDC tokens.
+      - name: Apply Terraform
         run: |
           terraform -chdir=infra/environment init -input=false \
             -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}" \
@@ -111,14 +122,6 @@ jobs:
             -var "harvest_container_id=${{ vars.HARVEST_CONTAINER_ID }}" \
             -var "wikidata_cache_container_id=${{ vars.WIKIDATA_CACHE_CONTAINER_ID }}" \
             -var "staging_login_client_id=${{ vars.STAGING_LOGIN_CLIENT_ID }}"
-
-      # "start" waits until the server is running (a few minutes).
-      - name: Start the database server
-        if: steps.check.outputs.state == 'Stopped'
-        run: |
-          bash infra/scripts/az_relogin.sh
-          az postgres flexible-server start --resource-group rg-eerc-staging \
-            --name "${{ steps.check.outputs.server }}" --output none
 
       - name: Migrate and deploy main's newest commit
         if: steps.image.outputs.current == 'false'
