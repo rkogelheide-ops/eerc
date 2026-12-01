@@ -13,6 +13,8 @@ Usage: python -m catalogue.persons   (uses CATALOGUE_DATABASE_URL)
 
 from psycopg.types.json import Jsonb
 
+from catalogue.roles import role_category, role_term
+
 NOID_ALPHABET = "0123456789bcdfghjkmnpqrstvwxz"
 PRIMARY = ("gnd", "bnf", "discogs")      # order of preference for a credit's own person
 SCALAR_IDS = ("gnd", "wikidata", "bnf", "viaf", "musicbrainz", "discogs")
@@ -79,13 +81,28 @@ def resolve_credits(conn) -> int:
     ]
     for keys in person_keys:
         cur = conn.execute(
-            "update mention_person mp set person_id = x.person_id from ("
+            "update mention_person mp set person_id = x.person_id, link_method = 'authority' from ("
             "  select distinct on (h.mention_id, h.position) h.mention_id, h.position, k.id person_id"
             "  from (select mention_id, position, unnest(authority_hints) hint from mention_person"
             "        where person_id is null and cardinality(authority_hints) > 0) h"
             f"  join ({keys}) k on k.hint = h.hint"
             "  order by h.mention_id, h.position, k.id) x"
             " where mp.mention_id = x.mention_id and mp.position = x.position and mp.person_id is null")
+        total += cur.rowcount
+    conn.commit()
+    return total
+
+
+def backfill_roles(conn) -> int:
+    """Fill role_category/role_term of credits that have none; returns rows updated."""
+    roles = [r["role"] for r in conn.execute(
+        "select distinct role from mention_person where role_category is null")]
+    total = 0
+    for raw in roles:
+        cur = conn.execute(
+            "update mention_person set role_category = %s, role_term = %s"
+            " where role_category is null and role is not distinct from %s",
+            (role_category(raw), role_term(raw), raw))
         total += cur.rowcount
     conn.commit()
     return total

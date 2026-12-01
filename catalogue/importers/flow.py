@@ -17,6 +17,7 @@ from psycopg.types.json import Jsonb
 from catalogue.importers.model import MentionData, SourceRecord
 from catalogue.linking import LinkInput, evaluate_recording
 from catalogue.matrix import NORMALIZER_VERSION, MatrixKey, normalize_matrix
+from catalogue.roles import role_category, role_term
 
 RELINK_CHUNK = 5000
 
@@ -28,6 +29,7 @@ class RunStats:
     n_changed: int = 0
     n_unchanged: int = 0
     n_withdrawn: int = 0
+    recordings: set[int] = field(default_factory=set)   # every recording relinked by the run
 
 
 @dataclass
@@ -127,14 +129,17 @@ def _insert_details(conn, pending: list[_Pending], mention_ids: list[int]) -> No
         for c in p.data.copies:
             copies.append((mid, c.institution, c.rism_siglum, c.shelfmark, c.digitised, c.listen_url, c.access_note))
         for pos, pc in enumerate(p.data.persons):
-            persons.append((mid, pos, pc.name_as_credited, pc.role, list(pc.authority_hints)))
+            persons.append((mid, pos, pc.name_as_credited, pc.role, list(pc.authority_hints),
+                            pc.role_category or role_category(pc.role), pc.role_term or role_term(pc.role),
+                            pc.source_text))
     with conn.cursor() as cur:
         if copies:
             cur.executemany("insert into copy (mention_id, institution, rism_siglum, shelfmark, digitised,"
                             " listen_url, access_note) values (%s, %s, %s, %s, %s, %s, %s)", copies)
         if persons:
             cur.executemany("insert into mention_person (mention_id, position, name_as_credited, role,"
-                            " authority_hints) values (%s, %s, %s, %s, %s)", persons)
+                            " authority_hints, role_category, role_term, source_text)"
+                            " values (%s, %s, %s, %s, %s, %s, %s, %s)", persons)
 
 
 def apply_decisions(conn, source_id: int, external_ids: list[str]) -> set[int]:
@@ -210,7 +215,9 @@ def run_import(conn, importer, records: Iterable[SourceRecord], complete: bool,
         for batch in _batches(records, batch_size):
             # Link in the batch's own transaction, so a later failure leaves
             # every committed batch fully linked.
-            relink_recordings(conn, _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats))
+            batch_recordings = _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats)
+            stats.recordings |= batch_recordings
+            relink_recordings(conn, batch_recordings)
             conn.commit()
         if complete:
             gone = [r["id"] for r in conn.execute(
@@ -219,6 +226,7 @@ def run_import(conn, importer, records: Iterable[SourceRecord], complete: bool,
                 (source_id, run_id))]
             stats.n_withdrawn = len(gone)
             affected |= _recordings_of(conn, gone)
+        stats.recordings |= affected
         relink_recordings(conn, affected)
         conn.execute(
             "update import_run set finished_at = now(), status = 'done', n_new = %s, n_changed = %s,"

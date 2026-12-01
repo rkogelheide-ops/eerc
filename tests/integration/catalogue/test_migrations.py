@@ -55,3 +55,30 @@ def test_public_lookups_are_covered_by_indexes(catalogue_db):
     defs = {r["indexname"]: r["indexdef"] for r in rows}
     assert "(id) INCLUDE (source_record_id, recording_id)" in defs["mention_id_cover"]
     assert "(id) INCLUDE (source_id) WHERE (withdrawn_at IS NULL)" in defs["source_record_public"]
+
+
+def test_migration_007_columns(catalogue_db):
+    cols = {r["column_name"] for r in catalogue_db.execute(
+        "select column_name from information_schema.columns where table_name = 'mention_person'")}
+    assert {"role_category", "role_term", "source_text", "link_method"} <= cols
+    catalogue_db.execute("insert into person (name, gnd) values ('X', 'g1')")
+    catalogue_db.execute("insert into source_record (source_id, external_id, payload, payload_hash)"
+                         " select id, 'e1', '{}', 'h' from source limit 1")
+    catalogue_db.execute("insert into mention (source_record_id, matrix_raw, normalizer_version)"
+                         " select id, 'x', 1 from source_record limit 1")
+    catalogue_db.execute("insert into mention_person (mention_id, position, name_as_credited, person_id)"
+                         " select m.id, 0, 'X', p.id from mention m, person p limit 1")
+    with pytest.raises(Exception):
+        catalogue_db.execute("update mention_person set link_method = 'bogus'")
+    catalogue_db.rollback()
+    # Re-run the migration's data step on a row that already had a person.
+    catalogue_db.execute("insert into person (name, gnd) values ('X', 'g1')")
+    catalogue_db.execute("insert into source_record (source_id, external_id, payload, payload_hash)"
+                         " select id, 'e1', '{}', 'h' from source limit 1")
+    catalogue_db.execute("insert into mention (source_record_id, matrix_raw, normalizer_version)"
+                         " select id, 'x', 1 from source_record limit 1")
+    catalogue_db.execute("insert into mention_person (mention_id, position, name_as_credited, person_id)"
+                         " select m.id, 0, 'X', p.id from mention m, person p limit 1")
+    sql = open("catalogue/db/migrations/007_credit_normalization.sql", encoding="utf-8").read()
+    catalogue_db.execute(sql[sql.index("update mention_person"):])
+    assert catalogue_db.execute("select link_method from mention_person").fetchone()["link_method"] == "authority"
