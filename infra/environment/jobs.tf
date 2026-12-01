@@ -1,9 +1,9 @@
 # jobs.tf - the job that runs migrations, imports and the other pipeline steps
 #
-# One job definition, started by hand (manual trigger). Every start passes
-# the image and the command arguments, e.g.
-#   az containerapp job start ... --image <image> --args "import dnb 2026-11-30 --complete"
-# (infra/scripts/run_job.sh). The container runs "python -m catalogue.jobs"
+# One job definition, started by hand (manual trigger). Before every start,
+# infra/scripts/run_job.sh sets the image and the arguments in the
+# definition (az containerapp job update --image ... --args "import dnb
+# 2026-11-30 --complete") and then starts it. The container runs "python -m catalogue.jobs"
 # with those arguments; see catalogue/jobs.py for the commands.
 
 resource "azurerm_container_app_job" "pipeline" {
@@ -77,7 +77,8 @@ resource "azurerm_container_app_job" "pipeline" {
   depends_on = [time_sleep.apps_rbac_propagation]
 
   lifecycle {
-    # Every start passes its own image; the definition keeps the first one.
-    ignore_changes = [template[0].container[0].image]
+    # run_job.sh sets image and arguments before every start; Terraform must
+    # not reset them.
+    ignore_changes = [template[0].container[0].image, template[0].container[0].args]
   }
 }
