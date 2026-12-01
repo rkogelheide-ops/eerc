@@ -71,6 +71,13 @@ def test_migrate_job_succeeds_on_current_schema(catalogue_db):
     assert jobs.main(["migrate"]) == 0
 
 
+def test_migrate_job_waits_for_no_running_import(catalogue_db):
+    # Spec 5.4: every job command holds the pipeline lock, so a migration
+    # never changes the schema under a running import.
+    with pipeline_lock(catalogue_db):
+        assert jobs.main(["migrate"]) != 0
+
+
 def test_persons_and_renormalize_jobs_run(catalogue_db, fake_harvest):
     assert jobs.main(["import", "dnb", "2026-11-30", "--complete"]) == 0
     assert jobs.main(["persons"]) == 0

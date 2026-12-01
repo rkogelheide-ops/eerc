@@ -49,9 +49,13 @@ az containerapp job execution list -n eerc-job-staging -g rg-eerc-staging -o tab
 
 Azure only allows `create extension` for extensions listed in the server parameter `azure.extensions`. Terraform sets it (`pg_trgm,unaccent`); a migration that needs another extension must add it there first, otherwise `migrate` fails with "extension ... is not allow-listed".
 
-### A second job while one runs
+### Only one Azure workflow can wait
 
-The workflows wait for each other (concurrency group `azure-staging`), and inside the database the pipeline lock lets only one writer run; a second job started by hand in the portal fails at once with "another pipeline run is in progress".
+All Azure workflows (Start/Stop staging, Run catalogue job, `deploy-staging` in CI) share the concurrency group `azure-staging`: one runs, the others wait. But GitHub keeps only **one** waiting run per group; when another one is queued, the waiting one is cancelled without ever starting (status "cancelled"). Seen on 2026-12-01: a Wikidata job waited behind "Start staging", then merging two PRs queued `deploy-staging`, which cancelled the Wikidata job.
+
+So: start an Azure workflow only when no other one is waiting, and do not merge into `main` right after dispatching a job while something else still runs. Check with `gh run list -L 5` that nothing is "queued" or "pending".
+
+Inside the database the pipeline lock lets only one writer run (imports, `migrate`, `persons`, `wikidata`, `renormalize`); a second job started by hand in the portal fails at once with "another pipeline run is in progress".
 
 ## Domains
 
