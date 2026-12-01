@@ -27,18 +27,29 @@ def test_start_page_shows_the_four_sources_and_not_closed(web, catalogue_db):
     load_fixtures(catalogue_db)
     add_statement(catalogue_db, source=closed_source(catalogue_db), external_id="c1", title="Hidden")
     html = web.get("/en/").get_data(as_text=True)
+    # The showcase quotes the source names too, so look at the table rows.
     for name in ("SLUB Dresden", "Deutsche Nationalbibliothek", "Bibliothèque nationale de France", "Discogs"):
-        assert name in html
+        assert f'<th scope="row">{name}' in html
     assert "Closed Archive" not in html
-    assert "preserved" in html and "documented" in html
-    assert "Based on what the sources record (library holdings and discographies), not on everything" in html
+    assert "Library holdings" in html and "Discography" in html
+    assert "Based on what the sources record" not in html
     assert 'name="q"' in html and 'action="/en/search"' in html
+
+
+def test_start_page_shows_claim_showcase_and_what_is_coming(web, catalogue_db):
+    html = web.get("/en/").get_data(as_text=True)
+    assert "The history of recorded music. Normalized." in html
+    # The showcase links to a search for its matrix, which stays in the page's language.
+    assert 'href="/en/search?q=2EA+5256"' in html
+    assert "Coming next" in html and "not available yet" in html
 
 
 def test_start_page_is_german_and_has_one_search_form_id(web, catalogue_db):
     load_fixtures(catalogue_db)
     html = web.get("/de/").get_data(as_text=True)
-    assert "Aufbewahrt" in html or "aufbewahrt" in html
+    assert "Bibliotheksbestand" in html and "Eine Aufnahme, vier Quellen" in html
+    # The claim stays English.
+    assert "The history of recorded music. Normalized." in html
     assert html.count('id="q"') <= 1
 
 
@@ -85,7 +96,7 @@ def test_counts_exclude_withdrawn_and_closed(catalogue_db):
     catalogue_db.execute("update source_record set withdrawn_at = now() where external_id = 'w1'")
     add_statement(catalogue_db, source=closed_source(catalogue_db), external_id="c1", recording_key="lindstrom|BE|3|")
     catalogue_db.commit()
-    assert catalogue_counts(catalogue_db) == {"recordings": 1, "statements": 1, "copies": 1, "listenable": 1}
+    assert catalogue_counts(catalogue_db) == {"recordings": 1, "statements": 1, "copies": 1, "digitised": 1, "listenable": 1}
     dnb = next(i for i in list_sources(catalogue_db) if i.code == "dnb")
     assert (dnb.n_statements, dnb.n_digitised) == (1, 1)
 

@@ -1,26 +1,91 @@
 {% extends "base.html" %}
-{% from "macros.html" import source_note with context %}
 {% block header_search %}{% endblock %}
 {% block content %}
-<h1>{{ config.PLATFORM_NAME }}</h1>
-<form class="search search--large" role="search" method="get" action="{{ url_for('views.search') }}">
-  <label class="visually-hidden" for="start-q">{{ _("Search") }}</label>
-  <input id="start-q" name="q" type="search" autofocus placeholder="{{ _('Title, performer or matrix') }}">
-  <button type="submit">{{ _("Search") }}</button>
-</form>
+<div class="start">
 
-<h2>{{ _("What is in the catalogue") }}</h2>
-<p class="totals">{{ ngettext("%(num)s recording", "%(num)s recordings", counts.recordings, num=counts.recordings | decimalformat) }}</p>
-<section class="sources" aria-label="{{ _('Sources') }}">
-  {% for s in sources %}
-  <div class="src">
-    <b>{{ s.name }}</b>
-    <span class="n">{{ s.n_statements | decimalformat }}</span>
-    <small>{% if s.kind == "holding" %}{{ _("statements about discs preserved in a library") }}{% else %}{{ _("statements documented in a discography") }}{% endif %}</small>
-    {% if s.n_digitised %}<small>{{ ngettext("%(num)s digitised copy", "%(num)s digitised copies", s.n_digitised, num=s.n_digitised | decimalformat) }}</small>{% endif %}
+<section class="hero" aria-labelledby="h-claim">
+  {#- The claim stays English in every language (see .agents/product-marketing.md). -#}
+  <h1 id="h-claim" class="hero__claim" lang="en">The history of recorded music. Normalized.</h1>
+  <p class="hero__lede">{{ _("Early European music recordings from library holdings and discographies, cross-referenced by matrix number. Every statement links to its source.") }}</p>
+  <form class="search search--large" role="search" method="get" action="{{ url_for('views.search') }}">
+    <label class="visually-hidden" for="start-q">{{ _("Search") }}</label>
+    <input id="start-q" name="q" type="search" autofocus placeholder="{{ _('Title, performer or matrix') }}">
+    <button type="submit">{{ _("Search") }}</button>
+  </form>
+  <div class="hero__try">
+    <p id="try-label">{{ _("For example:") }}</p>
+    <ul aria-labelledby="try-label">
+      {% for q in ("Caruso", "Ave Maria", "CLX 1756") %}<li><a href="{{ url_for('views.search', q=q) }}">{{ q }}</a></li>{% endfor %}
+    </ul>
   </div>
-  {% endfor %}
 </section>
-{{ source_note(_("Based on what the sources record (library holdings and discographies), not on everything that was recorded.")) }}
-<p><a href="{{ url_for('views.sources') }}">{{ _("Sources and licence") }}</a></p>
+
+{#- A real example of normalization: recording gramophone|2EA|5256| as four sources record it.
+    Matrix and title are quoted as written in each source (checked against the full import, 2026-12-01).
+    The link is a search for the matrix: it lands on the recording in the current language
+    and keeps working if recording ids are merged. -#}
+<section class="showcase" aria-labelledby="h-showcase">
+  <h2 id="h-showcase" class="start__h2">{{ _("One recording, four sources") }}</h2>
+  <p class="showcase__intro">{{ _("Beniamino Gigli and Maria Caniglia sing the love duet from La Bohème, released on His Master's Voice and Electrola. Each source records it in its own way:") }}</p>
+  <div class="converge">
+    <ul class="converge__raw" aria-label="{{ _('As the sources record it') }}">
+      {% for source, matrix, title, lang in (
+          ("SLUB Dresden", "2 EA 5256 II", "O Du süßestes Mädchen : aus Die Bohème / Puccini", "de"),
+          ("Deutsche Nationalbibliothek", "2 EA. 5256", "O soave fanciulla (Oh, lovely maiden) : \"La Boheme\" [act 1]", "it"),
+          ("Bibliothèque nationale de France", "2 EA 5256", "La bohème", "fr"),
+          ("Discogs", "(2EA5256)", "Celeste Aida, Forma Divina / O Soave Fanciulia", "it")) %}
+      <li>
+        <span class="converge__src">{{ source }}</span>
+        <span class="mx mx--raw" lang="zxx">{{ matrix }}</span>
+        <q class="converge__title" lang="{{ lang }}">{{ title }}</q>
+      </li>
+      {% endfor %}
+    </ul>
+    <div class="converge__result">
+      <p><span class="mx mx--large" lang="zxx">2EA 5256</span></p>
+      <p>{{ _("In EERC: one recording, with every statement and its source.") }}</p>
+      <p><a href="{{ url_for('views.search', q='2EA 5256') }}">{{ _("See the recording") }}</a></p>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="h-contents">
+  <h2 id="h-contents" class="start__h2">{{ _("What is in the catalogue") }}</h2>
+  <p class="totals">{{ ngettext("%(num)s recording", "%(num)s recordings", counts.recordings, num=counts.recordings | decimalformat) }}</p>
+  {% if counts.digitised %}<p class="totals__sub">{{ ngettext("%(num)s digitised copy, %(listen)s of them free to listen to online", "%(num)s digitised copies, %(listen)s of them free to listen to online", counts.digitised, num=counts.digitised | decimalformat, listen=counts.listenable | decimalformat) }}</p>{% endif %}
+  <p>{{ _("Libraries list the discs they preserve. A discography documents what was released.") }}</p>
+  <div class="rows">
+    <table class="src-table src-table--start">
+      <thead>
+        <tr>
+          <th scope="col">{{ _("Source") }}</th>
+          <th scope="col" class="num">{{ _("Statements") }}</th>
+          <th scope="col" class="num">{{ _("Digitised copies") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in sources %}
+        <tr>
+          <th scope="row">{{ s.name }} <span class="src-kind">{% if s.kind == "holding" %}{{ _("Library holdings") }}{% else %}{{ _("Discography") }}{% endif %}</span></th>
+          <td class="num" data-label="{{ _('Statements') }}">{{ s.n_statements | decimalformat }}</td>
+          <td class="num" data-label="{{ _('Digitised copies') }}">{% if s.n_digitised %}{{ s.n_digitised | decimalformat }}{% else %}<span aria-hidden="true">–</span><span class="visually-hidden">{{ _("none") }}</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="coming" aria-labelledby="h-coming">
+  <h2 id="h-coming" class="start__h2">{{ _("Coming next") }}</h2>
+  <p>{{ _("In progress, not available yet:") }}</p>
+  <ul>
+    <li>{{ _("Works: every recording of a piece, including arrangements and excerpts") }}</li>
+    <li>{{ _("Search by composer, on equal footing with performers") }}</li>
+    <li>{{ _("A chatbot that answers only from EERC data and shows the records behind every answer") }}</li>
+    <li>{{ _("Dated data releases with a DOI, for citation") }}</li>
+  </ul>
+</section>
+
+</div>
 {% endblock %}
