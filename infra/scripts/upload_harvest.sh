@@ -41,15 +41,24 @@ if [ "$2" = "--wikidata-cache" ]; then
   [ -d "$cache_dir" ] || die "cache folder not found: $cache_dir"
   existing="$(az storage blob list --account-name "$account" --container-name wikidata-cache \
     --auth-mode login --num-results '*' --query "[].name" --output tsv)"
+  # Copy only the missing files into a staging folder (same relative paths)
+  # and upload that folder in one batch: one az call per file would take
+  # an hour for a few thousand cache files.
+  staging="$(mktemp -d)"
+  trap 'rm -rf "$staging"' EXIT
   count=0
   while IFS= read -r -d '' file; do
     name="${file#"$cache_dir"/}"
     if ! grep -qxF "$name" <<< "$existing"; then
-      az storage blob upload --account-name "$account" --container-name wikidata-cache \
-        --auth-mode login --name "$name" --file "$file" --no-progress --only-show-errors --output none
+      mkdir -p "$staging/$(dirname "$name")"
+      cp "$file" "$staging/$name"
       count=$((count + 1))
     fi
   done < <(find "$cache_dir" -type f -print0)
+  if [ "$count" -gt 0 ]; then
+    az storage blob upload-batch --account-name "$account" --destination wikidata-cache \
+      --auth-mode login --source "$staging" --no-progress --only-show-errors --output none
+  fi
   echo "uploaded $count new cache files"
   exit 0
 fi
@@ -66,13 +75,13 @@ done
 [ ${#missing[@]} -eq 0 ] || die "missing in $data_dir: ${missing[*]}"
 
 existing="$(az storage blob list --account-name "$account" --container-name harvest \
-  --auth-mode login --prefix "$date/" --num-results 1 --query "[].name" --output tsv)"
+  --auth-mode login --prefix "$date/" --num-results 1 --only-show-errors --query "[].name" --output tsv)"
 [ -z "$existing" ] || die "harvest/$date/ already exists; harvest folders are written once, choose a new date"
 
 for f in "${REQUIRED_FILES[@]}"; do
   echo "uploading $f"
   az storage blob upload --account-name "$account" --container-name harvest \
-    --auth-mode login --name "$date/$f" --file "$data_dir/$f" --only-show-errors --output none
+    --auth-mode login --name "$date/$f" --file "$data_dir/$f" --no-progress --only-show-errors --output none
 done
 
 az storage blob list --account-name "$account" --container-name harvest \

@@ -168,6 +168,59 @@ docker compose run --rm test sh -c "pybabel extract -F catalogue/web/babel.cfg -
 
 Translate the new empty entries in the `.po` file between `update` and `compile` (so run the three commands separately when you translate in between). A test fails if a string has no German translation. Titles and names as written on the disc are never translated.
 
+## Azure: staging
+
+The catalogue runs in Azure (region Sweden Central) as a **staging** environment: real data, behind a Microsoft login, stopped at night. Production follows later with the same building blocks (see `docs/superpowers/specs/2026-11-30-catalogue-production-design.md`). Code moves laptop → staging → production; data is never copied from the laptop to Azure, it is imported there from the same harvest files.
+
+### What exists
+
+| Where | What |
+|---|---|
+| `rg-eerc-shared` (permanent, `infra/bootstrap`, applied by hand) | Storage account with containers `tfstate` (Terraform state), `harvest` (raw harvest files, one folder per date) and `wikidata-cache`; container registry; the GitHub Actions identity (OIDC, no passwords); the staging login app; budget `eerc-budget` (50 EUR, mails at 50 % and 100 %) |
+| `rg-eerc-staging` (`infra/environment`, created by "Start staging") | PostgreSQL 17 server (B1ms, 64 GB, 7 days point-in-time restore) with database `catalogue`; key vault with the database URL; website `eerc-web-staging`; job `eerc-job-staging`; Log Analytics |
+
+The website asks for a Microsoft login; only accounts assigned to the app `eerc-staging-login` get in (add people in the Entra admin center under Enterprise applications). `/health` is open.
+
+### Workflows
+
+| Workflow | Started | Does |
+|---|---|---|
+| CI, job `deploy-staging` | every push to `main` after green tests | If staging runs: build `catalogue:<sha>`, run `migrate` with it, switch the website, wait for `/health`. If staging is stopped: a notice, nothing else. |
+| Start staging (`staging-up.yml`) | by hand | Starts the database server, applies `infra/environment` (creates staging the first time, later applies merged infrastructure changes), then migrates and deploys `main`'s newest commit if the website runs an older one. |
+| Stop staging (`staging-down.yml`) | nightly 21:00 UTC (retries 23:00, 03:00) and by hand | Stops the database server. Nothing is deleted. |
+| Run catalogue job (`catalogue-job.yml`) | by hand | Runs `migrate`, `import <source> <date> [--complete]`, `persons`, `wikidata` or `renormalize` in Azure with the website's image, waits for it, fails red if it fails. |
+
+```
+gh workflow run staging-up.yml
+gh workflow run catalogue-job.yml -f command=import -f source=dnb -f harvest_date=2026-11-30 -f complete=true
+gh workflow run catalogue-job.yml -f command=wikidata
+gh workflow run staging-down.yml
+```
+
+Infrastructure changes (`infra/environment`) reach staging with the next "Start staging", not with a push. All four use the concurrency group `azure-staging`: they run one after the other, a running one is never cancelled. The job's own output is in Log Analytics (`log-eerc-staging`, table `ContainerAppConsoleLogs_CL`); the workflow summary names the execution.
+
+### Harvest files
+
+The importers in Azure read from Blob Storage, not from `D:`. Upload a finished harvest once, under the date of the harvest (Git Bash, signed in with `az login`):
+
+```
+bash infra/scripts/upload_harvest.sh <storage account> D:/catalogue-data 2026-11-30
+bash infra/scripts/upload_harvest.sh <storage account> --wikidata-cache D:/catalogue-data/wikidata_cache
+```
+
+`<storage account>` is the GitHub variable `TFSTATE_STORAGE_ACCOUNT`. A date folder is written once: the script refuses a date that already exists. Licence-restricted literature (GHT/Lotz) is never uploaded.
+
+### Costs
+
+| | Running | Stopped |
+|---|---|---|
+| Staging database | about 0.02 EUR/hour compute + about 7 EUR/month storage | storage only |
+| Website, job | per use (scale to zero) | nothing |
+| Registry (Basic) | about 5 EUR/month | same |
+| Storage, logs | cents to a few EUR/month | same |
+
+Check actual costs in the Azure portal under Cost Management. Stumbling blocks and recovery: `docs/operations.md`.
+
 ## Branches
 
 | Branch | Purpose |
