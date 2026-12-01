@@ -87,7 +87,7 @@
 {% macro statement_block(s) -%}
 {#- One source statement: matrix chip, title, label, catalogue no., date, credits, copies. -#}
 <article class="card statement">
-  <p>{{ matrix_chip(s.matrix_raw, s.label, uncertain=s.matrix_uncertain) }}{% for v in s.matrix_variants %} <span class="mx" lang="zxx">{{ v }}</span>{% endfor %}</p>
+  {% if s.matrix_raw %}<p>{{ matrix_chip(s.matrix_raw, s.label, uncertain=s.matrix_uncertain) }}{% for v in s.matrix_variants %} <span class="mx" lang="zxx">{{ v }}</span>{% endfor %}</p>{% endif %}
   {% if s.title %}<h2>{{ s.title }}</h2>{% endif %}
   <ul class="facts">
     {% if s.label %}<li><span class="fact__label">{{ _("Label") }}</span> {{ s.label }}</li>{% endif %}
@@ -115,7 +115,7 @@
   {% if s.recording_id is not none %}
     <a href="{{ url_for('views.recording', id=s.recording_id) }}">{{ _("Recording page") }}</a>
   {% else %}
-    <span class="note">{{ _("not linked to a recording") }}</span>
+    <span class="fact__source">{{ _("not linked to a recording") }}</span>
   {% endif %}
   </p>
 </article>
