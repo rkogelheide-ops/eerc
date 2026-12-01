@@ -64,7 +64,7 @@ terraform {
   #   terraform init -backend-config="storage_account_name=<name>"
   #   terraform plan / terraform apply
   # <name> is the GitHub variable TFSTATE_STORAGE_ACCOUNT (or see
-  # "az storage account list -g rg-favorites-shared --query [].name").
+  # "az storage account list -g rg-eerc-shared --query [].name").
   #
   # Brand-new subscription (the storage account does not exist yet):
   #   1. Put "#" in front of every line of the backend block below, then
@@ -81,7 +81,7 @@ terraform {
   # instead of a storage access key.
   #
   backend "azurerm" {
-    resource_group_name = "rg-favorites-shared"
+    resource_group_name = "rg-eerc-shared"
     container_name      = "tfstate"
     key                 = "bootstrap.tfstate"
     use_azuread_auth    = true
