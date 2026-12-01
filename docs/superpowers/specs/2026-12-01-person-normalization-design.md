@@ -81,6 +81,9 @@ other sources; Giacosa (GND 118717251) and Illica (GND 119533219) are not.
 
 ## Non-goals (later, separate topics)
 
+- Person duplicates (same human under two person rows, e.g. Discogs "Willy" and
+  "Willi Breuer", or two GND rows for Zenatello): finding and confirming merges.
+
 - Creating new persons from DNB names (GND lookup, AI, candidates with status and
   provenance). This builds on this work; it is "approach B" from the
   conversation and was explicitly deferred.
@@ -199,6 +202,20 @@ authority (this is how "Benjamino Gigli" matches via Discogs).
    alone is accepted only for 245 $c author names, when exactly one person with
    that surname has composer/lyricist credits elsewhere. →
    `link_method = 'unique_name'`.
+   *Owner's decisions (sample review, 2026-12-01):*
+   - **Given name beats surname-only (V1).** When the credit gives a given name
+     or initial, a person whose known variants carry no given name at all does
+     not count as a competitor, provided exactly one person's given name
+     positively agrees. "Max Kuttner" links to Kuttner, Max (GND 134437470)
+     although a Discogs-only "Kuttner" (boogie-woogie title) exists; "Willy
+     Breuer, Köln" links to Discogs "Willy Breuer" by the exact spelling
+     ("Willi Breuer" is a different spelling and does not compete).
+   - **Surname only needs an identity (V2).** A surname-only credit links only
+     if exactly one compatible person exists *and* that person has a GND or
+     Wikidata ID. Persons without such an ID still count as competitors. So
+     "von Ullmann" (only a Discogs "W. O. Ullmann") and "Lehar" (Franz Lehár
+     plus Discogs-only "Lehar" and "Louis Lehar") stay unlinked. Title and
+     frequency signals (Lehár) belong to the work level and to approach B.
 3. Otherwise unlinked; the parsed name and role stay.
 
 For `author` credits that get linked, the category becomes `composer` or
@@ -215,6 +232,25 @@ linking step clears and re-evaluates them for the recordings the import
 affected (the set `run_import` already collects for relinking); the re-derive
 command re-evaluates all of them. A link that has become ambiguous is removed.
 Authority links are untouched.
+
+### Display names from the authority files (added 2026-12-01, owner's decision)
+
+`person.name` is today the first spelling the import happened to see. 2,942 of
+26,286 persons with a GND or Wikidata ID show only a surname, e.g. person 19574
+"Breuer" is Franz Josef Breuer (GND 120553686), credited as "Josef Breuer",
+"F. J. Breuer", "Breuer". On the new per-person list this is visible at once.
+
+- Persons with a GND take the GND preferred name ("Breuer, Franz Josef"),
+  fetched from the public lobid-gnd service (`https://lobid.org/gnd/<id>.json`,
+  field `preferredName`). Persons with only a Wikidata ID take the Wikidata
+  label (de, else en).
+- Fetched names are cached like the Wikidata batches and refreshed by the
+  existing `wikidata` pipeline step (or its own step; builder's call).
+- The old name is not lost: it stays as `name_as_credited` on the credits, which
+  remain variants for name matching.
+- Persons without any authority ID keep their name.
+- Person duplicates (Discogs "Willy"/"Willi Breuer", two GND rows for Zenatello)
+  are **not** part of this: merging needs confirmation and is its own topic.
 
 ### Re-derive command
 
