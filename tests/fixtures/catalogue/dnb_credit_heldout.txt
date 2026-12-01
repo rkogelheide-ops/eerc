@@ -791,3 +791,773 @@
 245c	Alfons Bauer
 500a	Alfons Bauer mit seinen Solisten
 245c	Weingartner
+245c	Stolz, W. Reisch
+245c	Musik von Heinr. Strecker, Text v. Alf. Steinberg-Frank
+245c	Benatzky
+245c	muz. P. Čajkovskogo
+245c	Martin Broones
+245c	Dvořák - Kreisler
+245c	Ulbrich - H. Bradtke
+245c	Dvoř̆ák - Kreisler
+245c	B. Carter
+245c	Mencher, Moll & Richman
+245c	J. Gade
+245c	von Joh. Strauß
+245c	Dippel, Hill
+245c	R. Stolz
+245c	Robin - Rainger
+245c	Schmidseder - Siegel
+245c	Holländer
+245c	von Meyerbeer
+245c	Händel
+245c	W. Heymann
+245c	Musik von A. Profes, Text von Rotter und Stransky
+245c	v. Paul Grosse - Text von Emil Winter - Tymian
+245c	Leo Fall, Text von Bernauer und Welisch
+245c	Crosby - Grey - Parrish
+245c	C. A. Bixio
+245c	Ganne
+245c	Richard Adler - Jerry Ross
+245c	Kálmán - Brammer - Grünwald
+245c	Erbe
+245c	Martens - Buzzi - Peccia
+245c	af Sousa
+245c	Winkler - Rauch
+245c	Otto Reuter
+245c	Weber
+245c	Willy Kunkel, Fritz Grünbaum
+245c	Text und Musik von Friedrich Holländer
+245c	Text: Mertens - Musik: Heiser
+245c	Wallace
+245c	Jimmy Kennedy - Hugh Williams
+245c	Jacob Gade
+245c	Jehring
+245c	Wehner - Oldörp
+245c	E. Sampson - E. Gannon
+245c	Robert Stolz
+245c	Bevré
+245c	Humperdinck
+245c	Katz, Jones
+245c	J. Eaton - T. Shand
+245c	Granados
+245c	Farnon
+245c	Vincent - Polo - Brandt
+245c	Adams, Levant
+245c	Hamner - Hampton
+245c	Jim Cowler, Bruno Balz
+245c	Fuqua, Freed
+245c	Goethe, Schubert
+245c	R. Simon - Worte von H. Mestrum und H. Ebeler
+245c	H. M. Higgs
+245c	H. Steinbeck
+245c	1. Akst - 2. Vallee - Noble - Campbell - 3. Whiting
+245c	bearb. Puchelt
+245c	von Schantl
+245c	Holmés
+245c	Musik u. Text Ralph Benatzky
+245c	v. Holländer
+245c	Willy Fritsch
+245c	M. Lüschow
+245c	Mahler
+245c	von V. Pastallé und J. Viladomat
+245c	Ponchielli
+245c	Shapiro, Pascal, Charig
+245c	Heymann - Gilbert
+245c	Gershwin, arr. B. Bertinat
+245c	Erno Rapée - Lew Pollack
+245c	C. M. von Weber
+245c	Bizet, frei bearb. nach Crarré-Cormon v. Günther Bibo
+245c	R. M. Siegel
+245c	J. Greene
+245c	Ralph Benatzky
+245c	Elmer Schoebel
+245c	G. Meyerbeer
+245c	Tosti
+245c	von Otto Maag - Musik von Franz Schubert - musikalische Einrichtung: Felix Weingartner
+245c	von Lumbye
+245c	Musique de R. Wagner
+245c	Grothe, Dehmel
+245c	Zapateado, P. Sarasate
+245c	Musik: Rudolf Kronegger, Text: K. M. Jäger
+245c	d'Hardelot
+245c	Gay - Johnson
+245c	Young - Petkere
+245c	Rudi Stemmler - K. Golgowsky
+245c	W. Briem, I. Hopfner
+245c	Frank Silver et Irving Cohn
+245c	Edv. Grieg
+245c	Gilbert
+245c	Jolson - DeSylva - Brown - Henderson, Text: Roxy
+245c	R. Eilenberg
+245c	G. Gershwin
+245c	W. Kunkel. Text: Grünbaum
+500a	The Anglo-Persians
+500a	Egon Petri (pianoforte) and the London Philharmonic Orchestra conducted by Walter Goehr
+500a	Harmonie-orkestr Joseph Snaga
+500a	Italian. Baritone w. orchestre
+500a	Franz Völker, of the opera Frankfurt a. M., with orchestra. Cond. by: Joh. He[...]
+500a	Savoy Havana Band at The Savoy Hotel, London
+500a	Loewe-Lessen, Vortragskünstler
+500a	Victor de Sabata. Berliner Philharmoniker
+500a	Das Gartenlauben-Trio
+500a	Maria v. Schmedes. Orchester Hanns Steinkopff
+500a	Günther Conradi, Tenor, mit Orchesterbegleitung
+500a	Piano
+500a	The State Opera Orchestra, Berlin. Cond. by: Erich Kleiber
+500a	Harry Davidson and his Orchestra (introduced by Patric Curwen)
+500a	Akkordeon-Solo
+500a	Johannes Heesters und Dora Komar mit Chor und Orchesterbegleitung. Leitung: Friedrich Schröder
+500a	Maria Nemeth, Sopran, mit Orchesterbegleitung
+500a	The Capitol Jazzmen. Eddie Miller, tenor - Barney Bigard, clarinet - Stan Wrightsman, piano - Nappy MaMare, guitar - Shorty Cherock, trumpet - Les Robinson, alto - Hank Wayland, bass - Nick Fatool, drums
+500a	Gespielt vom K. u. k. Inf.-Regt. "Freih. v. Probszt" Nr. 51. Kapellmeister Ant. Kutschera, Wien
+500a	Violin & orchestra
+500a	Franz Baumann, Tenor. Mit Paul Godwin Künstler Orchester
+500a	Armin Weltner, Bariton, mit Orchesterbegleitung
+500a	Lewis James
+500a	Chor der Nationalen Kulturgruppe der FDJ
+500a	Enrico Caruso mit Symphonie-Orchester
+500a	Magdeburger Domchor
+500a	Das Tanzorchester des Senders Leipzig. Leitung: Kurt Henkels. Gesang: Ilja Glusgal
+500a	Phönixkapelle Gmunden
+500a	Gespielt vom I. Leib-Grenadier-Regiment, Dresden
+500a	Großes Sinfonie-Orchester. Dirigent: Hans Schleger
+500a	Italian. Bariton
+500a	Horst Winter. Hammond-Orgel: H. Heubrand - Gitarre: E. Stumvoll - Baß: Josef Doleschal - Schlagzeug: Karl Palatzky
+500a	Chanté par Monsieur Campagnola, Ténor de l'Opéra. Avec accompagnement d'Orchestre - Paris
+500a	Beka-Orchester
+500a	Josef Bauer mit Ensemble vom Budapester Orpheum mit Dacapo-Orchester, Wien
+500a	Großes Odeon-Orchester mit Glocken
+500a	Maurice Toubas et son Orchestre de l'Hôtel Ritz
+500a	Anamaria Conzalez, accompaniment directed by N. Teada
+500a	Vocal with Orchestra
+500a	Die Nordwestdeutsche Philharmonie. Dirigent: Wilhelm Schüchter
+500a	Bibi Johns u. d. Hansen-Quartett. Adalbert Luczkowski u. s. Orchester
+500a	Maurice Chevalier
+500a	Edith-Lorand-Orchester
+500a	Anne Roselle
+500a	Instrumental-Trio. Hellmuth Lochmann, Klavier - Paul Godwin, Violine - Hermann Hopf, Cello
+500a	Deutsch. Kunstpfeifer
+500a	L'Orchestre de la Suisse Romande, Dirigent: Ernest Ansermet
+500a	Tommy Dorsey and his Orchestra, vocal chorus by Francis Irwin
+500a	Marg. Preuse-Matzenauer, kgl. bayr. Kammers.
+500a	Gesungen von Francis Maclennan, Kgl. Hofopernsänger, Berlin
+500a	Emanuel Rambour m. s. Orchester vom Hotel Kaiserhof, Berlin, mit Refraingesang
+500a	S°ang av Pelle Nordström med luta
+500a	Kapelle des Infanterie-Regiments III/9. Leitung: Obermusikermeister A. Becker
+500a	Kaiser-Franz-Garde-Grenadier-Regiment No. 2, Berlin
+500a	John Charles Thomas, baritone, with Orchestra. Nathaniel Finston, director
+500a	Gesang: Inge Donzow und Karl Golgowsky. Telefunken-Hawaiian-Ensemble. Hammond-Orgel: Adolf Wolff
+500a	Die Bar-Martinis
+500a	Pee Wee Hunt and his Orchestra. Vocal by Pee Wee Hunt
+500a	Blues
+500a	Richard Tauber mit Odeon-Künstler-Orchester. Leitung: Dr. Weissmann
+500a	Art Mooney and his Orchestra with vocal ensemble
+500a	Mr. David Brazell, baritone. Orch. acc.
+500a	Chor
+500a	John McCormack, tenor
+500a	Schwedisch gesungen
+500a	Allemand. Baryton
+500a	Berliner Tanz Symphoniker
+500a	Walter Raatzke mit seinem Orchester
+500a	Die Kilima Hawaiians
+500a	Instr.-Quintett
+500a	Pianoforte & orch.
+500a	Sung in English
+500a	Heifetz and The London Philharmonic Orch. Conducted by John Barbirolli
+500a	Schweizer Bauernkapelle "Alpenrösli", Zürich
+500a	Artur Schnabel, pianoforte, and the Philharmonia Orchestra conducted by Issay Dobrowen
+500a	The Organ, the Dance Band and Me featuring with vocal refrain (Billy Thorburn at the piano, H. Robinson Cleaver at the organ)
+500a	Tenor. Mit Orch.
+500a	Eugen Wolff mit seinem Tanz-Orchester
+500a	Elyane Celis. Orchestre sous la dir. de Marcel Cariven
+500a	Deutsch. Duett
+500a	Jazz-Orchester Jack Presburg, mit Refraingesang
+500a	Waldhorn-Quartett Stiegler
+500a	Magyari Imre és cigányzenekara
+500a	Austin Egen
+500a	Fritz Vogelstrom mit Orchesterbegleitung
+500a	Orig. Pongauer Bauernkapelle "Pokorny", Bischofshofen
+500a	Grete Deditsch mit Orchester. Dirigent: Fred Kinzius
+500a	Exécuté par l'Orchestre Symphonique du Gramophone sous la direction de M. Albert Coates
+500a	Paul van Kempen. Dresdner Philharmoniker
+500a	Orchester mit Gesang (Richard Birnbach)
+500a	Gesungen von Elisabeth van Endert, Kammers., u. Käte Herwig
+500a	Frl. Mirzl Hofer, Jodlerin
+500a	Max Kuttner, Berlin
+500a	Marcel Wittrisch u. Mitgl. d. Orch. d. Städt. Oper, Berlin, Dir.: F. Schönbaumsfeld
+500a	Karl Pühringer, Zither
+500a	Mitglieder des Orchesters der Staatsoper, Berlin. Solisten: de Garmo, Kindermann, Marker. Dirigent: Generalmusikdirektor Leo Blech
+500a	Das Stuttgarter Trompeterkorps, Leitung: Karl Hunzinger
+500a	Elisabeth Schumann, soprano - piano accomp. by Gerald Moore
+500a	Bariton mit Orch.
+500a	Deutsch. Duett m. Orch.
+500a	Tito Schipa
+500a	Marlène Dietrich, accompagnée par l'orchestre Wal-Berg, sous la direction de P. Kreuder
+500a	En français av. orch.
+500a	Ohio-Jazz-Orchestra
+500a	Das Pro Arte-Quartett mit Alfred Hobday (2. Viola)
+500a	Deutsch, Tanz-Orchester
+500a	Russisch. Orchester
+500a	Vienna. Orchester
+500a	Kapellmeister Stern mit seiner Künstlerkapelle vom Hotel Adlon, Berlin
+500a	Philharmonisches Orchester, Berlin. Dirigent. Dr. Hans Schmidt Isserstedt
+500a	I. von Raatz-Brockmann, Bariton mit Begleitung des Kammervirtuosen Carl Stabernack
+500a	Helen Traubel, soprano, with Victor Symphony Orchestra conducted by Bruno Reibold
+500a	Künstler-Orchester Dajos Béla, m. Gesang: Maria Maibach u. Fred Lustig
+500a	Richard Tauber, tenor, with orchestra conducted by Henry Geehl
+500a	Jazz-Orch. m. Ref. Ges.
+500a	Duett
+500a	Lawrence, London
+500a	Gesungen von Opernsänger Josef Schwarz, mit Orchesterbegl., Wien
+500a	Erik Schmedes, k. u. k. Kammersänger, mit Orchesterbegleitung, Wien
+500a	Orchester der Städtischen Oper, Berlin. Dirigent: Hans Schlesinger
+500a	Sepp Potdsch, Preisjodler, Graz, mit Zither und Gitarre
+500a	Thom Denijs
+500a	Guido Gialdini, umelé hvizdáni s průvodem orkestru
+500a	Orchestre
+500a	Orchestrola-Jazzorchester, Refraingesang: Irma Garden
+500a	Deutsch. Orchester mit Refraingesang
+500a	Gespielt vom Favorite-Orchester, Wien
+500a	Piston-Solo
+500a	Tenor: Peter Anders. Orchester des Deutschen Opernhauses, Berlin. Leitung: Walter Lutze
+500a	Cântat de Manuel Stroici acomp. de orchestra Dajos Béla
+500a	E. Berger, Tenor mit Pistonbegleitung
+500a	Paul Gröning mit Orchesterbegleitung
+500a	Ilja Livschakoff Tanz-Orchester
+500a	Lee Parry, Begleitung: Theo Mackeben mit Orchester
+500a	Königlicher Opernchor mit Harmonium und Kirchenglocken
+500a	Harry Steier mit Quartett und Orchester
+500a	Efim Schachmeister's Jazz-Symphoniker
+500a	Das Tanzorchester des Senders Leipzig, Leitung: Kurt Henkels. Gesang: Irma Baltuttis
+500a	Deutsch. Violine
+500a	Louis Armstrong & his Orchestra with vocal refrain
+500a	Bayernkapelle Heinrich Wehner, München
+500a	German. Sextette w. chorus & orch.
+500a	Vinzent Lopez and his Hotel Pennsylvania Orchestra
+500a	Max Schönherr mit seinem Wiener Funkorchester
+500a	Jazz-Orchester Ernst Holzer. Refraingesang: Fritz Imhoff
+500a	Gepfiffen von Guido Gialdini, Kunstpfeifer, mit Orchesterbegl. Kapellm. Seidler-Winkler
+500a	Chor der Staatsoper u. Kapelle d. Staatsoper, Berlin. Dirigent: Oskar Fried
+500a	Tanzkapelle Fredy Linter. Refraingesang: Norbert Scharnagl
+500a	Weiß Ferdl, Münchner Volkssänger, mit Orchester
+500a	J. J. Sterkens, 1. tenor by de Koninklyke Vlaamsche Opera. Orkest onder leiding van: Hendrik Diels
+500a	Lys Assia mit Chor. Béla Sanders und sein Orchester
+500a	Gesungen von Rudolf Hofbauer, Arthur Preuss, k. k. Hofopernsänger. Carlo Böhm, Hermine Kittel, k. k. Hofopernsängerin. Dora Keplinger, Phila Wolff und Chor der Hofoper mit Orch.-Begl. v. Wiener Grammophon-Orch., Wien
+500a	Heinrich Schlusnus, State Opera, Berlin. With piano acc. by Franz Rupp
+500a	George Folescu, prim bas al "Operei Române", la pian: Umberto Pessione
+500a	Helen Traubel, soprano, and Herbert Jansen, baritone, with the Philharmonic-Symphony Orchestra of New York conducted by Artur Rodzinski
+500a	Unverkäufliche Musterplatte ohne Labeletikett zu !380516624! (Columbia DW 5510) vom 21.11.55
+500a	Deutsch. Chor
+500a	The Kilima Hawaiians mit Gesang
+500a	Mabel Constanduros assisted by Michael Hogan
+500a	M. René Maison de l'Opéra - orchestre sous la dir. de M. Piero Coppola
+500a	Kalmár József a m. kir. operaház tagja. Kiséri: Szinegh Viola
+500a	Josef von Manowarda, Bariton, mit Klavierbegleitung: Franz Rupp ("Steinway-Flügel")
+500a	Heinz Woezel m. s. Zither-Tanz-Solisten. Gesang: Gretl Perelli u. H. Woezel
+500a	Orchester, mit Glockenspiel. Kapellmeister Rudolf Thiele
+500a	M. Richard Tauber. Accomp. de Grand Orchestre
+500a	Künstler-Orchester Géza Komor
+500a	Ilse Fischer-Ramin
+500a	Meisterjodlerin Ady Rothmayer mit Schrammeln und Zither
+500a	Viergesang des Deutschen Volksgesangs-Vereins "Südmark" mit Harmonika- und Gitarre-Begleitung
+500a	Billy Cotton and his Band with vocal chorus
+500a	Gesungen von den Patres der Missionsgesellschaft "Weiße Väter", aufgenommen in deren Klosterkirche zu Trier
+500a	Chanté par monsieur Rousselière, ténor de l'Opéra Paris
+500a	Lajos Barany Tanz-Orchester mit deutschem Refraingesang
+500a	Elena Gerhardt - mezzo-soprano. Piano accompaniment by Paula Hegner
+500a	French. Bass
+500a	Odeon-Bläserchor
+500a	Karl Naumann mit Grammophon-Orchester. Dirigent: Joseph Snaga
+500a	Gesungen von Charly Wittong mit Orchesterbegleitung, Hamburg
+500a	Willy Schneider, Bariton, mit Orchester
+500a	Heinz Stanske, Violine, mit Klavierbegl.: Hellmut Hidegheti
+500a	Italian. tenor
+500a	Oberkantor Aron Weiß. Am Schiedmayer-Meisterharmonium: Walter Drewenski
+500a	Gespielt von K. Wlasak u. K. Auer mit dem Orig. Wiener Schrammel-Quartett "D'feschen Geister", Wien
+500a	Violin solo with piano acc.
+500a	Bruinier-Streichquartett
+500a	Paul O'Montis mit flüsterndem Orchester
+500a	Ten. m. Chor
+500a	Paul Godwin mit seinem Künstler-Ensemble
+500a	Gesungen vom Rost'schen Solo-Quartett mit Harmoniumbegleitung
+500a	Trio de trompettes: Bill Coleman, Bill Dillard, "Shad" Collins, trompettes, accompagnés par Dicky Wells, trombone; Django Reinhardt, guitare; Richard Fullbright, contrebasse; Bill Beason, batterie
+500a	Egon Kaiser und sein Orchester
+500a	Otto Kermbach Tanz Orchester
+500a	Richard Odnoposoff (violin); Stefan Auber ('cello) and Angelica Morales (piano) with the Vienna Philharmonic Orchestra. Conducted by Felx Weingartner
+500a	Orchester m. Refrainges.
+500a	Dajos Béla
+500a	Jacques Gerlagh and his Trio
+500a	Gesungen von Fritz Schrödter, K. u. k. Kammersänger, Wien
+500a	The Romaine Orchestra
+500a	Paul Weston und sein Orchester
+500a	Tanzorchester m. Refraingesang
+500a	Orchester mit Solisten in Deutsch
+500a	Alfred Piccaver, K. k. Hofoper, Wien
+500a	Frieda Hempel - Sopran
+500a	Bohemian. Whistling w. orch.
+500a	Baritone with orchestra in German
+500a	Trachtenkapelle Maxglan
+500a	Kapelle: Eugen Jahn. Gesang: Max Mensing
+500a	Hans Fleischer, Tenor
+500a	Victor Cornelius, Piano, mit engl. Gesang
+500a	Edwin Fischer u. d. Londoner Philharmonische Orchester. Dirigent: Lawrence Collingwood
+500a	Paul Bender, Kammersänger
+500a	Chanté par Nicolas Amato. Accompagnement de piano
+500a	Hap. apt. RSFSR, S. I. Migaj, f-ho M. I. Sacharov
+500a	Sigrid Onegin
+500a	Deutsch. Instrumental
+500a	In French with orch.
+500a	Violine mit Klavier
+500a	Orchester Svend Asmussen
+500a	Brigitte Rabald u. d. Alexander-Terzett. Alo Koll mit großem Orchester
+500a	Egon Petri (pianoforte) and the London Philharmonic Orchestra. Conducted by Walter Goehr
+500a	[a] A. Hosking, G. Baker, D. Oldham, L. Sheffield and chorus of men, [b] A. Hosking, G. Baker, W. Lawson & chorus of bridesmaids (recorded under direction of R. D'Oyly Carte)
+500a	Adalbert Lutter mit seinem Orchester. Gesang: 4 Lotterboove (die Rheinischen Straßensänger)
+500a	Albert Sandler and his Orchestra (Park Lane Hotel, London)
+500a	Al Casey und sein Sextett (Willie Smith, Alt-Sax.; Illinois Jacquet, Tenor-Sax.; Gerald Wilson, Trompete; Al Casey, Guitarre; Horace Henderson, Klavier; J. Simmons, Baß; Sid Catlett, Schlgz.)
+500a	Al Trace and his Orchestra (vocalist: Bob Vincent)
+500a	Al Trace and his Orchestra (vocalist: Lola Ameche)
+500a	Amália Rodrigues. Guitarra (Jaime Santos). Viola (Santos Moreira)
+500a	Ambrose and his Concert Orchestra (at the Embassy Club, London). Vocalilist: Donald Stewart
+500a	Ambrose and his Concert Orchestra (at the Embassy Club, London) with vocal chorus
+500a	Ambrose and his Orchestra (at the Embassy Club, London)
+500a	Ambrose and his Orchestra (at the Embassy Club, London). Vocal chorus by Evelyn Dall
+500a	Ambrose and his Orchestra (at the Embassy Club, London). Vocal trio: The Rhythm Sisters
+500a	Ambrose and his Orchestra (at the Embassy Club, London) (with vocal chorus)
+500a	Ambrose and his Orchestra (at the Embassy Club, London) with vocal chorus
+500a	Ambrose and his Orchestra (at the Embassy Club, London, with vocal chorus)
+500a	Ambrose and his Orchestra (At the Embassy Club, London). With vocal chorus
+500a	Ambrose and his Orchestra (at the Embassy Club, London) with vocal refrain
+500a	Ambrose and his Orchestra (at the Embassy Club, London) with vocal trio
+500a	Ambrose and his Orchestra (at the Embassy Club, London) with Vocal Trio
+500a	Ambrose and his Orchestra (at the May Fair Hotel)
+500a	Ambrose and his Orchestra (at the May Fair Hotel, London)
+500a	Ambrose and his Orchestra (at the May Fair Hotel, London). Vocal chorus by Sam Browne
+500a	Ambrose and his Orchestra (at the May Fair Hotel, London) (with vocal chorus)
+500a	Ambrose and his Orchestra (at the May Fair Hotel, London) with vocal chorus
+500a	Ambrose and his Orchestra (at the Mayfair Hotel, London) with vocal refrain
+500a	Ambrose and his Orchestra (at the May Fair Hotel, London) (with vocal refrain)
+500a	Ambrose and his Orchestra (at the May Fair Hotel, London) with vocal refrain
+500a	Ambrose and his Orchestra (at the May Fair, London). Vocal chorus by Anne Shelton
+500a	Ambrose and his Orchestra (at the May Fair, London). Vocal chorus by Ann Shelton
+500a	Ambrose and his Orchestra (at the May Fair, London). Vocal chorus by Jack Cooper
+500a	Ambrose and his Orchestra (at the May Fair, London). Vocal chorus by Vera Lynn
+500a	Ambrose and his Orchestra (at the May Fair, London) with vocal chorus
+500a	Ambrose and his Orchestra. (Vocal chorus by Denny Dennis)
+500a	Ambrose and his Orchestra. (Vocal chorus by Sam Browne)
+500a	Ambrose and his Orchestra. (Vocal refrain by Anne Shelton)
+500a	Ambrose and his Orchestra. (Vocal refrain by Denny Dennis)
+500a	Andrés Cañas und sein Marimba Orchester (El Salvador). Gesang: Jaime Montes
+500a	Artie Shaw and his Gramercy 5 (Artie Shaw, clarinet - Bill Butterfield, trumpet - John Guarnieri, harpsichord - Al Hendickson, guitar - Jud de Naut, bass - Nick Fatool, drums)
+500a	Artie Shaw and his Gramercy 5 (Artie Shaw, clarinet - Bill Butterfield, trumpet - John Guarnieri, harpsichord - Al Hendickson, guitar - Jud do Naut, bass - Nick Fatool, drums)
+500a	Artie Shaw and his Gramercy Five (Artie Shaw, clarinet; Hank Jones, piano; Tal Farlow, guitar; Joe Roland, vibes; Tommy Potter, bass; Irv Kluger, drums)
+500a	Axel Stordahl and his Orchestra (vocalist: Ken Carson)
+500a	Axel Stordahl and his Orchestra (vocalists: Bonnie Lou Williams and Ken Carson)
+500a	Bechi, br. - Caniglia, s. - Simionato, ms. - Huder, ms. con Proff. Orchestra del Teatro della "Scala" - Milano (M.o O. De Fabritiis)
+500a	Ben Bernie and his Hotel Roosevelt Orchestra (Berlin - New York)
+500a	Benny Goodman and his Orchestra (vocalist: Liza Morrow)
+500a	Benny Goodman & his Orch. (vocalist: Peggy Lee)
+500a	Ben Selvin and his Orchestra (with vocal chorus by Ruth Etting)
+500a	Ben Selvin and his Orchestra (with vocal chorus by The Three Melodians)
+500a	Bessie Jones. Under the direction of the D'Oyly Carte Opera Company (Mr. Rupert D'Oyly Carte)
+500a	Billie Holiday & her Orchestra (vocal by Billie Holiday)
+500a	Bill Snyder and his Orchestra (vocalist: Ralph Sterling)
+500a	Billy Ternent and his Orchestra. (Vocalist: Frances Dee)
+500a	Bing Crosby with John Scott Trotter & his Orchestra (humming by the Music Maids)
+500a	Bobby Jaan, Herbert Beckh u. s. Orchester - (Pfeifsolo, Trompete, Posaune, Hawaii-Gitarre, Bass, ein Hund, eine Katze: Bobby Jaan)
+500a	Bob Crosby and his Orchestra. (Bass solo: Bob Haggard - drum solo: Ray Bauduc)
+500a	Bob Crosby and his Orchestra. (Featuring clarinet by Irving Fazola)
+500a	Bob Crosby's Bob Cats. B. Zurke, pno - S. Bose, tpt - W. Smith, tromb - E. Miller, tenor sax - I. Fazola, clar - N. Lamare, guit - B. Haggart, bass - R. Bauduc, drums. (Vocal chorus by Marion Mann)
+500a	Bob Crosby's Bob Cats. E. Miller, tenor sax - Y. Lawson, tpt - M. Matlock, clar - W. Smith, tbn - B. Zurke, piano - N. Lamare, g - B. Haggart, bass - Ray Bauduc, drums. (Vocal chorus by Nappy Lamare)
+500a	Boyd Bennett and his Rockets (vocal by Big Moe)
+500a	Boyd Bennett and his Rockets (vocal by Boyd Bennett)
+500a	Bram Martin and his Band (from the Holborn Restaurant, London)
+500a	Bram Martin and his Band (from the Holborn Restaurant, London) with vocal chorus
+500a	Brian Lawrance and his Orchestra (vocal chorus by Brian Lawrence)
+500a	Brian Lawrance and his Sextet (vocal chorus by Brian Lawrance)
+500a	Brian Lawrence and his Quartet (vocal chorus by Brian Lawrence)
+500a	Bruno Kittel'scher Chor (Mitglieder d. Staatskapelle, Berlin. Leitung: Professor Bruno Kittel, 250 Mitwirkende)
+500a	Caniglia, s. - Simionato, ms. - Bechi, br. - Conti, bs. e coro con Proff. Orchestra del Teatro della "Scala" - Milano (M.o O. De Fabritiis)
+500a	Carmen Cavallaro and her Orchestra. (Vocalist: Andy Love Four)
+500a	Carmen Cavallaro and her Orchestra. (Vocalist: Gloria Foster)
+500a	Charlie Parker & his Orchestra (Charlie Parker, alto sax; Miles Davies, trpt; Max Roach, drums; Walter Bishop, pno; Teddy Kotick, bass)
+500a	Charlie Venturo a. his Sextet (Charlie Venturo, Ten-Sax. - Willie Smith, Alto Sax - Billy Hadnett, Bass - Barney Kessel, Guitar - Nick Fatdol, Drums)
+500a	Charlie Venturo a. his Sextet (Charlie Venturo, Ten-Sax. - Willie Smith, Alto Sax - Red Rodney, Trump - Anold [Russ], Piano - Billy Hadnott, Bass - Barney Kessel, Guitar - Nick Fardol, Drums)
+500a	Chick Webb and his Orchestra. (Vocal Chorus by Ella Fitzgerald)
+500a	Chick Webb & his Orchestra (vocal chorus by Ella Fitzgerald)
+500a	Chris. A. Blignaut (met Jansen Kwartet)
+500a	Claude Thornhill and his Orchestra (vocalist: Fran Warren)
+500a	Claus Alson (Hohner Mundharmonika)
+500a	Cliquot Club Eskimos. Directed by Harry Reser (with vocal chorus by Tom Stacks)
+500a	Composed and conducted by Charles Williams with his Concert Orchestra (solo pianist: Arthur Dulay)
+500a	Count Basie and his Orch. (Coleman Hawkins on saxophone)
+500a	Count Basie and his Orchestra (vocalist: James Rushing)
+500a	Count Basie & his Orchestra (Coleman Hawkins on saxophone)
+500a	Count Basie & his Orchestra (featuring Count Basie - piano)
+500a	Count Basie & his Orchestra (featuring Count Basie, piano)
+500a	Count Basie & his Orch. (vocalist: Helen Humes)
+500a	Dick Haymes. (Vocal with mixed chorus & orchestra under the direction of Victor Young)
+500a	Dino Olivieri e la sua grande Orchestra Jazz (canta in francese Meme Bianchi)
+500a	Dino Olivieri e la sua grande Orchestra Jazz (canta Luciano Virgili)
+500a	Dino Olivieri e la sua Orchestra (con ritornello cantato da: Amelia Marchesini)
+500a	Dizzy Gillespie and his Orchestra (Dizzy Gillespie, tp; Chano Pozo, congo drums)
+500a	Dizzy Gillespie and his Orchestra (Dizzy Gillespie, tp; Chano Pozo, congo drums; K. Hagood, voc)
+500a	Don Marino Barreio and his Cuban Orchestra (Vocal refrain by Kay Harding)
+500a	Don Marino Barreto and his Cuban Orchestra (vocal refrain by Don Marino Barreto)
+500a	Don Voorhees and his Orchestra (with vocal chorus by Wilfred Glenn)
+500a	Duke Ellington and his Famous Orchestra (featuring Johnny Hodges on the saxophone)
+500a	Duke Ellington and his Famous Orchestra (vocal refrain by Ivie Anderson)
+500a	Duke Ellington and his Orchestra (featuring Jimmy Hamilton, clarinet)
+500a	Duke Ellington and his Orchestra (introduction by photographer Irvin Glazer)
+500a	Edmundo Ros and his Rumba Band (at "The Bagatelle", London). Flute solo: Pedro Edge
+500a	Edmundo Ros and his Rumba Band (at "The Bagatelle", London). Vocalist: Ronaldo Mazar
+500a	Edmundo Ros and his Rumba Band (vocalist: Edmundo Ros)
+500a	Edwin Fischer mit der Sächsischen Staatskapelle (Dirigent: Karl Böhm)
+500a	Edwin Fischer (Steinway Flügel)
+500a	Elfriede Trötschel (Micaela) - Walther Ludwig (Don José). Württemberg. Staatsorch. Stuttgart. Dir.: Ferdinand Leitner
+500a	Ella Fitzgerald and her Savoy Eight. (Vocal chorus by Ella Fitzgerald)
+500a	Eric Jupp and his Orchestra (with "The Coronets")
+500a	Erskine Hawkins & his Orchestra (featuring: Dolores Brown)
+500a	Eugen Wolff mit seinem Tanz-Orchester (vom Hotel Esplanade, Berlin)
+500a	Eugen Wolff mit seinem Tanz-Orchester (vom Hotel Esplanade, Berlin) und Gesang: Fred Kassen
+500a	Evelyn Laye and male chorus. With Drury Lane Theatre Orchestra (conducted by Herman Finck)
+500a	Exécuté par Tito Henriotti et son Orchestre du Coliséum (Refrain chanté par Jean Roy)
+500a	Felix Mendelssohn and his Hawaiian Serenaders (featuring Harry Brooker on the electric guitar), vocalist: Kealoha-Life
+500a	Felix Mendelssohn and his Hawaiian Serenaders (featuring Harry Brooker on the electric Hawaiian guitar)
+500a	Felix Mendelssohn and his Hawaiian Serenaders (featuring Harry Brooker on the electric Hawaiian guitar), vocalist: Cyril Shane
+500a	Felix Mendelssohn and his Hawaiian Serenaders (featuring Harry Brooker on the electric Hawaiian guitar), vocalist: Louisa Moe
+500a	Felix Mendelssohn and his Hawaiian Serenaders (featuring Harry Brooker on the electric Hawaiian guitar) (vocalists: Nadia Doré's Debonaires)
+500a	Felix Mendelssohn and his Hawaiian Serenaders (featuring Harry Brooker on the Hawaiian guitar)
+500a	Felix Mendelssohn and his Hawaiian Serenaders (featuring Harry Brooker on the Hawaiian guitar), vocalist: Kealoha-Lifé
+500a	Felix Mendelssohn and his Hawaiian Serenaders (featuring Roland Peachy on the steel guitar)
+500a	Felix Mendelssohn and his Hawaiian Serenaders (featuring Roland Peachy on the steel guitar), vocalists: The Hawaiian Sisters and George Barclay
+500a	Felix Mendelssohn and his Hawaiian Serenaders (vocalist: Archie Coates)
+500a	Felix Mendelssohn and his Hawaiian Serenaders (vocalist: George Barclay)
+500a	Felix Mendelssohn and his Hawaiian Serenaders (vocalist: Lam Moe)
+500a	Felix Mendelssohn and his Hawaiian Serenaders (vocalist: Rosa Macari)
+500a	Felix Mendelssohn and his Hawaiian Serenaders (vocalists: Archie Coates & Paradise Island Trio)
+500a	Felix Mendelssohn and his Hawaiian Serenaders (vocal: Paradise Island Trio)
+500a	Felix Mendelssohn and his Hawaiian Serenaders (vocal: Pulu Moe)
+500a	Felix Mendelssohn and his Hawaiian Serenaders (with Harry Brooker on the electric guitar)
+500a	Felix Mendelssohn and his Hawaiian Serenaders (with Harry Brooker on the electric Hawaiian guitar)
+500a	Felix Mendelssohn and his Hawaiian Serenaders (with Harry Brooker on the electric Hawaiian guitar), vocalists: Nadia Doré's Debonaires
+500a	Four of the Bob Cats. Bob Zurke, piano - Eddie Miller, tenor-saxophone - Bob Haggart, bass - Ray Bauduc, drums. (Selected by Paul Whiteman for his All-American Swing Band)
+500a	Frankie Laine and Jo Stafford, with Paul Weston and his Orchestra (Carl Fischer at the piano)
+500a	Frankie Laine with Paul Weston and his Orchestra (Carl Fischer: piano)
+500a	Frankie Lane with Paul Weston and his Orchestra and the Norman Luboff Choir (Carl Fischer at the piano)
+500a	Frankie Lane with Paul Weston and his Orchestra (Carl Fischer at the piano)
+500a	Frankie Yankovic and his Yanks (vocalists: The Martin Sisters)
+500a	Frankie Yankovic and his Yanks (vocalists: The Martin Sisters, Frank Yankovic and Johnny Pecon)
+500a	Frank Teschemacher with the Callar Boys (Wingy Manone, ts - Frank Teschemacher, cl - Bud Freemann, ts - Charlie Melrose, p & acc - George Wettling, dr)
+500a	Frank Weir and his saxophone with his Orchestra (featuring Maureen Childs and the Little Tinkers)
+500a	Frank Weir and his saxophone with his Orchestra (featuring the Michael Twins)
+500a	Freddie Randall and his Band (F. Randall, tpt.; N. Cave, tbn.; Betty Smith, ten. sax.; S. Semple, clt.; H. Smith, pno.; K. Ingerfield, bs.; L. Hastings, dms.)
+500a	Freddy Randall & his Band (vocalist: Freddy Randall)
+500a	Frederic Hippmann mit seinem Künstler-Orchester und Orgel (mit Glocken des Mainzer Doms)
+500a	Fred Waring and his Pennsylvanians (Glee Club)
+500a	Fred Waring and his Pennsylvanians (Glee Club - Soloist: Gordon Berger)
+500a	Fred Waring and his Pennsylvanians (with Glee Club)
+500a	Fred Waring and his Pennsylvanians (with the Glee Club)
+500a	Fred Waring and his Pennsylvanians (with the Glee Club - soloist: Gordon Goodman)
+500a	fscar Rabin and his Band (at the Hammersmith Palais de Danse). Vocal chorus by Beryl Davis
+500a	Gene Krupa and his Orchestra (featuring Roy Eldridge on trumpet)
+500a	Gene Krupa and his Orchestra (vocalist: Dolores Hawkins)
+500a	Gene Krupa and his Orchestra (vocalist: Frankie Ross)
+500a	Gene Krupa and his Orchestra (vocalists: Dolores Hawkins, Bill Black, Roy Eldridge)
+500a	Gene Krupa & his Orchestra (vocal by Irene Daye)
+500a	Gene Krupa & his Orchestra (vocalists: Irene Day & ensemble)
+500a	Geraldo and his Orchestra. (Vocal chorus by the Top Hatters & the Radio Three)
+500a	Geraldo and his Orchestra (vocal duet: Doreen Lundry & George Evans)
+500a	Geraldo and his Orchestra (vocalist: Archie Lewis)
+500a	Geraldo and his Orchestra (vocalist: Carol Carr)
+500a	Geraldo and his Orchestra (vocalist: Carole Carr)
+500a	Geraldo and his Orchestra (vocalist: Cyril Grantham)
+500a	Geraldo and his Orchestra (vocalist: Denny Vaughan)
+500a	Geraldo and his Orchestra (Vocalist: Denny Vaughan)
+500a	Geraldo and his Orchestra (vocalist: Denny Vaughn)
+500a	Geraldo and his Orchestra (vocalist: Diana Coupland)
+500a	Geraldo and his Orchestra (vocalist: Dick James)
+500a	Geraldo and his Orchestra (vocalist: Doreen Lundry)
+500a	Geraldo and his Orchestra (vocalist: Doreen Lundy)
+500a	Geraldo and his Orchestra (vocalist: Eve Boswell)
+500a	Geraldo and his Orchestra (vocalist: George Evans)
+500a	Geraldo and his Orchestra (vocalist: Johnny Green)
+500a	Geraldo and his Orchestra (Vocalist: Len Camber)
+500a	Geraldo and his Orchestra (vocalist: Nadia Doré)
+500a	Geraldo and his Orchestra (vocalist: Sally Douglas)
+500a	Geraldo and his Orchestra (vocalists: Carole Carr & Denny Vaughn)
+500a	Geraldo and his Orchestra (vocalists: Neville Williams and chorus)
+500a	Geraldo and his Orchestra (vocalists: The Geraldo Ensemble)
+500a	Geraldo and his Orchestra (vocalists: Three Boys and a Girl)
+500a	Gerhard Hoffmann mit seinem Tanz-Orchester (vom Hotel Exelsior) und Gesang: Alfred Grünert
+500a	Gespielt vom Trompetercorps des Kürassier-Regts. "Graf Gessler" (Rheinisches No. 8), Köln a. Rhein
+500a	Gespielt von der Kapelle des Infanterie-Regts. III/9. (Obermusikmeister Becker)
+500a	Gesungen von Alexander Rosanoff, Kaiserl. Russ. Kammersänger (Mit Orchesterbegleitung)
+500a	Gesungen von Operns. Martin Heyde-Scarlotti mit Klavierbegleitung (Otto Urack)
+500a	Gracie Fields, assisted by her mother and father, sister (Betty Fields) and brother (Tommy Fields)
+500a	Graeme Bell and his Australian Jazz Band (G. Bell, R. Bell, A. Monsbourgh, K. Bentley, P. Roberts, L. Silbereisen, B. Baker, J. Sangster. Vocal: Neva Raphaello)
+500a	Gräfin Mariza (Margot Janz) - Lisa (Marioara Vaidas) - Tassilo (W. Liebing) - Zsupan (K. H. Kossler). Chor u. Rundfunk-Sinfonie-Orchester Leipzig. Dirigent: Otto Dobrindt
+500a	Günter Pätzold und sein Tanzorchester mit Gesang: Erwin Hartung (Jodlerduo: Hardl Hochmuth)
+500a	Guy Lombardo and his Royal Canadians (with vocal chorus by Carmen Lombardo)
+500a	Guy Lombardo & his Royal Canadians (with vocal chorus by Carmen Lombardo)
+500a	Hans Rehmstedt mit seinem Orchester (Refraingesang: Horst Winter)
+500a	Harry James and his Orchestra (vocalist: Marion Morgan)
+500a	Harry James and his Orch. (vocalist: Willie Smith)
+500a	Harry James & his Orchestra (vocalist: Dick Haymes)
+500a	Harry Leader and his Band (from the Astoria Ballroom, London)
+500a	Harry Leader and his Band (from the Astoria Ballroom, London) with vocal chorus
+500a	Harry Leader and his Orchestra (from the Astoria Ballroom, London)
+500a	Harry Leader and his Orchestra (from the Astoria Ballroom, London) with vocal chorus
+500a	Harry Leader and his Party Dance Orchestra (vocalist: Dick James)
+500a	Harry Parry and his Radio Rhythm Club Sextet (featuring Doreen Villiers)
+500a	Harry Parry and his Radio Rhythm Club Sextet (vocalist: Benny Lee)
+500a	Harry Parry and his Radio Rhythm Club Sextet (vocalist: Doreen Villiers)
+500a	Harry Parry and his Radio Rhythm Club Sextet (vocalist: Rita Marlow)
+500a	Harry Parry and his Radio Sextet (vocalist: Harry Parry)
+500a	Harry Parry & his Radio Sextet (vocalist: Dinah Kaye)
+500a	Harry Roy and his Band (vocalist: Chick Henderson)
+500a	Harry Roy and his Band (vocalist: Eric Whitley)
+500a	Harry Roy and his Band (vocalist: Harry Kaye)
+500a	Harry Roy and his Band (vocalist: Harry Roy)
+500a	Harry Roy and his Band (vocalists: Harry Kaye & Eric Whitley)
+500a	Harry Roy and his Band (vocalists: Majorie Kingsley and Harry Roy)
+500a	Helmut Zacharias, Violine, mit seinen "Verzauberten Geigen" (Magic Violins - Violons enchantés)
+500a	Henry Hall and his Orchestra (clarinet duet: Burton Gillis and Leslie Ormondroyd)
+500a	Henry Hall and his Orchestra (trombone: Tony Thorpe; trumpets: Charlie Price, Freddy Mann and Ray Copestake)
+500a	Henry Hall & his Gleneagles Hotel Band (at the Midland Hotel, Manchester)
+500a	Howard Jacobs u. sein Tanz-Orchester (Golden Tone Saxophone)
+500a	Hugo Winterhalter & his Orchestra (Piano solo by Eddie Heywood)
+500a	Humphrey Lyttelton & his Band. (Featuring John Picard, thon.)
+500a	Humphrey Lyttelton & his Band (vocal by Freddy Legon)
+500a	Ian Stewart, Klavier mit rhythmischer Begleitung (v. Berkeley Hotel, London)
+500a	Jack Denny and his Mount Royal Hotel Orchestra (Berlin - New York)
+500a	Jack Hylton and his Orchestra (with xylophone solo by Harry Robbins)
+500a	Jack Jackson and his Band. Vocal chorus by Helen Clare & Jack Cooper (at the Dorchester Hotel, London)
+500a	Jack Jackson and his Band. Vocal chorus by Jack Cooper (at the Dorchester Hotel, London)
+500a	Jack Jackson and His Orchestra (at the Dorchester Hotel, London) (with vocal refrain)
+500a	Jack Jackson and His Orchestra (with vocal refrain by Alberta Hunter)
+500a	Jack Parnell and his Music Makers (featuring Larry Busby)
+500a	Jack Parnell & his Orchestra (vocalist: Dennis Hale)
+500a	Jack Payne and his Band. (Vocal chorus by Billy Scott-Coomber)
+500a	Jack Payne and his B.B.C. Dance Orchestra (with comedy chorus by Jack Payne)
+500a	Jack Payne and his B.B.C. Dance Orchestra (with vocal chorus and patter by Jack Payne)
+500a	Jack Payne and his B.B.C. Dance Orchestra (with vocal chorus by Jack Payne)
+500a	Jack Payne and his B.B.C. Dance Orchestra (with vocal chorus by Jack Payne and band)
+500a	Jack Payne and his B.B.C. Dance Orchestra (with vocal chorus by Jack Payne and Bob Busby)
+500a	Jack Payne and his B.B.C. Dance Orchestra (with vocal chorus by Jack Payne and ensemble)
+500a	Jack Payne and his B.B.C. Dance Orchestra (with vocal chorus by Jack Payne and trio)
+500a	Jack Payne and his B.B.C. Dance Orchestra (with vocal chorus by Jack Payne, Bob Manning and Bob Easson)
+500a	Jack Payne and his Hotel Cecil Orchestra (vocal chorus by Jack Payne)
+500a	Jack Payne & his B.B.C. Dance Orchestra (with vocal chorus by Jack Payne)
+500a	Jack Payne with his Orchestra (vocalist: Jane Lee)
+500a	Jack Simpson and his Sextet (featuring the Challen Multitone)
+500a	Jack Simpson and his Sextet (featuring the Challen Multitone) (vocalist: Betty Dale)
+500a	Jack Simpson and his Sextet (featuring the Challen Multitone), vocalist: Betty Dale
+500a	Jack Simpson and his Sextet (featuring the Challen Multitone) (vocalist: Maureen Morton)
+500a	Jack Simpson and his Sextet (featuring the Challen Multitone), vocalist: Maureen Morton
+500a	Jack Simpson and his Sextet (Vocalist: Amru Sani)
+500a	Jack Simpson and his Sextet (vocalist: Dave Kidd)
+500a	Jack Simpson and his Sextet (Vocalist: Jack Simpson)
+500a	Jack Simpson and his Sextet (vocalist: Maureen Morton)
+500a	Jack Simpson and his Sextet (vocalist: Peter Morton)
+500a	Jack Simpson (Famous Xylophonist of Jack Payne's Band), with orchestra
+500a	Jack Simpson Sextet (featuring the Challen Multitone) (vocalist: Joyce Carlyle)
+500a	Jack Simpson Sextet (featuring the Challen Multitone) (vocalist: Maureen Morton)
+500a	Jack Wallace and his Band (from the Princes Restaurant, London)
+500a	Jack Wallace and his Band (from the Princes Restaurant, London). Vocalist: Julie Dawn
+500a	Jack White and his Band (from the Astoria Ballroom, London). Vocalist: Gwen Jones
+500a	Jack White and his Band (from the Astoria Ballroom, London). Vocalist: Jack White
+500a	Jack White and his Band (from the Astoria Ballroom, London) (vocalist: Norma Clarke)
+500a	Jack White and his Band (from the Astoria Ballroom, London). Vocalist: Norma Clarke
+500a	Jack White and his Band (from the Astoria Ballroom, London). Vocalists: Jack White and chorus
+500a	Jack White and his Band (from the Astoria Ballroom, London) (vocalist: Tony Morris)
+500a	Jack White and his Band (from the Astoria Ballroom, London). Vocalist: Tony Morris
+500a	Jack White and his Band (from the Astoria Ballroom, London) (with vocal chorus)
+500a	Jack White and his Band (from the Astoria Ballroom, London) with vocal chorus
+500a	Jack White and his Band (from the Astoria Ballroom, London) with vocal trio
+500a	Jan Garber and his Orchestra (The idol of The Air Lanes)
+500a	Jay Wilbur and his Band (vocal chorus by Sam Costa)
+500a	Jean Omer et son Orchestre du Boeuf sur le Toit (Piano Gaveau)
+500a	Jerry Thomas et son Orchestre Hawai͏̈en (guitare hawai͏̈enne: Marcel Bianchi)
+500a	Jimmie Lunceford & his Orch. (featuring Willie Smith, saxophone)
+500a	Jimmie Lunceford & his Orch. (vocalist: Dan Grisson)
+500a	Jimmie Lunceford & his Orch. (vocalist: Jimmy Young)
+500a	Jimmie Lunceford & his Orch. (vocalist: Sy Oliver)
+500a	Jimmie Noone and his Club Ambassadors (clarinette: Jimmie Noone; piano: E. Hines)
+500a	Jimmie Noone and his Club Ambassadors (clarinette: Jimmie Noone; piano: E. Hines; refrain vocal: May Alix)
+500a	Jimmy Dorsey and his Orchestra (vocal choruses by Bob Eberly and Helen O'Connell)
+500a	Jimmy Dorsey and his Orchestra (vocalist: Teddy Walters)
+500a	Jimmy Dorsey and his Orchestra (vocal refrain by Bob Eberly)
+500a	Jimmy Dorsey and his Original "Dorseyland" Jazz Band (Jimmy Dorsey, clarinet; Charlie Teagarden, trumpet; Ray Bauduc, drums; Cutty Cutshall, trombone; Dick Cary, piano; Carl Kress, guitar; Frank Maynes, tenor sax; Bill Lolatte, bass)
+500a	Jimmy Leach and his New Organolians (vocalist: Cyril Shane)
+500a	Jodler-Duo Hardi Hochmuth, (Hardi Hochmuth und Gritli Winger), mit seinen Rundfunk-Schrammeln. (Zither: Hans Eder)
+500a	Joe Loss and his Band (England's gretest Strict Tempo Band)
+500a	Joe Loss and his Band (vocalist: Chick Henderson)
+500a	Joe Loss and his Band (vocalist: Shirley Lenner)
+500a	Joe Loss and his orchestra (vocalist: Elisabeth Batey)
+500a	Joe Loss and his Orchestra (vocalist: Harry Kaye)
+500a	Joe Loss and his Orchestra (vocalist: Pat McCormac)
+500a	John Abriani mit seinem Tanz-Orchester (vom "Moka Efti" am Tiergarten)
+500a	Johnny Denis and his Novelty Swing Quartet. (Singing & whistling by Johnny Denis)
+500a	Johnny Denis and his Novelty Swing Quartet. (Vocalists: Diane & Johnny Denis. Whistling by Johnny Dennis)
+500a	Johnny Denis and his Novelty Swing Quartet. (Vocal refrain and whistling by Johnny Denis)
+500a	Jonny G. Liljeberg mit seinem Tanzorchester. Gesang: Sunshine-Quartett (Leitung: Erich Werner)
+500a	Jo Stafford and Frankie Laine with Paul Weston and his Orchestra and the Norman Luboff Choir (Carl Fisher at the piano)
+500a	Jo Stafford and Frankie Laine, with Paul Weston and his Orchestra (Carl Fischer at the piano)
+500a	Kammersängerin Esther Rethy (Staatsoper Wien). Hammond-Orgel: Heinz Neubrand
+500a	Kammersängerin Meta Seinemeyer, Kammersänger Curt Taucher mit großem Opern-Orchester (Mitglieder der Staatskapelle Berlin) unter Leitung von Dr. Weißmann
+500a	Kay Kyser and his Orchestra (vocalist: Gloria Wood)
+500a	Kenny Baker and his Band (Kenny Baker, trumpet)
+500a	Ken "Snakeships" Johnson and His West Indian Orchestra (with vocal refrain by Al Bowlly & the Henderson Twins)
+500a	Kurt Becker mit seinen Strassensängern (Die ersten Preisträger vom Hofsänger Wettbewerb im Berliner Clou)
+500a	Kurt Becker mit seinen Straßensängern (Die ersten Preisträger vom Hofsänger-Wettbewerb im Berliner Clou)
+500a	Kurt Becker mit seinen Straßensängern. (Die ersten Preisträger vom Hofsänger-Wettbewerb im Berliner Club)
+500a	L'accordéoniste Alexander et son Orchestre (refrain chanté par Adrien Lamy)
+500a	"Lamoureux" Konzert Orchester, Paris. (Orchestre de l'Association des Concerts Lamoureux). Dirigent: Albert Wolff
+500a	Lazaro Quintero and his Orchestra. Vocal by Yoyo Pequ[…]ro (El Indio)
+500a	Lenz-Quartett mit seinen Sängern (Solo Karl Huber), Wien
+500a	Les Allen with Mrs. Allen and Norman (Sidney Torch at the organ)
+500a	Leslie Douglas and his Band (vocal: Pearl Carr with the Skymasters)
+500a	Lew Stone and his Band (at the Cafe Anglais, London)
+500a	Lew Stone and his Band (at the Hollywood Restaurant, London, W. 1)
+500a	Lew Stone and his Band (at the Hollywood Restaurant, London, W. 1) with vocal chorus
+500a	Lew Stone and his band (at the Monseigneur Restaurant, London)
+500a	Lew Stone and his Band (at the Monseigneur Restaurant, London)
+500a	Lew Stone and his Band (at the Monseigneur Restaurant, London). Vocal chorus by Al Bowlly
+500a	Lew Stone and his Band (at the Monseigneur Restaurant, London). Vocal chorus by Nat Conella
+500a	Lew Stone and his Band (at the Monseigneur Restaurant, London) with vocal chorus
+500a	Lionel Hampton and his big Orchestra (featuring Buddy Rich, dms.)
+500a	Louis Armstrong and his Orchestra. (Vocal chorus by Louis Armstrong)
+500a	Louis Armstrong and his Orchestra (vocalist: Louis Armstrong)
+500a	Louis Armstrong & his Orchestra. (Vocal chorus by Louis Armstrong)
+500a	Louis Armstrong & his Orchestra (vocal refrain and trumpet sole by Louis Armstrong)
+500a	Louis Levy and his Gaumont British Symphony (with Edward Malloy, vocalist)
+500a	Louis Levy and his Gaumont British Symphony (with Janet Lind, vocalist)
+500a	Lou Preager and his Orchestra (from the Hammersmith Palais de Danse) (vocalist: Paul Rich)
+500a	Lou Preager & his Orchestra (from the Hammersmith Palais) (vocalist: Eileen Orchard)
+500a	Lou Preager & his Orchestra (from the Hammersmith Palais) (vocalist: "Rusty" Hurren)
+500a	Mantovani and his Concert Orchestra. (Piano solo by Ivan Foscello)
+500a	Mantovani and his tipica Orch. (at the Hollywood Restaurant, London, W. 1) with vocal chorus
+500a	Marek Weber und sein Orchester (Refrain: Leo Moll)
+500a	Mario Melfi et son Orchestre argentin (refrain chanté par Jaime Plana)
+500a	Mario Melfi et son Orchestre de Tango (refrain vocal: Henry Duval)
+500a	Mario Melfi et son Orchestre (refrain vocal: Louis Lignières)
+500a	Maurice Winnick and his Orchestra (at the San Marco Restaurant, London) with vocal chorus
+500a	Maurice Winnick and his Orchestra (at the San Marco Restaurant) with vocal chorus
+500a	Maurice Winnick & his Sweetest Music (at the Piaccadilly Hotel, London). Vocal chorus by Ronny O'Dell
+500a	M. Francis Poulenc et l'Orchestre des Concerts Straram sous la direction de M. Walther Straram (enregistré au Théâtre des Champs Elysées)
+500a	Mus. 1/c Sam Donahue and The Navy Dance Band (Sam Donahue, Joe Aglora, tenor saxes - Mack Pierce, Bill Nichol, Ralph Lapolla, alto saxes - Charlie Wade, baritone sax - Conrad Gozzo, Frank Beach, Johnny Best, Don Jacoby, Sam Donahue, trumpets - Tasso Harris, Dick LeFave, "Tak" Takvorkian, Gene Leetch, trombones - Rocky Coluccio, piano - Al Horesch, guitar - Barney Spieler, bass - Bob Sithens, drums)
+500a	Musikcorps des Inf. Lehr-Regts. (Olympisches Dorf). Ltg. Stabsmusikmeister B. Trumforde
+500a	Musikkorps des Inf. Lehr-Regts. (Olympisches Dorf). Ltg.: Obermusikmstr. B. Tumforde
+500a	Musikkorps des Inf. Lehr-Regts. (Olympisches Dorf), Ltg. Stabsmusikmeister B. Tumford
+500a	Musikkorps des Inf. Lehr-Regts. (Olympisches Dorf) Ltg.: Stabsmusikmeister B. Tumforde
+500a	Musikkorps des Inf. Lehr-Regts. (Olympisches Dorf). Ltg. Stabsmusikmeister B. Tumforde
+500a	Musikorps des Inf.-Lehr-Regts. (Olympisches Dorf). Ltg.: Obermusilmstr. B. Tumforde
+500a	Nelson Eddy, with Robert Armbruster and his Orchestra (introduction by Lt. Col. H. C. Bronson, Chief of Music Branch)
+500a	Orchestre Symphonique de Paris and chorus. Sous la Direction de Elie Cohen (Chef d'Orchestre de L'Opera Comique)
+500a	Original Teddies. Dir.: Eddie Brunner. Vocal: The 4 [Four] Cacadoes (Mady Saint-Michel - Kitty Ramon - Phyllis Heymans - Billy Toffel)
+500a	Oscar Rabin and his Band (at the Hammersmith Palais de Danse). Vocal chorus by Beryl Davis
+500a	Oscar Rabin and his Band (at the Hammersmith Palais de Danse). Vocal chorus by Diane
+500a	Oscar Rabin and his Band (at the Hammersmith Palais de Danse). Vocal chorus by Garry Gowan
+500a	Oscar Rabin and his Band (vocal chorus by Beryl Davis)
+500a	Oscar Rabin and his Band with Harry Davis (featuring Eddi Palmer at the piano)
+500a	Oscar Rabin and his Band with Harry Davis (vocalist: Bob Dale)
+500a	Oscar Rabin and his Band with Harry Davis (vocalist: Dennis Hale)
+500a	Oscar Rabin and his Band with Harry Davis (vocalists: Dennis Hale & David Ede)
+500a	Oscar Rabin and his Band with Harry Davis (vocalists: Marjorie Daw and Marion Davis)
+500a	Oscar Rabin and his Romany Band (at the Hammersmith Palais de Danse). Vocal chorus by Beryl Davis and trio
+500a	Oscar Rabin and his Romany Band (at the Hammersmith Palais de Danse). Vocal chorus by Garry Gowan
+500a	Oscar Rabin and his Romany Band (at the Hammersmith Palais de Danse). Vocal chorus by Harry Davis and trio
+500a	Oscar Rabin and his Strict Tempo Dance Band (at the Hammersmith Palais de Danse)
+500a	Oscar Rabin & his Romany Band (at the Hammersmith Palais de danse), (vocal chorus by Garry Gowan)
+500a	Oscar Rabin & his Romany Band (at the Hammersmith Palais de Danse), vocal chorus by Garry Gowan
+500a	Paul Robeson (orch. accom. cond. by Muir Mathieson)
+500a	Paul Robeson (orch. accomp. cond. by Muir Mathieson)
+500a	Paul Robeson (pianoforte accompaniment played by Lawrence Brown)
+500a	Paul Whiteman and his Orchestra (Vocal Refrain)
+500a	Paul Whiteman and his Orchestra (with vocal chorus by the Rhythm Boys)
+500a	Percy Faith and his Orchestra. (Bernie Leighton: harpsichord)
+500a	Percy Faith and his Orchestra with chorus (vocalist: Russ Emery)
+500a	Philharmonischer Posaunenchor (Berliner Posaunisten-Verbindung 1920). Dirigent: Helmut Koch
+500a	Pianoforte solo by Irene Crowther (Prize winner "Daily Express" piano playing contest)
+500a	Piero Trombetta e la sua tipica Orchestra Argentina (canta Elio Mannino)
+500a	P. Trombetta e la sua Orch. tipica (canta El Rubio in spagnolo)
+500a	Rafael Canaro et son Orchestre (refrain chanté par Aldo Campoamor)
+500a	Rafael Canaro et son Orchestre (refrain chanté par Luis Scalon)
+500a	Raphael Canaro et son Orchestre de Tangos (refrain chanté en espagnol par Raoul Sander)
+500a	Raymonde Visconti and chorus. With Orchestre Symphonique de Paris. Sous la Direction de Elie Cohen (Chef d'Orchestre de L'Opera Comique)
+500a	Ray Noble and his orchestra (vocalist: Anita Gordon, Aladdin and the Noblemen)
+500a	Ray Starita and his Ambassadors Band (with vocal chorus by Lily Morris)
+500a	Red Nichols & his Orchestra (vocalist: Harry Jaeger)
+500a	Roberto Inglez and his Orchestra (from the Savoy Hotel, London)
+500a	Roberto Inglez and his Orchestra (from the Savoy Hotel, London) (vocalist: Pat Hutton)
+500a	Roberto Inglez and his Orchestra (from the Savoy Hotel, London) (vocalist: Roberto Inglez)
+500a	Roberto Inglez & his Orchestra (from the Savoy Hotel, London)
+500a	Roy Fox and his Band (at the Kit-Cat Restaurant, London) (with vocal refrain)
+500a	Roy Fox and his Band (at the Kit-Cat Restaurant, London) with vocal refrain
+500a	Roy Fox and his Band (at the Kit-Kat Restaurant, London) with vocal refrain
+500a	Roy Fox and his Band (at the Monseigneur Restaurant, London)
+500a	Roy Fox and his Band (at the Monseigneur Restaurant, London) (with vocal refrain)
+500a	Roy Fox and his Band (at the Monseigneur Restaurant, London) with vocal refrain
+500a	Roy Fox (the whispering cornetist) and his Band (with vocal refrain by Kenneth Allen)
+500a	Russ Morgan and his Orchestra. (Music in Russ Morgan manner)
+500a	Sam Lanin and his Famous Players (vocal chous by Irving Kaufman), New York
+500a	Sandy MacPherson (played on the organ of New Empire Cinema, London)
+500a	Santo "Peck" Pecora and his Backroom Boys (vocalist: Riley Scott)
+500a	Sidney Bechet and his New Orleans Feetwarmers (Sidney Becheat, soprano sax - Sidney de Paris, trumpet - Sandy Williams, trombone - Cliff Jackson, piano - Bernard Addison, guitar - Wellman Broud, bass - Sidney Catlett, drums)
+500a	Sidney Bechet and his New Orleans Feetwarmers (Sidney Bechet, soprano sax - Sidney de Paris, trumpet - Sandy Williams, trombone - Cliff Jackson, piano - Bernard Addison, guitar - Wellman Broud, bass - Sidney Catlett, drums)
+500a	Sidney Bechet and his New Orleans Feetwarmers (Sidney Bechet, sop. sax. - Chas. Shavers, trumpet - Everett Barksdale, guitar - Wellman Braud, bass - Willie "The lion" Smith, piano - Sidney Cattlett, drums)
+500a	Simionato, ms. - Gigli, ten. - Taddei, br. - Zagonara, t. - Caniglia, s. e coro con Proff. Orchestra del Teatro della "Scala" - Milano (M.o O. De Fabritiis)
+500a	Sjunget av Calle Johansson (ack. Helge Lindbergs kvartett)
+500a	Societá polifonica romana. Sixtinisch-vaticanischer Chor (Msge. Raffaele Casimiri)
+500a	Spelat av Gösta Jonsson & Co. (refrängs°ang av Gustav Löv°as)
+500a	Stan Freberg with Billy May and his Zarape Ballroom Orchestra (trumpet noodling by Nariz Grande)
+500a	Stan Kenton and his Orchestra (vocalist: June Christy)
+500a	Stan Kenton mit seinem Orchester (Stan Kenton, Klavier, Freddie Zito, Posaune, Max Wayne, Baß)
+500a	Stephane Grappelly and his Quartet (with George Shearing at the piano). Vocalist: Beryl Davis
+500a	Stomp Gordon u. s. Orchester (Stomp Gordon, p - Little Hiawatha, ts - Bruce Woody, b - Chick Glenn, d)
+500a	Stuart Robertson (Pianoforte accomp. by Gerald Moore)
+500a	Sung by Rudy Vallee and male quartette with Carroll Gibbons and his Orchestra (pianist: Daniel Eliot)
+500a	Teddy Foster and his Band (of Mecca Dancing from the Lyceum, London). Vocalist: Betty Kent
+500a	Teddy Foster and his Band (of Mecca Dancing from the Lyceum, London). Vocalist: Eunice Metcalf
+500a	Teddy Foster and his Band (of Mecca Dancing from the Royal Opera House, London). Vocalist: Betty Kent
+500a	Teddy Foster and his Band (of Mecca Dancing from the Royal Opera House, London) with vocal by Betty Kent & chorus
+500a	Teddy Foster and his Band (of Mecca Dancing from the Royal Opera House, London) with vocal chorus
+500a	Teddy Foster and his Band (Of Mecca Dancing from the Royal Opera House, London) with vocal chorus
+500a	Teddy Stauffer mit seinen Original Teddies (Hawaii. Gitarre Bert Bujka)
+500a	Teddy Wilson and his Orch. (Vocalist: Helen Ward)
+500a	Ted Heath and his Music (featuring Jack Parnell, drums)
+500a	Ted Heath and his Music (recorded at the Ted Heath's 89th London Palladium Sunday concert, 12th April 1953)
+500a	Ted Lewis and his Band (incidental singing by Ted Lewis)
+500a	Ted Lewis and his Band (with vocal chorus by Ted Lewis)
+500a	The Band of H.M. Coldstream Guards conducted by Capt. J. Causley Windram, Herbert Dawson at the organ (cornet solo - Sergeant Arthur Hewlett)
+500a	The Berlin State Opera Orchestra. Conductor: Richard Strauss. ('Cello: Enrico Mainardi - viola: Karl Reitz - violin: Georg Kniestadt)
+500a	The Kentucky Minstrels conducted by Leslie Woodgate, Herbert Dawson at the organ (soloist - John Duncan)
+500a	The Kentucky Minstrels conducted by Leslie Woodgate, Herbert Dawson at the organ (soloist: John Duncan)
+500a	The Oscar Peterson Trio (Oscar Peterson, piano; Herb Ellis, guitar; Ray Brown, bass)
+500a	The Royal Air Force Dance Orchestra. Vocalist: Beryl Davis. (By permission of the Air Council)
+500a	The Scott Henderson Quintette (1st prize winners of the All-Britain Amateur Dance Band Championship 1946)
+500a	The Sentimentalists. (Presented by Billy Cotton)
+500a	Tom Brown and his Merry Minstrel Orchestra (Orginator of The Famous Six Brown Brothers), New York
+500a	Tommy Dorsey and his Orchestra (trumpet chorus by Ziggy Elman)
+500a	Van Phillips and his Band (with vocal chorus by Billy Milton)
+500a	Van Phillips and his Band (with vocal chorus by Jack Plant)
+500a	Vera Lynn accompanied by her own orchestra. (Cond.: Len Edwards)
+500a	Vico Torriani. Singgemeinschaft Rudolf Lamy. Willy Mattes und sein Film-Orchester (Bruno Sänger - Solo-Violine)
+500a	Victor Young and his Concert Orchestra (violin solo by Louis Kaufman)
+500a	Walther Ludwig mit dem Berliner Streichquartett (Bruno Saenger) - am Flügel: Bruno Seidler-Winkler
+500a	Will Osborne and his Orchestra (with vocal chorus by Will Osborne)
+500a	Wingy Mannone and his Orch. (vocalist: Wingy Mannone)
+500a	Woody Herman and his Orchestra (Vocal chorus by Steedy Nelson)
+500a	Woody Herman and his Orchestra (vocal chorus by Woody Herman)
+500a	Woody Herman and his Orchestra (vocal chorus by Woody Herman & Steady Nelson)
+500a	Woody Herman and his Orch. (vocalists: Woody Herman and the Blue Flames)
+500a	Woody Herman and his Orch. (vocalist: Woody Herman)
+500a	Woody Herman & his Orch. (Chorus Woody Hermann)
+500a	Woody Herman & his Orchestra (vocalist: Woody Herman)
+500a	Xavier Cugat and his Orchestra (vocalist: Abbe Lane)
+500a	Xavier Cugat e la sua Orch. Waldorf Astoria (rit. cant.: Buddy Clark con coro)
+500a	York Minster Choir, conductor: Francis Jackson with organ (Mr. Allan Wicks)
+500a	Yvonne Printemps. Orchestre sous la dir. de Marcel Cariven (réplique par Pierre Fresnay)
+500a	Yvonne Printemps. Orchestre sous la dir. de Marcel Cariven (Réplique par Pierre Fresnay)
+500a	Zither und Klavier Josef Kaspar uns Max Kleinhenn (Mitglieder d. Wiener Schubertbundes)

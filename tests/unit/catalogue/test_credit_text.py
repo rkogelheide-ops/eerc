@@ -195,7 +195,11 @@ def test_roles_map_free_text_role_words(raw, category, term):
 
 HELDOUT = [tuple(line.split("\t", 1)) for line in
            (FIXTURES / "dnb_credit_heldout.txt").read_text(encoding="utf-8").splitlines() if "\t" in line]
-_ENUMERATOR = re.compile(r"^(?:\d{1,2}|[a-z])\)")
+# Lines whose source itself is garbled; the parser keeps them whole.
+KNOWN_SOURCE_TYPOS = {"fscar Rabin and his Band (at the Hammersmith Palais de Danse). Vocal chorus by Beryl Davis"}
+_ENUMERATOR = re.compile(r"^(?:\d{1,2}|[a-z])\)|^\d{1,2}\.\s")
+# A name never starts with a role phrase: "Text Ralph Benatzky", "Gepfiffen von X", "by de ...".
+_ROLE_START = re.compile(r"(?i)^(?:text|musik|worte|words|gepfiffen|gesungen|gespielt|by|vocalists?:|des)\s")
 
 
 def _abbreviation_fragment(name: str, text: str) -> bool:
@@ -214,7 +218,52 @@ def test_heldout_invariants(field, text):
         name = c.name_as_credited
         assert not _abbreviation_fragment(name, text), name
         first = name.split()[0]
-        assert not (first[:1].islower() and first not in credit_text._PARTICLES), name
+        assert not (first[:1].islower() and first not in credit_text._PARTICLES
+                    and not re.match(r"[dl]'[A-Z]", first) and text not in KNOWN_SOURCE_TYPOS), name
         assert not name.startswith(("&", "In ", "Par ")) and not _ENUMERATOR.match(name), name
+        last = name.split()[-1]
+        assert not (len(last) == 1 and last.isalpha()) and last not in ("u.", "v.", "d."), name
+        assert not _ROLE_START.match(name), name
         assert c.source_text == text
     assert credit_text.uncovered_words(text, credits, field) == set()
+
+
+# ---------------------------------------------------------------- fix round 2
+
+@pytest.mark.parametrize("text,expected", [
+    ("Musik u. Text Ralph Benatzky",
+     [("Ralph Benatzky", "composer", "composer"), ("Ralph Benatzky", "lyricist", "lyricist")]),
+    ("Text u. Musik: Hans Lang",
+     [("Hans Lang", "composer", "composer"), ("Hans Lang", "lyricist", "lyricist")]),
+    ("Musik von Heinr. Strecker, Text v. Alf. Steinberg-Frank",
+     [("Heinr. Strecker", "composer", "composer"), ("Alf. Steinberg-Frank", "lyricist", "lyricist")]),
+    ("1. Akst, 2. Vallee", [("Akst", "author", None), ("Vallee", "author", None)]),
+])
+def test_round2_responsibility(text, expected):
+    assert parsed(parse_responsibility(text)) == expected
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Benny Goodman & his Orch. (vocalist: Peggy Lee)",
+     [("Benny Goodman", "performer", None), ("Peggy Lee", "vocal", "voice")]),
+    ("Artie Shaw and his Gramercy Five (Artie Shaw, clarinet; Hank Jones, piano; Tal Farlow, guitar)",
+     [("Artie Shaw", "performer", None), ("Artie Shaw", "instrumental", "clarinet"),
+      ("Hank Jones", "instrumental", "piano"), ("Tal Farlow", "instrumental", "guitar")]),
+    ("Harry Davidson and his Orchestra (introduced by Patric Curwen)",
+     [("Harry Davidson", "performer", None), ("Patric Curwen", "performer", None)]),
+    ("Gepfiffen von Guido Gialdini", [("Guido Gialdini", "performer", None)]),
+    ("I. von Raatz-Brockmann, Bariton mit Begleitung des Kammervirtuosen Carl Stabernack",
+     [("I. von Raatz-Brockmann", "vocal", "baritone"), ("Carl Stabernack", "accompanist", None)]),
+    ("Bob Crosby and his Orchestra. (Bass solo: Bob Haggard - drum solo: Ray Bauduc)",
+     [("Bob Crosby", "performer", None), ("Bob Haggard", "instrumental", "double-bass"), ("Ray Bauduc", "instrumental", "drums")]),
+    ("Tommy Dorsey and his Orchestra (trumpet chorus by Ziggy Elman)",
+     [("Tommy Dorsey", "performer", None), ("Ziggy Elman", "instrumental", "trumpet")]),
+    ("Meisterjodlerin Ady Rothmayer", [("Ady Rothmayer", "performer", None)]),
+    ("Obermusikermeister A. Becker", [("A. Becker", "conductor", "conductor")]),
+    ("Par M. Richard Tauber, ténor", [("Richard Tauber", "vocal", "tenor")]),
+    ("Kapelle Peuppus, Dirigent M. Fischer, München",
+     [("Kapelle Peuppus", "ensemble", None), ("M. Fischer", "conductor", "conductor")]),
+    ("Allemand", []), ("Schwedisch gesungen", []), ("Kirchenglocken", []),
+])
+def test_round2_notes(text, expected):
+    assert parsed(parse_note(text)) == expected
