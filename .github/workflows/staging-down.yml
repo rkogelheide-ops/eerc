@@ -1,0 +1,68 @@
+# staging-down.yml - "Stop staging"
+#
+# Stops the PostgreSQL server of staging. Nothing is deleted: the data stays,
+# only the server's compute is no longer billed (its storage still is). The
+# website and the job already scale to zero; while the server is stopped the
+# website shows an error page and /health still answers.
+#
+# Runs every night and on demand. Azure restarts a stopped server by itself
+# after 7 days; the nightly run stops it again.
+#
+# Run it from the Actions tab or with:  gh workflow run staging-down.yml
+
+name: Stop staging
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 21:00 UTC, with two later attempts: a scheduled run can be delayed or
+    # dropped by GitHub, or replaced while it waits behind a running import
+    # (concurrency below keeps only one pending run).
+    - cron: "0 21 * * *"
+    - cron: "0 23 * * *"
+    - cron: "0 3 * * *"
+
+permissions:
+  id-token: write   # OIDC sign-in to Azure
+  contents: read
+
+# Waits for a running import or deploy instead of stopping the database
+# under it.
+concurrency:
+  group: azure-staging
+  cancel-in-progress: false
+
+jobs:
+  stop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Sign in to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Check the state of staging
+        id: check
+        run: bash infra/scripts/staging_state.sh staging --wait
+
+      - name: Stop the database server
+        if: steps.check.outputs.state == 'Ready'
+        run: |
+          az postgres flexible-server stop --resource-group rg-eerc-staging \
+            --name "${{ steps.check.outputs.server }}" --output none
+          echo "### Staging stopped" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Nothing to stop
+        if: steps.check.outputs.state != 'Ready'
+        env:
+          STATE: ${{ steps.check.outputs.state }}
+        run: |
+          echo "Nothing to stop: staging is ${STATE}"
+          echo "### Nothing to stop (staging is ${STATE})" >> "$GITHUB_STEP_SUMMARY"

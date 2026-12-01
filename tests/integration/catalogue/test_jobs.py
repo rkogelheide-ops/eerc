@@ -53,6 +53,15 @@ def test_import_holds_pipeline_lock(catalogue_db, fake_harvest):
     assert catalogue_db.execute("select count(*) n from import_run").fetchone()["n"] == 0
 
 
+def test_arguments_as_one_string_are_split(catalogue_db, fake_harvest):
+    # az containerapp job start --args cannot pass "--complete" as its own
+    # value (az would read it as its own option), so run_job.sh passes the
+    # whole command line as one string.
+    assert jobs.main(["import slub 2026-11-30 --complete"]) == 0
+    catalogue_db.rollback()
+    assert catalogue_db.execute("select count(*) n from import_run").fetchone()["n"] == 1
+
+
 def test_unknown_source_is_rejected(catalogue_db):
     with pytest.raises(SystemExit):
         jobs.main(["import", "nope", "2026-11-30"])
