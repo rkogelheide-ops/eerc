@@ -8,6 +8,7 @@ Usage: python -m catalogue.wikidata <cache_dir>   (uses CATALOGUE_DATABASE_URL)
 """
 
 import hashlib
+import http.client
 import json
 import sys
 import time
@@ -99,7 +100,9 @@ def _fetch(query: str) -> dict:
                 raise
             wait = e.headers.get("Retry-After")
             time.sleep(int(wait) if wait and wait.isdigit() else 5 * 2 ** attempt)
-        except (TimeoutError, urllib.error.URLError):     # read timeout, connection reset
+        # Read timeout, connection reset, or an answer that breaks off midway
+        # (http.client.IncompleteRead while json.load reads a chunked body).
+        except (TimeoutError, urllib.error.URLError, http.client.HTTPException, ConnectionError):
             if attempt == MAX_RETRIES - 1:
                 raise
             time.sleep(5 * 2 ** attempt)
