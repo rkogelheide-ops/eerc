@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from flask import g, render_template_string
 
-IMPORT = '{% from "macros.html" import matrix_chip, status_pill, listen_link, catalogue_link, source_note, pager, row_list with context %}'
+IMPORT = '{% from "macros.html" import matrix_chip, listen_link, catalogue_link, source_note, pager, row_list with context %}'
 
 
 def _render(client, body, lang="en", query="q=x", **ctx):
@@ -13,13 +13,18 @@ def _render(client, body, lang="en", query="q=x", **ctx):
         return render_template_string(IMPORT + body, **ctx)
 
 
-def test_matrix_chip_and_status_pill(client):
-    html = _render(client, '{{ matrix_chip("XXB 8238", "Odeon", "large") }}{{ status_pill("candidate") }}{{ status_pill("confirmed") }}{{ status_pill(None) }}')
-    assert 'class="mx mx--large" lang="zxx">Mx. XXB 8238 · Odeon' in html
-    assert "pill--candidate" in html and "unconfirmed link" in html
-    assert "pill--confirmed" in html and "confirmed link" in html
-    html = _render(client, '{{ status_pill("candidate") }}', lang="de")
-    assert "Zuordnung ungeprüft" in html
+def test_matrix_chip(client):
+    html = _render(client, '{{ matrix_chip("XXB 8238", "Odeon", "large") }}')
+    assert 'class="mx mx--large" lang="zxx">XXB 8238 · Odeon' in html and "mx--uncertain" not in html
+
+
+def test_uncertain_matrix_chip(client):
+    html = _render(client, '{{ matrix_chip("XXB 8238", uncertain=True) }}{{ matrix_chip("Be 1") }}')
+    assert html.count("mx--uncertain") == 1
+    assert 'title="Reading not based on a researched label scheme"' in html
+    assert '<span class="visually-hidden" lang="en">(Reading not based on a researched label scheme)</span>' in html
+    html = _render(client, '{{ matrix_chip("X 1", uncertain=True) }}', lang="de")
+    assert "Lesart nicht nach recherchiertem Labelschema" in html
 
 
 def test_links_and_note(client):
@@ -31,14 +36,16 @@ def test_links_and_note(client):
 def _row(**kw):
     base = dict(recording_id=7, source_code="slub", external_id="e/1", year_from=1929, date_text=None,
                 title="T", performers=("P1", "P2"), matrix_raw="M1", catalog_no="C1", label="L",
-                listen_url="https://x.example/l", access_note=None, status="confirmed", categories=())
+                listen_url="https://x.example/l", access_note=None, matrix_uncertain=False, categories=())
     base.update(kw)
     return SimpleNamespace(**base)
 
 
 def test_row_list_linked_and_unlinked(client):
-    rows = [_row(), _row(recording_id=None, year_from=None, date_text="um 1930", status=None, listen_url=None)]
+    rows = [_row(), _row(recording_id=None, year_from=None, date_text="um 1930", listen_url=None,
+                         matrix_uncertain=True)]
     html = _render(client, "{{ row_list(rows, 'title') }}", rows=rows)
+    assert html.count("mx--uncertain") == 1 and "Status" not in html and "pill" not in html
     assert "1929" in html and "um 1930" in html and "P1; P2" in html and "C1" in html and "Listen" in html
     assert 'href="/en/recording/7"' in html
     assert 'href="/en/entry/slub/e/1"' in html

@@ -1,16 +1,10 @@
 {# Shared building blocks; import "with context" (pager reads the request).
    row_list takes catalogue.web.model.ListRow objects. #}
 
-{% macro matrix_chip(matrix_raw, label=None, size="normal") -%}
-<span class="mx{% if size == 'large' %} mx--large{% endif %}" lang="zxx">Mx. {{ matrix_raw }}{% if label %} · {{ label }}{% endif %}</span>
-{%- endmacro %}
-
-{% macro status_pill(status) -%}
-{%- if status == "confirmed" -%}
-<span class="pill pill--confirmed">{{ _("confirmed link") }}</span>
-{%- elif status == "candidate" -%}
-<span class="pill pill--candidate">{{ _("unconfirmed link") }}</span>
-{%- endif -%}
+{% macro matrix_chip(matrix_raw, label=None, size="normal", uncertain=False) -%}
+{#- uncertain: the matrix key comes from a label without a researched numbering rule. -#}
+{%- if uncertain -%}{%- set note = _("Reading not based on a researched label scheme") -%}{%- endif -%}
+<span class="mx{% if size == 'large' %} mx--large{% endif %}{% if uncertain %} mx--uncertain{% endif %}" lang="zxx"{% if uncertain %} title="{{ note }}"{% endif %}>{{ matrix_raw }}{% if label %} · {{ label }}{% endif %}{% if uncertain %}<span class="visually-hidden" lang="{{ g.lang }}">({{ note }})</span>{% endif %}</span>
 {%- endmacro %}
 
 {% macro listen_link(url, access_note=None) -%}
@@ -63,7 +57,6 @@
       <th scope="col">{{ _("Cat. no.") }}</th>
       <th scope="col">{{ _("Label") }}</th>
       <th scope="col">{{ _("Listen") }}</th>
-      <th scope="col">{{ _("Status") }}</th>
     </tr>
   </thead>
   <tbody>
@@ -80,11 +73,10 @@
         <span class="main">{{ performers }}</span>{% if row.title %}<a class="sub" href="{{ href }}">{{ row.title }}</a>{% endif %}
         {% endif %}
       </td>
-      <td class="c-mx">{% if row.matrix_raw %}<a class="mx-link" href="{{ href }}">{{ matrix_chip(row.matrix_raw) }}</a>{% endif %}</td>
+      <td class="c-mx">{% if row.matrix_raw %}<a class="mx-link" href="{{ href }}">{{ matrix_chip(row.matrix_raw, uncertain=row.matrix_uncertain) }}</a>{% endif %}</td>
       <td class="c-cat">{{ row.catalog_no or "" }}</td>
       <td class="c-label">{{ row.label or "" }}</td>
       <td class="c-go">{% if row.listen_url %}{{ listen_link(row.listen_url, row.access_note) }}{% endif %}</td>
-      <td class="c-status">{{ status_pill(row.status) }}</td>
     </tr>
   {% endfor %}
   </tbody>
@@ -95,7 +87,7 @@
 {% macro statement_block(s) -%}
 {#- One source statement: matrix chip, title, label, catalogue no., date, credits, copies. -#}
 <article class="card statement">
-  <p>{{ matrix_chip(s.matrix_raw, s.label) }}{% for v in s.matrix_variants %} <span class="mx" lang="zxx">{{ v }}</span>{% endfor %}</p>
+  <p>{{ matrix_chip(s.matrix_raw, s.label, uncertain=s.matrix_uncertain) }}{% for v in s.matrix_variants %} <span class="mx" lang="zxx">{{ v }}</span>{% endfor %}</p>
   {% if s.title %}<h2>{{ s.title }}</h2>{% endif %}
   <ul class="facts">
     {% if s.label %}<li><span class="fact__label">{{ _("Label") }}</span> {{ s.label }}</li>{% endif %}
@@ -121,7 +113,7 @@
   {% endif %}
   <p>
   {% if s.recording_id is not none %}
-    <a href="{{ url_for('views.recording', id=s.recording_id) }}">{{ _("Recording page") }}</a> {{ status_pill(s.link_status) }}
+    <a href="{{ url_for('views.recording', id=s.recording_id) }}">{{ _("Recording page") }}</a>
   {% else %}
     <span class="note">{{ _("not linked to a recording") }}</span>
   {% endif %}

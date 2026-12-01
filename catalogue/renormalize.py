@@ -49,18 +49,25 @@ def _plan(members, keys, current):
     for m in members:
         by_recording[m["recording_id"]].append(m)
     for rid, ms in by_recording.items():
+        # A hand link may join a mention with another key to this recording, so the
+        # key is decided by the mentions without one (by all if every one has one),
+        # and hand-linked mentions stay with the recording.
+        plain = [m for m in ms if not m["hand"]] or ms
+        hand = [m for m in ms if m not in plain]
         groups = defaultdict(list)
-        for m in ms:
+        for m in plain:
             k = keys.get(m["id"])
             group = current[rid] if k is None else (k.key if k.number else None)
             groups[group].append(m["id"])
-        anchor = choose_anchor([LinkInput(m["id"], m["source_record_id"], m["holding"], m["title"],
-                                          m["matrix_uncertain"], m["withdrawn"], m["hand"]) for m in ms])
+        anchor = choose_anchor([LinkInput(m["id"], m["source_record_id"], m["source_id"], m["holding"], m["title"],
+                                          m["matrix_uncertain"], m["withdrawn"], m["hand"]) for m in plain])
         anchor_key = next((g for g, ids in groups.items() if anchor and anchor.mention_id in ids), None)
         if anchor_key is None:
             named = [g for g in groups if g]
             anchor_key = current[rid] if current[rid] in groups else (
                 min(named, key=lambda g: min(groups[g])) if named else None)
+        if hand:
+            groups[anchor_key if anchor_key is not None else current[rid]].extend(m["id"] for m in hand)
         plans[rid] = (anchor_key, groups)
     return plans
 
@@ -84,7 +91,7 @@ def renormalize(conn, normalize=normalize_matrix, version: str = NORMALIZER_VERS
                         " where id = any(%s)", (old_ids,)).fetchall()
     current = {r["id"]: r["matrix_key"] for r in rows}
     members = conn.execute(
-        "select m.id, m.recording_id, m.source_record_id, s.kind = 'holding' holding, m.title,"
+        "select m.id, m.recording_id, m.source_record_id, r.source_id, s.kind = 'holding' holding, m.title,"
         " m.matrix_uncertain, r.withdrawn_at is not null withdrawn,"
         " exists (select 1 from link_decision d where d.source_id = r.source_id and d.external_id = r.external_id"
         "   and d.matrix_raw = m.matrix_raw and d.recording_id = m.recording_id and d.status = 'confirmed') hand"

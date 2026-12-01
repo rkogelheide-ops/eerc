@@ -48,6 +48,10 @@ Through the preview server (page incl. rendering, warm): search "Caruso" 0.46 s,
 
 ## Remaining miss: uncached figures (needs an index)
 
+*Superseded:* the pipeline now stores the figures in `public_figures` (migration 005),
+and the website only reads that snapshot. Current timings: `docs/catalogue-import-report.md`,
+section "Performance".
+
 Every public figure needs `source_record.source_id` and `withdrawn_at` for each mention.
 No index holds them, so the 1.7 GB `source_record` heap is read on every computation,
 plus the 470 MB `mention` heap. On this machine that is I/O bound (9-40 s depending on the

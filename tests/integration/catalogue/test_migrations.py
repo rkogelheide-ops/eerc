@@ -45,3 +45,13 @@ def test_person_ids_are_indexed(catalogue_db):
     for column in ("bnf", "discogs", "viaf", "musicbrainz"):
         assert f"({column})" in defs, column
     assert "gin (isni)" in defs
+
+
+def test_public_lookups_are_covered_by_indexes(catalogue_db):
+    # Counting a person's public credits looks up mention and source_record once per
+    # credit (~4,000 for Caruso); covering indexes answer them without the wide heaps.
+    rows = catalogue_db.execute(
+        "select indexname, indexdef from pg_indexes where tablename in ('mention', 'source_record')").fetchall()
+    defs = {r["indexname"]: r["indexdef"] for r in rows}
+    assert "(id) INCLUDE (source_record_id, recording_id)" in defs["mention_id_cover"]
+    assert "(id) INCLUDE (source_id) WHERE (withdrawn_at IS NULL)" in defs["source_record_public"]

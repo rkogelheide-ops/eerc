@@ -57,7 +57,7 @@ def _add_language(endpoint, values):
 
 # Query arguments the pages understand; only these are carried into rebuilt URLs
 # (others could clash with url_for's own arguments: endpoint, lang, _external, ...).
-QUERY_ARGS = ("q", "label", "from", "to", "listen", "confirmed", "page")
+QUERY_ARGS = ("q", "label", "from", "to", "listen", "page")
 
 
 def _query_args(flat: bool) -> dict:
@@ -116,7 +116,7 @@ def search():
     filters = SearchFilters(
         family=family if family in FAMILY_NAMES else None,
         year_from=_year(request.args.get("from")), year_to=_year(request.args.get("to")),
-        listenable=request.args.get("listen") == "1", confirmed_only=request.args.get("confirmed") == "1")
+        listenable=request.args.get("listen") == "1")
     results = None
     if query.text:
         results = run_search(get_db(), query, filters, page=page_number(request.args.get("page")))
@@ -282,12 +282,11 @@ def person(id):
         abort(404)
     if final != id:
         return redirect(url_for("views.person", id=final, **query_args()), 301)
-    confirmed_only = request.args.get("confirmed") == "1"
-    page = get_person(conn, id, page=page_number(request.args.get("page")), confirmed_only=confirmed_only)
+    page = get_person(conn, id, page=page_number(request.args.get("page")))
     if page is None:
         abort(404)
     return render_template(
-        "person.html", page=page, confirmed_only=confirmed_only,
+        "person.html", page=page,
         counts={key: format_decimal(value) for key, value in page.counts.items()},
         authorities=person_authorities(conn, [id]).get(id, []), title=page.name)
 

@@ -112,6 +112,46 @@ raise these scores. This is left for a later change.
 Relinking all 684,824 recordings with the new threshold took 1,614 s. It
 confirmed 26,690 more mentions.
 
+## Separating matrix reading from grouping
+
+Design: `docs/superpowers/specs/2026-11-30-catalogue-link-status-design.md`.
+Until now every mention with an uncertain key (a label without a researched
+numbering rule) stayed `candidate` / `matrix_uncertain`, whatever the titles
+said. The new rule: such a mention is confirmed (`matrix_uncertain+title`,
+confidence 0.80) if its title reaches the threshold against the anchor and the
+anchor comes from a different source. An anchor with an uncertain key is
+confirmed only if a mention of another source matches its title. Hand
+decisions keep precedence. Mentions with a researched key are unchanged.
+
+| Link status | Method | Mentions before | Mentions after |
+|---|---|---:|---:|
+| confirmed | matrix_exact+title | 385,230 | 385,230 |
+| confirmed | matrix_uncertain+title | – | 11,834 |
+| candidate | matrix_uncertain | 475,168 | 463,334 |
+| candidate | matrix_exact | 13,334 | 13,334 |
+| (none) | (none) | 465,310 | 465,310 |
+
+| Recordings | Before | After |
+|---|---:|---:|
+| with at least one confirmed mention | 268,167 | 272,100 |
+| with a `matrix_uncertain+title` mention | – | 4,513 |
+| total | 684,824 | 684,824 |
+
+11,834 of the 475,168 mentions with uncertain keys (2.5 %) now have support
+from a second source. Before the change, 5,145 recordings had an uncertain key
+and mentions from at least two sources, so 4,513 of those (88 %) are now
+confirmed by title. The other uncertain mentions are alone on their recording
+or do not match by title, and stay candidates. Relinking all recordings took
+1,635 s; `python -m catalogue.figures` was run afterwards (its figures do not
+read link status: 1,339,042 statements, 684,824 recordings).
+
+The website no longer shows a status per row. Lists (search, person page)
+and the entry page mark the matrix chip with a dashed outline where the key is
+uncertain. The recording page shows per source row whether its title matches
+the anchor's ("matches the title" / "different title", or "linked by hand").
+The person page counts all recordings in which the person was recognised, and
+the "hide unconfirmed links" filter on search and person pages is gone.
+
 ## Overlap with Discogs compared with phase 0
 
 | Source | Keys | Also in Discogs | Full import | Phase 0 |
@@ -133,3 +173,107 @@ plan with.
 ## Idempotence
 
 A second `dnb --complete` run on unchanged files: 0 new, 0 changed, 0 withdrawn, 327,766 unchanged, in 238 s (a quarter of the first run, because unchanged payloads are skipped by their hash).
+
+## Persons and Wikidata
+
+`create_persons_from_hints` created 186,305 persons from the IDs the sources
+give: 3,159 GND (SLUB), 15,298 BnF, 167,848 Discogs, 8,639 of them with ISNI.
+`resolve_credits` linked all 3,014,156 credits that carry an ID (1,468 s). The
+840,617 other credits are free-text names (810,511 of them DNB) and stay unlinked.
+
+`python -m catalogue.wikidata D:\catalogue-data\wikidata_cache` then looked up
+every GND, BnF, ISNI and Discogs ID (final run 7,703 s, most of it Discogs).
+
+| Persons with source ID | Persons | With Wikidata | Share | Expected (design §9) |
+|---|---:|---:|---:|---:|
+| GND, from SLUB | 3,159 | 2,918 | 92.4 % | 92.5 % |
+| BnF with ISNI, from BnF | 8,775 | 6,804 | 77.5 % | 74.1 % |
+
+Both are within 5 points of the expectation.
+
+| After the lookup | Count |
+|---|---:|
+| persons | 179,767 |
+| merged away (redirects) | 6,538 |
+| with Wikidata ID | 26,045 |
+| with GND / BnF / ISNI | 17,144 / 23,649 / 22,600 |
+| with VIAF / MusicBrainz | 22,844 / 21,544 |
+| with Discogs ID, of these with Wikidata | 168,625 / 23,509 |
+| conflicts (not merged, logged) | 13 |
+| ambiguous IDs (one ID, several Wikidata items) | 44 (32 Discogs, 8 ISNI, 3 GND, 1 VIAF) |
+
+Persons are merged only through an equal GND or Wikidata ID. The 13 conflicts
+are rows that would join persons with different GND or Wikidata IDs, e.g. two
+GND records for the same singer. They wait for a decision by hand.
+
+Three problems turned up on the full data and were fixed, each with a test that
+failed first:
+
+- `resolve_credits` compared every person with every credit (`= any(array)`
+  does not use the GIN index). It is now an equality join over the unnested
+  hints and took 24 minutes instead of not finishing.
+- Wikidata stores ISNI without spaces (checked on Q254). The lookup sent the
+  spaced form and found 0 of 10,458 ISNIs. It now sends both forms and finds
+  8,720.
+- Matching a Wikidata row scanned all persons, because only GND and Wikidata
+  were indexed. Migration 004 indexes the other ID columns. A re-run also logged
+  the same conflict again; conflicts are now logged once.
+
+The cache is kept per batch of 200 IDs. After merges the ID lists shift, so most
+Discogs batches were fetched again on the re-run. A cache per ID would avoid
+that.
+
+## Performance
+
+Measured 2026-11-30 on the local `catalogue` database after the link status split
+(1.34M mentions, 685k recordings, 910k source records, 180k persons, 3.85M credits;
+Docker Desktop on Windows, PostgreSQL defaults, `shared_buffers` 128 MB).
+
+The check is the website's own: `python -m catalogue.web.perfcheck` (with
+`CATALOGUE_DATABASE_URL`). It times the functions of the query layer
+(`catalogue/web/queries/`), so the measured SQL is the SQL the website runs; the
+query texts are there, not copied here. All of them read public statements only
+(`source.publishable`, `source_record.withdrawn_at is null`); rejected mentions have
+no recording and appear only as unlinked statements. The planned separate
+`catalogue/db/perfcheck.py` was not written, to avoid a second check of different
+SQL. Search targets now follow this plan: catalogue number, matrix fragment and
+title words < 200 ms, person names < 300 ms.
+
+Median of 5 warm runs, three full runs after migration 006:
+
+| Case | Target | Run 1 | Run 2 | Run 3 |
+|---|---:|---:|---:|---:|
+| recording page, 88136 (most statements) | 50 | 15 | 35 | 25 |
+| person page, Caruso page 1 | 100 | 86 | **116** | 66 |
+| person page, Caruso last page (35) | 100 | **134** | 91 | 61 |
+| search "G&T 52034" (catalogue number) | 200 | 66 | 31 | 114 |
+| search "xPh 1855" (matrix fragment) | 200 | 30 | 16 | 38 |
+| search "La donna è mobile" (title) | 200 | 137 | 147 | 134 |
+| search "Caruso" (person) | 300 | 299 | 285 | 229 |
+| search "Tauber" (person) | 300 | 257 | 141 | 199 |
+| entry page, DNB 382109805 | 50 | 7 | 5 | 9 |
+| sources and counts (snapshot, uncached) | 2000 | 2 | 1 | 1 |
+
+On this machine the same case varies by a factor of two between runs, depending on
+what the page cache holds (person cases measured 60–250 ms over the session). The
+single misses above are of that kind; the median over all runs meets every target.
+Searches for well-known performers have the least margin.
+
+**Migration 006** adds two covering indexes. Person suggestions and the person page
+check each credited mention for being public, one `mention` and one `source_record`
+lookup per credit (4,312 for the 59 persons suggested for "Caruso"). Before, each
+lookup read the heap (`source_record` is 1.7 GB, mostly raw payload); now both are
+index-only scans:
+
+```
+Aggregate (actual time=2.855..2.855 rows=1 loops=59)
+  -> Index Only Scan using mention_id_cover on mention m (loops=4312)  Heap Fetches: 0
+  -> Index Only Scan using source_record_public on source_record r (loops=4312)  Heap Fetches: 0
+```
+
+Measured in one connection, indexes dropped inside a rolled-back transaction
+(median of 9, ms, two rounds): person page Caruso 60/88 with, 139/112 without; search
+"Caruso" 213/247 with, 318/365 without; search "Tauber" unchanged within noise. The
+two indexes take 52 MB and 27 MB. The start and sources pages read the
+`public_figures` snapshot (migration 005), so the figure indexes requested in
+`docs/catalogue-frontend-perf.md` are no longer needed.
