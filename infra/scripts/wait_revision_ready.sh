@@ -2,8 +2,8 @@
 # infra/scripts/wait_revision_ready.sh - wait until a container app RUNS a given image
 #
 # Usage:   bash infra/scripts/wait_revision_ready.sh <app> <image> [timeout_seconds=300]
-# Example: bash infra/scripts/wait_revision_ready.sh favorites-staging \
-#            myregistry.azurecr.io/favorites:<sha> 300
+# Example: bash infra/scripts/wait_revision_ready.sh eerc-web-staging \
+#            myregistry.azurecr.io/catalogue:<sha> 300
 # Needs:   az CLI logged in (azure/login) and the environment variable
 #          RESOURCE_GROUP (resource group of the app).
 #

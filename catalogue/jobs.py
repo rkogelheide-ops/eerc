@@ -15,6 +15,7 @@ Exit code 0 on success, 1 on a known failure (harvest unusable, lock held).
 import argparse
 import logging
 import os
+import shlex
 import sys
 import tempfile
 from pathlib import Path
@@ -83,8 +84,15 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    if argv is None:
+        argv = sys.argv[1:]
+    # "az containerapp job start --args" cannot pass a value like "--complete"
+    # (az reads it as its own option), so run_job.sh passes the whole command
+    # line as one string: split it here.
+    if len(argv) == 1 and " " in argv[0]:
+        argv = shlex.split(argv[0])
     args = _parser().parse_args(argv)
-    log.info("command: %s", " ".join(argv if argv is not None else sys.argv[1:]))
+    log.info("command: %s", " ".join(argv))
     try:
         args.func(args)
     except harvest_store.HarvestError as exc:
