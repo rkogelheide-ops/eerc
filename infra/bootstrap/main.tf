@@ -1,11 +1,14 @@
 # main.tf - the permanent Azure resources
 #
-# This stack ("bootstrap") is applied ONCE by hand from your laptop. It
-# creates everything that should live permanently and that the on-demand
-# environment (infra/environment) depends on:
-#   1. a resource group with a storage account (Terraform state + backups)
-#   2. an identity for GitHub Actions (passwordless login via OIDC)
-#   3. a monthly budget with e-mail alerts
+# This stack ("bootstrap") is applied by hand from your laptop. It creates
+# everything that lives permanently and that the environments
+# (infra/environment: staging, later production) depend on:
+#   1. a resource group with a storage account (Terraform state, harvest
+#      files, Wikidata cache)
+#   2. a container registry shared by all environments
+#   3. an identity for GitHub Actions (passwordless login via OIDC)
+#   4. the login app that protects the staging website
+#   5. a monthly budget with e-mail alerts
 
 
 # ---------------------------------------------------------------------------
@@ -35,9 +38,10 @@ provider "azurerm" {
   #
   # "none" turns off the provider's built-in default list; only the
   # namespaces below are registered:
-  #   Microsoft.Storage, Microsoft.Consumption  - used by this stack
-  #   the other six                             - used by the on-demand
-  #                                               environment stack
+  #   Microsoft.Storage, Microsoft.Consumption,
+  #   Microsoft.ContainerRegistry               - used by this stack
+  #   the other five                            - used by the environment
+  #                                               stack
   resource_provider_registrations = "none"
   resource_providers_to_register = [
     "Microsoft.Storage",
@@ -79,17 +83,16 @@ data "azurerm_subscription" "current" {}
 # ---------------------------------------------------------------------------
 
 # A resource group is a folder for related Azure resources. This one is
-# permanent; the on-demand environment gets its own group that can be
-# deleted without touching the data kept here.
+# permanent; each environment gets its own group (rg-eerc-staging, ...).
 resource "azurerm_resource_group" "shared" {
-  name     = "rg-favorites-shared"
+  name     = "rg-eerc-shared"
   location = var.location
 }
 
 # Storage account names must be globally unique, 3-24 characters, lowercase
 # letters and digits only. A random suffix avoids name clashes. The value is
 # generated once and then kept in the state.
-resource "random_string" "suffix" {
+resource "random_string" "shared_suffix" {
   length  = 6
   lower   = true
   numeric = true
@@ -97,10 +100,10 @@ resource "random_string" "suffix" {
   special = false
 }
 
-# One storage account for two jobs: Terraform state files and database
-# backups.
+# One storage account for three jobs: Terraform state files, the raw
+# harvest files the import jobs read, and the Wikidata cache.
 resource "azurerm_storage_account" "shared" {
-  name                = "stfavorites${random_string.suffix.result}"
+  name                = "steerc${random_string.shared_suffix.result}"
   resource_group_name = azurerm_resource_group.shared.name
   location            = azurerm_resource_group.shared.location
 
@@ -141,10 +144,10 @@ resource "azurerm_storage_account" "shared" {
   }
 }
 
-# Versioning alone would keep old versions (and deleted backups, which stay
-# as versions) forever and cost money. This policy deletes PREVIOUS versions
-# 30 days after they were created. The current blob is never touched. It
-# applies to both containers.
+# Versioning alone would keep old versions forever and cost money. This
+# policy deletes PREVIOUS versions of state files 30 days after they were
+# created. The current blob is never touched. Harvest files are never
+# overwritten, so they have no old versions to clean up.
 resource "azurerm_storage_management_policy" "cleanup" {
   storage_account_id = azurerm_storage_account.shared.id
 
@@ -154,7 +157,7 @@ resource "azurerm_storage_management_policy" "cleanup" {
 
     filters {
       blob_types   = ["blockBlob"]
-      prefix_match = ["tfstate/", "backups/"]
+      prefix_match = ["tfstate/"]
     }
 
     actions {
@@ -170,26 +173,24 @@ resource "azurerm_storage_management_policy" "cleanup" {
 #
 # What it protects: "control-plane" deletes, i.e. deleting Azure resources
 # through Azure Resource Manager - the resource group itself, the storage
-# account and its containers (tfstate, backups). Changing and reading them
-# is still allowed.
+# account and its containers, the registry. Changing and reading them is
+# still allowed.
 #
 # What it does NOT protect: "data-plane" operations on the blobs (files)
 # inside the containers. Deleting or overwriting a single blob, such as a
-# state file or a backup dump, still works under the lock - the stop
-# workflow itself deletes old backups this way (it keeps the newest 10).
-# Recovering a blob that was deleted or overwritten by mistake comes from
+# state file or a harvest file, still works under the lock. Recovering a blob that was deleted or overwritten by mistake comes from
 # the storage account settings above instead: soft delete (deleted blobs
 # can be restored for 7 days) and versioning (previous versions are kept
 # for 30 days).
 #
 # To really remove the bootstrap stack you must remove the lock first:
-#   az lock delete --name lock-favorites-shared --resource-group rg-favorites-shared
+#   az lock delete --name lock-eerc-shared --resource-group rg-eerc-shared
 # (or delete this resource block and apply), only then "terraform destroy".
 resource "azurerm_management_lock" "shared" {
-  name       = "lock-favorites-shared"
+  name       = "lock-eerc-shared"
   scope      = azurerm_resource_group.shared.id
   lock_level = "CanNotDelete"
-  notes      = "Protects Terraform state and database backups from deletion."
+  notes      = "Protects Terraform state, harvest files and the registry from deletion."
 }
 
 # A container is like a folder inside the storage account.
@@ -199,10 +200,40 @@ resource "azurerm_storage_container" "tfstate" {
   container_access_type = "private"
 }
 
-resource "azurerm_storage_container" "backups" {
-  name                  = "backups"
+# Raw harvest files, one folder per harvest date (harvest/2026-11-30/...).
+# Uploaded from the laptop with infra/scripts/upload_harvest.sh and never
+# changed afterwards; staging and production import the same folder.
+resource "azurerm_storage_container" "harvest" {
+  name                  = "harvest"
   storage_account_id    = azurerm_storage_account.shared.id
   container_access_type = "private"
+}
+
+# Answers of earlier Wikidata lookups, shared by all harvests; it only grows.
+# Its own container (not a folder in "harvest") because the jobs may write
+# here but only read the harvests, and storage roles cannot be limited to a
+# folder.
+resource "azurerm_storage_container" "wikidata_cache" {
+  name                  = "wikidata-cache"
+  storage_account_id    = azurerm_storage_account.shared.id
+  container_access_type = "private"
+}
+
+
+# ---------------------------------------------------------------------------
+# Container registry
+# ---------------------------------------------------------------------------
+
+# One registry for all environments: deploy builds an image once, staging
+# runs it, and production later runs exactly the same image digest. Basic is
+# the cheapest tier. Admin user off: GitHub pushes with its Entra ID sign-in,
+# the environments pull with their managed identity (AcrPull).
+resource "azurerm_container_registry" "shared" {
+  name                = "acreerc${random_string.shared_suffix.result}"
+  resource_group_name = azurerm_resource_group.shared.name
+  location            = var.registry_location
+  sku                 = "Basic"
+  admin_enabled       = false
 }
 
 
@@ -213,7 +244,7 @@ resource "azurerm_storage_container" "backups" {
 # An "application registration" is the identity definition in Microsoft
 # Entra ID. GitHub Actions workflows will sign in as this application.
 resource "azuread_application" "github_actions" {
-  display_name = "favorites-github-actions"
+  display_name = "eerc-github-actions"
 }
 
 # The "service principal" is the instance of the application inside our
@@ -229,7 +260,7 @@ resource "azuread_service_principal" "github_actions" {
 resource "azuread_application_federated_identity_credential" "github_main" {
   application_id = azuread_application.github_actions.id
   display_name   = "github-actions-main"
-  description    = "Workflows running on the main branch of the favorites repository"
+  description    = "Workflows running on the main branch of the eerc repository"
 
   issuer    = "https://token.actions.githubusercontent.com"
   audiences = ["api://AzureADTokenExchange"]
@@ -245,7 +276,7 @@ resource "azuread_application_federated_identity_credential" "github_main" {
 # ---------------------------------------------------------------------------
 
 # Contributor: may create, change and delete resources (but not grant
-# access). The on-demand environment is built and destroyed with it.
+# access). The environments are built and changed with it.
 resource "azurerm_role_assignment" "github_contributor" {
   scope                = data.azurerm_subscription.current.id
   role_definition_name = "Contributor"
@@ -261,9 +292,11 @@ resource "azurerm_role_assignment" "github_contributor" {
 # almost as powerful as Owner. So it is limited with an ABAC condition
 # (attribute-based access control): role assignments may only be created or
 # deleted when
-#   - the role is one of exactly three: AcrPull (pull container images),
-#     Key Vault Secrets User (read secrets) and Key Vault Secrets Officer
-#     (manage secrets). These are the roles the environment stack assigns.
+#   - the role is one of exactly five: AcrPull (pull container images),
+#     Key Vault Secrets User (read secrets), Key Vault Secrets Officer
+#     (manage secrets), Storage Blob Data Reader (read harvest files) and
+#     Storage Blob Data Contributor (write the Wikidata cache). These are the
+#     roles the environment stack assigns.
 #   - the receiving principal is a service principal (this covers the
 #     pipeline identity and managed identities, but not human users).
 # Everything else is denied. Note for the environment stack: it must set
@@ -288,7 +321,7 @@ resource "azurerm_role_assignment" "github_rbac_admin" {
       )
       OR
       (
-        @Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {7f951dda-4ed3-4680-a7ca-43fe172d538d, 4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7}
+        @Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {7f951dda-4ed3-4680-a7ca-43fe172d538d, 4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7, 2a2b9908-6ea1-4ae2-8e65-a410df84e7d1, ba92f5b4-2d11-453d-a403-e96b0029c9fe}
         AND
         @Request[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}
       )
@@ -300,7 +333,7 @@ resource "azurerm_role_assignment" "github_rbac_admin" {
       )
       OR
       (
-        @Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {7f951dda-4ed3-4680-a7ca-43fe172d538d, 4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7}
+        @Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {7f951dda-4ed3-4680-a7ca-43fe172d538d, 4633458b-17de-408a-b874-0445c86b69e6, b86a8fe4-44ce-4948-aee5-eccb2c155cd7, 2a2b9908-6ea1-4ae2-8e65-a410df84e7d1, ba92f5b4-2d11-453d-a403-e96b0029c9fe}
         AND
         @Resource[Microsoft.Authorization/roleAssignments:PrincipalType] ForAnyOfAnyValues:StringEqualsIgnoreCase {'ServicePrincipal'}
       )
@@ -309,8 +342,8 @@ resource "azurerm_role_assignment" "github_rbac_admin" {
 }
 
 # Read/write blob data. Contributor manages the storage ACCOUNT, but reading
-# and writing the blobs in it (state files, backups) needs this data role
-# when Azure AD authentication is used.
+# and writing the blobs in it (state files) needs this data role when
+# Azure AD authentication is used.
 resource "azurerm_role_assignment" "github_blob_data" {
   scope                = azurerm_storage_account.shared.id
   role_definition_name = "Storage Blob Data Contributor"
@@ -318,14 +351,76 @@ resource "azurerm_role_assignment" "github_blob_data" {
   principal_type       = "ServicePrincipal"
 }
 
-# The same data role for YOU (whoever runs this stack), so you can inspect
-# the containers with "az storage blob list --auth-mode login" and Terraform
-# can use Azure AD authentication for the state file.
+# The same data role for YOU (whoever runs this stack), so you can upload
+# harvests (infra/scripts/upload_harvest.sh), inspect the containers with
+# "az storage blob list --auth-mode login", and Terraform can use Azure AD
+# authentication for the state file.
 resource "azurerm_role_assignment" "me_blob_data" {
   scope                = azurerm_storage_account.shared.id
   role_definition_name = "Storage Blob Data Contributor"
   principal_id         = data.azurerm_client_config.current.object_id
   principal_type       = "User"
+}
+
+# Push images to the shared registry (the deploy job builds them).
+resource "azurerm_role_assignment" "github_acr_push" {
+  scope                = azurerm_container_registry.shared.id
+  role_definition_name = "AcrPush"
+  principal_id         = azuread_service_principal.github_actions.object_id
+  principal_type       = "ServicePrincipal"
+}
+
+
+# ---------------------------------------------------------------------------
+# Login for the staging website
+# ---------------------------------------------------------------------------
+
+# Staging runs with real data but is not public. The Container Apps
+# built-in authentication ("Easy Auth", configured in infra/environment)
+# sends every visitor to the Microsoft login of this app registration.
+# Only users assigned to the app get through (app_role_assignment_required
+# below); everyone else sees "not assigned".
+#
+# No client secret: the login uses the ID token flow, so there is nothing to
+# store or rotate. The redirect URI is only known once the staging web app
+# exists (it contains the app's generated host name): set
+# staging_login_redirect_uris in terraform.tfvars and apply again.
+resource "azuread_application" "staging_login" {
+  display_name = "eerc-staging-login"
+
+  web {
+    redirect_uris = var.staging_login_redirect_uris
+
+    implicit_grant {
+      id_token_issuance_enabled = true
+    }
+  }
+
+  # Sign in and read the user's basic profile (Microsoft Graph User.Read).
+  required_resource_access {
+    resource_app_id = "00000003-0000-0000-c000-000000000000"
+
+    resource_access {
+      id   = "e1fe6dd8-ba31-4d61-89e7-88639da4683d"
+      type = "Scope"
+    }
+  }
+}
+
+resource "azuread_service_principal" "staging_login" {
+  client_id                    = azuread_application.staging_login.client_id
+  app_role_assignment_required = true
+}
+
+# You (whoever applies this stack) may sign in. Add more people the same way
+# or in the Entra admin center (Enterprise applications > eerc-staging-login
+# > Users and groups). The all-zero ID is the app's built-in default role.
+data "azuread_client_config" "current" {}
+
+resource "azuread_app_role_assignment" "staging_login_owner" {
+  app_role_id         = "00000000-0000-0000-0000-000000000000"
+  principal_object_id = data.azuread_client_config.current.object_id
+  resource_object_id  = azuread_service_principal.staging_login.object_id
 }
 
 
@@ -336,8 +431,8 @@ resource "azurerm_role_assignment" "me_blob_data" {
 # A monthly budget for the whole subscription. Azure sends an e-mail when
 # the ACTUAL costs reach 50 % and 100 % of the amount. A budget only warns,
 # it does not stop anything.
-resource "azurerm_consumption_budget_subscription" "favorites" {
-  name            = "favorites-budget"
+resource "azurerm_consumption_budget_subscription" "budget" {
+  name            = "eerc-budget"
   subscription_id = data.azurerm_subscription.current.id
 
   amount     = var.budget_amount

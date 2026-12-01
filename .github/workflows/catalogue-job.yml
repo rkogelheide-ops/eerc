@@ -1,0 +1,147 @@
+# catalogue-job.yml - "Run catalogue job"
+#
+# Runs one pipeline command in Azure, with the image the website of that
+# environment currently runs:
+#   migrate                         apply new SQL migrations
+#   import <source> <harvest_date>  import a harvest folder from Blob Storage
+#                                   (complete = withdraw records missing from it)
+#   persons                         create persons, link credits
+#   wikidata                        add authority IDs and life dates
+#   renormalize                     recompute matrix keys and links
+# A stopped database server is started first and left running; the nightly
+# "Stop staging" stops it again.
+#
+# The job writes its log to Log Analytics; this workflow waits for it and
+# fails red if it fails. A second run waits (concurrency), and inside the
+# database the pipeline lock refuses a second writer anyway.
+#
+# Example:  gh workflow run catalogue-job.yml -f command=import -f source=dnb \
+#             -f harvest_date=2026-11-30 -f complete=true
+
+name: Run catalogue job
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment
+        type: choice
+        options: [staging]
+        default: staging
+      command:
+        description: Command
+        type: choice
+        options: [migrate, import, persons, wikidata, renormalize]
+        default: import
+      source:
+        description: Source (import only)
+        type: choice
+        options: [slub, dnb, bnf, discogs]
+        default: slub
+      harvest_date:
+        description: Harvest folder YYYY-MM-DD (import only)
+        type: string
+        default: ""
+      complete:
+        description: Complete harvest, withdraw missing records (import only)
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write   # OIDC sign-in to Azure
+  contents: read
+
+concurrency:
+  group: azure-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    # The maximum for GitHub-hosted runners. run_job.sh gives up after
+    # 5 h 45 min; the execution itself may run up to 6 h in Azure.
+    timeout-minutes: 360
+
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ENVIRONMENT: ${{ inputs.environment }}
+      COMMAND: ${{ inputs.command }}
+      SOURCE: ${{ inputs.source }}
+      HARVEST_DATE: ${{ inputs.harvest_date }}
+      COMPLETE: ${{ inputs.complete }}
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      # Inputs reach the shell only through environment variables, never
+      # pasted into the script, so no input can inject shell code.
+      - name: Assemble the job arguments
+        id: args
+        run: |
+          args="$COMMAND"
+          if [ "$COMMAND" = "import" ]; then
+            if ! [[ "$HARVEST_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+              echo "::error::harvest_date must be YYYY-MM-DD for import, got '${HARVEST_DATE}'"
+              exit 1
+            fi
+            args="import ${SOURCE} ${HARVEST_DATE}"
+            if [ "$COMPLETE" = "true" ]; then
+              args="${args} --complete"
+            fi
+          fi
+          echo "Job arguments: ${args}"
+          echo "args=${args}" >> "$GITHUB_OUTPUT"
+
+      - name: Sign in to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Check the state of the environment
+        id: check
+        run: bash infra/scripts/staging_state.sh "$ENVIRONMENT" --wait
+
+      - name: Stop if the environment does not exist
+        if: steps.check.outputs.state == 'missing'
+        run: |
+          echo "::error::rg-eerc-${ENVIRONMENT} does not exist; run \"Start staging\" first"
+          exit 1
+
+      - name: Start the database server
+        if: steps.check.outputs.state == 'Stopped'
+        run: |
+          az postgres flexible-server start --resource-group "rg-eerc-${ENVIRONMENT}" \
+            --name "${{ steps.check.outputs.server }}" --output none
+
+      - name: Run the job
+        env:
+          ARGS: ${{ steps.args.outputs.args }}
+        run: |
+          bash infra/scripts/az_relogin.sh
+          image="$(az containerapp show --name "eerc-web-${ENVIRONMENT}" --resource-group "rg-eerc-${ENVIRONMENT}" \
+            --query "properties.template.containers[0].image" --output tsv)"
+          started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          {
+            echo "### ${ENVIRONMENT}: \`${ARGS}\`"
+            echo ""
+            echo "- Started (UTC): ${started} (restore point before this run)"
+            echo "- Image: \`${image}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          set +e
+          # shellcheck disable=SC2086  # ARGS holds several words on purpose
+          bash infra/scripts/run_job.sh "rg-eerc-${ENVIRONMENT}" "eerc-job-${ENVIRONMENT}" "$image" $ARGS \
+            | tee job.log
+          status=${PIPESTATUS[0]}
+          set -e
+          execution="$(grep -oE 'Execution [^ ]+' job.log | head -1 | cut -d' ' -f2)"
+          {
+            echo "- Execution: \`${execution}\`"
+            echo "- Logs: Log Analytics workspace log-eerc-${ENVIRONMENT}, table ContainerAppConsoleLogs_CL, filter ContainerGroupName_s startswith \"${execution}\""
+            if [ "$status" -eq 0 ]; then echo "- Result: succeeded"; else echo "- Result: **failed**"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

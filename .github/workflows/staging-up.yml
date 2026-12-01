@@ -1,0 +1,142 @@
+# staging-up.yml - "Start staging"
+#
+# Starts the staging environment and brings it up to date:
+#   - staging does not exist yet: create it with Terraform (infra/environment)
+#     and the image of main's newest commit (CI must be green for it);
+#   - staging exists: start its PostgreSQL server if it is stopped.
+# Then, if the website does not run main's newest commit, migrate and deploy
+# that image (pushes to main while staging was stopped did not deploy).
+# The website and the job scale to zero by themselves; nothing else starts.
+#
+# Run it from the Actions tab or with:  gh workflow run staging-up.yml
+
+name: Start staging
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # OIDC sign-in to Azure
+  contents: read
+  actions: read     # ci_green.sh reads the CI result of the commit
+
+concurrency:
+  group: azure-staging
+  cancel-in-progress: false
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      GH_TOKEN: ${{ github.token }}
+      IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/catalogue:${{ github.sha }}
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Sign in to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Check the state of staging
+        id: check
+        run: bash infra/scripts/staging_state.sh staging --wait
+
+      # Does the website run main's newest commit? Missing staging counts as
+      # "not current" as well.
+      - name: Compare the website's image with main
+        id: image
+        env:
+          STATE: ${{ steps.check.outputs.state }}
+        run: |
+          current=""
+          if [ "$STATE" != "missing" ]; then
+            current="$(az containerapp show --name eerc-web-staging --resource-group rg-eerc-staging \
+              --query "properties.template.containers[0].image" --output tsv)"
+          fi
+          echo "Website image: ${current:-none}, main: ${IMAGE}"
+          if [ "$current" = "$IMAGE" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Require green CI for main's newest commit
+        if: steps.image.outputs.current == 'false'
+        run: bash infra/scripts/ci_green.sh "${{ github.sha }}"
+
+      - name: Build and push the image
+        if: steps.image.outputs.current == 'false'
+        run: |
+          bash infra/scripts/az_relogin.sh
+          az acr login --name "${{ vars.ACR_NAME }}"
+          docker build --target runtime -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      - name: Set up Terraform
+        if: steps.check.outputs.state == 'missing'
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      # Creating the environment takes 10-15 minutes (the PostgreSQL server
+      # alone takes most of it). Terraform signs in with the ARM_* variables
+      # and requests its own OIDC tokens, so the az sign-in does not matter.
+      - name: Create staging
+        if: steps.check.outputs.state == 'missing'
+        run: |
+          terraform -chdir=infra/environment init -input=false \
+            -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}" \
+            -backend-config="key=environment-staging.tfstate"
+          terraform -chdir=infra/environment apply -input=false -auto-approve \
+            -var environment=staging \
+            -var "app_image=${IMAGE}" \
+            -var "acr_id=${{ vars.ACR_ID }}" \
+            -var "acr_login_server=${{ vars.ACR_LOGIN_SERVER }}" \
+            -var "harvest_account_url=${{ vars.HARVEST_ACCOUNT_URL }}" \
+            -var "harvest_container_id=${{ vars.HARVEST_CONTAINER_ID }}" \
+            -var "wikidata_cache_container_id=${{ vars.WIKIDATA_CACHE_CONTAINER_ID }}" \
+            -var "staging_login_client_id=${{ vars.STAGING_LOGIN_CLIENT_ID }}"
+
+      # "start" waits until the server is running (a few minutes).
+      - name: Start the database server
+        if: steps.check.outputs.state == 'Stopped'
+        run: |
+          bash infra/scripts/az_relogin.sh
+          az postgres flexible-server start --resource-group rg-eerc-staging \
+            --name "${{ steps.check.outputs.server }}" --output none
+
+      - name: Migrate and deploy main's newest commit
+        if: steps.image.outputs.current == 'false'
+        run: |
+          bash infra/scripts/az_relogin.sh
+          bash infra/scripts/deploy_image.sh staging "$IMAGE"
+
+      - name: Summary
+        run: |
+          bash infra/scripts/az_relogin.sh
+          fqdn="$(az containerapp show --name eerc-web-staging --resource-group rg-eerc-staging \
+            --query properties.configuration.ingress.fqdn --output tsv)"
+          image="$(az containerapp show --name eerc-web-staging --resource-group rg-eerc-staging \
+            --query "properties.template.containers[0].image" --output tsv)"
+          {
+            echo "### Staging is running"
+            echo ""
+            echo "- Website (Microsoft login required): https://${fqdn}"
+            echo "- Image: \`${image}\`"
+            echo "- Stops by itself tonight (\"Stop staging\", 21:00 UTC)."
+          } >> "$GITHUB_STEP_SUMMARY"

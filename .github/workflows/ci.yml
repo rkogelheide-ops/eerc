@@ -85,3 +85,71 @@ jobs:
       - name: Clean up
         if: always()
         run: docker compose -p eerc-ci --profile test down -v
+
+  # Second job: deploy the tested commit to staging in Azure.
+  #
+  # It only runs when the tests above passed ("needs: test"), on main (the
+  # Azure sign-in only trusts main), for a push (not a pull request).
+  #
+  # If staging is stopped (database server not "Ready") or does not exist,
+  # the job says so and ends green: pushing to main while staging sleeps is
+  # normal, and "Start staging" brings it up to date later.
+  # Order: build and push the image, run the "migrate" job with it, then
+  # switch the website. A failing migration stops before the website changes.
+  deploy-staging:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    # id-token: write lets the job request the OIDC token that azure/login
+    # trades for an Azure sign-in (no password stored anywhere).
+    permissions:
+      id-token: write
+      contents: read
+
+    # One Azure workflow at a time per environment (start, stop, deploy,
+    # jobs). A running one is never cancelled. GitHub keeps at most one
+    # pending run per group; a newer one replaces an older pending one.
+    concurrency:
+      group: azure-staging
+      cancel-in-progress: false
+
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/catalogue:${{ github.sha }}
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Sign in to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Check whether staging is running
+        id: check
+        run: |
+          state="$(bash infra/scripts/staging_state.sh staging)"
+          if [ "$state" != "Ready" ]; then
+            echo "::notice::Staging is not running (${state}), nothing deployed"
+          fi
+
+      - name: Build and push the image
+        if: steps.check.outputs.state == 'Ready'
+        run: |
+          az acr login --name "${{ vars.ACR_NAME }}"
+          docker build --target runtime -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      - name: Migrate and deploy
+        if: steps.check.outputs.state == 'Ready'
+        run: |
+          bash infra/scripts/az_relogin.sh
+          bash infra/scripts/deploy_image.sh staging "$IMAGE"
+          echo "Deployed \`${IMAGE}\` to staging" >> "$GITHUB_STEP_SUMMARY"
