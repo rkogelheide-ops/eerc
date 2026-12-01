@@ -29,7 +29,7 @@ variable "alert_email" {
 variable "github_oidc_subject_prefix" {
   description = "Prefix of the GitHub OIDC subject claim (sub_claim_prefix), identifies the repository whose workflows may sign in to Azure."
   type        = string
-  default     = "repo:rkogelheide-ops@360173445/favorites-app@1468831507"
+  default     = "repo:rkogelheide-ops@360173445/eerc@1468831507"
 }
 
 variable "location" {
