@@ -304,6 +304,23 @@ table and updates in two statements (480 s, 3,044,262 rows, almost all of them
 non-DNB credits that had no role category yet). `catalogue.check_credit_sample` takes
 a few seconds.
 
+### Runtime after the optimisations (2026-12-02)
+
+Changes for the staging database (B1ms, 1 vCore, 2 GB RAM, jobs end after 6 h):
+
+| Change | Before | After |
+|---|---:|---:|
+| credit parser: vocabulary unions built once, pure word helpers memoised (output identical on the 2,669 fixture lines and the record fixtures) | 4.6-5.5 ms per line | 1.3-1.5 ms cold, about 0.5 ms with a warm cache |
+| `rederive_credits`: only mentions whose derived credits differ are replaced; unchanged rows keep their links | every credit row deleted and inserted | 0 rows written when nothing changed (tested) |
+| `link_by_name`: links decided first, only differing rows updated, only invalid name links cleared | every name link cleared and written again | 0 rows written when nothing changed (tested; identical results on the fixtures) |
+| `rederive_credits dnb discogs`: persons, roles, name links and figures once for both sources | two rounds (`link_by_name` 316 s + 280 s) | one round |
+| `backfill_roles` with nothing to fill | one scan plus empty updates | one scan, 1.8 s locally |
+| person-names cache: one `gnd-names.json` instead of 17,080 `gnd-<id>.json` files | 17,080 blobs synced per job | one map file (and 46 label batches) |
+
+The person-names run now also re-evaluates the name links when it changed a name.
+Runtimes of these steps on the full database are pending: by the owner's decision the
+check runs on staging, not on the local full import.
+
 ### Credits and links (DNB)
 
 Before: 810,511 credits, all unlinked, none with a role category.
