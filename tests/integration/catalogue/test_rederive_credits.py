@@ -2,9 +2,11 @@
 
 from psycopg.types.json import Jsonb
 
-from catalogue.importers import discogs, dnb
+from catalogue.importers import discogs, dnb, slub
 from catalogue.importers.flow import run_import
-from catalogue.rederive_credits import rederive_credits
+from catalogue.name_linking import link_by_name
+from catalogue.persons import create_persons_from_hints, resolve_credits
+from catalogue.rederive_credits import rederive_credits, run
 from tests.catalogue_helpers import FIXTURES
 
 CREDIT_COLUMNS = "mention_id, position, name_as_credited, role, authority_hints, role_category, role_term, source_text"
@@ -42,13 +44,41 @@ def test_rederive_idempotent(catalogue_db):
     assert credits(catalogue_db) == once
 
 
+def links(conn):
+    conn.rollback()   # see what other connections committed
+    return conn.execute("select mention_id, position, person_id, link_method from mention_person"
+                        " where person_id is not null order by 1, 2").fetchall()
+
+
+def import_and_link(conn):
+    """Import every fixture source with authority hints and DNB, then link like the import command."""
+    for importer in (slub, dnb):
+        run_import(conn, importer, importer.read(FIXTURES), complete=True)
+    create_persons_from_hints(conn)
+    resolve_credits(conn)
+    link_by_name(conn)
+
+
+def test_run_restores_links_after_rederive(catalogue_db):
+    import_and_link(catalogue_db)
+    before = links(catalogue_db)
+    assert before
+    run("dnb")
+    run("dnb")
+    assert links(catalogue_db) == before
+
+
 def test_import_after_rederive_keeps_links(catalogue_db):
-    run_import(catalogue_db, dnb, dnb.read(FIXTURES), complete=True)
-    rederive_credits(catalogue_db, "dnb")
-    before = (mentions(catalogue_db), credits(catalogue_db))
+    import_and_link(catalogue_db)
+    run("dnb")
+    before = links(catalogue_db)
+    assert before
     stats = run_import(catalogue_db, dnb, dnb.read(FIXTURES), complete=True)
     assert stats.n_unchanged > 0 and stats.n_changed == 0
-    assert (mentions(catalogue_db), credits(catalogue_db)) == before
+    create_persons_from_hints(catalogue_db)
+    resolve_credits(catalogue_db)
+    link_by_name(catalogue_db)
+    assert links(catalogue_db) == before
 
 
 def test_unmatched_mentions_are_left_alone(catalogue_db):
