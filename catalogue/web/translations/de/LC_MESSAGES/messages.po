@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-01 16:29+0000\n"
+"POT-Creation-Date: 2026-12-02 11:57+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -65,12 +65,13 @@ msgstr "Sonstige"
 msgid "Search"
 msgstr "Suche"
 
-#: catalogue/web/templates/base.html:37 catalogue/web/views.py:157
+#: catalogue/web/templates/base.html:37
+#: catalogue/web/templates/legal/imprint.html:18 catalogue/web/views.py:157
 msgid "Sources and licence"
 msgstr "Quellen und Lizenz"
 
 #: catalogue/web/templates/base.html:38
-#: catalogue/web/templates/legal/privacy.html:9 catalogue/web/views.py:162
+#: catalogue/web/templates/legal/privacy.html:10 catalogue/web/views.py:162
 msgid "Imprint"
 msgstr "Impressum"
 
@@ -136,7 +137,7 @@ msgid "The source no longer provides this record."
 msgstr "Die Quelle stellt diesen Eintrag nicht mehr bereit."
 
 #: catalogue/web/templates/entry.html:11
-#: catalogue/web/templates/sources.html:13
+#: catalogue/web/templates/sources.html:14
 msgid "Kind"
 msgstr "Art"
 
@@ -287,7 +288,7 @@ msgid "known, no copy in a public collection found"
 msgstr "bekannt, kein Exemplar in einer öffentlichen Sammlung gefunden"
 
 #: catalogue/web/templates/recording.html:114
-#: catalogue/web/templates/sources.html:7
+#: catalogue/web/templates/sources.html:8
 msgid "Sources"
 msgstr "Quellen"
 
@@ -430,39 +431,75 @@ msgstr ""
 "Diskografien), nicht auf allem, was aufgenommen wurde. Einzeleinträge "
 "sind Quellenangaben, die keiner Aufnahme zugeordnet sind."
 
-#: catalogue/web/templates/sources.html:13
+#: catalogue/web/templates/sources.html:6
+#, python-format
+msgid ""
+"%(platform)s brings together library holdings and a discography. Every "
+"statement on this site comes from one of the sources below and links back"
+" to its record there."
+msgstr ""
+"%(platform)s führt Bibliotheksbestände und eine Diskografie zusammen. "
+"Jede Angabe auf dieser Website stammt aus einer der Quellen unten und "
+"verlinkt auf ihren Datensatz dort."
+
+#: catalogue/web/templates/sources.html:14
 msgid "library holdings"
 msgstr "Bibliotheksbestand"
 
-#: catalogue/web/templates/sources.html:13
+#: catalogue/web/templates/sources.html:14
 msgid "discography"
 msgstr "Diskografie"
 
-#: catalogue/web/templates/sources.html:14
+#: catalogue/web/templates/sources.html:15
 msgid "Licence"
 msgstr "Lizenz"
 
-#: catalogue/web/templates/sources.html:15
+#: catalogue/web/templates/sources.html:16
 msgid "Data as of"
 msgstr "Datenstand"
 
-#: catalogue/web/templates/sources.html:24
-msgid "Data of this platform"
-msgstr "Daten dieser Plattform"
-
 #: catalogue/web/templates/sources.html:25
+msgid "Person identities"
+msgstr "Identitäten von Personen"
+
+#: catalogue/web/templates/sources.html:26
 msgid ""
-"The links between sources, normalised matrix keys and person records "
-"compiled by this platform are published under"
+"Authority IDs of persons (GND, ISNI, VIAF, MusicBrainz) and life dates "
+"are looked up in"
 msgstr ""
-"Die von dieser Plattform erarbeiteten Verknüpfungen zwischen Quellen, "
-"normalisierten Matrizenschlüssel und Personendatensätze stehen unter"
+"Normdaten-IDs von Personen (GND, ISNI, VIAF, MusicBrainz) und Lebensdaten"
+" stammen aus"
 
 #: catalogue/web/templates/sources.html:27
-msgid "Please attribute them to"
-msgstr "Bitte nennen Sie als Urheber"
+msgid ", whose data is available under CC0."
+msgstr ", dessen Daten unter CC0 stehen."
 
-#: catalogue/web/templates/sources.html:28
+#: catalogue/web/templates/sources.html:29
+msgid "What the platform adds"
+msgstr "Was die Plattform ergänzt"
+
+#: catalogue/web/templates/sources.html:30
+msgid ""
+"The sources stay as they are: their records are stored unchanged. On top "
+"of them the platform compiles normalised matrix keys, links between the "
+"sources and person records. Each link shows its status: confirmed, "
+"candidate or hand decision."
+msgstr ""
+"Die Quellen bleiben, wie sie sind: Ihre Datensätze werden unverändert "
+"gespeichert. Darauf aufbauend erstellt die Plattform normalisierte "
+"Matrizenschlüssel, Verknüpfungen zwischen den Quellen und "
+"Personendatensätze. Jede Verknüpfung zeigt ihren Status: bestätigt, "
+"Kandidat oder Handentscheidung."
+
+#: catalogue/web/templates/sources.html:31
+msgid "These compiled data are published under"
+msgstr "Diese Daten der Plattform stehen unter"
+
+#: catalogue/web/templates/sources.html:33
+msgid "Please attribute them to"
+msgstr "Bitte nenne als Urheber"
+
+#: catalogue/web/templates/sources.html:34
 msgid ""
 "Statements taken from a source remain under that source's licence, listed"
 " above."
@@ -470,19 +507,43 @@ msgstr ""
 "Angaben, die aus einer Quelle stammen, bleiben unter der oben genannten "
 "Lizenz dieser Quelle."
 
-#: catalogue/web/templates/sources.html:30
+#: catalogue/web/templates/sources.html:36
 msgid "How to cite"
-msgstr "So zitieren Sie"
+msgstr "So zitierst du"
 
-#: catalogue/web/templates/sources.html:31
+#: catalogue/web/templates/sources.html:37
 msgid ""
-"Cite a recording or person by its permanent address, which does not "
-"depend on the language:"
+"Cite a recording or person by its permanent address. It does not depend "
+"on the language."
 msgstr ""
-"Zitieren Sie eine Aufnahme oder Person mit ihrer dauerhaften, "
-"sprachunabhängigen Adresse:"
+"Zitiere eine Aufnahme oder Person mit ihrer dauerhaften Adresse. Sie "
+"hängt nicht von der Sprache ab."
 
-#: catalogue/web/templates/sources.html:33
+#: catalogue/web/templates/sources.html:39
+msgid ""
+"Each recording page has a citation suggestion with the date you retrieved"
+" it."
+msgstr "Jede Aufnahmeseite hat einen Zitiervorschlag mit dem Datum deines Abrufs."
+
+#: catalogue/web/templates/sources.html:41
+msgid "Errors in the data"
+msgstr "Fehler in den Daten"
+
+#: catalogue/web/templates/sources.html:42
+msgid ""
+"Titles, names and dates are shown as the source records them, including "
+"the source's errors. If you find a wrong link between sources, please "
+"write to the address in the"
+msgstr ""
+"Titel, Namen und Daten erscheinen so, wie die Quelle sie verzeichnet, "
+"einschließlich ihrer Fehler. Wenn du eine falsche Verknüpfung zwischen "
+"Quellen findest, schreib bitte an die Adresse im"
+
+#: catalogue/web/templates/sources.html:43
+msgid "imprint"
+msgstr "Impressum"
+
+#: catalogue/web/templates/sources.html:44
 msgid ""
 "Based on what the sources record (library holdings and discographies), "
 "not on everything that was recorded."
@@ -555,11 +616,11 @@ msgstr ""
 "Bibliotheken verzeichnen die Platten, die sie aufbewahren. Eine "
 "Diskografie dokumentiert, was erschienen ist."
 
-#: catalogue/web/templates/start.html:62
+#: catalogue/web/templates/start.html:62 catalogue/web/templates/start.html:70
 msgid "Statements"
 msgstr "Angaben"
 
-#: catalogue/web/templates/start.html:63
+#: catalogue/web/templates/start.html:63 catalogue/web/templates/start.html:71
 msgid "Digitised copies"
 msgstr "Digitalisate"
 
@@ -601,17 +662,56 @@ msgstr "Datierte Datenstände mit DOI, zum Zitieren"
 
 #: catalogue/web/templates/legal/accessibility.html:6
 msgid ""
-"The target for this site is conformance with WCAG 2.2, level AA. It has "
-"not been audited by a third party."
+"The target for this site is conformance with WCAG 2.2, level AA. This "
+"statement rests on a self-assessment; the site has not been audited by a "
+"third party."
 msgstr ""
-"Ziel dieser Website ist die Konformität mit WCAG 2.2, Stufe AA. Sie wurde"
-" nicht von Dritten geprüft."
+"Ziel dieser Website ist die Konformität mit WCAG 2.2, Stufe AA. Diese "
+"Erklärung beruht auf einer Selbstbewertung; die Website wurde nicht von "
+"Dritten geprüft."
 
 #: catalogue/web/templates/legal/accessibility.html:8
+msgid "What works"
+msgstr "Was funktioniert"
+
+#: catalogue/web/templates/legal/accessibility.html:10
+msgid ""
+"Every page can be used with the keyboard alone. A skip link leads past "
+"the header straight to the content, and the focus is always visible."
+msgstr ""
+"Jede Seite lässt sich allein mit der Tastatur bedienen. Ein Sprunglink "
+"führt am Kopfbereich vorbei direkt zum Inhalt, und der Fokus ist immer "
+"sichtbar."
+
+#: catalogue/web/templates/legal/accessibility.html:11
+msgid ""
+"Every page works without JavaScript. The script only adds a button that "
+"copies the citation."
+msgstr ""
+"Jede Seite funktioniert ohne JavaScript. Das Skript ergänzt nur eine "
+"Schaltfläche, die den Zitiervorschlag kopiert."
+
+#: catalogue/web/templates/legal/accessibility.html:12
+msgid ""
+"The interface is available in English and German, and each page declares "
+"its language."
+msgstr ""
+"Die Oberfläche gibt es auf Englisch und Deutsch, und jede Seite gibt ihre"
+" Sprache an."
+
+#: catalogue/web/templates/legal/accessibility.html:13
+msgid ""
+"The layout follows your system's dark mode and reduced-motion settings "
+"and adapts to small screens."
+msgstr ""
+"Die Darstellung folgt den Einstellungen deines Systems für dunklen Modus "
+"und reduzierte Bewegung und passt sich kleinen Bildschirmen an."
+
+#: catalogue/web/templates/legal/accessibility.html:16
 msgid "Known gaps"
 msgstr "Bekannte Lücken"
 
-#: catalogue/web/templates/legal/accessibility.html:10
+#: catalogue/web/templates/legal/accessibility.html:18
 msgid ""
 "Titles, names and notes are shown as on the source record, in the "
 "language of the source; they are not translated and may lack a language "
@@ -621,7 +721,7 @@ msgstr ""
 "Sprache der Quelle angezeigt; sie werden nicht übersetzt und haben "
 "möglicherweise kein Sprachattribut."
 
-#: catalogue/web/templates/legal/accessibility.html:11
+#: catalogue/web/templates/legal/accessibility.html:19
 msgid ""
 "Linked audio and catalogue pages belong to other institutions and may not"
 " be accessible."
@@ -629,7 +729,7 @@ msgstr ""
 "Verlinkte Audio- und Katalogseiten gehören anderen Einrichtungen und sind"
 " möglicherweise nicht barrierefrei."
 
-#: catalogue/web/templates/legal/accessibility.html:12
+#: catalogue/web/templates/legal/accessibility.html:20
 msgid ""
 "Wide tables are shown as stacked blocks on small screens; screen reader "
 "behaviour has not been tested with every combination."
@@ -638,35 +738,89 @@ msgstr ""
 "dargestellt; das Verhalten mit Screenreadern wurde nicht in jeder "
 "Kombination getestet."
 
-#: catalogue/web/templates/legal/accessibility.html:15
+#: catalogue/web/templates/legal/accessibility.html:23
 msgid "Feedback"
 msgstr "Rückmeldung"
 
-#: catalogue/web/templates/legal/accessibility.html:16
-msgid "If you meet a barrier, please write to:"
-msgstr "Wenn Sie auf eine Barriere stoßen, schreiben Sie bitte an:"
+#: catalogue/web/templates/legal/accessibility.html:24
+msgid ""
+"If you meet a barrier, please write to the address below. Say which page "
+"it was and what got in your way."
+msgstr ""
+"Wenn du auf eine Barriere stößt, schreib bitte an die Adresse unten. "
+"Nenne die Seite und was dich behindert hat."
+
+#: catalogue/web/templates/legal/accessibility.html:26
+msgid "Statement written on 2 December 2026."
+msgstr "Erklärung erstellt am 2. Dezember 2026."
 
 #: catalogue/web/templates/legal/imprint.html:6
 msgid "Information according to § 5 DDG"
 msgstr "Angaben gemäß § 5 DDG"
 
 #: catalogue/web/templates/legal/imprint.html:10
+#: catalogue/web/templates/legal/privacy.html:27
 msgid "Email"
 msgstr "E-Mail"
 
-#: catalogue/web/templates/legal/privacy.html:8
+#: catalogue/web/templates/legal/imprint.html:13
+msgid "About this site"
+msgstr "Über diese Website"
+
+#: catalogue/web/templates/legal/imprint.html:14
+#, python-format
+msgid ""
+"%(platform)s is a private, non-commercial project. It sells nothing and "
+"shows no advertising."
+msgstr ""
+"%(platform)s ist ein privates, nicht kommerzielles Projekt. Es verkauft "
+"nichts und zeigt keine Werbung."
+
+#: catalogue/web/templates/legal/imprint.html:16
+msgid "Content"
+msgstr "Inhalt"
+
+#: catalogue/web/templates/legal/imprint.html:17
+msgid ""
+"The catalogue shows what libraries and discographies record about early "
+"recordings. The operator checks the links between sources but cannot "
+"check every statement of every source."
+msgstr ""
+"Der Katalog zeigt, was Bibliotheken und Diskografien über frühe Aufnahmen"
+" verzeichnen. Der Betreiber prüft die Verknüpfungen zwischen den Quellen,"
+" kann aber nicht jede Angabe jeder Quelle prüfen."
+
+#: catalogue/web/templates/legal/imprint.html:19
+msgid ""
+"Links to digitised copies and source records lead to other institutions' "
+"sites. They are responsible for their content."
+msgstr ""
+"Links zu Digitalisaten und Quelldatensätzen führen auf Websites anderer "
+"Einrichtungen. Für deren Inhalte sind diese verantwortlich."
+
+#: catalogue/web/templates/legal/privacy.html:7
+msgid ""
+"You can use this site without giving any personal data. There are no "
+"accounts, no forms and no newsletter. This page lists the little that is "
+"processed when you visit."
+msgstr ""
+"Du kannst diese Website nutzen, ohne personenbezogene Daten anzugeben. Es"
+" gibt keine Konten, keine Formulare und keinen Newsletter. Diese Seite "
+"listet das Wenige auf, das bei deinem Besuch verarbeitet wird."
+
+#: catalogue/web/templates/legal/privacy.html:9
 msgid "Controller"
 msgstr "Verantwortlicher"
 
-#: catalogue/web/templates/legal/privacy.html:11
+#: catalogue/web/templates/legal/privacy.html:12
 msgid "What this site does not do"
 msgstr "Was diese Website nicht tut"
 
-#: catalogue/web/templates/legal/privacy.html:13
+#: catalogue/web/templates/legal/privacy.html:14
 msgid "No analytics and no tracking."
 msgstr "Keine Analyse und kein Tracking."
 
-#: catalogue/web/templates/legal/privacy.html:14
+#: catalogue/web/templates/legal/privacy.html:15
 msgid ""
 "No third-party resources: fonts, scripts and images come from this site "
 "only."
@@ -674,7 +828,7 @@ msgstr ""
 "Keine Ressourcen Dritter: Schriften, Skripte und Bilder stammen "
 "ausschließlich von dieser Website."
 
-#: catalogue/web/templates/legal/privacy.html:15
+#: catalogue/web/templates/legal/privacy.html:16
 msgid ""
 "Audio is only linked. Following a link to a library or archive leaves "
 "this site; their privacy policies apply there."
@@ -683,11 +837,11 @@ msgstr ""
 "Archiv folgt, verlässt diese Website; dort gelten deren "
 "Datenschutzhinweise."
 
-#: catalogue/web/templates/legal/privacy.html:18
+#: catalogue/web/templates/legal/privacy.html:19
 msgid "Cookie"
 msgstr "Cookie"
 
-#: catalogue/web/templates/legal/privacy.html:19
+#: catalogue/web/templates/legal/privacy.html:20
 msgid ""
 "This site sets one cookie, \"lang\", which remembers the language you "
 "chose. It is strictly necessary for that function, lasts one year and "
@@ -699,42 +853,70 @@ msgstr ""
 "nötig."
 
 #: catalogue/web/templates/legal/privacy.html:21
+msgid "Legal basis: § 25 (2) no. 2 TDDDG."
+msgstr "Rechtsgrundlage: § 25 Abs. 2 Nr. 2 TDDDG."
+
+#: catalogue/web/templates/legal/privacy.html:23
 msgid "Server logs"
 msgstr "Server-Logs"
 
-#: catalogue/web/templates/legal/privacy.html:22
-msgid ""
-"The server logs technical data of each request (time, requested address, "
-"status, browser type, shortened or full IP address) to run and secure the"
-" site. Logs are kept for a short time and then deleted."
-msgstr ""
-"Der Server protokolliert technische Daten jeder Anfrage (Zeit, "
-"angeforderte Adresse, Status, Browsertyp, gekürzte oder vollständige IP-"
-"Adresse), um die Website zu betreiben und zu schützen. Die Logs werden "
-"nur kurz aufbewahrt und dann gelöscht."
-
 #: catalogue/web/templates/legal/privacy.html:24
-msgid "Processor"
-msgstr "Auftragsverarbeiter"
+msgid ""
+"For each request the server logs the time, the requested address, the "
+"status code, the browser type and the IP address. The logs are used only "
+"to run the site, find errors and fend off attacks. They are deleted after"
+" 30 days."
+msgstr ""
+"Bei jedem Aufruf protokolliert der Server Zeitpunkt, aufgerufene Adresse,"
+" Statuscode, Browsertyp und IP-Adresse. Die Logs dienen nur dem Betrieb "
+"der Website, der Fehlersuche und der Abwehr von Angriffen. Sie werden "
+"nach 30 Tagen gelöscht."
 
 #: catalogue/web/templates/legal/privacy.html:25
 msgid ""
-"The site is hosted on Microsoft Azure in a region of the European Union. "
-"Microsoft acts as processor on our behalf."
+"Legal basis: Art. 6 (1) (f) GDPR. The legitimate interest is a secure and"
+" working site."
 msgstr ""
-"Die Website wird bei Microsoft Azure in einer Region der Europäischen "
-"Union betrieben. Microsoft handelt als Auftragsverarbeiter in unserem "
-"Auftrag."
-
-#: catalogue/web/templates/legal/privacy.html:27
-msgid "Your rights"
-msgstr "Ihre Rechte"
+"Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse "
+"ist eine sichere und funktionierende Website."
 
 #: catalogue/web/templates/legal/privacy.html:28
 msgid ""
-"You have the right of access, rectification, erasure, restriction, "
-"objection and complaint to a supervisory authority. Contact:"
+"If you write an email, it is used only to answer you and is deleted when "
+"the matter is closed, unless retention periods require otherwise. Legal "
+"basis: Art. 6 (1) (f) GDPR."
 msgstr ""
-"Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung, "
-"Widerspruch und Beschwerde bei einer Aufsichtsbehörde. Kontakt:"
+"Wenn du eine E-Mail schreibst, wird sie nur für die Antwort verwendet und"
+" gelöscht, sobald die Sache erledigt ist, sofern keine "
+"Aufbewahrungsfristen entgegenstehen. Rechtsgrundlage: Art. 6 Abs. 1 lit. "
+"f DSGVO."
+
+#: catalogue/web/templates/legal/privacy.html:30
+msgid "Hosting"
+msgstr "Hosting"
+
+#: catalogue/web/templates/legal/privacy.html:31
+msgid ""
+"Website, database and logs run on Microsoft Azure in the region Sweden "
+"Central (European Union). Microsoft processes the data on our behalf "
+"under a data processing agreement (Art. 28 GDPR)."
+msgstr ""
+"Website, Datenbank und Logs laufen bei Microsoft Azure in der Region "
+"Sweden Central (Europäische Union). Microsoft verarbeitet die Daten in "
+"unserem Auftrag auf Grundlage eines Auftragsverarbeitungsvertrags (Art. "
+"28 DSGVO)."
+
+#: catalogue/web/templates/legal/privacy.html:33
+msgid "Your rights"
+msgstr "Deine Rechte"
+
+#: catalogue/web/templates/legal/privacy.html:34
+msgid ""
+"You have the right of access, rectification, erasure, restriction of "
+"processing and objection, and the right to lodge a complaint with a data "
+"protection supervisory authority. Contact:"
+msgstr ""
+"Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der"
+" Verarbeitung und Widerspruch sowie das Recht, dich bei einer "
+"Datenschutz-Aufsichtsbehörde zu beschweren. Kontakt:"
 
