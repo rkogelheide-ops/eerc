@@ -47,3 +47,24 @@ def test_readable_credit_names_are_linkable(name):
 ])
 def test_unreadable_credit_names_are_not_linkable(name):
     assert not linkable(name)
+
+
+def test_abbreviations_and_suffixes_in_keys():
+    assert name_key("Herm. Hoffmann") == NameKey("hoffmann", ("herm.",))
+    assert name_key("Johann Strauss Jr.") == name_key("Strauss, Johann, Jr.") == NameKey("strauss", ("johann",), "jr")
+    assert name_key("Alb. Joost sen.") == NameKey("joost", ("alb.",), "sr")
+
+
+def test_abbreviation_agrees_only_with_what_it_abbreviates():
+    assert compatible(name_key("Ferd. Hiller"), name_key("Ferdinand Hiller"))
+    assert not compatible(name_key("Ferd. Hiller"), name_key("Hiller, Franz"))
+    assert not compatible(name_key("Herm. Hoffmann"), name_key("Horst Hoffmann"))
+    assert compatible(name_key("Jul. Otto"), name_key("J. Otto"))
+    assert compatible(name_key("Jul. Otto"), name_key("Julius Otto"))
+    assert not compatible(name_key("Johann Strauss Jr."), name_key("Johann Strauss Sr."))
+    assert compatible(name_key("Johann Strauss"), name_key("Johann Strauss Jr."))
+
+
+@pytest.mark.parametrize("name", ["Deutsch. Bass", "Alt. Deutsch", "Arr. Joyce", "Bearb. Seidler-Winkler"])
+def test_descriptors_in_front_of_a_surname_are_not_linkable(name):
+    assert not linkable(name)
