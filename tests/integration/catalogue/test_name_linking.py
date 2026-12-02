@@ -259,9 +259,11 @@ def test_abbreviated_given_names(world):
     world.elsewhere(franz, "F. Hiller", "composer")
     world.elsewhere(franz, "Franz Hiller", "composer")
     ferdinand = world.person("Hiller, Ferdinand", gnd="118704931")
+    world.elsewhere(ferdinand, "Ferdinand Hiller", "conductor")
     horst = world.person("Hoffmann, Horst", gnd="2")
     world.elsewhere(horst, "H. Hoffmann", "vocal")
     hermann = world.person("Hoffmann, Hermann", gnd="3")
+    world.elsewhere(hermann, "Hermann Hoffmann", "vocal")
     world.elsewhere(world.person("Otto", discogs="4"), "J. Otto", "composer")
     world.person("Otto, Julius", gnd="104141786")
     world.person("Duane Bass", discogs="5")
@@ -307,3 +309,21 @@ def test_stray_variant_with_other_surname_needs_two_credits(world, times, linked
     credit = world.credit(world.mention(None), "Ernest Tompa", "performer")
     link_by_name(world.conn)
     assert world.link(credit)[0] == (morena if linked else None)
+
+
+def test_weak_given_name_needs_identity_and_role(world):
+    # Ruling (fix round 1): an initial or abbreviation links catalogue-wide only to a
+    # person with a GND or Wikidata ID known in the credit's kind of role.
+    world.elsewhere(world.person("Hermine Hoffmann", discogs="1"), "Hermine Hoffmann", "vocal")
+    goehr = world.person("Goehr, Walter", gnd="11670313X")
+    world.elsewhere(goehr, "Walter Goehr", "conductor")
+    weill = world.person("Weill, Kurt", gnd="118630075")
+    world.elsewhere(weill, "Kurt Weill", "vocal")
+    dnb = world.mention(None)
+    hermine, w_goehr = world.credit(dnb, "Herm. Hoffmann", "performer"), world.credit(dnb, "W. Goehr", "conductor")
+    k_weill, kurt_weill = world.credit(dnb, "K. Weill", "author"), world.credit(dnb, "Kurt Weill", "author")
+    link_by_name(world.conn)
+    assert world.link(hermine) == (None, None, "performer")
+    assert world.link(w_goehr) == (goehr, "unique_name", "conductor")
+    assert world.link(k_weill) == (None, None, "author")
+    assert world.link(kurt_weill)[:2] == (weill, "unique_name")   # full given names are unaffected

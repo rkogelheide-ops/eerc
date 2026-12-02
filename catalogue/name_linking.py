@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import NamedTuple
 
-from catalogue.roles import AUTHORING
+from catalogue.roles import AUTHORING, PERFORMING
 
 PARTICLES = frozenset({"van", "von", "de", "di", "da", "dal", "del", "della", "dei", "du", "des", "la", "le"})
 # Titles and forms of address, compared casefolded, accents and final dot stripped.
@@ -284,12 +284,30 @@ def _global(key: NameKey, category: str | None, index: _Index) -> int | None:
         # neither compete nor are enough on their own. Every fitting person
         # competes: for "Jul." a person known as "J." as well as a "Julius".
         fitting = [p for p, g in groups.items() if g.fits(key) == "fit"]
-        return fitting[0] if len(fitting) == 1 else None
+        if len(fitting) != 1:
+            return None
+        if _kind(key.given[0]) != "full" and not _identified(fitting[0], category, index):
+            return None
+        return fitting[0]
     if category != "author":
         return None
     authors = [p for p, g in groups.items() if g.fits(key) and index.categories.get(p, set()) & AUTHORING]
     # V2: the one author must have an identity; authors without one still compete.
     return authors[0] if len(authors) == 1 and authors[0] in index.has_id else None
+
+
+def _identified(person_id: int, category: str | None, index: _Index) -> bool:
+    """Weak name evidence (an initial or an abbreviation, "W.", "Herm.") links in the
+    whole catalogue only to a person with a GND or Wikidata ID who is known in the
+    credit's kind of role (ruling on fix round 1, same principle as V2)."""
+    if person_id not in index.has_id:
+        return False
+    known = index.categories.get(person_id, set())
+    if category in PERFORMING:
+        return bool(known & PERFORMING)
+    if category in AUTHORING:
+        return bool(known & AUTHORING)
+    return False
 
 
 def _author_category(person_id: int, index: _Index) -> str:
