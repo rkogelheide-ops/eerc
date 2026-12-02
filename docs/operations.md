@@ -6,7 +6,31 @@ How the staging environment behaves, and what to do when something gets in the w
 
 - Before working with staging: run "Start staging" (`gh workflow run staging-up.yml`). It starts the database server (a few minutes) and deploys `main`'s newest commit if staging runs an older one.
 - At night "Stop staging" stops the server again. To stop earlier: `gh workflow run staging-down.yml`.
-- Imports: "Run catalogue job", one source after the other: `slub`, `dnb`, `bnf`, `discogs` (each with `complete=true` for a finished harvest), then `wikidata`. A job on a stopped environment starts the server first.
+- Imports: "Run catalogue job", one source after the other: `slub`, `dnb`, `bnf`, `discogs` (each with `complete=true` for a finished harvest), then `wikidata`, then `person-names`. A job on a stopped environment starts the server first.
+- `person-names` always comes after `wikidata`: it sets the GND or Wikidata names and then re-evaluates the name links, whose decisions depend on the authority IDs `wikidata` adds (a surname-only author links only to a person with a GND or Wikidata ID). After a `persons` run on its own, run `person-names` again for the same reason.
+- The website turns a person's name into direct order ("Cleva, Fausto" -> "Fausto Cleva") only when `person.name_source` says it is a GND name. `person-names` sets that column; until it has run after migration 008, every name shows as stored.
+
+## One-time rollout: person normalisation (migrations 007 and 008)
+
+For an existing full import (staging now, production later). Runtimes from the local dress rehearsal are in `docs/catalogue-import-report.md`, "Person normalisation on the full import"; staging (1 vCore) will be slower.
+
+1. `migrate`: runs by itself with the deploy of `main`. Migration 007 adds the role and link columns and sets `link_method` on every linked `mention_person` row; it rewrites those rows under an exclusive lock, so pages that read credits block for a few minutes (about 2.5 min locally). Migration 008 only adds the nullable column `person.name_source`.
+2. `wikidata` (if it has not run since the last import).
+3. `person-names`: names from the DNB records, lobid and Wikidata, then `link_by_name` over the whole catalogue (about 15 min locally).
+4. `rederive-credits` with `rederive_sources` = `dnb discogs`: both sources in one execution, so persons, roles, name links and figures are done once. Locally about 1 h 15 min in all; if the 6-hour limit gets close on staging, run `dnb` and `discogs` as two executions instead. The command is resumable: if it is stopped or killed, start it again; batches that were already written compare equal and are not written again.
+5. Check the links against the hand-labelled sample, from the laptop (`az login`), in the staging website's container, which has the code, the sample file and the database URL (read-only queries):
+   ```
+   az containerapp exec -n eerc-web-staging -g rg-eerc-staging --command "python -m catalogue.check_credit_sample tests/fixtures/catalogue/dnb_credit_sample.jsonl"
+   ```
+   Expected: 0 wrong links (exit code 1 otherwise). Local result: 394 rows compared, 0 wrong, 10 missed.
+6. Compare the link counts with the local baseline (DNB: `recording_context` 109,731, `unique_name` 321,921; Discogs: `recording_context` 6,342, `unique_name` 2,255):
+   ```
+   select s.code, mp.link_method, count(*) from mention_person mp join mention m on m.id = mp.mention_id
+   join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id
+   where s.code in ('dnb', 'discogs') group by 1, 2 order by 1, 2;
+   ```
+   Staging imported other harvest dates than the local database, so small differences are expected; a large gap (or zero) is not.
+7. `VACUUM (ANALYZE) mention_person;` once (migration 007 and the re-derive rewrote most of the table), e.g. with `psql` from the Azure Cloud Shell or the portal's query editor.
 
 ## Stumbling blocks
 
@@ -55,7 +79,7 @@ All Azure workflows (Start/Stop staging, Run catalogue job, `deploy-staging` in 
 
 So: start an Azure workflow only when no other one is waiting, and do not merge into `main` right after dispatching a job while something else still runs. Check with `gh run list -L 5` that nothing is "queued" or "pending".
 
-Inside the database the pipeline lock lets only one writer run (imports, `migrate`, `persons`, `wikidata`, `renormalize`); a second job started by hand in the portal fails at once with "another pipeline run is in progress".
+Inside the database the pipeline lock lets only one writer run (imports, `migrate`, `persons`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`); a second job started by hand in the portal fails at once with "another pipeline run ... is in progress".
 
 ## Domains
 
