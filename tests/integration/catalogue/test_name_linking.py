@@ -256,6 +256,15 @@ def test_scope_limits_the_run(world):
     assert world.link(outside)[1] is None
 
 
+def test_scope_by_source_record_reaches_mentions_without_a_recording(world):
+    goehr = world.person("Goehr, Walter", gnd="11670313X")
+    inside, outside = (world.credit(world.mention(None), "Walter Goehr", "conductor") for _ in range(2))
+    record = world.conn.execute("select source_record_id from mention where id = %s", (inside[0],)).fetchone()
+    assert link_by_name(world.conn, set(), {record["source_record_id"]})["unique_name"] == 1
+    assert world.link(inside)[:2] == (goehr, "unique_name")
+    assert world.link(outside)[1] is None
+
+
 def test_abbreviated_given_names(world):
     franz = world.person("Hiller", discogs="1")
     world.elsewhere(franz, "F. Hiller", "composer")

@@ -110,3 +110,36 @@ def test_anchor_rule_is_the_same_in_python_and_sql(catalogue_db):
     python, sql = _anchors_python(catalogue_db), _anchors_sql(catalogue_db)
     assert python[shared["recording_id"]] == shared["id"]
     assert python == sql
+
+
+class _NoMatrixImporter:
+    """A DNB stand-in whose one record has a mention without a matrix number (so without a
+    recording) and a credit without authority hints; the payload's version changes it."""
+    SOURCE_CODE = "dnb"
+
+    def __init__(self, version):
+        self.version = version
+
+    def read(self, _data_dir):
+        from catalogue.importers.model import SourceRecord
+        return [SourceRecord("nomatrix", {"version": self.version})]
+
+    def derive(self, payload):
+        from catalogue.importers.model import MentionData, PersonCredit
+        return [MentionData(matrix_raw="", label=None, catalog_no=None, title="T", date_text=None,
+                            year_from=None, year_to=None, catalog_url=None,
+                            persons=[PersonCredit("Walter Goehr", role_category="conductor")])]
+
+
+def test_import_links_by_name_also_mentions_without_a_recording(catalogue_db, monkeypatch, tmp_path):
+    pid = catalogue_db.execute("insert into person (name, gnd) values ('Goehr, Walter', '11670313X')"
+                               " returning id").fetchone()["id"]
+    catalogue_db.commit()
+    for version in (1, 2):   # 2: the changed record is derived again, its credits re-created unlinked
+        monkeypatch.setitem(import_cli.IMPORTERS, "dnb", _NoMatrixImporter(version))
+        stats = import_cli.run("dnb", tmp_path, complete=False)
+        catalogue_db.rollback()
+        row = catalogue_db.execute("select m.recording_id, mp.person_id, mp.link_method from mention_person mp"
+                                   " join mention m on m.id = mp.mention_id").fetchone()
+        assert row == {"recording_id": None, "person_id": pid, "link_method": "unique_name"}
+        assert stats.source_records == {catalogue_db.execute("select id from source_record").fetchone()["id"]}
