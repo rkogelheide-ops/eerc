@@ -317,7 +317,8 @@ Changes for the staging database (B1ms, 1 vCore, 2 GB RAM, jobs end after 6 h):
 | `backfill_roles` with nothing to fill | one scan plus empty updates | one scan, 1.8 s locally |
 | person-names cache: one `gnd-names.json` instead of 17,080 `gnd-<id>.json` files | 17,080 blobs synced per job | one map file (and 46 label batches) |
 
-The person-names run now also re-evaluates the name links when it changed a name.
+The person-names run now also re-evaluates the name links, after every run (the
+`wikidata` job changes which persons have an ID, which the decisions depend on).
 Runtimes of these steps on the full database are pending: by the owner's decision the
 check runs on staging, not on the local full import.
 
@@ -345,6 +346,15 @@ another source) and from a unique name.
   least one linked person, before none. 217,957 (97.5 %) have at least one credit row.
 - Persons renamed by the names run: 15,233 (for example person 19574 now reads
   "Breuer, Franz Josef").
+
+### Credits and links (Discogs)
+
+After `rederive_credits discogs`: 6,342 credits linked by `recording_context` and 2,255
+by `unique_name` (Discogs free-text credits such as "Written-By" names without an
+artist ID); the other Discogs credits link by authority (Discogs artist ID).
+
+These counts and the DNB ones above are the baseline for the run on staging
+(`docs/operations.md`, "One-time rollout: person normalisation").
 
 ### Sample check
 
