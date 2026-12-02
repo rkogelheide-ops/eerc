@@ -72,8 +72,15 @@ def role_category(raw: str | None) -> str:
     return category
 
 
-def _base_category(raw: str | None) -> str:
+def _clean(raw: str | None) -> str:
+    """Casefolded role without Discogs [notes]; "Bass-Bariton" as one word, so its "bass"
+    is not taken for the instrument."""
     text = re.sub(r"\[[^\]]*\]", "", raw or "").strip().casefold()
+    return re.sub(r"\bba(?:ss|ß)-bariton", "bassbariton", text)
+
+
+def _base_category(raw: str | None) -> str:
+    text = _clean(raw)
     if not text:
         return "performer"
     if re.fullmatch(r"\d{3}", text):
@@ -153,7 +160,7 @@ _INSTRUMENT_TERMS = (
 
 def role_term(raw: str | None) -> str | None:
     """The specific role within the category, from `TERMS`, or None if unknown."""
-    text = re.sub(r"\[[^\]]*\]", "", raw or "").strip().casefold()
+    text = _clean(raw)
     if not text:
         return None
     if re.fullmatch(r"\d{3}", text):
@@ -225,7 +232,7 @@ _ROLE_WORD_SPEC = (
     (_instr(r"(?:violon)?cello|'cello|violoncelle|cellist(?:in)?"), "instrumental", "cello"),
     (_instr(r"violine?|violin\w*|geige|violon|violino|violinist(?:in)?"), "instrumental", "violin"),
     (_instr(r"viola|bratsche|violist(?:in)?"), "instrumental", "viola"),
-    (_instr(r"kontrabass|kontrabaß|double-bass|contrabass|string bass|bass"), "instrumental", "double-bass"),
+    (_instr(r"kontrabass|kontrabaß|double[- ]bass|contrabass|string bass|bass"), "instrumental", "double-bass"),
     (_instr(r"(?:tenor-|alt-|bariton-|sopran-)?saxophon(?:e|ist)?|(?:tenor[ -]|alto |alt-|baritone )?sax(?:es|\.)?"),
      "instrumental", "saxophone"),
     (_instr(r"klarinette|clarinet(?:te)?|clarinetto|clarionet|klarinettist|clarinettist"),

@@ -85,3 +85,15 @@ def test_role_term_in_vocabulary_and_consistent_with_category(raw):
         assert role_category(raw) != "instrumental"
     elif term in _INSTRUMENT:
         assert role_category(raw) == "instrumental"
+
+
+@pytest.mark.parametrize("raw", ["Bass-Bariton", "Bassbariton", "Baß-Bariton", "Interpret, Bass-Bariton"])
+def test_bass_baritone_is_a_voice(raw):
+    assert role_category(raw) == "vocal"
+    assert role_term(raw) == "bass-baritone"
+
+
+@pytest.mark.parametrize("raw", ["Kontrabass", "Double Bass", "double bass", "Double-Bass", "Contrabass"])
+def test_double_bass_spellings_give_one_term(raw):
+    assert role_category(raw) == "instrumental"
+    assert role_term(raw) == "double-bass"
