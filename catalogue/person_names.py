@@ -18,8 +18,9 @@ ID; such files are taken into the map when their ID is missing there, and
 otherwise no longer read.
 
 Usage: python -m catalogue.person_names <cache_dir>   (uses CATALOGUE_DATABASE_URL)
-  When a name changed, the name links are evaluated again (catalogue.name_linking
-  compares credits with person.name).
+  At the end the name links are evaluated again (catalogue.name_linking): it compares
+  credits with person.name, and its decisions depend on the GND and Wikidata IDs the
+  wikidata job adds. Run order: wikidata, then person-names.
 """
 
 import http.client
@@ -67,7 +68,8 @@ cross join lateral (select substr(s ->> 1, 9) gnd from jsonb_array_elements(f ->
                     where s ->> 0 = '0' and s ->> 1 like '(DE-588)%' limit 1) g
 cross join lateral (select coalesce(jsonb_agg(s order by i) filter (where s ->> 0 in ('a', 'b', 'c')), '[]') subfields
                     from jsonb_array_elements(f -> 3) with ordinality t(s, i)) x
-where r.source_id = (select id from source where code = 'dnb') and f ->> 0 in ('100', '600', '700')
+where r.source_id = (select id from source where code = 'dnb') and r.withdrawn_at is null
+  and f ->> 0 in ('100', '600', '700')
 group by 1, 2
 """
 
@@ -114,7 +116,12 @@ def gnd_preferred_name(record: dict) -> str | None:
 
 
 def _get_json(url: str, what: str) -> dict | None:
-    """GET url as JSON with retries; None if the server does not know it (404/410)."""
+    """GET url as JSON with retries; None if the server does not know it (404/410).
+
+    Any other HTTP error is raised: a client error at once (401/403/408 say nothing
+    about the ID and may pass), 429 and server errors after the retries. The callers
+    skip such an ID without caching it, so the next run asks again.
+    """
     request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": USER_AGENT})
     for attempt in range(MAX_RETRIES):
         try:
@@ -124,9 +131,8 @@ def _get_json(url: str, what: str) -> dict | None:
             if e.code in (404, 410):
                 return None
             if e.code != 429 and e.code < 500:
-                # Another client error would fail again: treat it as unknown.
-                log.warning("%s: HTTP %s, treated as unknown", what, e.code)
-                return None
+                log.warning("%s: HTTP %s", what, e.code)
+                raise
             # A plain 500 for one ID usually repeats (lobid fails on some records): retry only once.
             # ">=": a 500 after other errors (e.g. 503, 503, 500) must still end the retries.
             if attempt >= (1 if e.code == 500 else MAX_RETRIES - 1):
@@ -412,10 +418,11 @@ def main(cache_dir: Path) -> None:
               f"{stats['wikidata']} from Wikidata, {stats['none']} without a name; "
               f"{stats['changed']} changed, {stats['unchanged']} unchanged "
               f"({time.monotonic() - started:.0f} s)")
-        if stats["changed"]:
-            # person.name is one of the name variants link_by_name compares credits with.
-            step = time.monotonic()
-            print("linked by name:", link_by_name(conn), f"({time.monotonic() - step:.0f} s)")
+        # Always, not only when a name changed: person.name is one of the variants
+        # link_by_name compares credits with, and the wikidata job (run before this one)
+        # changes which persons have an ID, which the decisions depend on (V2).
+        step = time.monotonic()
+        print("linked by name:", link_by_name(conn), f"({time.monotonic() - step:.0f} s)")
 
 
 if __name__ == "__main__":
