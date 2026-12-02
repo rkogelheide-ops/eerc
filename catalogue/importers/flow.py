@@ -88,6 +88,12 @@ def _merge_equal_keys(pending: list[_Pending]) -> list[_Pending]:
     return out
 
 
+def derive_pending(importer, record_id: int, external_id: str, payload: dict) -> list[_Pending]:
+    """The mentions of one record as the import would insert them."""
+    return _merge_equal_keys([_Pending(record_id, external_id, d, normalize_matrix(d.label, d.matrix_raw))
+                              for d in importer.derive(payload)])
+
+
 def _get_recordings(conn, keys: dict[str, MatrixKey]) -> dict[str, int]:
     if not keys:
         return {}
@@ -123,23 +129,28 @@ def _insert_mentions(conn, pending: list[_Pending], recordings: dict[str, int]) 
     return ids
 
 
-def _insert_details(conn, pending: list[_Pending], mention_ids: list[int]) -> None:
-    copies, persons = [], []
+def insert_persons(conn, pending: list[_Pending], mention_ids: list[int]) -> None:
+    persons = []
     for p, mid in zip(pending, mention_ids):
-        for c in p.data.copies:
-            copies.append((mid, c.institution, c.rism_siglum, c.shelfmark, c.digitised, c.listen_url, c.access_note))
         for pos, pc in enumerate(p.data.persons):
             persons.append((mid, pos, pc.name_as_credited, pc.role, list(pc.authority_hints),
                             pc.role_category or role_category(pc.role), pc.role_term or role_term(pc.role),
                             pc.source_text))
-    with conn.cursor() as cur:
-        if copies:
-            cur.executemany("insert into copy (mention_id, institution, rism_siglum, shelfmark, digitised,"
-                            " listen_url, access_note) values (%s, %s, %s, %s, %s, %s, %s)", copies)
-        if persons:
+    if persons:
+        with conn.cursor() as cur:
             cur.executemany("insert into mention_person (mention_id, position, name_as_credited, role,"
                             " authority_hints, role_category, role_term, source_text)"
                             " values (%s, %s, %s, %s, %s, %s, %s, %s)", persons)
+
+
+def insert_details(conn, pending: list[_Pending], mention_ids: list[int]) -> None:
+    copies = [(mid, c.institution, c.rism_siglum, c.shelfmark, c.digitised, c.listen_url, c.access_note)
+              for p, mid in zip(pending, mention_ids) for c in p.data.copies]
+    if copies:
+        with conn.cursor() as cur:
+            cur.executemany("insert into copy (mention_id, institution, rism_siglum, shelfmark, digitised,"
+                            " listen_url, access_note) values (%s, %s, %s, %s, %s, %s, %s)", copies)
+    insert_persons(conn, pending, mention_ids)
 
 
 def apply_decisions(conn, source_id: int, external_ids: list[str]) -> set[int]:
@@ -290,14 +301,12 @@ def _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats) 
 
     pending: list[_Pending] = []
     for rid, rec in to_derive:
-        per_record = [_Pending(rid, rec.external_id, d, normalize_matrix(d.label, d.matrix_raw))
-                      for d in importer.derive(rec.payload)]
-        pending += _merge_equal_keys(per_record)
+        pending += derive_pending(importer, rid, rec.external_id, rec.payload)
     if pending:
         keys = {p.key.key: p.key for p in pending if p.key.number}
         recordings = _get_recordings(conn, keys)
         mention_ids = _insert_mentions(conn, pending, recordings)
-        _insert_details(conn, pending, mention_ids)
+        insert_details(conn, pending, mention_ids)
         affected |= set(recordings.values())
     affected |= apply_decisions(conn, source_id, [rec.external_id for _, rec in to_derive])
     return affected

@@ -1,0 +1,92 @@
+# Re-deriving credits from stored payloads: only mention_person rows change.
+
+from psycopg.types.json import Jsonb
+
+from catalogue.importers import discogs, dnb
+from catalogue.importers.flow import run_import
+from catalogue.rederive_credits import rederive_credits
+from tests.catalogue_helpers import FIXTURES
+
+CREDIT_COLUMNS = "mention_id, position, name_as_credited, role, authority_hints, role_category, role_term, source_text"
+
+
+def credits(conn):
+    return conn.execute(f"select {CREDIT_COLUMNS} from mention_person order by 1, 2").fetchall()
+
+
+def mentions(conn):
+    return conn.execute("select id, source_record_id, matrix_raw, recording_id from mention order by id").fetchall()
+
+
+def test_rederive_replaces_credits_keeps_ids(catalogue_db):
+    run_import(catalogue_db, dnb, dnb.read(FIXTURES), complete=True)
+    fresh, before = credits(catalogue_db), mentions(catalogue_db)
+    assert fresh
+    catalogue_db.execute("delete from mention_person")
+    catalogue_db.execute("insert into mention_person (mention_id, position, name_as_credited)"
+                         " select id, 0, 'junk' from mention")
+    catalogue_db.commit()
+    report = {}
+    assert rederive_credits(catalogue_db, "dnb", report) == catalogue_db.execute(
+        "select count(*) n from source_record").fetchone()["n"]
+    assert report["unmatched"] == 0
+    assert credits(catalogue_db) == fresh
+    assert mentions(catalogue_db) == before
+
+
+def test_rederive_idempotent(catalogue_db):
+    run_import(catalogue_db, dnb, dnb.read(FIXTURES), complete=True)
+    rederive_credits(catalogue_db, "dnb")
+    once = credits(catalogue_db)
+    rederive_credits(catalogue_db, "dnb")
+    assert credits(catalogue_db) == once
+
+
+def test_import_after_rederive_keeps_links(catalogue_db):
+    run_import(catalogue_db, dnb, dnb.read(FIXTURES), complete=True)
+    rederive_credits(catalogue_db, "dnb")
+    before = (mentions(catalogue_db), credits(catalogue_db))
+    stats = run_import(catalogue_db, dnb, dnb.read(FIXTURES), complete=True)
+    assert stats.n_unchanged > 0 and stats.n_changed == 0
+    assert (mentions(catalogue_db), credits(catalogue_db)) == before
+
+
+def test_unmatched_mentions_are_left_alone(catalogue_db):
+    run_import(catalogue_db, dnb, dnb.read(FIXTURES), complete=True)
+    victim = catalogue_db.execute("select id from mention order by id limit 1").fetchone()["id"]
+    catalogue_db.execute("update mention set matrix_raw = 'gone' where id = %s", (victim,))
+    catalogue_db.execute("delete from mention_person where mention_id = %s", (victim,))
+    catalogue_db.commit()
+    report = {}
+    rederive_credits(catalogue_db, "dnb", report)
+    assert report["unmatched"] >= 2   # the derived mention and the renamed stored one
+    assert catalogue_db.execute("select count(*) n from mention_person where mention_id = %s",
+                                (victim,)).fetchone()["n"] == 0
+
+
+def test_withdrawn_records_are_skipped(catalogue_db):
+    run_import(catalogue_db, dnb, dnb.read(FIXTURES), complete=True)
+    catalogue_db.execute("update source_record set withdrawn_at = now()")
+    catalogue_db.execute("delete from mention_person")
+    catalogue_db.commit()
+    assert rederive_credits(catalogue_db, "dnb") == 0
+    assert credits(catalogue_db) == []
+
+
+def test_rederive_discogs_only_touches_free_text_records(catalogue_db):
+    run_import(catalogue_db, discogs, discogs.read(FIXTURES), complete=True)
+    original = credits(catalogue_db)
+    target = catalogue_db.execute("select id, payload from source_record order by id limit 1").fetchone()
+    payload = target["payload"]
+    payload["extraartists"] = (payload.get("extraartists") or []) + [{"name": "Glazer - Alstone", "role": "Written-By"}]
+    catalogue_db.execute("update source_record set payload = %s where id = %s", (Jsonb(payload), target["id"]))
+    # A stale credit in an untouched record must survive: the command does not look at it.
+    other = catalogue_db.execute("select mention_id from mention_person mp join mention m on m.id = mp.mention_id"
+                                 " where m.source_record_id <> %s limit 1", (target["id"],)).fetchone()["mention_id"]
+    catalogue_db.execute("update mention_person set name_as_credited = 'stale' where mention_id = %s", (other,))
+    catalogue_db.commit()
+    assert rederive_credits(catalogue_db, "discogs") == 1
+    names = {r["name_as_credited"] for r in credits(catalogue_db)}
+    assert {"Glazer", "Alstone"} <= names
+    assert "stale" in names
+    assert len(credits(catalogue_db)) > len(original)

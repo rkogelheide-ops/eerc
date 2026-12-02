@@ -114,9 +114,10 @@ $env:CATALOGUE_DATABASE_URL = "postgresql://eerc:dev-password@localhost:5432/cat
 - `catalogue.db.migrate` creates the database if it is missing and applies the SQL files in `catalogue/db/migrations/` (only those not applied yet).
 - Each import reads one source from the data folder, matches matrix numbers and links the recordings. `--complete` means the harvest of that source has finished, so records missing from it are withdrawn; leave it out for a partial run.
 - After each import, the same command creates persons from new authority IDs, links the credits to them (re-imported records lose their links, so this is part of every import) and stores the figures shown on the start and sources pages (table `public_figures`). `python -m catalogue.persons` and `python -m catalogue.figures` run these steps on their own.
-- Only one pipeline command (import, `renormalize`, `wikidata`, `persons`) can run at a time; a second one stops at once with "another pipeline run is in progress".
+- Only one pipeline command (import, `renormalize`, `rederive_credits`, `wikidata`, `persons`) can run at a time; a second one stops at once with "another pipeline run is in progress".
 - `catalogue.wikidata` adds authority IDs and life dates to the persons. It queries Wikidata and caches the answers in the given folder (any writable folder), so a re-run does not query again.
 - After a change to the matrix normalisation, `python -m catalogue.renormalize` recomputes the matrix keys and links (and the stored figures).
+- After a change to the credit parsing, `python -m catalogue.rederive_credits {dnb,discogs}` derives the credits of the stored records again (only `mention_person` rows are replaced; IDs stay), then links persons and names and stores the figures. Also available as job `rederive-credits <source>`.
 - An existing database from before migration `005_public_figures.sql`: run `catalogue.db.migrate` and then `python -m catalogue.figures` once. Until figures are stored, the start page computes them live, which takes seconds to minutes on the full data.
 
 ## Start the website
