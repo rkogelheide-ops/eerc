@@ -95,9 +95,19 @@ def resolve_credits(conn) -> int:
 
 
 def backfill_roles(conn) -> int:
-    """Fill role_category/role_term of credits that have none; returns rows updated."""
+    """Fill role_category/role_term of credits that have none; returns rows updated.
+
+    Only rows from before migration 007 lack them (every insert sets them), so after the
+    first run there is nothing to do: then the one query below, a sequential scan of
+    mention_person (1.8 s on the full local import), is the whole cost. A partial index
+    would make that check instant but would be maintained on each of the ~3M rows the
+    first backfill updates on a database fresh from 007; it runs only in rederive_credits.
+    """
     roles = [r["role"] for r in conn.execute(
         "select distinct role from mention_person where role_category is null")]
+    if not roles:
+        conn.commit()
+        return 0
     total = 0
     # One pass over the table: a table scan per distinct role takes hours on the full import.
     conn.execute("create temp table if not exists role_map (role text primary key, category text, term text)"
