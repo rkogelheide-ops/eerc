@@ -82,3 +82,12 @@ def test_migration_007_columns(catalogue_db):
     sql = open("catalogue/db/migrations/007_credit_normalization.sql", encoding="utf-8").read()
     catalogue_db.execute(sql[sql.index("update mention_person"):])
     assert catalogue_db.execute("select link_method from mention_person").fetchone()["link_method"] == "authority"
+
+
+def test_migration_008_person_name_source(catalogue_db):
+    pid = catalogue_db.execute("insert into person (name) values ('X') returning id").fetchone()["id"]
+    assert catalogue_db.execute("select name_source from person where id = %s", (pid,)).fetchone()["name_source"] is None
+    catalogue_db.execute("update person set name_source = 'gnd' where id = %s", (pid,))
+    catalogue_db.execute("update person set name_source = 'wikidata' where id = %s", (pid,))
+    with pytest.raises(Exception):
+        catalogue_db.execute("update person set name_source = 'discogs' where id = %s", (pid,))

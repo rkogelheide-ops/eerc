@@ -83,6 +83,23 @@ def test_names_come_from_dnb_records_then_lobid_then_wikidata(catalogue_db, tmp_
     assert stats == {"dnb": 2, "lobid": 1, "wikidata": 2, "none": 1, "changed": 5, "unchanged": 0}
 
 
+def source_of(conn, pid):
+    return conn.execute("select name_source from person where id = %s", (pid,)).fetchone()["name_source"]
+
+
+def test_name_source_is_set_also_where_the_name_was_already_right(catalogue_db, tmp_path):
+    add_dnb_record(catalogue_db, "1", ("100", person_field("1", "Lincke, Paul")))
+    lincke = add(catalogue_db, "Lincke, Paul", gnd="1")             # name already the GND name
+    breuer = add(catalogue_db, "Breuer", gnd="120553686")
+    caruso = add(catalogue_db, "Caruso", wikidata="Q1")
+    nobody = add(catalogue_db, "Nobody", wikidata="Q999")
+    auth = Authorities(lobid={"120553686": "Breuer, Franz Josef"}, labels={"Q1": "Enrico Caruso"})
+    stats = {}
+    assert auth.refresh(catalogue_db, tmp_path, stats) == 2           # names changed: Breuer and Caruso
+    assert (stats["changed"], stats["unchanged"]) == (2, 1)
+    assert [source_of(catalogue_db, p) for p in (lincke, breuer, caruso, nobody)] == ["gnd", "gnd", "wikidata", None]
+
+
 def test_dnb_spelling_used_most_often_wins(catalogue_db, tmp_path):
     for idn in ("1", "2"):
         add_dnb_record(catalogue_db, idn, ("100", person_field("1", "Lincke, Paul")))

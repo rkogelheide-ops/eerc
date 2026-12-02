@@ -9,7 +9,7 @@ def test_recording_page_shows_sources_and_copy(web, catalogue_db):
     load_fixtures(catalogue_db)
     rid = recording_of_dnb(catalogue_db, "380749696")
     html = web.get(f"/de/recording/{rid}").get_data(as_text=True)
-    assert "Richard Tauber" in html and "D-Dl" in html and "Titelabgleich" in html
+    assert "Tauber, Richard" in html and "D-Dl" in html and "Titelabgleich" in html
     assert 'class="listen"' in html and '"@type": "MusicRecording"' in html
 
 
@@ -129,7 +129,7 @@ def test_no_copy_note_for_discogs_only(web, catalogue_db):
 
 
 def test_performers_deduplicated_with_authority_links(web, catalogue_db):
-    pid = add_person(catalogue_db, "Tauber, Richard", gnd="118620967", wikidata="Q77213")
+    pid = add_person(catalogue_db, "Tauber, Richard", gnd="118620967", wikidata="Q77213", name_source="gnd")
     credits = (("Richard Tauber", "Interpret, Tenor", pid),)
     rid, _ = add_statement(catalogue_db, external_id="a", credits=credits)
     add_statement(catalogue_db, source="discogs", external_id="b", link_status="candidate", credits=credits)
@@ -222,8 +222,8 @@ def test_not_yet_normalised_credits_fall_back_to_the_raw_role(web, catalogue_db)
 
 
 def test_inverted_person_names_shown_in_direct_order(web, catalogue_db):
-    cleva = add_person(catalogue_db, "Cleva, Fausto")
-    verdi = add_person(catalogue_db, "Verdi, Giuseppe")
+    cleva = add_person(catalogue_db, "Cleva, Fausto", name_source="gnd")
+    verdi = add_person(catalogue_db, "Verdi, Giuseppe", name_source="gnd")
     rid, _ = add_statement(catalogue_db, source="dnb", external_id="c", title="Aida", credits=(
         ("Fausto Cleva", "Dirigent", cleva, "conductor", None),
         ("Breuer, Franz Josef", "Interpret", None, "vocal", None),
@@ -240,3 +240,20 @@ def test_inverted_person_names_shown_in_direct_order(web, catalogue_db):
     assert "Aida (Verdi)" in html and "Fausto Cleva, Aida" in html
     entry = web.get("/en/entry/dnb/c").get_data(as_text=True)
     assert ">Fausto Cleva</a>" in entry and "Cleva, Fausto" not in entry
+
+
+def test_names_not_from_gnd_keep_their_comma(web, catalogue_db):
+    mares = add_person(catalogue_db, "Joe Mares, Jr.")
+    orchestra = add_person(catalogue_db, "Orchester Des Deutschen Opernhauses, Berlin")
+    baxter = add_person(catalogue_db, "Les Baxter, His Chorus and Orchestra", name_source="gnd")
+    rid, _ = add_statement(catalogue_db, source="discogs", external_id="m", title="Song", credits=(
+        ("Joe Mares, Jr.", "Clarinet", mares, "instrumental", "clarinet"),
+        ("Orchester Des Deutschen Opernhauses, Berlin", "Orchestra", orchestra, "ensemble", None),
+        ("Les Baxter, His Chorus and Orchestra", "Performer", baxter, "performer", None)))
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    performers = _lists(html)["performers"]
+    for name in ("Joe Mares, Jr.", "Orchester Des Deutschen Opernhauses, Berlin",
+                 "Les Baxter, His Chorus and Orchestra"):
+        assert f">{name}</a>" in performers
+    assert '"name": "Joe Mares, Jr."' in html and "Joe Mares, Jr., Song" in html
+    assert "Jr. Joe Mares" not in html and "Berlin Orchester" not in html

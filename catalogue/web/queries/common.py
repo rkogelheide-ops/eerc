@@ -45,13 +45,13 @@ def page_number(value: str | None) -> int:
 
 def credits_by_mention(conn, mention_ids) -> dict[int, list]:
     """Credit rows per mention, in source order: name_as_credited, role, role_category,
-    role_term, source_text, person_id, person_name. Rows not normalised yet (null
-    role_category) get category and term from the raw role."""
+    role_term, source_text, person_id, person_name, person_name_source. Rows not
+    normalised yet (null role_category) get category and term from the raw role."""
     credits = defaultdict(list)
     if mention_ids:
         for c in conn.execute(
                 "select mp.mention_id, mp.name_as_credited, mp.role, mp.role_category, mp.role_term,"
-                " mp.source_text, mp.person_id, p.name person_name"
+                " mp.source_text, mp.person_id, p.name person_name, p.name_source person_name_source"
                 " from mention_person mp left join person p on p.id = mp.person_id"
                 " where mp.mention_id = any(%s) order by mp.mention_id, mp.position", (list(mention_ids),)):
             if c["role_category"] is None:
@@ -66,7 +66,7 @@ def performer_names(credit_rows) -> tuple[str, ...]:
     name if resolved, otherwise the name as credited."""
     names = []
     for c in credit_rows:
-        name = display_name(c["person_name"]) or c["name_as_credited"]
+        name = display_name(c["person_name"], c["person_name_source"]) or c["name_as_credited"]
         if c["role_category"] in PERFORMING and name not in names:
             names.append(name)
     return tuple(names)

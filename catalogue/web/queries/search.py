@@ -201,7 +201,7 @@ def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
     # One branch per operator: with "a or b" the planner estimates the similarity test
     # as cheap and scans every person instead of using person_name_trgm.
     # identified: life dates or a GND/Wikidata ID make a person unambiguous.
-    columns = ("select id, name, birth_text, death_text, similarity(name, %s) sim,"
+    columns = ("select id, name, name_source, birth_text, death_text, similarity(name, %s) sim,"
                " (birth_text is not null or death_text is not null or gnd is not null or wikidata is not null)"
                " identified from person")
     matching = f"{columns} where name %% %s"
@@ -211,14 +211,14 @@ def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
         params += (q.text, like_pattern(q.text))
     rows = conn.execute(
         f"with candidates as (select * from ({matching}) matched order by sim desc, id limit %s)"
-        " select c.id, c.name, c.birth_text, c.death_text, n.n_credits from candidates c"
+        " select c.id, c.name, c.name_source, c.birth_text, c.death_text, n.n_credits from candidates c"
         " cross join lateral (select count(distinct mp.mention_id) n_credits from mention_person mp"
         "   join mention m on m.id = mp.mention_id join source_record r on r.id = m.source_record_id"
         f"   join source s on s.id = r.source_id where mp.person_id = c.id and {PUBLIC_SQL}) n"
         " where n.n_credits > 0 order by c.identified desc, n.n_credits desc, c.sim desc, c.name, c.id limit %s",
         params + (PERSON_CANDIDATES, MAX_PERSONS)).fetchall()
-    return tuple(PersonHit(id=r["id"], name=r["name"], birth_text=r["birth_text"], death_text=r["death_text"],
-                           n_credits=r["n_credits"]) for r in rows)
+    return tuple(PersonHit(id=r["id"], name=r["name"], name_source=r["name_source"], birth_text=r["birth_text"],
+                           death_text=r["death_text"], n_credits=r["n_credits"]) for r in rows)
 
 
 def search(conn, q: ParsedQuery, filters: SearchFilters, page: int = 1, per_page: int = 50) -> SearchResults:

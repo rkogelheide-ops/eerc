@@ -279,10 +279,18 @@ Authority links are untouched.
   are **not** part of this: merging needs confirmation and is its own topic.
 - Display order (owner's decision 2026-12-02): `person.name` keeps the GND
   form as stored ("Cleva, Fausto"), which suits sorting and lists. The website
-  shows it in direct order when the name has exactly one comma with text on
+  shows a GND name in direct order when it has exactly one comma with text on
   both sides: "Cleva, Fausto" → "Fausto Cleva", particles as GND gives them
   ("Beethoven, Ludwig van" → "Ludwig van Beethoven"). Names with several
   commas ("Friedrich II., Preußen, König") or none stay as they are.
+  Only GND names are turned around (fix after the final review): the person-names
+  job records where a name came from in `person.name_source` (migration 008:
+  'gnd' or 'wikidata', also where the name was already right); other names
+  (Wikidata labels, names from Discogs or BnF credits such as "Joe Mares, Jr."
+  or "Orchester des Deutschen Opernhauses, Berlin") keep their comma. Even a
+  GND name is not turned around when a suffix (Jr., Sr., II) or an ensemble
+  word follows the comma. Until person-names has run after migration 008,
+  `name_source` is null and every name shows as stored.
   `catalogue.web.names.display_name` (also the Jinja filter `display_name`)
   does this on recording, entry, person and search pages, page titles,
   performer lists and JSON-LD. Names as credited by the sources are never
