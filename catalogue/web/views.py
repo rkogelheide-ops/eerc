@@ -212,7 +212,7 @@ def _credit_entries(page, wanted) -> list[dict]:
             if not wanted(credit):
                 continue
             entry = entries.setdefault(_credit_key(credit), {
-                "name": display_name(credit.person_name) or credit.name, "person_id": credit.person_id,
+                "name": display_name(credit.person_name, credit.person_name_source) or credit.name, "person_id": credit.person_id,
                 "labels": [], "sources": [], "raw": [], "_terms": [], "_categories": [],
             })
             terms, categories = entry["_terms"], entry["_categories"]
@@ -280,7 +280,7 @@ def recording(id):
         first_composer = next((c for c in anchor.credits if c.category == "composer"), None)
         citation = format_citation(
             g.lang,
-            performer=(display_name(first_performer.person_name) or first_performer.name)
+            performer=(display_name(first_performer.person_name, first_performer.person_name_source) or first_performer.name)
             if first_performer else None,
             title=anchor.title,
             composer=composer_short(first_composer.person_name or first_composer.name)
@@ -333,7 +333,7 @@ def person(id):
     return render_template(
         "person.html", page=page,
         counts={key: format_decimal(value) for key, value in page.counts.items()},
-        authorities=person_authorities(conn, [id]).get(id, []), title=display_name(page.name))
+        authorities=person_authorities(conn, [id]).get(id, []), title=display_name(page.name, page.name_source))
 
 
 @bp.route("/entry/<source>/<path:external_id>")

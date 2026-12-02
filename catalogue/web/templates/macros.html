@@ -97,7 +97,7 @@
   {% if s.credits %}
   <ul class="credits">
     {% for c in s.credits %}
-    <li><span class="main">{% if c.person_id %}<a href="{{ url_for('views.person', id=c.person_id) }}">{{ c.person_name | display_name or c.name }}</a>{% else %}{{ c.person_name | display_name or c.name }}{% endif %}</span>{% if c.role_raw %} <span class="fact__source">{{ c.role_raw }}</span>{% endif %}</li>
+    <li><span class="main">{% if c.person_id %}<a href="{{ url_for('views.person', id=c.person_id) }}">{{ c.person_name | display_name(c.person_name_source) or c.name }}</a>{% else %}{{ c.person_name | display_name(c.person_name_source) or c.name }}{% endif %}</span>{% if c.role_raw %} <span class="fact__source">{{ c.role_raw }}</span>{% endif %}</li>
     {% endfor %}
   </ul>
   {% endif %}

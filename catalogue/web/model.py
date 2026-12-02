@@ -16,6 +16,7 @@ class Credit:
     person_name: str | None
     role_term: str | None = None     # specific role, from catalogue.roles.TERMS
     source_text: str | None = None   # the source line the credit was parsed from
+    person_name_source: str | None = None   # person.name_source: 'gnd', 'wikidata' or None
 
 
 @dataclass(frozen=True)
@@ -180,6 +181,7 @@ class ListRow:
 class PersonPage:
     id: int
     name: str
+    name_source: str | None          # person.name_source, see catalogue.web.names
     birth_text: str | None
     death_text: str | None
     ids: dict[str, str | list[str]]  # authority IDs by person column, e.g. {'gnd': '118620967'}
@@ -201,6 +203,7 @@ class SearchFilters:
 class PersonHit:
     id: int
     name: str
+    name_source: str | None      # person.name_source, see catalogue.web.names
     birth_text: str | None
     death_text: str | None
     n_credits: int               # public mentions crediting the person

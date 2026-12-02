@@ -358,13 +358,15 @@ def wikidata_labels(qids: list[str], cache_dir: Path, fetch=None, batch_size: in
 
 def refresh_person_names(conn, cache_dir: Path, fetch=None, pause: float | None = None, search=None,
                          sparql=None, stats: dict | None = None) -> int:
-    """Set person.name from the authority files; return the number of rows changed.
+    """Set person.name and person.name_source ('gnd' or 'wikidata') from the authority
+    files; return the number of names changed. name_source is also set where the name
+    already was the authority's, so the website knows which names are GND names.
 
     fetch(kind, id), search(gnd_ids) and sparql(query) stand in for the network in tests;
     pause=None means the default pauses, 0 none. stats, if given, receives the counts.
     """
     cache_dir = Path(cache_dir)
-    persons = conn.execute("select id, name, gnd, wikidata from person"
+    persons = conn.execute("select id, name, name_source, gnd, wikidata from person"
                            " where gnd is not null or wikidata is not null order by id").fetchall()
     from_dnb = dnb_gnd_names(conn)
     # End the read transaction: no transaction stays open while the authorities are asked.
@@ -381,25 +383,23 @@ def refresh_person_names(conn, cache_dir: Path, fetch=None, pause: float | None 
     updates = []
     for p in persons:
         if p["gnd"] in from_dnb:
-            name, origin = from_dnb[p["gnd"]], "dnb"
+            name, origin, source = from_dnb[p["gnd"]], "dnb", "gnd"
         elif p["gnd"] in from_lobid:
-            name, origin = from_lobid[p["gnd"]], "lobid"
+            name, origin, source = from_lobid[p["gnd"]], "lobid", "gnd"
         elif p["wikidata"] in labels:
-            name, origin = labels[p["wikidata"]], "wikidata"
+            name, origin, source = labels[p["wikidata"]], "wikidata", "wikidata"
         else:
             counts["none"] += 1
             continue
         counts[origin] += 1
-        if name == p["name"]:
-            counts["unchanged"] += 1
-        else:
-            counts["changed"] += 1
-            updates.append((name, p["id"]))
+        counts["unchanged" if name == p["name"] else "changed"] += 1
+        if (name, source) != (p["name"], p["name_source"]):
+            updates.append((name, source, p["id"]))
     with conn.transaction(), conn.cursor() as cur:
-        cur.executemany("update person set name = %s where id = %s", updates)
+        cur.executemany("update person set name = %s, name_source = %s where id = %s", updates)
     if stats is not None:
         stats.update(counts)
-    return len(updates)
+    return counts["changed"]
 
 
 def main(cache_dir: Path) -> None:
