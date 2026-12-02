@@ -1,6 +1,6 @@
 # EERC: disc level (v1)
 
-Status: draft for the owner's review, 2026-12-02. Branch: `feature/eerc-discs` (from `main` at 99bc629).
+Status: approved by the owner on 2026-12-02. Branch: `feature/eerc-discs` (from `main` at 99bc629).
 
 ## Why
 
@@ -253,7 +253,20 @@ new UI string in both languages.
 ## Order with the work level
 
 The owner decided on 2026-12-02: the disc level comes before the work level. The
-disc migration takes number `009`. The work-level plan on `feature/eerc-works`
+disc migration takes number `009`.
+
+Order agreed on 2026-12-02, because the goal is to identify identical discs across
+catalogues and v1 only provides the structure for it:
+
+1. Disc level v1 (this design).
+2. Disc merging by shared matrices: records whose mentions link to the same
+   recordings with the same coupling are very likely the same disc (strongest
+   signal, already in the data). Own short design.
+3. Disc merging by normalised label + catalogue number, for records without a
+   matrix (most BnF cases), supported by title, performers and date; exact match plus
+   shared matrices → confirmed, catalogue number only → candidate. The owner starts
+   the concept for label and catalogue-number normalisation in parallel.
+4. Work level. The work-level plan on `feature/eerc-works`
 (written against recordings) must be revised afterwards: its migration number, and
 its search, person-page and recording-page tasks, which then build on disc rows.
 
