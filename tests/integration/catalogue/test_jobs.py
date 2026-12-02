@@ -108,8 +108,10 @@ def test_azure_sdk_logs_only_warnings(catalogue_db):
 
 def test_jobs_rederive_command_parses(catalogue_db, fake_harvest):
     assert jobs.main(["import", "dnb", "2026-11-30", "--complete"]) == 0
-    assert jobs._parser().parse_args(["rederive-credits", "dnb"]).source == "dnb"
+    assert jobs._parser().parse_args(["rederive-credits", "dnb"]).sources == ["dnb"]
+    assert jobs._parser().parse_args(["rederive-credits", "dnb", "discogs"]).sources == ["dnb", "discogs"]
     assert jobs.main(["rederive-credits", "dnb"]) == 0
+    assert jobs.main(["rederive-credits dnb discogs"]) == 0
     with pytest.raises(SystemExit):
         jobs.main(["rederive-credits", "slub"])
 
