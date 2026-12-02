@@ -108,3 +108,6 @@ Thumbs.db
 # (it pins the exact provider versions).
 *.tfvars
 *.tfvars.json
+
+# Local download caches of pipeline steps (e.g. person display names).
+.cache/
