@@ -4,6 +4,7 @@
 {% block content %}
 <h1>{{ title }}</h1>
 {{ draft_marker() }}
+<p>{{ _("You can use this site without giving any personal data. There are no accounts, no forms and no newsletter. This page lists the little that is processed when you visit.") }}</p>
 
 <h2>{{ _("Controller") }}</h2>
 <p>{{ operator_value(config.IMPRINT_NAME) }}, <a href="{{ url_for('views.imprint') }}">{{ _("Imprint") }}</a></p>
@@ -17,14 +18,19 @@
 
 <h2>{{ _("Cookie") }}</h2>
 <p>{{ _("This site sets one cookie, \"lang\", which remembers the language you chose. It is strictly necessary for that function, lasts one year and holds no personal data. No consent banner is needed.") }}</p>
+<p>{{ _("Legal basis: § 25 (2) no. 2 TDDDG.") }}</p>
 
 <h2>{{ _("Server logs") }}</h2>
-<p>{{ _("The server logs technical data of each request (time, requested address, status, browser type, shortened or full IP address) to run and secure the site. Logs are kept for a short time and then deleted.") }}</p>
+<p>{{ _("For each request the server logs the time, the requested address, the status code, the browser type and the IP address. The logs are used only to run the site, find errors and fend off attacks. They are deleted after 30 days.") }}</p>
+<p>{{ _("Legal basis: Art. 6 (1) (f) GDPR. The legitimate interest is a secure and working site.") }}</p>
 
-<h2>{{ _("Processor") }}</h2>
-<p>{{ _("The site is hosted on Microsoft Azure in a region of the European Union. Microsoft acts as processor on our behalf.") }}</p>
+<h2>{{ _("Email") }}</h2>
+<p>{{ _("If you write an email, it is used only to answer you and is deleted when the matter is closed, unless retention periods require otherwise. Legal basis: Art. 6 (1) (f) GDPR.") }}</p>
+
+<h2>{{ _("Hosting") }}</h2>
+<p>{{ _("Website, database and logs run on Microsoft Azure in the region Sweden Central (European Union). Microsoft processes the data on our behalf under a data processing agreement (Art. 28 GDPR).") }}</p>
 
 <h2>{{ _("Your rights") }}</h2>
-<p>{{ _("You have the right of access, rectification, erasure, restriction, objection and complaint to a supervisory authority. Contact:") }}
+<p>{{ _("You have the right of access, rectification, erasure, restriction of processing and objection, and the right to lodge a complaint with a data protection supervisory authority. Contact:") }}
   {% call(email) operator_value(config.IMPRINT_EMAIL) %}<a href="mailto:{{ email }}">{{ email }}</a>{% endcall %}</p>
 {% endblock %}

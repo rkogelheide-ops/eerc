@@ -3,6 +3,7 @@
 {% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
 {% block content %}
 <h1>{{ title }}</h1>
+<p>{{ _("%(platform)s brings together library holdings and a discography. Every statement on this site comes from one of the sources below and links back to its record there.", platform=config.PLATFORM_NAME) }}</p>
 
 <h2>{{ _("Sources") }}</h2>
 {% for s in sources %}
@@ -21,14 +22,24 @@
 </article>
 {% endfor %}
 
-<h2>{{ _("Data of this platform") }}</h2>
-<p>{{ _("The links between sources, normalised matrix keys and person records compiled by this platform are published under") }}
+<h2>{{ _("Person identities") }}</h2>
+<p>{{ _("Authority IDs of persons (GND, ISNI, VIAF, MusicBrainz) and life dates are looked up in") }}
+  <a href="https://www.wikidata.org/" rel="noopener">Wikidata</a>{{ _(", whose data is available under CC0.") }}</p>
+
+<h2>{{ _("What the platform adds") }}</h2>
+<p>{{ _("The sources stay as they are: their records are stored unchanged. On top of them the platform compiles normalised matrix keys, links between the sources and person records. Each link shows its status: confirmed, candidate or hand decision.") }}</p>
+<p>{{ _("These compiled data are published under") }}
   <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a>.
-  {{ _("Please attribute them to") }} <strong>{{ config.PLATFORM_NAME }}</strong>.</p>
-<p>{{ _("Statements taken from a source remain under that source's licence, listed above.") }}</p>
+  {{ _("Please attribute them to") }} <strong>{{ config.PLATFORM_NAME }}</strong>.
+  {{ _("Statements taken from a source remain under that source's licence, listed above.") }}</p>
 
 <h2>{{ _("How to cite") }}</h2>
-<p>{{ _("Cite a recording or person by its permanent address, which does not depend on the language:") }}</p>
+<p>{{ _("Cite a recording or person by its permanent address. It does not depend on the language.") }}</p>
 <p><code>{{ config.PLATFORM_NAME }}, {{ url_for('views.recording_neutral', id=12345, _external=True) }}</code></p>
+<p>{{ _("Each recording page has a citation suggestion with the date you retrieved it.") }}</p>
+
+<h2>{{ _("Errors in the data") }}</h2>
+<p>{{ _("Titles, names and dates are shown as the source records them, including the source's errors. If you find a wrong link between sources, please write to the address in the") }}
+  <a href="{{ url_for('views.imprint') }}">{{ _("imprint") }}</a>.</p>
 {{ source_note(_("Based on what the sources record (library holdings and discographies), not on everything that was recorded.")) }}
 {% endblock %}
