@@ -249,7 +249,7 @@ _ROLE_WORD_SPEC = (
      r"|begleitet v(?:on|\.)|begleiter(?:in)?|ackomp\.?|accompagnement(?: de| par)?|acompañamiento(?: de)?|kisér(?:i)?",
      "accompanist", None),
     (r"gespielt von(?: der| dem)?|gespielt vom|played by|joué par|exécuté par|interprété par|interprétée par"
-     r"|eseguito da|vorgetragen von|gesprochen von|gepfiffen von|inspelad(?:e|t)? a[fv]|spelad(?:t)? a[fv]|spelat a[fv]|gespeeld door|exécutée par|mitw\.|mitwirkende?|whistled by|introduced by|announced by|featuring|solist(?:in)?|soloist|humorist|komiker|kunstpfeifer",
+     r"|eseguito da|vorgetragen von|gesprochen von|gepfiffen von|inspelad(?:e|t)? a[fv]|spelad(?:t)? a[fv]|spelat a[fv]|gespeeld door|exécutée par|mitw\.|mitwirkende?|whistled by|introduced by|announced by|featuring|solist(?:in)?|soloist|humorist|komiker|comedian|comedienne|kunstpfeifer",
      "performer", None),
 )
 _ROLE_WORDS = [(re.compile(p), c, t) for p, c, t in _ROLE_WORD_SPEC]
