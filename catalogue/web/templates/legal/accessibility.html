@@ -3,7 +3,15 @@
 {% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
 {% block content %}
 <h1>{{ title }}</h1>
-<p>{{ _("The target for this site is conformance with WCAG 2.2, level AA. It has not been audited by a third party.") }}</p>
+<p>{{ _("The target for this site is conformance with WCAG 2.2, level AA. This statement rests on a self-assessment; the site has not been audited by a third party.") }}</p>
+
+<h2>{{ _("What works") }}</h2>
+<ul>
+  <li>{{ _("Every page can be used with the keyboard alone. A skip link leads past the header straight to the content, and the focus is always visible.") }}</li>
+  <li>{{ _("Every page works without JavaScript. The script only adds a button that copies the citation.") }}</li>
+  <li>{{ _("The interface is available in English and German, and each page declares its language.") }}</li>
+  <li>{{ _("The layout follows your system's dark mode and reduced-motion settings and adapts to small screens.") }}</li>
+</ul>
 
 <h2>{{ _("Known gaps") }}</h2>
 <ul>
@@ -13,6 +21,7 @@
 </ul>
 
 <h2>{{ _("Feedback") }}</h2>
-<p>{{ _("If you meet a barrier, please write to:") }}
+<p>{{ _("If you meet a barrier, please write to the address below. Say which page it was and what got in your way.") }}
   {% call(email) operator_value(config.IMPRINT_EMAIL) %}<a href="mailto:{{ email }}">{{ email }}</a>{% endcall %}</p>
+<p>{{ _("Statement written on 2 December 2026.") }}</p>
 {% endblock %}
