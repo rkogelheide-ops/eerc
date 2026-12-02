@@ -190,7 +190,7 @@ def role_term(raw: str | None) -> str | None:
 # French, Spanish, Dutch and Swedish: phrase -> (category, term). Matched against a
 # whole casefolded phrase of one to four words.
 def _instr(core: str) -> str:
-    return (r"(?:am |an der |a\. d\. |at the |au |al |à |mit |with |solo de |assolo di )?(?:" + core + r")"
+    return (r"(?:am |an der |a\. d\. |at the |au |al |à |mit |with |solo de |assolo di )?(?:" + core + r")(?: i{1,3})?"
             r"(?:[- ]?(?:begleitung|begl\.|solo|accomp\.|accompaniment|acc\.|obbligato|chorus)"
             r")?(?: (?:by|played by|par|de|von))?")
 
@@ -198,11 +198,12 @@ def _instr(core: str) -> str:
 _ROLE_WORD_SPEC = (
     (r"dir\.?|dirig\.?|dirigt\.?|dirigent(?:in)?|dirigiert von|dirigé par|direction|sous la direction de"
      r"|under the direction of|cond\.?|cond\. by|conducted by|conductor|conducting|leitung|ltg\.?|leitg\.?"
-     r"|(?:unter|unt\.) (?:der |d\. )?leit(?:ung|g?\.)(?: von)?(?: (?:seines|ihres|des|d\.) \w+)?"
-     r"|(?:hof|ober)?kapellm(?:eister|str)?\.?|(?:ober)?musik(?:er)?m(?:eister|str)?\.?|(?:general)?musikdirektor"
+     r"|(?:unter|unt\.) (?:der |d\. )?(?:persönl(?:\.|icher) )?leit(?:ung|g?\.)(?: von)?(?: (?:seines|ihres|des|d\.) \S+)?|unter"
+     r"|(?:hof|ober)?kapellm(?:eister|str)?\.?|(?:ober)?musik(?:er)?m(?:eister|str)?\.?|(?:general)?musikdir(?:ektor|\.)|condr?\.|cd\.|dir\.? par|leitung v(?:on|\.)"
      r"|chef d'orch(?:estre|\.)?|diretta da|diretto da|diretti da|diretto dal m\.o|direttore|direc\.?"
      r"|dirección|dirigida por(?: el)?|dirigido por(?: el)?|mtro\.?|onder leiding van|o\.l\.v\."
-     r"|(?:recorded )?under (?:the )?direction of|chormeister|chorleiter|bandmaster|sob a regencia de|vezényel", "conductor", "conductor"),
+     r"|(?:recorded )?under (?:the )?direction of|chormeister|chorleiter|bandmaster|direktor|directed by|cond\. b\.|musical direction(?: and leader)?|sob a regencia de|vezényel", "conductor", "conductor"),
+    (r"comp\.|composer|komp\.", "composer", "composer"),
     (r"mezzo[- ]?sopran(?:o|istin)?", "vocal", "mezzo-soprano"),
     (r"sopran(?:o|istin)?(?:-léger)?|sopr\.?|sop\.|soprani|tiple", "vocal", "soprano"),
     (r"(?:counter|kontra)tenor", "vocal", "countertenor"),
@@ -214,9 +215,9 @@ _ROLE_WORD_SPEC = (
     (r"gesang|ges\.|gesungen von(?: der| dem)?|gesungen vom|sung by|vocal(?:s| by)?|vocalists?"
      r"|vocalistin|(?:with )?vocal (?:chorus|refrain)(?: by)?|refrain(?:gesang)?|chanté par|chantée par"
      r"|chanteuse(?: légère)?|chanteur|cantato da|cantado por(?: el| la)?|gezongen door|sjungen a[fv]"
-     r"|sunget af|sang av|zpívá|sang|\w*duett|humming by|hummed by|whistling by|(?:comedy |novelty |vocal )?chorus by|(?:gesangs)?duett|duet|(?:kammer|opern|hofopern|konzert|rundfunk)?s[äa]nger(?:in)?"
+     r"|sunget af|sang av|zpívá|chté\.? par|\w*duett|(?:\w+ )?sång|\w*sångerska(?:n)?|sjunget a[fv]|humming by|hummed by|whistling by|(?:comedy |novelty |vocal )?chorus by|(?:gesangs)?duett|duet|\w*s[äa]nger(?:in)?"
      r"|(?:ober)?kantor|cantor|vissångar(?:e|en)", "vocal", "voice"),
-    (_instr(r"flügelhorn|zither|cither|mandoline?|glockenspiel|celesta|cembalo|harpsichord|harmonium|okarina|ocarina"
+    (_instr(r"flügelhorn|zither|cither|mandoline?|glockenspiel|celesta|cembalo|harpsichord|cor anglais|harmonium|okarina|ocarina"
             r"|mundharmonika|harmonica|vibraphon(?:e)?|vibes|tuba|fagott|bassoon|posthorn|laute"), "instrumental", None),
     (_instr(r"[\w-]*flügel|piano(?:forte)?|pianof\.|klavier|hammerklavier|pianist(?:in)?|[\w-]*flygel"),
      "instrumental", "piano"),
@@ -230,13 +231,13 @@ _ROLE_WORD_SPEC = (
      "instrumental", "clarinet"),
     (_instr(r"flöte|flute|flûte|flauto|flötist(?:in)?|flautist|flutist"), "instrumental", "flute"),
     (_instr(r"oboe|hautbois|oboist"), "instrumental", "oboe"),
-    (_instr(r"trompete|trumpet|tromp\.|trompette|tromba|kornett|cornet|trompeter|trumpeter"),
+    (_instr(r"piston|trompete|trumpet|tromp\.|trompette|tromba|kornett|cornet|trompeter|trumpeter"),
      "instrumental", "trumpet"),
     (_instr(r"posaune|trombone|posaunist|trombonist"), "instrumental", "trombone"),
     (_instr(r"horn|waldhorn|hornist"), "instrumental", "horn"),
     (_instr(r"harfe|harp|harpe|arpa|harfenist(?:in)?|harpist"), "instrumental", "harp"),
     (_instr(r"(?:\w+[- ])?(?:orgel|organ)|orgue|organo|organist(?:in)?"), "instrumental", "organ"),
-    (_instr(r"gitarre|guitarre|guitar|guitare|chitarra|gitarrist|guitarist"), "instrumental", "guitar"),
+    (_instr(r"gitarre|guitarre|guitar|guitares?|chitarra|gitarrist|guitarist"), "instrumental", "guitar"),
     (_instr(r"banjo"), "instrumental", "banjo"),
     (_instr(r"akkordeon|accordion|accordéon|ziehharmonika|handharmonika|harmonika|fisarmonica"),
      "instrumental", "accordion"),
@@ -248,7 +249,7 @@ _ROLE_WORD_SPEC = (
      r"|begleitet v(?:on|\.)|begleiter(?:in)?|ackomp\.?|accompagnement(?: de| par)?|acompañamiento(?: de)?|kisér(?:i)?",
      "accompanist", None),
     (r"gespielt von(?: der| dem)?|gespielt vom|played by|joué par|exécuté par|interprété par|interprétée par"
-     r"|eseguito da|vorgetragen von|gesprochen von|gepfiffen von|inspelad(?:e|t)? a[fv]|spelad a[fv]|spelat a[fv]|whistled by|introduced by|announced by|featuring|solist(?:in)?|soloist|humorist|komiker|kunstpfeifer",
+     r"|eseguito da|vorgetragen von|gesprochen von|gepfiffen von|inspelad(?:e|t)? a[fv]|spelad(?:t)? a[fv]|spelat a[fv]|gespeeld door|exécutée par|mitw\.|mitwirkende?|whistled by|introduced by|announced by|featuring|solist(?:in)?|soloist|humorist|komiker|kunstpfeifer",
      "performer", None),
 )
 _ROLE_WORDS = [(re.compile(p), c, t) for p, c, t in _ROLE_WORD_SPEC]
