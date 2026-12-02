@@ -240,12 +240,38 @@ Authority links are untouched.
 "Breuer" is Franz Josef Breuer (GND 120553686), credited as "Josef Breuer",
 "F. J. Breuer", "Breuer". On the new per-person list this is visible at once.
 
-- Persons with a GND take the GND preferred name ("Breuer, Franz Josef"),
-  fetched from the public lobid-gnd service (`https://lobid.org/gnd/<id>.json`,
-  field `preferredName`). Persons with only a Wikidata ID take the Wikidata
-  label (de, else en).
-- Fetched names are cached like the Wikidata batches and refreshed by the
-  existing `wikidata` pipeline step (or its own step; builder's call).
+- Persons with a GND take the GND preferred name ("Breuer, Franz Josef").
+  Persons without a GND name take the Wikidata label (de, else en).
+- Sources, in this order (changed 2026-12-02 after the per-ID run proved too
+  slow: about 36 names a minute, 10 hours for 26,286 persons):
+  1. Our own DNB records: MARC person fields 100/600/700 with
+     `$0 (DE-588)<gnd>` carry the GND preferred form. Name = `$a`, then
+     ` $b`, then `, $c` for each `$c` ("Friedrich II., Preußen, König"),
+     without the non-sorting marks U+0098/U+009C, NFC-composed (the DNB
+     records hold decomposed letters). Several spellings for one GND: the
+     most frequent wins. Measured 2026-12-02 on the full import: only 80
+     such fields in 327,766 records (29 GND IDs, 17 of them persons); all 29
+     identical to lobid's `preferredName`. Most GND IDs of our persons come
+     from Wikidata and SLUB, not from DNB person fields.
+  2. The remaining GND IDs from lobid-gnd, 100 IDs per search request
+     (`https://lobid.org/gnd/search?q=gndIdentifier:("…" OR …)&format=json&size=100`;
+     lobid answers HTTP 500 for `size` > 100), and one by one
+     (`https://lobid.org/gnd/<id>.json`) only for IDs the search does not
+     return (e.g. redirected records). An ID that keeps answering 500 is
+     skipped and asked again on the next run.
+  3. Wikidata labels in SPARQL batches of 200 items
+     (`rdfs:label` de/en), only for persons without a GND name.
+- Each lobid answer is cached as `gnd-<id>.json`, each SPARQL batch as
+  `labels-<sha1>.json`, in its own pipeline step `person-names` (Blob folder
+  `person-names/` of the Wikidata cache container). No transaction stays
+  open while the services are asked; the names are written in one short
+  transaction at the end.
+- Local run on the full import, 2026-12-02 (5,051 lobid answers already
+  cached): 17 names from DNB records, 17,078 from lobid, 8,473 from Wikidata,
+  718 persons without a name; 15,233 changed, 10,335 unchanged. About 30 min
+  in all, most of it file access on the Docker Desktop bind mount and
+  retries; 49 GND IDs answer HTTP 500 at lobid both in the search and one by
+  one (some are not GND IDs at all, e.g. "Alt116957468").
 - The old name is not lost: it stays as `name_as_credited` on the credits, which
   remain variants for name matching.
 - Persons without any authority ID keep their name.

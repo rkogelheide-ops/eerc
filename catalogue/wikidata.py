@@ -109,23 +109,34 @@ def _fetch(query: str) -> dict:
     raise RuntimeError("unreachable")
 
 
-def lookup(id_type: str, ids: list[str], cache_dir: Path, batch_size: int = 200, fetch=None,
-           pause: float = 1.0, ambiguous: list | None = None) -> list[dict]:
-    """Rows for all ids, batch by batch; each batch is cached and reused."""
+def cached_batches(name: str, ids: list[str], build, cache_dir: Path, batch_size: int = 200,
+                   fetch=None, pause: float = 1.0):
+    """Yield the SPARQL result of build(batch) for every batch of ids.
+
+    Each result is cached as {name}-{sha1 of the batch}.json in cache_dir and reused.
+    """
     fetch = fetch or _fetch
     cache_dir = Path(cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
-    rows = []
     for start in range(0, len(ids), batch_size):
         batch = ids[start:start + batch_size]
-        path = cache_dir / f"{id_type}-{hashlib.sha1(chr(10).join(batch).encode()).hexdigest()}.json"
+        path = cache_dir / f"{name}-{hashlib.sha1(chr(10).join(batch).encode()).hexdigest()}.json"
         if path.exists():
             result = json.loads(path.read_text(encoding="utf-8"))
         else:
-            result = fetch(build_query(id_type, batch))
+            result = fetch(build(batch))
             path.write_text(json.dumps(result), encoding="utf-8")
             if pause and start + batch_size < len(ids):
                 time.sleep(pause)
+        yield result
+
+
+def lookup(id_type: str, ids: list[str], cache_dir: Path, batch_size: int = 200, fetch=None,
+           pause: float = 1.0, ambiguous: list | None = None) -> list[dict]:
+    """Rows for all ids, batch by batch; each batch is cached and reused."""
+    rows = []
+    for result in cached_batches(id_type, ids, lambda batch: build_query(id_type, batch), cache_dir,
+                                 batch_size, fetch, pause):
         batch_rows, batch_ambiguous = parse_bindings(result)
         rows += batch_rows
         if ambiguous is not None:
