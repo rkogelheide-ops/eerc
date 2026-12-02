@@ -334,6 +334,18 @@ def _sep_kind(sep: str) -> str:
     return "and"
 
 
+_GLUE = "\u0001"  # placeholder for ", " inside one name
+_SUFFIX = re.compile(r",\s*((?:Jr|Sr|jun|sen)\.?|II|III|IV)(?![^\W\d_])")
+_GIVEN_NAMES = frozenset(
+    "franz robert johann carl karl hans fritz josef joseph paul peter richard oscar oskar "
+    "emmerich eduard edmund heinrich georg george william john james charles louis ludwig "
+    "wilhelm walter otto max leo ralph jerome irving cole harry".split())
+# "Surname, Given": one token on each side of a single comma; the right side is
+# a known given name or initials.
+_INVERTED = re.compile(
+    r"[^\s,;&]+,\s*(?:(?:[^\W\d_]\.\s?)+|(?i:" + "|".join(sorted(_GIVEN_NAMES)) + r"))")
+
+
 def split_authors(text: str) -> list[str]:
     """Split a list of author names ("Glazer - Alstone", "Akst, Lewis & Young").
 
@@ -344,9 +356,14 @@ def split_authors(text: str) -> list[str]:
     text = text.strip()
     if text and not re.search(r"\s", text) and text.count("-") >= 2:
         return [p for p in text.split("-") if p]
+    if _INVERTED.fullmatch(text):
+        return [text]       # "Lehár, Franz": one name, surname first
+    # A generational suffix after a comma belongs to the name before it.
+    text = _SUFFIX.sub(lambda m: _GLUE + m.group(1), text)
     out = []
     for _, piece in _split_list(text):
-        out += [p for p in re.split(r"\s+y\s+(?=[^\W\d_]{1,2}\.\s|\S+\s+\S)", piece) if p.strip()]
+        out += [p.replace(_GLUE, ", ") for p in
+                re.split(r"\s+y\s+(?=[^\W\d_]{1,2}\.\s|\S+\s+\S)", piece) if p.strip()]
     return out
 
 
