@@ -104,3 +104,11 @@ def test_azure_sdk_logs_only_warnings(catalogue_db):
     import logging
     jobs.main(["migrate"])
     assert logging.getLogger("azure").level == logging.WARNING
+
+
+def test_jobs_rederive_command_parses(catalogue_db, fake_harvest):
+    assert jobs.main(["import", "dnb", "2026-11-30", "--complete"]) == 0
+    assert jobs._parser().parse_args(["rederive-credits", "dnb"]).source == "dnb"
+    assert jobs.main(["rederive-credits", "dnb"]) == 0
+    with pytest.raises(SystemExit):
+        jobs.main(["rederive-credits", "slub"])
