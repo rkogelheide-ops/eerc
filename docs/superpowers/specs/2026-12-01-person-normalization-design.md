@@ -186,7 +186,10 @@ authority (this is how "Benjamino Gigli" matches via Discogs).
 1. **Recording context:** candidates are persons already linked (by authority)
    to any mention of the same recording. A name matches if the surname matches
    and the given name or initial does not contradict. One candidate →
-   `link_method = 'recording_context'`. Two or more → unlinked.
+   `link_method = 'recording_context'`. Two or more → no context link; the
+   credit falls through to step 2. That is safe: every candidate that fits in
+   the context is also a person of the catalogue and competes in step 2, so
+   step 2 cannot pick one of them alone either.
    *Call, set here:* a candidate must also fit the parsed role category: a
    conductor or singer credit never matches a person linked there only as
    `ensemble` (this keeps Discogs pseudo-person 185669 "Orchestra Conducted By
