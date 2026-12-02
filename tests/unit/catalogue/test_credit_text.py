@@ -312,3 +312,43 @@ def test_round3_fallback_keeps_every_name():
 ])
 def test_round3_responsibility(text, expected):
     assert parsed(parse_responsibility(text)) == expected
+
+
+# ---------------------------------------------------------------- fix round 4
+
+@pytest.mark.parametrize("text", [
+    "German. Yodle song", "Folk song. Jewish", "German. Chorus w. Yodle", "Klavierensemble",
+    "Konkanim goan folk song", "Comedienne in English with orch.", "Chant duo", "Orchester mit Glockengeläute",
+    "Operas", "Jazz-Orch. m. Ref. Ges.",
+])
+def test_round4_descriptor_names_nobody(text):
+    """A segment that only describes the piece or its sound gives no credit, not even a whole-sentence one."""
+    assert parse_note(text) == []
+    assert credit_text.uncovered_words(text, []) == set()
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Blas-Orchester mit Gesangsquartett. Dirigent: Carl Woitschach",
+     [("Carl Woitschach", "conductor", "conductor")]),
+    ("Fox Trot. Vocal chorus by Louis Jordan", [("Louis Jordan", "vocal", "voice")]),
+    ("Yves Tinayre, accomp. d'orchestre et orgue sous la direction d'Alex. Cellier",
+     [("Yves Tinayre", "performer", None), ("Alex. Cellier", "conductor", "conductor")]),
+    # A lone name as the subject, in a list or after "with" a named group still counts.
+    ("Weiss-Ferdl", [("Weiss-Ferdl", "performer", None)]),
+    ("Semprini with orchestra", [("Semprini", "performer", None)]),
+    ("Ugolini mit seinen Solisten", [("Ugolini", "performer", None)]),
+    ("Paul Morgan am Klavier", [("Paul Morgan", "instrumental", "piano")]),
+    ("Vera Lynn accompanied by her own orchestra", [("Vera Lynn", "performer", None)]),
+])
+def test_round4_notes(text, expected):
+    assert parsed(parse_note(text)) == expected
+
+
+@pytest.mark.parametrize("text,name", [
+    ("Schuricke-Terzett mit kleinem Orchester M. Tevelian", "Tevelian"),  # an initial: a person
+    ("Die drei Boswell-Sisters mit Klavierbelgeitung", "Boswell-Sisters"),  # a named subject
+])
+def test_round4_with_rule_keeps_names(text, name):
+    credits = parse_note(text)
+    assert any(name in c.name_as_credited for c in credits)
+    assert credit_text.uncovered_words(text, credits) == set()

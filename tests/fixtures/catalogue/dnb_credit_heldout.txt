@@ -1891,3 +1891,263 @@
 245c	J. S. Bach - S. Matthew
 245c	P. Röhricht
 245c	Willi Ostermann
+500a	Zither-Solo Pühringer, Salzburg
+500a	Bauern-Kapelle
+500a	Sung by Perry Como with chorus and orchestra conducted by Henri René
+500a	Ben Selvin and his Orchestra (with vocal chorus)
+500a	Kammersänger Richard Tauber mit Orchesterbegleitung. Leitung: Kapellmeister Ernst Hauke
+500a	Sopran
+500a	Jelly Roll Morton's Red Hot Peppers, W. Pinkett, tp; G. Fields, tb; O. Simeon, cl; J. Roll Morton, p; L. Blair, g; B. Benford, tuba; T. Benford, dm
+500a	Tanz-Orchester, Kapellmeister Tauber
+500a	Gesangsduett mit Tanzorchester
+500a	Neger-Gesang
+500a	Saxophon-Tanz-Orchester
+500a	Issy Bonn, vocal, with vocal group and orchestral accompaniment
+500a	Philadelphia Symphony Orchestra condcuted by Leopold Stokowski
+500a	Kammersänger Marcel Wittrisch mit Orchester. Dirigent: Bruno Seidler-Winkler
+500a	Odeon-Tanz-Orchester mit Gesang
+500a	New Mayfair Dance Orchestra (vocal refrain by Sam Browne)
+500a	Bibi Johns, Hans Carste und sein Orchester
+500a	Dance Orchestra
+500a	Deutsch. Orchester
+500a	German. Yodle song
+500a	Gesungen von Otto Fassel, Tenor mit Orchesterbegleitung
+500a	Deutsches Künstler-Orchester mit Solisten und Operetten-Chor. Dirigent: Agans
+500a	Gespielt vom Zonophon-Orchester, Berlin
+500a	Played by Jay Wilbur and his Band
+500a	Ray Noble and his Orchestra, with vocal refrain
+500a	Alfred Beres mit Orchester
+500a	Odeon orchestr se zpěvem, Praha
+500a	Bündner Ländlerkapelle "Calanda"
+500a	Klavierensemble
+500a	Fox Trot. Vocal chorus by Louis Jordan
+500a	Paul Morgan am Klavier
+500a	Billy Cotton and his Band. Vocalist: Doreen Stephens - Alan Breeze and chorus
+500a	Dingolfinger Kirmes-Orchester, Dingolfing
+500a	[Veröff. Nov. 1916]
+500a	Zither-Virtuose [Pü]hringer, Salzburg
+500a	John Brownlee
+500a	Pianoforte solo by Solomon
+500a	Georges Boulanger mit seinem Orchester
+500a	Harmonium mit Kirchenglocken
+500a	Bobby Hackett, his Trumpet & his Men, introduction by Eddie Condon. Peanuts Hucko, clarinet; Ernie Caceres, baritone sax; Cutty Cutshall, trombone; Charlie Queener, piano; Morey Feld, drums; Irving Manning, bass; Eddie Cordon, guitar
+500a	Chanté par Fred Gouin. Accompagnement de jazz
+500a	Wilhelm Leiseifer, Tenor, mit Orchesterbegleitung. Dirigent: Alois Melichar
+500a	German. Chorus
+500a	Max Hansen mit Orchesterbegleitung
+500a	Ted Heath & his Music
+500a	Wiener Polizeikapelle. Dir.: Hans Ahninger
+500a	Baritone in English with orch.
+500a	Adalbert Lutter mit seinem Tangoorchester
+500a	In russo con Orch.
+500a	Gertrud Runge, Sopran mit Orchesterbegleitung
+500a	Enrico Caruso - tenor
+500a	Wilhelm Furtwängler mit dem Philharmonischen Orchester Berlin
+500a	Tiana Lemnitz - Helge Roswaenge und Mitgl. des Orchesters d. Staatsoper, Berlin. Dirigent: Erwin Baltzer
+500a	Played by Emlyn Thomas & his Dance Orch.
+500a	Gesungen von Fritz Werner, Opernsänger
+500a	W. Jenson mit seinem Orchester
+500a	German, bass w. orch.
+500a	Otto Kermbach mit seinem Orchester. Gesang: Erwin Hartung
+500a	Akkordeon-Virtuose Deprince und sein Orchester
+500a	Waikiki Hawaiian Orchestra
+500a	Braglia, tenore. Orchestra diretta dal Maestro V. Martucci
+500a	Tanz-Orchester Tomsen
+500a	The Band of H. M. Coldstream Guards conducted by Lieut. R. G. Evans
+500a	Kurt Reimann. Großes Unterhaltungsorchester. Leitung Gerhard Winkler
+500a	Gesungen von Claire Dux
+500a	Folk song. Jewish
+500a	Yves Tinayre, accomp. d'orchestre et orgue sous la direction d'Alex. Cellier
+500a	Blas-Orchester mit Gesangsquartett. Dirigent: Carl Woitschach
+500a	America's Hill-Billy Aces: The Original Hoosier Hot Shots
+500a	Willi Forst mit Lewis Ruth Band
+500a	Konkanim goan folk song
+500a	Dachauer Bauernkapelle
+500a	Marek Weber und sein Orchester. Refrain: Leo Moll
+500a	Georg Schicht
+500a	Gesungen von Adolf Lieban mit Orchesterbegleitung, Berlin
+500a	French. Tenor with orch.
+500a	Lew Stone and his Concert Orchestra
+500a	Comedienne in English with orch.
+500a	Streichorch. mit Neupert-Cembalo
+500a	Gerhard Taschner, Violine, am Steinway-Flügel: Gerda Nette-Rothe
+500a	Kurt Drabek und sein Sextett mit Gesang
+500a	Großes Blas-Orchester. Dirigent: Karl Woitschach
+500a	Gesungen von Ludwig Lenz (Solo) mit Schrammelquartett Willi
+500a	Paul England and his Speciality Octet
+500a	Ferdy Kaufmann und sein Orchester
+500a	Glyndebourne Festspiel-Ensemble. Dirigent: Fritz Busch
+500a	Regimentsmusik des Österr. Inf. Reg. Nr. 4 (ehemals Hoch- und Deutschmeister). Kapellmeister J. C. Richter, Wien
+500a	Played by Benno Moiseiwitsch
+500a	Fritz Imhoff mit Wiener Schrammel-Quartett
+500a	E. Kochhann, Sopran, u. Fr. Völker, Tenor, mit Chor und Orchester
+500a	E. Kochhann, Sopran, u. Fr. Völker, Tenor, mit Chor und Orchester. Dirigent: Paul Lincke
+500a	Tenor in italienisch mit Orch.
+500a	Bessie Smith
+500a	Großes Blas-Orchester
+500a	Ländler-Kapelle Hansl Hahn
+500a	Flozaley Quartet (Adolfo Betti - Alfred Pochon - Nicola Moldavan - Iwan d'Archambeau)
+500a	Budapest String Quartet (Roisman, Ortenberg, Kroyt, Schneider) with Milton Katims, viola
+500a	German. Chorus w. Yodle
+500a	Ezio Pinza, basso, with Metropolitan Opera Chorus and Metropolitan Opera House Orchestra. Giulio Setti, conductor
+500a	Lido Dance Orchestra
+500a	Eileen Joyce
+500a	Odeon-Orchester, Kapellmeister Kark, Berlin
+500a	Dmitri Smirnoff, tenore
+500a	The Berlin Philharmonic Orchestra. Conductor: Julius Prüwer
+500a	Mr. Philip Ritte, tenor
+500a	Karl Naumann, Trompete, m. Harmonie-Orchester
+500a	Violon av. Piano
+500a	Allen C. Hinkley
+500a	Refrain chanté par A. Rabagliati
+500a	Chant duo
+500a	Marcel Wittrisch mit Orchester. Dirigent: Bruno Seidler-Winkler
+500a	Oscar Joost und sein Orchester von Eden-Hotel, Berlin. Gesang: Raimund Vogl
+500a	Beniamino Gigli, tenor
+500a	Alexander Moissi
+500a	Orchester mit Glockengeläute
+500a	Karin Branzell, contralto of the State Opera, Berlin. With orchestra acc.
+500a	Wehling, Humorist, mit Orchesterbegleitung
+500a	Lucille Marcel, Wien
+500a	Gesang: Cornel-Trio
+500a	Chorus w. Yodle
+500a	Gretl Perelli, Gesang, mit Orchesterbegleitung
+500a	The Philharmonia Orchestra conducted by Muir Mathieson
+500a	Walter Pörschmann und Fred Dömpke, Bandoneon
+500a	Melitta Heim vom Opernhause Frankfurt a. M. mit Orchesterbegleitung
+500a	Josma Selim. Am Klavier: Ralph Benatzky
+500a	Kammersängerin Erna Sack. Mitgl. d. Staatsopern Dresden, Berlin und Rom mit Mitgl. der Kapelle der Staatsoper Berlin. Dirigent: Alois Melichar
+500a	Staats- und Dom-Chor. Dirigent: Professor Hugo Rüdel
+500a	Margarethe Lückel-Patt, Sopran. Klavier-Begleitung: Hans Priegnitz
+500a	Akkordeonsolo: Albert Baldsiefen und seine Rhythmiker
+500a	Organum-Orchester. Leitung: Benny de Weille, Gesang: Fred Weyrich und die Rigithas
+500a	Harry James and his Orchestra
+500a	Paul Knüpfer, Kammersänger, Berlin
+500a	Dinah Shore and the Sportsmen Quartet with orchestra
+500a	Cornel-Trio
+500a	Die Duoptisten
+500a	Tennessee Ernie, vocal, with instrumental accompaniment
+500a	The Band of H. M. Coldstream Guards conducted by Lieut. J. G. Windram
+500a	In English with orch.
+500a	The Street Singer, vocal, with instrumental accomp. and vocal quartet
+500a	Berliner Philharmonisches Orchester. Dir.: Eugen Jochum
+500a	De Groot and the New Victoria Orchestra
+500a	Hermann Wehling, mit Berolina-Orchester
+500a	Oscar Joost und sein Orchester vom Eden-Hotel, Berlin. Gesang: Raimund Vogl
+500a	Randolph Sutton
+500a	Eileen Joyce - piano solo
+500a	Paul Godwin mit seinem Künstler-Ensemble vom Nelson-Theater, Berlin
+500a	Paul Sandoz, baryton. à l'orgue: H. Vollenweider
+500a	Orchester m. Kirchenglocken
+500a	Italian. Tenor
+500a	Jazz-Orchester Geza Balasz, mit Refraingesang: Paul Dorn
+500a	Handharmonika-Virtuose Walter Wild
+500a	Italienisch. Tenor mit Orch.
+500a	Rudolf Schock (Tenor) mit Orchester. Dirigent: Wilhelm Schüchter
+500a	Frida Leider
+500a	Marek Weber und sein Orchester. Refraingesang: Austin Egen
+500a	Unverkäufliche Musterplatte ohne Labeletikett zu !382629388! (Electrola EH 1457) vom 25.7.55
+500a	Alfons Fügel, Tenor mit Chor und Orchesterbegleitung. Leitung: Hanns Steinkopf
+500a	Orchester Will Glahé, mit Gesang: Fritz Neumann
+500a	Gebrüder Moser
+500a	Ray Noble und sein New May Fair Orchester
+500a	Weimarisches Vokal-Quartett, Weimar
+500a	Duet with orch. In English
+500a	Gesang in Deutsch mit Orch.
+500a	Gespielt von Paul Tanneberger, Berlin
+500a	German. Symphony-orch.
+500a	Gesungen von Huber und Wolfert, begleitet vom Butschetty-Quartett, Wien
+500a	Iva Pacetti y Orquesta de La Scala, Milán
+500a	Evan Williams
+500a	Unverkäufliche Musterplatte ohne Labeletikett zu !380122596! (Electrola EG 8104) vom 15.10.54
+500a	Operas
+500a	Edison Bell Dance Orch.
+500a	Orchester mit Quartettgesang
+500a	Ted Weems und sein Orchester
+500a	Jack Charman, baritone
+500a	Odeon-Orkestern med s°ang av Sven Daland
+500a	Frank Guarante's World Know Georgians
+500a	Tony Short, boogie woogie pianist, sponsored by the Jazz Appreciation Society
+500a	Russian. Contralto
+500a	Trompete
+500a	Duett mit Orch.
+500a	Ewa Bandrowska-Turska z tow. Orkiestry symfon. pod dyr. Dr. Weissmann
+500a	Jack Hylton Tanz-Orchester mit deutschem Solo- und Chor-Gesang
+500a	Deutsches Künstler-Orchester. Dirigent: Alois Melichar
+500a	Herbert Jäger, Klavier-Solo
+500a	Sidney Torch (Wurlitzer Orgel)
+500a	Otokar Mařàk, člen kràl. česk. zemsk. a Nar. div.
+500a	A. Andersson ja Dallapé Orkesteri
+500a	Gesungen von Herrn Niernsee und Frau Müller, begl. vom Schrammel-Quartett Kommenda
+500a	Kurt Wege, Berlin
+500a	Paul Schneider-Duncker, Berlin
+500a	English. Tenor
+500a	Pianoforte duet
+500a	Hermann Jadlowker, Tenor
+500a	Carl Maxen mit Orchester
+500a	The Ames Brothers, vocal. Les Brown and his Band of Renown
+500a	Harald Harmsworth
+500a	Horst Wende, Akkordeon, mit seiner Tanz-Besetzung. Gesang: Cornel-Trio
+500a	Emmy Destinn, Sopran, mit Orchesterbegleitung
+500a	Italiano
+500a	Riccardo Martin accompaniment by Victor Orchestra
+245c	Nestroy
+245c	v. Igelhoff - Siegel
+245c	Whittle
+245c	H. Werner
+245c	Joan Whitney, Alex Kramer
+245c	Burns
+245c	J. Monaco
+245c	L. M. Lommel
+245c	Klages - Coots
+245c	M. Gibson
+245c	Kirchner, Rothenburg
+245c	Kalman
+245c	H. Adamson, Lago, Roberti
+245c	Unrath
+245c	Pörschmann
+245c	Hans Erie - Sepp Haselbach
+245c	Saint-Saens
+245c	Weinwurm, Rosegger
+245c	George Brooks
+245c	B. Schafer
+245c	Specially arranged by A. X. Lobo
+245c	Schiassi - Bearb.: Upmeyer
+245c	Waldteufel, arr. Petronius
+245c	von Léon Jessel
+245c	Musik: Robert Stolz. Text: Ernst Marischka
+245c	Leo Fall - Text von Welisch
+245c	Easdale
+245c	Jean Gilbert, Text von Rob. Gilbert
+245c	Bob Haggert
+245c	Scharfenberger - Busch - Rauch
+245c	Klages & Alter
+245c	Sebex
+245c	Musik: H. Otten, Text: G. Ebeler
+245c	F. P. Fiebrich
+245c	Snowhill
+245c	Arrang. de concert
+245c	Hannes - Leux
+245c	Hermann Dostal
+245c	Musik von Albert Baldsiefen
+245c	von Helmuth Wernicke - Walter Richter
+245c	Alan, Bradbury
+245c	Hart - Rodgers
+245c	v. W. A. Jurek
+245c	von Weber
+245c	Arnold
+245c	Zusammengestellt von Walter Harmens
+245c	Walter Donaldson
+245c	Warren, Dubin
+245c	Müller - Schubert
+245c	H. Fischer
+245c	Will Meisel
+245c	Göttsche
+245c	Albert und Antonin Bossy - Charles Helmer
+245c	Edmund Kötscher
+245c	Parker, Charles
+245c	von Gounod
+245c	Max Rhode
+245c	Gustav Lange
+245c	Fr. W. Rust
+245c	Fonzo
