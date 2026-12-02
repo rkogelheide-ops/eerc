@@ -117,6 +117,7 @@ def test_jobs_rederive_command_parses(catalogue_db, fake_harvest):
 
 
 def test_person_names_job_syncs_only_its_folder(catalogue_db, fake_harvest, monkeypatch):
+    # Before the first run with the map file: the per-ID files are fetched, to be taken into the map.
     fake_harvest.cache.blobs["person-names/gnd-1.json"] = b"{}"
     fake_harvest.cache.blobs["gnd/other.json"] = b"{}"
     seen = {}
@@ -124,12 +125,30 @@ def test_person_names_job_syncs_only_its_folder(catalogue_db, fake_harvest, monk
     def fake_main(cache_dir):
         seen["had_old"] = (cache_dir / "gnd-1.json").exists()
         seen["other"] = (cache_dir.parent / "gnd" / "other.json").exists()
-        (cache_dir / "gnd-2.json").write_bytes(b"{}")
+        (cache_dir / "gnd-names.json").write_bytes(b'{"1": null}')
+        (cache_dir / "labels-a.json").write_bytes(b"{}")
 
     monkeypatch.setattr("catalogue.person_names.main", fake_main)
     assert jobs.main(["person-names"]) == 0
     assert seen == {"had_old": True, "other": False}
-    assert fake_harvest.cache.uploaded == ["person-names/gnd-2.json"]
+    assert fake_harvest.cache.uploaded == ["person-names/gnd-names.json", "person-names/labels-a.json"]
+
+
+def test_person_names_job_with_the_map_skips_per_id_files_and_replaces_the_map(catalogue_db, fake_harvest,
+                                                                              monkeypatch):
+    for name, data in (("gnd-1.json", b"{}"), ("gnd-names.json", b'{"1": null}'), ("labels-a.json", b"{}")):
+        fake_harvest.cache.blobs["person-names/" + name] = data
+    seen = {}
+
+    def fake_main(cache_dir):
+        seen["files"] = sorted(p.name for p in cache_dir.iterdir())
+        (cache_dir / "gnd-names.json").write_bytes(b'{"1": null, "2": "Two"}')
+
+    monkeypatch.setattr("catalogue.person_names.main", fake_main)
+    assert jobs.main(["person-names"]) == 0
+    assert seen["files"] == ["gnd-names.json", "labels-a.json"]
+    assert fake_harvest.cache.uploaded == ["person-names/gnd-names.json"]
+    assert fake_harvest.cache.blobs["person-names/gnd-names.json"] == b'{"1": null, "2": "Two"}'
 
 
 def test_wikidata_job_ignores_person_names_blobs(catalogue_db, fake_harvest, monkeypatch):

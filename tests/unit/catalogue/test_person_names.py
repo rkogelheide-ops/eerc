@@ -83,7 +83,8 @@ def test_lobid_names_batches_and_caches_each_id(tmp_path):
     names = lobid_names(["1", "2", "3"], tmp_path, search=lobid.search, fetch=lobid.fetch, batch_size=2, pause=0)
     assert names == {"1": "One", "2": "Two", "3": "Three"}
     assert lobid.searched == [["1", "2"], ["3"]] and lobid.fetched == []
-    assert json.loads((tmp_path / "gnd-2.json").read_text(encoding="utf-8")) == {"name": "Two"}
+    assert gnd_map(tmp_path) == {"1": "One", "2": "Two", "3": "Three"}
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["gnd-names.json"]   # one file, no temporary left
     assert lobid_names(["1", "2", "3"], tmp_path, search=lobid.search, fetch=lobid.fetch, pause=0) == names
     assert len(lobid.searched) == 2   # all cached now
 
@@ -95,8 +96,33 @@ def test_lobid_names_asks_one_by_one_only_for_ids_the_search_misses(tmp_path):
     assert names == {"1": "One", "9": "Cached"}
     assert lobid.searched == [["1", "404", "500"]]
     assert lobid.fetched == ["404", "500"]
-    assert json.loads((tmp_path / "gnd-404.json").read_text(encoding="utf-8")) == {"name": None}
-    assert not (tmp_path / "gnd-500.json").exists()   # failed: asked again next run
+    assert gnd_map(tmp_path)["404"] is None
+    assert "500" not in gnd_map(tmp_path)   # failed: asked again next run
+
+
+def gnd_map(cache_dir):
+    return json.loads((cache_dir / "gnd-names.json").read_text(encoding="utf-8"))
+
+
+def test_per_id_cache_files_are_moved_into_the_map_once(tmp_path):
+    (tmp_path / "gnd-1.json").write_text('{"name": "One"}', encoding="utf-8")
+    (tmp_path / "gnd-2.json").write_text('{"name": null}', encoding="utf-8")
+    (tmp_path / "gnd-3.json").write_text('{"na', encoding="utf-8")   # from a killed run: a miss
+    lobid = Lobid({"3": "Three"})
+    assert lobid_names(["1", "2", "3"], tmp_path, search=lobid.search, fetch=lobid.fetch, pause=0) ==         {"1": "One", "3": "Three"}
+    assert lobid.searched == [["3"]]
+    assert gnd_map(tmp_path) == {"1": "One", "2": None, "3": "Three"}
+    assert (tmp_path / "gnd-1.json").exists()   # the old files are left alone ...
+    (tmp_path / "gnd-1.json").write_text('{"name": "Changed"}', encoding="utf-8")
+    assert lobid_names(["1"], tmp_path, search=lobid.search, fetch=lobid.fetch, pause=0) == {"1": "One"}
+    assert lobid.searched == [["3"]]   # ... and no longer read once their ID is in the map
+
+
+def test_broken_map_counts_as_empty(tmp_path):
+    (tmp_path / "gnd-names.json").write_text('{"1": "On', encoding="utf-8")
+    lobid = Lobid({"1": "One"})
+    assert lobid_names(["1"], tmp_path, search=lobid.search, fetch=lobid.fetch, pause=0) == {"1": "One"}
+    assert gnd_map(tmp_path) == {"1": "One"}
 
 
 # --- Wikidata labels in SPARQL batches ---------------------------------------

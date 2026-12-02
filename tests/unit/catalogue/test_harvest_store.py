@@ -60,3 +60,19 @@ def test_sync_up_uploads_only_new_files(tmp_path):
     client = FakeClient({"gnd/a.json": b"a"})
     assert sync_up(client, tmp_path) == 1
     assert client.uploaded == ["gnd/b.json"]
+
+
+def test_sync_down_skips_what_the_filter_says(tmp_path):
+    client = FakeClient({"x/a.json": b"a", "x/b.json": b"b"})
+    assert sync_down(client, tmp_path, "x/", skip=lambda name: name.endswith("a.json")) == 1
+    assert sorted(p.name for p in (tmp_path / "x").iterdir()) == ["b.json"]
+
+
+def test_sync_up_replaces_the_named_files(tmp_path):
+    (tmp_path / "x").mkdir()
+    (tmp_path / "x" / "map.json").write_bytes(b"new")
+    (tmp_path / "x" / "old.json").write_bytes(b"old")
+    client = FakeClient({"x/map.json": b"stale", "x/old.json": b"old"})
+    assert sync_up(client, tmp_path, "x/", replace={"x/map.json"}) == 1
+    assert client.blobs["x/map.json"] == b"new"
+    assert client.uploaded == ["x/map.json"]

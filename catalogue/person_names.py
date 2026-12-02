@@ -9,10 +9,13 @@ German or English label of the Wikidata item. The names come, in this order:
    one for the few IDs the search does not return (e.g. redirected records);
 3. Wikidata labels for persons without a GND name, 200 items per SPARQL query.
 
-Only the public IDs are sent. Every lobid answer is cached as gnd-<id>.json and
-every SPARQL batch as labels-<sha1>.json in the cache folder, so a re-run does
-not ask again. Changed 2026-12-02: the first version asked lobid and Wikidata
-once per person, which took about 10 hours for 26,000 persons.
+Only the public IDs are sent. Every lobid answer (also "unknown") is cached in
+one map file gnd-names.json (GND ID -> name or null) and every SPARQL batch as
+labels-<sha1>.json in the cache folder, so a re-run does not ask again. Changed
+2026-12-02: the first version asked lobid and Wikidata once per person, which
+took about 10 hours for 26,000 persons, and cached one gnd-<id>.json file per
+ID; such files are taken into the map when their ID is missing there, and
+otherwise no longer read.
 
 Usage: python -m catalogue.person_names <cache_dir>   (uses CATALOGUE_DATABASE_URL)
 """
@@ -42,6 +45,7 @@ SPARQL_BATCH = 200
 MAX_RETRIES = 5
 PAUSE = 0.25         # seconds between lobid requests: at most 4 per second
 SPARQL_PAUSE = 1.0   # seconds between Wikidata queries, as in catalogue.wikidata
+GND_MAP = "gnd-names.json"   # the cached lobid answers, see NameMap
 NETWORK_ERRORS = (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError)
 
 # The DNB records hold decomposed letters (e + U+0301), lobid composed ones (NFC).
@@ -171,7 +175,8 @@ def _read_cache(path: Path) -> tuple[str | None, bool]:
 
 
 def _from_cache(cache_dir: Path, kind: str, ids: list[str]) -> tuple[dict[str, str], list[str]]:
-    """(id -> cached name, ids without a usable cache file).
+    """(id -> cached name, ids without a usable cache file) from per-ID files {kind}-<id>.json
+    (Wikidata answers of the first version).
 
     The folder is listed once: checking each file on its own takes minutes on a
     Docker Desktop bind mount (about 13 ms per check).
@@ -188,41 +193,90 @@ def _from_cache(cache_dir: Path, kind: str, ids: list[str]) -> tuple[dict[str, s
     return names, missing
 
 
-def _write_cache(path: Path, name: str | None) -> None:
+def _write_json(path: Path, data) -> None:
     # Write under another name and rename, so a killed run never leaves half a file.
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps({"name": name}), encoding="utf-8")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     os.replace(tmp, path)
 
 
-def fetch_names(ids: list[tuple[str, str]], cache_dir: Path, fetch=None,
-                pause: float = PAUSE) -> dict[tuple[str, str], str]:
-    """Name per ("gnd", id), asked one by one; IDs without a name are left out.
+class NameMap:
+    """The cached answers of one authority in one file, {kind}-names.json: id -> name, or
+    None when the authority does not know the ID. Thousands of small files took minutes to
+    list and to sync with Blob Storage."""
 
-    Every answer, also "unknown", is cached as {kind}-{id}.json in cache_dir.
-    fetch(kind, id) returns the authority's record or None.
+    def __init__(self, cache_dir: Path, kind: str):
+        self.cache_dir = Path(cache_dir)
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.path = self.cache_dir / f"{kind}-names.json"
+        self.names: dict[str, str | None] = {}
+        self._dirty = False
+        try:
+            loaded = json.loads(self.path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                self.names = loaded
+        except (OSError, ValueError):
+            pass   # missing, or broken by a killed run: start empty
+        self._take_old_files(kind)
+        self.save()
+
+    def _take_old_files(self, kind: str) -> None:
+        """Answers cached by the previous version as {kind}-<id>.json, for IDs the map lacks.
+        The folder is listed once; files whose ID is already in the map are not opened."""
+        prefix = f"{kind}-"
+        for file_name in os.listdir(self.cache_dir):
+            if not (file_name.startswith(prefix) and file_name.endswith(".json")) or file_name == self.path.name:
+                continue
+            ident = urllib.parse.unquote(file_name[len(prefix):-len(".json")])
+            if ident not in self.names:
+                name, found = _read_cache(self.cache_dir / file_name)
+                if found:
+                    self.set(ident, name)
+
+    def get(self, ident: str) -> tuple[str | None, bool]:
+        """(name, cached)."""
+        return self.names.get(ident), ident in self.names
+
+    def set(self, ident: str, name: str | None) -> None:
+        self.names[ident] = name
+        self._dirty = True
+
+    def save(self) -> None:
+        if self._dirty:
+            _write_json(self.path, self.names)
+            self._dirty = False
+
+
+def fetch_names(gnds: list[str], cache: NameMap, fetch=None, pause: float = PAUSE,
+                save_every: int = 50) -> dict[str, str]:
+    """gnd -> name, asked one by one; IDs without a name are left out.
+
+    Every answer, also "unknown", goes into the cache. fetch(kind, id) returns the
+    authority's record or None.
     """
     fetch = fetch or _fetch_json
-    cache_dir = Path(cache_dir)
-    cache_dir.mkdir(parents=True, exist_ok=True)
     names = {}
-    for kind, ident in ids:
-        path = _cache_path(cache_dir, kind, ident)
-        name, cached = _read_cache(path)
-        if not cached:
-            try:
-                record = fetch(kind, ident)
-            except NETWORK_ERRORS as e:
-                # Still failing after the retries (e.g. lobid answers 500 for this ID every time):
-                # skip it, do not cache, so the next run asks again; one bad ID must not stop a long run.
-                log.warning("%s %s: skipped, %s", kind, ident, e)
-                continue
-            name = gnd_preferred_name(record) if record else None
-            _write_cache(path, name)
-            if pause:
-                time.sleep(pause)
-        if name:
-            names[(kind, ident)] = name
+    try:
+        for n, gnd in enumerate(gnds, 1):
+            name, cached = cache.get(gnd)
+            if not cached:
+                try:
+                    record = fetch("gnd", gnd)
+                except NETWORK_ERRORS as e:
+                    # Still failing after the retries (e.g. lobid answers 500 for this ID every time):
+                    # skip it, do not cache, so the next run asks again; one bad ID must not stop a long run.
+                    log.warning("gnd %s: skipped, %s", gnd, e)
+                    continue
+                name = gnd_preferred_name(record) if record else None
+                cache.set(gnd, name)
+                if n % save_every == 0:
+                    cache.save()
+                if pause:
+                    time.sleep(pause)
+            if name:
+                names[gnd] = name
+    finally:
+        cache.save()
     return names
 
 
@@ -230,27 +284,35 @@ def lobid_names(gnds: list[str], cache_dir: Path, search=None, fetch=None,
                 batch_size: int = LOBID_BATCH, pause: float = PAUSE) -> dict[str, str]:
     """gnd -> preferred name from lobid: cached answers, then batch searches, then one by one."""
     search = search or _search_lobid
-    cache_dir = Path(cache_dir)
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    names, missing = _from_cache(cache_dir, "gnd", gnds)
+    cache = NameMap(cache_dir, "gnd")
+    names, missing = {}, []
+    for gnd in gnds:
+        name, cached = cache.get(gnd)
+        if not cached:
+            missing.append(gnd)
+        elif name:
+            names[gnd] = name
     single = []
-    for start in range(0, len(missing), batch_size):
-        batch = missing[start:start + batch_size]
-        try:
-            found = parse_lobid_search(search(batch))
-        except NETWORK_ERRORS as e:
-            log.warning("lobid search of %d IDs failed (%s): asking one by one", len(batch), e)
-            found = {}
-        for gnd, name in found.items():
-            if gnd in batch:
-                _write_cache(_cache_path(cache_dir, "gnd", gnd), name)
-                names[gnd] = name
-        single += [gnd for gnd in batch if gnd not in found]
-        if pause:
-            time.sleep(pause)
+    try:
+        for start in range(0, len(missing), batch_size):
+            batch = missing[start:start + batch_size]
+            try:
+                found = parse_lobid_search(search(batch))
+            except NETWORK_ERRORS as e:
+                log.warning("lobid search of %d IDs failed (%s): asking one by one", len(batch), e)
+                found = {}
+            for gnd, name in found.items():
+                if gnd in batch:
+                    cache.set(gnd, name)
+                    names[gnd] = name
+            cache.save()
+            single += [gnd for gnd in batch if gnd not in found]
+            if pause:
+                time.sleep(pause)
+    finally:
+        cache.save()
     # The search knows only current IDs; the record URL also follows redirects and says "unknown".
-    names.update({gnd: name for (_, gnd), name in
-                  fetch_names([("gnd", g) for g in single], cache_dir, fetch, pause).items()})
+    names.update(fetch_names(single, cache, fetch, pause))
     return names
 
 
