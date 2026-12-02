@@ -22,9 +22,14 @@
 name: CI
 
 # When to run: on every push to any branch, and for every pull request.
+# workflow_dispatch also allows a run by hand (Actions tab or
+# "gh workflow run ci.yml --ref main"), for when GitHub misses a push
+# event: "Start staging" deploys only a commit with a green test job. A run
+# by hand only tests; the deploy job runs on pushes alone.
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 # Rights of the short-lived GitHub token (GITHUB_TOKEN) for every job in
 # this workflow: read the repository, nothing else. This is the principle of
