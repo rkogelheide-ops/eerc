@@ -4,7 +4,7 @@
 {% block content %}
 <article class="card">
   <div class="card__head">
-    <h1>{{ page.name }}</h1>
+    <h1>{{ page.name | display_name }}</h1>
     {% if page.birth_text or page.death_text %}
     <p class="who">{{ page.birth_text or "?" }} – {{ page.death_text or "" }}</p>
     {% endif %}

@@ -89,7 +89,7 @@ def test_person_tauber(web, catalogue_db):
     hit = next(p for p in results.persons if p.id == pid)
     assert hit.name == "Tauber, Richard" and hit.n_credits > 0
     html = web.get("/en/search?q=Tauber").get_data(as_text=True)
-    assert f"/en/person/{pid}" in html and "Tauber, Richard" in html
+    assert f'/en/person/{pid}">Richard Tauber</a>' in html
 
 
 def test_person_without_public_credits_is_hidden(catalogue_db):

@@ -56,7 +56,7 @@ def test_row_values_come_from_the_anchor(catalogue_db):
     (row,) = page.rows.items
     assert row.recording_id == rid and row.title == "Holding title" and row.source_code == "slub"
     assert row.year_from == 1910 and row.catalog_no == "O-1" and row.listen_url == "https://example.org/a"
-    assert row.performers == ("Singer, A", "Player, B")
+    assert row.performers == ("A Singer", "B Player")
     assert row.matrix_uncertain is True and row.categories == ("vocal",)
     assert set(page.categories) == {"vocal"} and set(page.credited_as) == {"A", "Singer, A"}
 
@@ -156,3 +156,14 @@ def test_old_confirmed_parameter_is_ignored(web, catalogue_db):   # Review Focus
                   credits=(("Test", None, pid),))
     html = web.get(f"/en/person/{pid}?confirmed=1").get_data(as_text=True)
     assert "/en/recording/" in html and "No published source statements" not in html
+
+
+def test_inverted_person_name_shown_in_direct_order(web, catalogue_db):
+    pid = add_person(catalogue_db, "Cleva, Fausto")
+    other = add_person(catalogue_db, "Vigoda, Samuel")
+    add_statement(catalogue_db, external_id="c", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
+                  credits=(("Fausto Cleva", "Dirigent", pid), ("Vigoda", "Violine", other)))
+    html = web.get(f"/en/person/{pid}").get_data(as_text=True)
+    assert "<h1>Fausto Cleva</h1>" in html and "<title>Fausto Cleva - " in html
+    assert "Fausto Cleva; Samuel Vigoda" in html
+    assert "Cleva, Fausto" not in html

@@ -277,6 +277,16 @@ Authority links are untouched.
 - Persons without any authority ID keep their name.
 - Person duplicates (Discogs "Willy"/"Willi Breuer", two GND rows for Zenatello)
   are **not** part of this: merging needs confirmation and is its own topic.
+- Display order (owner's decision 2026-12-02): `person.name` keeps the GND
+  form as stored ("Cleva, Fausto"), which suits sorting and lists. The website
+  shows it in direct order when the name has exactly one comma with text on
+  both sides: "Cleva, Fausto" → "Fausto Cleva", particles as GND gives them
+  ("Beethoven, Ludwig van" → "Ludwig van Beethoven"). Names with several
+  commas ("Friedrich II., Preußen, König") or none stay as they are.
+  `catalogue.web.names.display_name` (also the Jinja filter `display_name`)
+  does this on recording, entry, person and search pages, page titles,
+  performer lists and JSON-LD. Names as credited by the sources are never
+  turned around, and the citation keeps the composer's surname only.
 
 ### Re-derive command
 
