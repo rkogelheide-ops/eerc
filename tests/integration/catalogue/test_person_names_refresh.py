@@ -1,3 +1,6 @@
+import json
+import urllib.error
+
 from catalogue.person_names import refresh_person_names
 
 
@@ -10,68 +13,119 @@ def name_of(conn, pid):
     return conn.execute("select name from person where id = %s", (pid,)).fetchone()["name"]
 
 
-class Fake:
-    def __init__(self):
-        self.calls = []
-
-    def __call__(self, kind, ident):
-        self.calls.append((kind, ident))
-        if kind == "gnd":
-            return {"preferredName": "Breuer, Franz Josef"}
-        return {"entities": {ident: {"labels": {"de": {"value": "Enrico Caruso"}}}}}
+def add_dnb_record(conn, idn, *fields):
+    """A DNB record with person fields given as (tag, [[code, value], ...])."""
+    payload = {"cf": {"001": idn}, "df": [[tag, "1", " ", subs] for tag, subs in fields]}
+    conn.execute("insert into source_record (source_id, external_id, payload, payload_hash)"
+                 " values ((select id from source where code = 'dnb'), %s, %s, %s)",
+                 (idn, json.dumps(payload), idn))
 
 
-def test_names_come_from_the_authority_files(catalogue_db, tmp_path):
-    a = add(catalogue_db, "Breuer", gnd="120553686")
-    b = add(catalogue_db, "Caruso", wikidata="Q1")
-    c = add(catalogue_db, "Nobody")
-    d = add(catalogue_db, "Both", gnd="1", wikidata="Q2")
-    fake = Fake()
-    assert refresh_person_names(catalogue_db, tmp_path, fetch=fake, pause=0) == 3
-    assert name_of(catalogue_db, a) == "Breuer, Franz Josef"
-    assert name_of(catalogue_db, b) == "Enrico Caruso"
-    assert name_of(catalogue_db, c) == "Nobody"
-    assert name_of(catalogue_db, d) == "Breuer, Franz Josef"   # GND wins over Wikidata
-    assert ("wikidata", "Q2") not in fake.calls
-    assert refresh_person_names(catalogue_db, tmp_path, fetch=fake, pause=0) == 0
+def person_field(gnd, name, *extra):
+    return [["0", f"(DE-588){gnd}"], ["0", f"https://d-nb.info/gnd/{gnd}"], ["0", f"(DE-101){gnd}"],
+            ["a", name], *extra, ["4", "cmp"]]
 
 
-def test_cached_answers_are_not_fetched_again(catalogue_db, tmp_path):
+class Authorities:
+    """Stands in for lobid (search and per-ID fetch) and the Wikidata query service."""
+
+    def __init__(self, lobid=None, labels=None, fail=()):
+        self.lobid, self.labels, self.fail = lobid or {}, labels or {}, set(fail)
+        self.searched, self.fetched, self.queried = [], [], []
+
+    def search(self, ids):
+        self.searched += ids
+        return {"member": [{"gndIdentifier": i, "preferredName": self.lobid[i]} for i in ids if i in self.lobid]}
+
+    def fetch(self, kind, ident):
+        self.fetched.append((kind, ident))
+        if ident in self.fail:
+            raise urllib.error.HTTPError("u", 500, "Internal Server Error", {}, None)
+        return None
+
+    def sparql(self, query):
+        qids = [part[3:] for part in query.split() if part.startswith("wd:Q")]
+        self.queried += qids
+        return {"results": {"bindings": [
+            {"item": {"value": f"http://www.wikidata.org/entity/{q}"}, "de": {"value": self.labels[q]}}
+            for q in qids if q in self.labels]}}
+
+    def refresh(self, conn, cache_dir, stats=None):
+        return refresh_person_names(conn, cache_dir, fetch=self.fetch, search=self.search, sparql=self.sparql,
+                                    pause=0, stats=stats)
+
+
+def test_names_come_from_dnb_records_then_lobid_then_wikidata(catalogue_db, tmp_path):
+    add_dnb_record(catalogue_db, "1", ("100", person_field("118584596", "Mozart, Wolfgang Amadeus")),
+                   ("700", person_field("116983841", "Zeska, Philipp \u0098von\u009c")))
+    add_dnb_record(catalogue_db, "2", ("700", [["0", "(DE-101)999"], ["a", "Not a GND field"]]))
+    mozart = add(catalogue_db, "Mozart", gnd="118584596", wikidata="Q254")
+    zeska = add(catalogue_db, "Zeska", gnd="116983841")
+    breuer = add(catalogue_db, "Breuer", gnd="120553686", wikidata="Q2")
+    caruso = add(catalogue_db, "Caruso", wikidata="Q1")
+    lost = add(catalogue_db, "Lost", gnd="777", wikidata="Q3")     # GND without a name: Wikidata label
+    nobody = add(catalogue_db, "Nobody")
+    other = add(catalogue_db, "Other", wikidata="Q999")             # Wikidata without a label: kept
+    auth = Authorities(lobid={"120553686": "Breuer, Franz Josef"},
+                       labels={"Q1": "Enrico Caruso", "Q2": "Franz Breuer", "Q3": "Lost Label", "Q254": "Mozart"})
+    stats = {}
+    assert auth.refresh(catalogue_db, tmp_path, stats) == 5
+    assert name_of(catalogue_db, mozart) == "Mozart, Wolfgang Amadeus"
+    assert name_of(catalogue_db, zeska) == "Zeska, Philipp von"
+    assert name_of(catalogue_db, breuer) == "Breuer, Franz Josef"
+    assert name_of(catalogue_db, caruso) == "Enrico Caruso"
+    assert name_of(catalogue_db, lost) == "Lost Label"
+    assert name_of(catalogue_db, nobody) == "Nobody"
+    assert name_of(catalogue_db, other) == "Other"
+    assert sorted(auth.searched) == ["120553686", "777"]            # lobid only for IDs missing in the DNB records
+    assert auth.fetched == [("gnd", "777")]
+    assert sorted(auth.queried) == ["Q1", "Q3", "Q999"]             # no query for persons with a GND name
+    assert stats == {"dnb": 2, "lobid": 1, "wikidata": 2, "none": 1, "changed": 5, "unchanged": 0}
+
+
+def test_dnb_spelling_used_most_often_wins(catalogue_db, tmp_path):
+    for idn in ("1", "2"):
+        add_dnb_record(catalogue_db, idn, ("100", person_field("1", "Lincke, Paul")))
+    add_dnb_record(catalogue_db, "3", ("700", person_field("1", "Linke, Paul")))
+    pid = add(catalogue_db, "Paul Lincke", gnd="1")
+    assert Authorities().refresh(catalogue_db, tmp_path) == 1
+    assert name_of(catalogue_db, pid) == "Lincke, Paul"
+
+
+def test_second_run_asks_nobody_and_changes_nothing(catalogue_db, tmp_path):
     add(catalogue_db, "Breuer", gnd="120553686")
-    fake = Fake()
-    refresh_person_names(catalogue_db, tmp_path, fetch=fake, pause=0)
-    assert len(fake.calls) == 1
-    catalogue_db.execute("update person set name = 'Breuer'")
-    assert refresh_person_names(catalogue_db, tmp_path, fetch=fake, pause=0) == 1
-    assert len(fake.calls) == 1
+    add(catalogue_db, "Caruso", wikidata="Q1")
+    auth = Authorities(lobid={"120553686": "Breuer, Franz Josef"}, labels={"Q1": "Enrico Caruso"})
+    assert auth.refresh(catalogue_db, tmp_path) == 2
+    stats = {}
+    assert auth.refresh(catalogue_db, tmp_path, stats) == 0
+    assert (auth.searched, auth.queried) == (["120553686"], ["Q1"])
+    assert stats["unchanged"] == 2
+    catalogue_db.execute("update person set name = 'Breuer' where gnd is not null")
+    assert auth.refresh(catalogue_db, tmp_path) == 1
+    assert auth.searched == ["120553686"]
 
 
 def test_unknown_id_keeps_the_name_and_is_cached(catalogue_db, tmp_path):
     pid = add(catalogue_db, "Gone", gnd="999")
-    calls = []
-
-    def missing(kind, ident):
-        calls.append(ident)
-        return None
-
-    assert refresh_person_names(catalogue_db, tmp_path, fetch=missing, pause=0) == 0
-    assert refresh_person_names(catalogue_db, tmp_path, fetch=missing, pause=0) == 0
+    auth = Authorities()
+    assert auth.refresh(catalogue_db, tmp_path) == 0
+    assert auth.refresh(catalogue_db, tmp_path) == 0
     assert name_of(catalogue_db, pid) == "Gone"
-    assert calls == ["999"]
+    assert auth.fetched == [("gnd", "999")]
 
 
 def test_broken_cache_file_is_a_miss_and_is_rewritten(catalogue_db, tmp_path):
     add(catalogue_db, "Breuer", gnd="120553686")
     (tmp_path / "gnd-120553686.json").write_text('{"na', encoding="utf-8")
-    fake = Fake()
-    assert refresh_person_names(catalogue_db, tmp_path, fetch=fake, pause=0) == 1
-    assert len(fake.calls) == 1
+    auth = Authorities(lobid={"120553686": "Breuer, Franz Josef"})
+    assert auth.refresh(catalogue_db, tmp_path) == 1
+    assert auth.searched == ["120553686"]
     assert not list(tmp_path.glob("*.tmp"))
     assert "Breuer, Franz Josef" in (tmp_path / "gnd-120553686.json").read_text(encoding="utf-8")
 
 
 def test_other_client_error_is_unknown_not_fatal(monkeypatch):
-    import urllib.error
     from catalogue import person_names
 
     def boom(request, timeout):
@@ -79,3 +133,24 @@ def test_other_client_error_is_unknown_not_fatal(monkeypatch):
 
     monkeypatch.setattr("urllib.request.urlopen", boom)
     assert person_names._fetch_json("gnd", "1") is None
+
+
+def test_persistent_server_error_skips_the_id_without_caching(catalogue_db, tmp_path):
+    bad = add(catalogue_db, "Bad", gnd="500")
+    good = add(catalogue_db, "Good", gnd="1")
+    auth = Authorities(lobid={"1": "Fine, Name"}, fail={"500"})
+    assert auth.refresh(catalogue_db, tmp_path) == 1
+    assert name_of(catalogue_db, bad) == "Bad"
+    assert name_of(catalogue_db, good) == "Fine, Name"
+    assert not (tmp_path / "gnd-500.json").exists()
+
+
+def test_no_transaction_is_open_while_asking_the_authorities(catalogue_db, tmp_path):
+    from psycopg.pq import TransactionStatus
+    add(catalogue_db, "Breuer", gnd="120553686")
+    auth = Authorities(lobid={"120553686": "Breuer, Franz Josef"})
+    seen = []
+    search = auth.search
+    auth.search = lambda ids: seen.append(catalogue_db.info.transaction_status) or search(ids)
+    auth.refresh(catalogue_db, tmp_path)
+    assert seen == [TransactionStatus.IDLE]
