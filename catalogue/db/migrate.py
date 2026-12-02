@@ -37,6 +37,10 @@ def apply_migrations(conn) -> list[str]:
     )
     conn.commit()
     done = {r["filename"] for r in conn.execute("select filename from schema_migrations")}
+    # End the transaction the select opened: otherwise each conn.transaction()
+    # below is only a savepoint inside it, and a later rollback (the pipeline
+    # lock rolls back on exit) undoes every migration "applied" here.
+    conn.commit()
     applied = []
     for path in sorted(p for p in MIGRATIONS.iterdir() if NAME.match(p.name)):
         if path.name in done:
