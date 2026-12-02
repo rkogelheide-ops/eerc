@@ -120,3 +120,45 @@ def test_rederive_discogs_only_touches_free_text_records(catalogue_db):
     assert {"Glazer", "Alstone"} <= names
     assert "stale" in names
     assert len(credits(catalogue_db)) > len(original)
+
+
+DNB_MENTIONS = ("select m.id from mention m join source_record r on r.id = m.source_record_id"
+                " join source s on s.id = r.source_id where s.code = 'dnb'")
+
+
+def name_linked_authors(conn):
+    return conn.execute("select count(*) n from mention_person where link_method <> 'authority'"
+                        " and role is null and role_term is null"
+                        " and role_category in ('composer', 'lyricist')").fetchone()["n"]
+
+
+def test_rederive_of_unchanged_credits_writes_nothing(catalogue_db):
+    import_and_link(catalogue_db)
+    before = links(catalogue_db)
+    assert before
+    assert name_linked_authors(catalogue_db) > 0   # author -> composer/lyricist by link_by_name counts as unchanged
+    report = {}
+    rederive_credits(catalogue_db, "dnb", report)
+    assert report["replaced"] == 0
+    assert report["unchanged"] == catalogue_db.execute(
+        f"select count(distinct mention_id) n from mention_person where mention_id in ({DNB_MENTIONS})").fetchone()["n"]
+    assert links(catalogue_db) == before   # nothing to re-resolve: the rows were not touched
+
+
+def test_rederive_replaces_only_changed_mentions(catalogue_db):
+    import_and_link(catalogue_db)
+    linked = catalogue_db.execute("select mention_id from mention_person where person_id is not null"
+                                  f" and mention_id in ({DNB_MENTIONS}) order by 1 limit 1").fetchone()["mention_id"]
+    catalogue_db.execute("update mention_person set source_text = 'stale' where mention_id = %s", (linked,))
+    catalogue_db.commit()
+    before = [r for r in links(catalogue_db) if r["mention_id"] != linked]
+    fresh = catalogue_db.execute(f"select {CREDIT_COLUMNS} from mention_person where mention_id = %s",
+                                 (linked,)).fetchall()
+    report = {}
+    rederive_credits(catalogue_db, "dnb", report)
+    assert report["replaced"] == 1
+    assert [r for r in links(catalogue_db) if r["mention_id"] != linked] == before
+    replaced = catalogue_db.execute(f"select {CREDIT_COLUMNS}, person_id from mention_person where mention_id = %s",
+                                    (linked,)).fetchall()
+    assert all(r["source_text"] != "stale" and r["person_id"] is None for r in replaced)
+    assert len(replaced) == len(fresh)
