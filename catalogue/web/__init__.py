@@ -8,6 +8,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from catalogue import db
 from catalogue.web.language import DEFAULT
+from catalogue.web.names import display_name
 
 IDENTITY_VARS = ("PLATFORM_NAME", "IMPRINT_NAME", "IMPRINT_ADDRESS", "IMPRINT_EMAIL")
 
@@ -88,4 +89,5 @@ def create_app(config: dict | None = None) -> Flask:
 
     app.register_blueprint(views.bp)
     app.jinja_env.globals["alternate_urls"] = views.alternate_urls
+    app.jinja_env.filters["display_name"] = display_name
     return app

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-02 11:57+0000\n"
+"POT-Creation-Date: 2026-12-02 17:43+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -18,101 +18,237 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
-#: catalogue/web/roles.py:100
+#: catalogue/web/roles.py:17
 msgid "Vocal"
 msgstr "Gesang"
 
-#: catalogue/web/roles.py:101
+#: catalogue/web/roles.py:18
 msgid "Instrument"
 msgstr "Instrument"
 
-#: catalogue/web/roles.py:102
+#: catalogue/web/roles.py:19 catalogue/web/roles.py:62
 msgid "Conductor"
 msgstr "Dirigent"
 
-#: catalogue/web/roles.py:103
+#: catalogue/web/roles.py:20
 msgid "Ensemble"
 msgstr "Ensemble"
 
-#: catalogue/web/roles.py:104
+#: catalogue/web/roles.py:21
 msgid "Accompaniment"
 msgstr "Begleitung"
 
-#: catalogue/web/roles.py:105
+#: catalogue/web/roles.py:22
 msgid "Performer"
 msgstr "Mitwirkende"
 
-#: catalogue/web/roles.py:106
+#: catalogue/web/roles.py:23
 msgid "Composition"
 msgstr "Komposition"
 
-#: catalogue/web/roles.py:107
+#: catalogue/web/roles.py:24
 msgid "Lyrics"
 msgstr "Text"
 
-#: catalogue/web/roles.py:108
+#: catalogue/web/roles.py:25 catalogue/web/templates/recording.html:65
+msgid "Composer / text"
+msgstr "Komponist / Text"
+
+#: catalogue/web/roles.py:26
 msgid "Arrangement"
 msgstr "Bearbeitung"
 
-#: catalogue/web/roles.py:109
+#: catalogue/web/roles.py:27
 msgid "Other"
 msgstr "Sonstige"
+
+#: catalogue/web/roles.py:32
+msgid "Soprano"
+msgstr "Sopran"
+
+#: catalogue/web/roles.py:33
+msgid "Mezzo-soprano"
+msgstr "Mezzosopran"
+
+#: catalogue/web/roles.py:34
+msgid "Contralto"
+msgstr "Alt"
+
+#: catalogue/web/roles.py:35
+msgid "Countertenor"
+msgstr "Countertenor"
+
+#: catalogue/web/roles.py:36
+msgid "Tenor"
+msgstr "Tenor"
+
+#: catalogue/web/roles.py:37
+msgid "Baritone"
+msgstr "Bariton"
+
+#: catalogue/web/roles.py:38
+msgid "Bass-baritone"
+msgstr "Bassbariton"
+
+#: catalogue/web/roles.py:39
+msgid "Bass"
+msgstr "Bass"
+
+#: catalogue/web/roles.py:40
+msgid "Voice"
+msgstr "Gesang"
+
+#: catalogue/web/roles.py:41
+msgid "Piano"
+msgstr "Klavier"
+
+#: catalogue/web/roles.py:42
+msgid "Violin"
+msgstr "Violine"
+
+#: catalogue/web/roles.py:43
+msgid "Viola"
+msgstr "Viola"
+
+#: catalogue/web/roles.py:44
+msgid "Cello"
+msgstr "Violoncello"
+
+#: catalogue/web/roles.py:45
+msgid "Double bass"
+msgstr "Kontrabass"
+
+#: catalogue/web/roles.py:46
+msgid "Flute"
+msgstr "Flöte"
+
+#: catalogue/web/roles.py:47
+msgid "Clarinet"
+msgstr "Klarinette"
+
+#: catalogue/web/roles.py:48
+msgid "Oboe"
+msgstr "Oboe"
+
+#: catalogue/web/roles.py:49
+msgid "Trumpet"
+msgstr "Trompete"
+
+#: catalogue/web/roles.py:50
+msgid "Trombone"
+msgstr "Posaune"
+
+#: catalogue/web/roles.py:51
+msgid "Horn"
+msgstr "Horn"
+
+#: catalogue/web/roles.py:52
+msgid "Saxophone"
+msgstr "Saxophon"
+
+#: catalogue/web/roles.py:53
+msgid "Guitar"
+msgstr "Gitarre"
+
+#: catalogue/web/roles.py:54
+msgid "Banjo"
+msgstr "Banjo"
+
+#: catalogue/web/roles.py:55
+msgid "Harp"
+msgstr "Harfe"
+
+#: catalogue/web/roles.py:56
+msgid "Organ"
+msgstr "Orgel"
+
+#: catalogue/web/roles.py:57
+msgid "Accordion"
+msgstr "Akkordeon"
+
+#: catalogue/web/roles.py:58
+msgid "Bandoneon"
+msgstr "Bandoneon"
+
+#: catalogue/web/roles.py:59
+msgid "Percussion"
+msgstr "Schlagwerk"
+
+#: catalogue/web/roles.py:60
+msgid "Drums"
+msgstr "Schlagzeug"
+
+#: catalogue/web/roles.py:61
+msgid "Xylophone"
+msgstr "Xylophon"
+
+#: catalogue/web/roles.py:63
+msgid "Composer"
+msgstr "Komposition"
+
+#: catalogue/web/roles.py:64
+msgid "Lyricist"
+msgstr "Text"
+
+#: catalogue/web/roles.py:65
+msgid "Arranger"
+msgstr "Bearbeitung"
 
 #: catalogue/web/templates/base.html:21 catalogue/web/templates/base.html:23
 #: catalogue/web/templates/search.html:5 catalogue/web/templates/search.html:36
 #: catalogue/web/templates/start.html:11 catalogue/web/templates/start.html:13
-#: catalogue/web/views.py:139
+#: catalogue/web/views.py:142
 msgid "Search"
 msgstr "Suche"
 
 #: catalogue/web/templates/base.html:37
-#: catalogue/web/templates/legal/imprint.html:18 catalogue/web/views.py:157
+#: catalogue/web/templates/legal/imprint.html:18 catalogue/web/views.py:160
 msgid "Sources and licence"
 msgstr "Quellen und Lizenz"
 
 #: catalogue/web/templates/base.html:38
-#: catalogue/web/templates/legal/privacy.html:10 catalogue/web/views.py:162
+#: catalogue/web/templates/legal/privacy.html:10 catalogue/web/views.py:165
 msgid "Imprint"
 msgstr "Impressum"
 
-#: catalogue/web/templates/base.html:39 catalogue/web/views.py:167
+#: catalogue/web/templates/base.html:39 catalogue/web/views.py:170
 msgid "Privacy"
 msgstr "Datenschutz"
 
-#: catalogue/web/templates/base.html:40 catalogue/web/views.py:172
+#: catalogue/web/templates/base.html:40 catalogue/web/views.py:175
 msgid "Accessibility"
 msgstr "Barrierefreiheit"
 
-#: catalogue/web/views.py:211
+#: catalogue/web/views.py:245
 msgid "Title"
 msgstr "Titel"
 
-#: catalogue/web/views.py:213
+#: catalogue/web/views.py:247
 msgid "Catalogue no."
 msgstr "Katalognummer"
 
-#: catalogue/web/templates/macros.html:95 catalogue/web/views.py:215
+#: catalogue/web/templates/macros.html:95 catalogue/web/views.py:249
 msgid "Date"
 msgstr "Datum"
 
-#: catalogue/web/templates/recording.html:53 catalogue/web/views.py:217
+#: catalogue/web/templates/recording.html:53 catalogue/web/views.py:251
 msgid "Performers"
 msgstr "Mitwirkende"
 
-#: catalogue/web/views.py:219
+#: catalogue/web/views.py:253
 msgid "Copy"
 msgstr "Exemplar"
 
 #: catalogue/web/templates/recording.html:21
-#: catalogue/web/templates/recording.html:30 catalogue/web/views.py:272
+#: catalogue/web/templates/recording.html:30 catalogue/web/views.py:307
 msgid "Recording"
 msgstr "Aufnahme"
 
-#: catalogue/web/templates/entry.html:6 catalogue/web/views.py:317
+#: catalogue/web/templates/entry.html:6 catalogue/web/views.py:352
 msgid "Entry withdrawn"
 msgstr "Eintrag zurückgezogen"
 
-#: catalogue/web/views.py:343
+#: catalogue/web/views.py:378
 msgid "Page not found"
 msgstr "Seite nicht gefunden"
 
@@ -266,10 +402,6 @@ msgstr "Auch geschrieben als"
 #: catalogue/web/templates/recording.html:60
 msgid "No performers recorded."
 msgstr "Keine Mitwirkenden verzeichnet."
-
-#: catalogue/web/templates/recording.html:65
-msgid "Composer / text"
-msgstr "Komponist / Text"
 
 #: catalogue/web/templates/recording.html:77
 msgid "Dates"

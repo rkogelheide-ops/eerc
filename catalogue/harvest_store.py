@@ -78,11 +78,16 @@ def _local_files(root: Path) -> dict[str, Path]:
     return {p.relative_to(root).as_posix(): p for p in Path(root).rglob("*") if p.is_file()}
 
 
-def sync_down(client, dest: Path) -> int:
-    """Copy every blob of the container that is missing under dest; return the count."""
+def sync_down(client, dest: Path, prefix: str = "", exclude_prefix: str = "", skip=None) -> int:
+    """Copy every blob (with the name prefix, without the excluded one) missing under dest; return the count.
+
+    skip(name), if given, leaves out further blobs.
+    """
     local = _local_files(dest)
     count = 0
-    for blob in client.list_blobs():
+    for blob in client.list_blobs(name_starts_with=prefix or None):
+        if (exclude_prefix and blob.name.startswith(exclude_prefix)) or (skip and skip(blob.name)):
+            continue
         if blob.name in local:
             continue
         target = Path(dest) / blob.name
@@ -93,14 +98,18 @@ def sync_down(client, dest: Path) -> int:
     return count
 
 
-def sync_up(client, src: Path) -> int:
-    """Upload every file under src that is missing in the container; return the count."""
-    remote = {b.name for b in client.list_blobs()}
+def sync_up(client, src: Path, prefix: str = "", exclude_prefix: str = "", replace=()) -> int:
+    """Upload every file under src (with the name prefix, without the excluded one) missing in the container.
+
+    The names in `replace` (files that change, such as a cache map) are uploaded even if present.
+    """
+    remote = {b.name for b in client.list_blobs(name_starts_with=prefix or None)}
     count = 0
     for name, path in sorted(_local_files(src).items()):
-        if name in remote:
+        if ((name in remote and name not in replace) or not name.startswith(prefix)
+                or (exclude_prefix and name.startswith(exclude_prefix))):
             continue
         with open(path, "rb") as stream:
-            client.upload_blob(name, stream)
+            client.upload_blob(name, stream, overwrite=name in replace)
         count += 1
     return count

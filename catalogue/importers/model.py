@@ -22,6 +22,9 @@ class PersonCredit:
     role: str | None = None
     # "gnd:<id>", "bnf:<8 digits>", "isni:<16 chars, no spaces>", "discogs:<id>"
     authority_hints: list[str] = field(default_factory=list)
+    role_category: str | None = None
+    role_term: str | None = None
+    source_text: str | None = None
 
 
 @dataclass
