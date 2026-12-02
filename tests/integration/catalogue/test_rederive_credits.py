@@ -162,3 +162,16 @@ def test_rederive_replaces_only_changed_mentions(catalogue_db):
                                     (linked,)).fetchall()
     assert all(r["source_text"] != "stale" and r["person_id"] is None for r in replaced)
     assert len(replaced) == len(fresh)
+
+
+def test_run_several_sources_runs_the_post_steps_once(catalogue_db, monkeypatch, capsys):
+    for importer in (slub, dnb, discogs):
+        run_import(catalogue_db, importer, importer.read(FIXTURES), complete=True)
+    calls = []
+    original = link_by_name
+    monkeypatch.setattr("catalogue.rederive_credits.link_by_name",
+                        lambda conn: calls.append("link") or original(conn))
+    run(["dnb", "discogs"])
+    out = capsys.readouterr().out
+    assert "dnb: records re-derived:" in out and "discogs: records re-derived:" in out
+    assert calls == ["link"]

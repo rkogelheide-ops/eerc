@@ -12,9 +12,10 @@ Withdrawn records are skipped. Of Discogs only records holding a credit without 
 hints and with an authoring role are touched (the free text the parser changed for);
 every other DNB record is re-derived.
 
-Usage: python -m catalogue.rederive_credits {dnb,discogs}   (uses CATALOGUE_DATABASE_URL)
-  then creates persons, links credits by authority, backfills roles, links by name and
-  stores the figures again, like an import.
+Usage: python -m catalogue.rederive_credits {dnb,discogs} [...]   (uses CATALOGUE_DATABASE_URL)
+  re-derives each named source, then creates persons, links credits by authority, backfills
+  roles, links by name and stores the figures again, like an import; these steps run once
+  for all named sources.
 """
 
 import argparse
@@ -106,26 +107,35 @@ def rederive_credits(conn, source_code: str, report: dict | None = None) -> int:
     return processed
 
 
-def run(source: str) -> None:
-    """Re-derive, then resolve persons, link by name and store the figures. Holds the pipeline lock."""
+def run(sources: str | list[str]) -> None:
+    """Re-derive each source, then resolve persons, link by name and store the figures once.
+    Holds the pipeline lock."""
+    if isinstance(sources, str):
+        sources = [sources]
     started = time.monotonic()
-    report: dict = {}
     with connect() as conn, pipeline_lock(conn):
-        print("records re-derived:", rederive_credits(conn, source, report), "unmatched mentions:", report["unmatched"],
-              "unchanged:", report["unchanged"], "replaced:", report["replaced"])
-        print(f"  ({time.monotonic() - started:.0f} s)")
-        print("persons created:", create_persons_from_hints(conn), "credits linked:", resolve_credits(conn))
-        print("roles backfilled:", backfill_roles(conn))
-        name_started = time.monotonic()
-        print("linked by name:", link_by_name(conn), f"in {time.monotonic() - name_started:.0f} s")
+        for source in dict.fromkeys(sources):
+            source_started, report = time.monotonic(), {}
+            print(f"{source}: records re-derived:", rederive_credits(conn, source, report),
+                  "unmatched mentions:", report["unmatched"], "unchanged:", report["unchanged"],
+                  "replaced:", report["replaced"], f"({time.monotonic() - source_started:.0f} s)")
+        step = time.monotonic()
+        print("persons created:", create_persons_from_hints(conn), "credits linked:", resolve_credits(conn),
+              f"({time.monotonic() - step:.0f} s)")
+        step = time.monotonic()
+        print("roles backfilled:", backfill_roles(conn), f"({time.monotonic() - step:.0f} s)")
+        step = time.monotonic()
+        print("linked by name:", link_by_name(conn), f"({time.monotonic() - step:.0f} s)")
+        step = time.monotonic()
         refresh_figures(conn)
+        print(f"figures stored ({time.monotonic() - step:.0f} s)")
     print(f"done in {time.monotonic() - started:.0f} s")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m catalogue.rederive_credits")
-    parser.add_argument("source", choices=sorted(IMPORTERS))
-    run(parser.parse_args().source)
+    parser.add_argument("sources", nargs="+", choices=sorted(IMPORTERS))
+    run(parser.parse_args().sources)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@
     python -m catalogue.jobs wikidata
     python -m catalogue.jobs person-names
     python -m catalogue.jobs renormalize
-    python -m catalogue.jobs rederive-credits <dnb|discogs>
+    python -m catalogue.jobs rederive-credits <dnb|discogs> [...]
 
 `import` downloads the named harvest folder from Blob Storage into a temporary
 folder first and imports only when every file arrived. All commands that write
@@ -93,7 +93,7 @@ def _renormalize(_args) -> None:
 def _rederive_credits(args) -> None:
     from catalogue import rederive_credits
 
-    rederive_credits.run(args.source)
+    rederive_credits.run(args.sources)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -110,7 +110,7 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("person-names").set_defaults(func=_person_names)
     commands.add_parser("renormalize").set_defaults(func=_renormalize)
     rederive = commands.add_parser("rederive-credits")
-    rederive.add_argument("source", choices=["dnb", "discogs"])
+    rederive.add_argument("sources", nargs="+", choices=["dnb", "discogs"])
     rederive.set_defaults(func=_rederive_credits)
     return parser
 
