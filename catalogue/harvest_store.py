@@ -106,7 +106,8 @@ def sync_up(client, src: Path, prefix: str = "", exclude_prefix: str = "", repla
     remote = {b.name for b in client.list_blobs(name_starts_with=prefix or None)}
     count = 0
     for name, path in sorted(_local_files(src).items()):
-        if (name in remote and name not in replace) or not name.startswith(prefix)                 or (exclude_prefix and name.startswith(exclude_prefix)):
+        if ((name in remote and name not in replace) or not name.startswith(prefix)
+                or (exclude_prefix and name.startswith(exclude_prefix))):
             continue
         with open(path, "rb") as stream:
             client.upload_blob(name, stream, overwrite=name in replace)

@@ -342,9 +342,12 @@ def _decide(row: dict, present: dict[int, set[str]], index: _Index) -> tuple[int
 # ------------------------------------------------------------------ run
 
 # role_category as derived: `author` where a name link had set composer/lyricist.
+# This relies on author credits (DNB 245 $c without a role word) having role and
+# role_term null: a credit with a role word keeps its derived composer/lyricist.
 _AUTHORED = ("case when mp.link_method in ('recording_context', 'unique_name') and mp.role is null"
              " and mp.role_term is null and mp.role_category in ('composer', 'lyricist') then 'author'"
              " else mp.role_category end")
+
 
 def _present(conn, recording_ids: list[int]) -> dict[int, dict[int, set[str]]]:
     """Persons linked by authority per recording, with their categories there."""
