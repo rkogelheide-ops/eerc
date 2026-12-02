@@ -5,8 +5,9 @@ from the data are withdrawn. Without it the run is partial and withdraws nothing
 
 After the import, persons are created from new authority IDs and credits are
 linked to them: re-derived records lose their person links, so this step is part
-of every import. Credits without IDs on the recordings the run touched are then
-linked by name (catalogue.name_linking). Finally the public figures are stored again.
+of every import. Credits without IDs on the recordings and source records the run
+touched are then linked by name (catalogue.name_linking); the source records cover
+mentions without a recording. Finally the public figures are stored again.
 """
 
 import argparse
@@ -32,7 +33,7 @@ def run(source: str, data_dir: Path, complete: bool) -> RunStats:
         stats = run_import(conn, importer, importer.read(data_dir), complete=complete)
         print(stats)
         print("persons created:", create_persons_from_hints(conn), "credits linked:", resolve_credits(conn))
-        print("linked by name:", link_by_name(conn, stats.recordings))
+        print("linked by name:", link_by_name(conn, stats.recordings, stats.source_records))
         refresh_figures(conn)
     return stats
 

@@ -16,8 +16,8 @@ it by authority. Name links are never sticky: each run re-evaluates the ones in
 scope and removes a link that has become ambiguous. Only rows whose link changes
 are written, so a run over an unchanged catalogue writes nothing.
 
-Usage: link_by_name(conn) for the whole catalogue, link_by_name(conn, recording_ids)
-after an import. Runs in the caller's transaction and commits at the end.
+Usage: link_by_name(conn) for the whole catalogue, link_by_name(conn, recording_ids,
+source_record_ids) after an import. Runs in the caller's transaction and commits at the end.
 """
 
 import re
@@ -359,21 +359,25 @@ def _present(conn, recording_ids: list[int]) -> dict[int, dict[int, set[str]]]:
     return out
 
 
-def link_by_name(conn, recording_ids: set[int] | None = None) -> dict[str, int]:
-    """Re-evaluate name links of the credits on these recordings (None: all credits).
+def link_by_name(conn, recording_ids: set[int] | None = None,
+                 source_record_ids: set[int] | None = None) -> dict[str, int]:
+    """Re-evaluate name links of the credits on these recordings or source records
+    (both None: all credits). The source records reach mentions without a recording.
 
     Returns the number of name links per method held after the run (new or kept),
     "changed": credits written with a new or different link, and "cleared": credits
     that had a name link before and have none now.
     """
-    if recording_ids is None:
+    if recording_ids is None and source_record_ids is None:
         scope = ""
     else:
-        conn.execute("create temp table _nl_scope (recording_id bigint primary key) on commit drop")
-        with conn.cursor().copy("copy _nl_scope (recording_id) from stdin") as copy:
-            for rid in recording_ids:
-                copy.write_row((rid,))
-        scope = " and m.recording_id in (select recording_id from _nl_scope)"
+        for table, ids in (("_nl_scope", recording_ids), ("_nl_scope_record", source_record_ids)):
+            conn.execute(f"create temp table {table} (id bigint primary key) on commit drop")
+            with conn.cursor().copy(f"copy {table} (id) from stdin") as copy:
+                for one in ids or ():
+                    copy.write_row((one,))
+        scope = (" and (m.recording_id in (select id from _nl_scope)"
+                 " or m.source_record_id in (select id from _nl_scope_record))")
 
     # 1. Credits to consider: unlinked ones and those linked by name, ordered by recording so
     #    the context is fetched per chunk. A name link sets composer/lyricist on an `author`

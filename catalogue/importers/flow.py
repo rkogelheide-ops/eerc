@@ -30,6 +30,9 @@ class RunStats:
     n_unchanged: int = 0
     n_withdrawn: int = 0
     recordings: set[int] = field(default_factory=set)   # every recording relinked by the run
+    # Every source record whose mentions the run derived again (new or changed), also
+    # mentions without a recording: their credits were re-created without links.
+    source_records: set[int] = field(default_factory=set)
 
 
 @dataclass
@@ -302,6 +305,7 @@ def _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats) 
                 cur.nextset()
         stats.n_new += len(new)
 
+    stats.source_records.update(rid for rid, _ in to_derive)
     pending: list[_Pending] = []
     for rid, rec in to_derive:
         pending += derive_pending(importer, rid, rec.external_id, rec.payload)
