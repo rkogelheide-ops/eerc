@@ -9,4 +9,12 @@
   <p>{% call(address) operator_value(config.IMPRINT_ADDRESS) %}{% for line in address.splitlines() %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}{% endcall %}</p>
   <p>{{ _("Email") }}: {% call(email) operator_value(config.IMPRINT_EMAIL) %}<a href="mailto:{{ email }}">{{ email }}</a>{% endcall %}</p>
 </address>
+
+<h2>{{ _("About this site") }}</h2>
+<p>{{ _("%(platform)s is a private, non-commercial project. It sells nothing and shows no advertising.", platform=config.PLATFORM_NAME) }}</p>
+
+<h2>{{ _("Content") }}</h2>
+<p>{{ _("The catalogue shows what libraries and discographies record about early recordings. The operator checks the links between sources but cannot check every statement of every source.") }}
+  <a href="{{ url_for('views.sources') }}">{{ _("Sources and licence") }}</a></p>
+<p>{{ _("Links to digitised copies and source records lead to other institutions' sites. They are responsible for their content.") }}</p>
 {% endblock %}
