@@ -54,7 +54,7 @@
   {% if performers %}
   <ul class="credits">
     {% for e in performers %}
-    <li><span class="main">{{ person_name(e.name, e.person_id) }}</span> <span class="fact__source">{{ e.roles | join(", ") }} · {{ e.sources | join(", ") }}</span> {{ authority_links(e.person_id) }}</li>
+    <li><span class="main">{{ person_name(e.name, e.person_id) }}</span> <span class="fact__source"><span{% if e.raw %} title="{{ e.raw | join(' · ') }}"{% endif %}>{{ e.labels | join(", ") }}</span> · {{ e.sources | join(", ") }}</span> {{ authority_links(e.person_id) }}</li>
     {% endfor %}
   </ul>
   {% else %}<p class="who">{{ _("No performers recorded.") }}</p>{% endif %}
@@ -65,7 +65,7 @@
   <h2 id="h-composer">{{ _("Composer / text") }}</h2>
   <ul class="credits">
     {% for e in composers %}
-    <li><span class="main">{{ person_name(e.name, e.person_id) }}</span> <span class="fact__source">{{ e.roles | join(", ") }} · {{ e.sources | join(", ") }}</span> {{ authority_links(e.person_id) }}</li>
+    <li><span class="main">{{ person_name(e.name, e.person_id) }}</span> <span class="fact__source"><span{% if e.raw %} title="{{ e.raw | join(' · ') }}"{% endif %}>{{ e.labels | join(", ") }}</span> · {{ e.sources | join(", ") }}</span> {{ authority_links(e.person_id) }}</li>
     {% endfor %}
   </ul>
 </section>

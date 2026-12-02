@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 
-from catalogue.roles import PERFORMING, role_category
+from catalogue.roles import PERFORMING, role_category, role_term
 
 # Public statements only: the source is cleared for publication and the record
 # is still delivered. Aliases: m mention, r source_record, s source.
@@ -43,13 +43,19 @@ def page_number(value: str | None) -> int:
 
 
 def credits_by_mention(conn, mention_ids) -> dict[int, list]:
-    """Credit rows (name_as_credited, role, person_id, person_name) per mention, in source order."""
+    """Credit rows per mention, in source order: name_as_credited, role, role_category,
+    role_term, source_text, person_id, person_name. Rows not normalised yet (null
+    role_category) get category and term from the raw role."""
     credits = defaultdict(list)
     if mention_ids:
         for c in conn.execute(
-                "select mp.mention_id, mp.name_as_credited, mp.role, mp.person_id, p.name person_name"
+                "select mp.mention_id, mp.name_as_credited, mp.role, mp.role_category, mp.role_term,"
+                " mp.source_text, mp.person_id, p.name person_name"
                 " from mention_person mp left join person p on p.id = mp.person_id"
                 " where mp.mention_id = any(%s) order by mp.mention_id, mp.position", (list(mention_ids),)):
+            if c["role_category"] is None:
+                c["role_category"] = role_category(c["role"])
+                c["role_term"] = role_term(c["role"])
             credits[c["mention_id"]].append(c)
     return credits
 
@@ -59,6 +65,6 @@ def performer_names(credit_rows) -> tuple[str, ...]:
     names = []
     for c in credit_rows:
         name = c["person_name"] or c["name_as_credited"]
-        if role_category(c["role"]) in PERFORMING and name not in names:
+        if c["role_category"] in PERFORMING and name not in names:
             names.append(name)
     return tuple(names)

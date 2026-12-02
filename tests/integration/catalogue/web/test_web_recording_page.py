@@ -157,3 +157,66 @@ def test_matrix_key_and_json_ld_url(web, catalogue_db):
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
     assert "lindstrom|BE|7123|" in html
     assert re.search(r'"url": "http://localhost/recording/%d"' % rid, html)
+
+
+def _lists(html: str) -> dict[str, str]:
+    """The credit lists of the page by section id (performers, composer)."""
+    return {"performers": html.split('id="h-performers"')[1].split("</section>")[0],
+            "composer": html.split('id="h-composer"')[1].split("</section>")[0] if 'id="h-composer"' in html else ""}
+
+
+def test_recording_person_once_with_term(web, catalogue_db):
+    gigli = add_person(catalogue_db, "Gigli, Beniamino")
+    rid, _ = add_statement(catalogue_db, source="slub", external_id="s", credits=(
+        ("Gigli, Beniamino", "Interpret, Tenor", gigli, "vocal", "tenor"),))
+    add_statement(catalogue_db, source="bnf", external_id="b", credits=(
+        ("Gigli, Beniamino", "721", gigli, "vocal", None),))
+    add_statement(catalogue_db, source="dnb", external_id="d", credits=(
+        ("Beniamino Gigli", None, gigli, "vocal", "tenor", "Beniamino Gigli, tenor"),))
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    section = _lists(html)["performers"]
+    assert section.count('class="main"') == 1
+    assert ">Tenor</span> · slub, bnf, dnb" in section
+
+
+def test_conflicting_terms_both_shown(web, catalogue_db):
+    pid = add_person(catalogue_db, "Singer, A")
+    rid, _ = add_statement(catalogue_db, source="slub", external_id="s", credits=(
+        ("Singer, A", "Tenor", pid, "vocal", "tenor"),))
+    add_statement(catalogue_db, source="dnb", external_id="d", credits=(
+        ("A. Singer", None, pid, "vocal", "baritone"),))
+    section = _lists(web.get(f"/en/recording/{rid}").get_data(as_text=True))["performers"]
+    assert ">Tenor, Baritone</span>" in section
+
+
+def test_author_in_composer_section(web, catalogue_db):
+    pid = add_person(catalogue_db, "Glazer, Tibor")
+    rid, _ = add_statement(catalogue_db, source="discogs", external_id="g", credits=(
+        ("Glazer", "Written By", pid, "author", None),))
+    lists = _lists(web.get(f"/en/recording/{rid}").get_data(as_text=True))
+    assert "Glazer" in lists["composer"]
+    assert "Glazer" not in lists["performers"]
+
+
+def test_raw_roles_in_title_attribute(web, catalogue_db):
+    pid = add_person(catalogue_db, "Gigli, Beniamino")
+    rid, _ = add_statement(catalogue_db, source="dnb", external_id="d", credits=(
+        ("Beniamino Gigli", "Interpret, Tenor", pid, "vocal", "tenor", "Beniamino Gigli, tenor. Maria Caniglia, soprano"),))
+    section = _lists(web.get(f"/en/recording/{rid}").get_data(as_text=True))["performers"]
+    assert 'title="Interpret, Tenor · Beniamino Gigli, tenor. Maria Caniglia, soprano"' in section
+
+
+def test_unlinked_names_merge_on_name_key_and_generic_label_is_dropped(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, source="dnb", external_id="d", credits=(
+        ("Gigli, Beniamino", "Interpret", None, "vocal", None),
+        ("Beniamino Gigli", None, None, "vocal", "tenor"),
+        ("Orchestra X", None, None, "performer", None)))
+    section = _lists(web.get(f"/en/recording/{rid}").get_data(as_text=True))["performers"]
+    assert section.count("Beniamino") == 1 and ">Tenor</span>" in section and "Vocal" not in section
+    assert ">Performer</span>" in section
+
+
+def test_not_yet_normalised_credits_fall_back_to_the_raw_role(web, catalogue_db):
+    pid = add_person(catalogue_db, "Gigli, Beniamino")
+    rid, _ = add_statement(catalogue_db, external_id="d", credits=(("Gigli", "Interpret, Tenor", pid),))
+    assert ">Tenor</span>" in web.get(f"/en/recording/{rid}").get_data(as_text=True)

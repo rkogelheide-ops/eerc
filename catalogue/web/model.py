@@ -14,6 +14,8 @@ class Credit:
     category: str                # see catalogue.roles
     person_id: int | None
     person_name: str | None
+    role_term: str | None = None     # specific role, from catalogue.roles.TERMS
+    source_text: str | None = None   # the source line the credit was parsed from
 
 
 @dataclass(frozen=True)

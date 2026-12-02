@@ -5,7 +5,6 @@ from collections import defaultdict
 from catalogue.matrix import normalize_matrix
 from catalogue.web.model import CopyInfo, Credit, RecordingPage, RecordingRef, Statement
 from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention, resolve_id
-from catalogue.roles import role_category
 
 # Anchor rule of catalogue.linking.choose_anchor: hand-confirmed first, then
 # holding sources, then the lowest source record id.
@@ -26,8 +25,9 @@ def load_statements(conn, where_sql: str, params: tuple) -> list[Statement]:
     ids = [row["id"] for row in rows]
 
     credits = {mention_id: [Credit(
-        name=c["name_as_credited"], role_raw=c["role"], category=role_category(c["role"]),
-        person_id=c["person_id"], person_name=c["person_name"]) for c in rows]
+        name=c["name_as_credited"], role_raw=c["role"], category=c["role_category"],
+        person_id=c["person_id"], person_name=c["person_name"], role_term=c["role_term"],
+        source_text=c["source_text"]) for c in rows]
         for mention_id, rows in credits_by_mention(conn, ids).items()}
 
     copies = defaultdict(list)
