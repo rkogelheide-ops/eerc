@@ -12,8 +12,9 @@ to persons the catalogue already knows, never to new ones:
    GND or Wikidata ID; authors without one still compete (owner's decision V2).
 
 A person's name variants are `person.name` plus every `name_as_credited` linked to
-it by authority. Name links are never sticky: each run clears and re-evaluates the
-ones in scope, so a link that has become ambiguous is removed.
+it by authority. Name links are never sticky: each run re-evaluates the ones in
+scope and removes a link that has become ambiguous. Only rows whose link changes
+are written, so a run over an unchanged catalogue writes nothing.
 
 Usage: link_by_name(conn) for the whole catalogue, link_by_name(conn, recording_ids)
 after an import. Runs in the caller's transaction and commits at the end.
@@ -340,6 +341,11 @@ def _decide(row: dict, present: dict[int, set[str]], index: _Index) -> tuple[int
 
 # ------------------------------------------------------------------ run
 
+# role_category as derived: `author` where a name link had set composer/lyricist.
+_AUTHORED = ("case when mp.link_method in ('recording_context', 'unique_name') and mp.role is null"
+             " and mp.role_term is null and mp.role_category in ('composer', 'lyricist') then 'author'"
+             " else mp.role_category end")
+
 def _present(conn, recording_ids: list[int]) -> dict[int, dict[int, set[str]]]:
     """Persons linked by authority per recording, with their categories there."""
     out: dict[int, dict[int, set[str]]] = defaultdict(dict)
@@ -356,8 +362,9 @@ def _present(conn, recording_ids: list[int]) -> dict[int, dict[int, set[str]]]:
 def link_by_name(conn, recording_ids: set[int] | None = None) -> dict[str, int]:
     """Re-evaluate name links of the credits on these recordings (None: all credits).
 
-    Returns the number of links per method and "cleared": credits that had a name
-    link before and have none now.
+    Returns the number of name links per method held after the run (new or kept),
+    "changed": credits written with a new or different link, and "cleared": credits
+    that had a name link before and have none now.
     """
     if recording_ids is None:
         scope = ""
@@ -368,28 +375,22 @@ def link_by_name(conn, recording_ids: set[int] | None = None) -> dict[str, int]:
                 copy.write_row((rid,))
         scope = " and m.recording_id in (select recording_id from _nl_scope)"
 
-    # 1. Clear name links in scope; restore `author` where the link had set composer/lyricist
-    #    (author credits come from DNB 245 $c without a role word, so role and term are null).
-    conn.execute("create temp table _nl_old on commit drop as"
-                 " select mp.mention_id, mp.position from mention_person mp join mention m on m.id = mp.mention_id"
-                 f" where mp.link_method = any(%s){scope}", (list(NAME_METHODS),))
-    conn.execute("update mention_person mp set person_id = null, link_method = null,"
-                 " role_category = case when mp.role is null and mp.role_term is null"
-                 "   and mp.role_category in ('composer', 'lyricist') then 'author' else mp.role_category end"
-                 " from _nl_old o where mp.mention_id = o.mention_id and mp.position = o.position")
-
-    # 2. Credits to consider, ordered by recording so the context is fetched per chunk.
+    # 1. Credits to consider: unlinked ones and those linked by name, ordered by recording so
+    #    the context is fetched per chunk. A name link sets composer/lyricist on an `author`
+    #    credit (DNB 245 $c without a role word, so role and term are null); decide on `author`.
     conn.execute(
         "create temp table _nl_credit on commit drop as"
         " select row_number() over (order by m.recording_id, mp.mention_id, mp.position) n,"
-        "   mp.mention_id, mp.position, mp.name_as_credited name, mp.role_category category, m.recording_id,"
-        "   coalesce(m.link_status = any(%s), false) own_ok"
+        "   mp.mention_id, mp.position, mp.name_as_credited name, m.recording_id,"
+        f"   {_AUTHORED} category,"
+        "   coalesce(m.link_status = any(%(context)s), false) own_ok"
         " from mention_person mp join mention m on m.id = mp.mention_id"
-        " where mp.person_id is null and cardinality(mp.authority_hints) = 0"
-        f"   and mp.role_category is distinct from 'ensemble'{scope}", (list(CONTEXT_STATUSES),))
+        " where (mp.person_id is null or mp.link_method = any(%(methods)s)) and cardinality(mp.authority_hints) = 0"
+        f"   and {_AUTHORED} is distinct from 'ensemble'{scope}",
+        {"context": list(CONTEXT_STATUSES), "methods": list(NAME_METHODS)})
     conn.execute("alter table _nl_credit add primary key (n)")
     conn.execute("create temp table _nl_link (mention_id bigint, position smallint, person_id bigint,"
-                 " link_method text, role_category text) on commit drop")
+                 " link_method text, role_category text, primary key (mention_id, position)) on commit drop")
 
     index = _load_index(conn)
     total = conn.execute("select count(*) n from _nl_credit").fetchone()["n"]
@@ -406,14 +407,22 @@ def link_by_name(conn, recording_ids: set[int] | None = None) -> dict[str, int]:
             for link in links:
                 copy.write_row(link)
 
-    conn.execute("update mention_person mp set person_id = l.person_id, link_method = l.link_method,"
-                 " role_category = l.role_category from _nl_link l"
-                 " where mp.mention_id = l.mention_id and mp.position = l.position")
+    # 2. Write the links that are new or differ, 3. clear name links in scope that no longer hold.
+    changed = conn.execute(
+        "update mention_person mp set person_id = l.person_id, link_method = l.link_method,"
+        " role_category = l.role_category from _nl_link l"
+        " where mp.mention_id = l.mention_id and mp.position = l.position"
+        " and (mp.person_id, mp.link_method, mp.role_category)"
+        "   is distinct from (l.person_id, l.link_method, l.role_category)").rowcount
+    cleared = conn.execute(
+        f"update mention_person mp set person_id = null, link_method = null, role_category = {_AUTHORED}"
+        " from mention m where m.id = mp.mention_id and mp.link_method = any(%s)"
+        " and not exists (select 1 from _nl_link l where l.mention_id = mp.mention_id and l.position = mp.position)"
+        f"{scope}", (list(NAME_METHODS),)).rowcount
     counts = {m: 0 for m in NAME_METHODS}
     for r in conn.execute("select link_method, count(*) n from _nl_link group by 1"):
         counts[r["link_method"]] = r["n"]
-    counts["cleared"] = conn.execute(
-        "select count(*) n from _nl_old o join mention_person mp using (mention_id, position)"
-        " where mp.person_id is null").fetchone()["n"]
+    counts["changed"] = changed
+    counts["cleared"] = cleared
     conn.commit()
     return counts

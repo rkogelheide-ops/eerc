@@ -104,7 +104,7 @@ def test_recording_3094_shape(world):
     assert world.link(c_benjamino) == (gigli, "recording_context", "performer")
     assert world.link(c_caniglia) == (caniglia, "recording_context", "vocal")
     assert world.link(c_goehr) == (goehr, "recording_context", "conductor")
-    assert counts == {"recording_context": 5, "unique_name": 2, "cleared": 0}
+    assert counts == {"recording_context": 5, "unique_name": 2, "changed": 7, "cleared": 0}
 
 
 def test_contradicting_initial_unlinked(world):
@@ -224,12 +224,14 @@ def test_link_cleared_when_ambiguous(world):
     rec = world.recording()
     world.credit(world.mention(rec, source="discogs"), "Giacomo Puccini", "composer", puccini)
     credit = world.credit(world.mention(rec), "Puccini", "author")
-    assert link_by_name(world.conn, {rec}) == {"recording_context": 1, "unique_name": 0, "cleared": 0}
+    assert link_by_name(world.conn, {rec}) == {"recording_context": 1, "unique_name": 0, "changed": 1,
+                                             "cleared": 0}
     assert world.link(credit) == (puccini, "recording_context", "composer")
 
     world.credit(world.mention(rec, source="discogs"), "Domenico Puccini", "composer",
                  world.person("Puccini, Domenico", gnd="2"))
-    assert link_by_name(world.conn, {rec}) == {"recording_context": 0, "unique_name": 0, "cleared": 1}
+    assert link_by_name(world.conn, {rec}) == {"recording_context": 0, "unique_name": 0, "changed": 0,
+                                             "cleared": 1}
     assert world.link(credit) == (None, None, "author")
 
 
@@ -347,3 +349,32 @@ def test_weak_performing_credit_needs_more_than_an_ensemble_role(world):
     world.elsewhere(huber, "Hans Huber", "conductor")
     link_by_name(world.conn)
     assert world.link(credit) == (huber, "unique_name", "conductor")
+
+
+def test_second_run_writes_nothing(world):
+    puccini = world.person("Puccini, Giacomo", gnd="118596942")
+    goehr = world.person("Goehr, Walter", gnd="11670313X")
+    world.elsewhere(goehr, "Walter Goehr", "conductor")
+    rec = world.recording()
+    world.credit(world.mention(rec, source="discogs"), "Giacomo Puccini", "composer", puccini)
+    dnb = world.mention(rec)
+    world.credit(dnb, "Puccini", "author")
+    world.credit(dnb, "Walter Goehr", "conductor")
+    world.credit(dnb, "Nobody Known", "vocal")
+    assert link_by_name(world.conn) == {"recording_context": 1, "unique_name": 1, "changed": 2, "cleared": 0}
+    versions = world.conn.execute("select mention_id, position, xmin::text from mention_person order by 1, 2").fetchall()
+    # The links still hold: counted, but no row is written again.
+    assert link_by_name(world.conn) == {"recording_context": 1, "unique_name": 1, "changed": 0, "cleared": 0}
+    assert world.conn.execute("select mention_id, position, xmin::text from mention_person"
+                              " order by 1, 2").fetchall() == versions
+
+
+def test_changed_link_is_rewritten(world):
+    goehr = world.person("Goehr, Walter", gnd="11670313X")
+    world.elsewhere(goehr, "Walter Goehr", "conductor")
+    credit = world.credit(world.mention(None), "Walter Goehr", "conductor")
+    link_by_name(world.conn)
+    world.conn.execute("update mention_person set person_id = %s, link_method = 'recording_context'"
+                       " where (mention_id, position) = (%s, %s)", (world.person("Goehr, Other"), *credit))
+    assert link_by_name(world.conn)["changed"] == 1
+    assert world.link(credit) == (goehr, "unique_name", "conductor")
