@@ -277,3 +277,77 @@ Measured in one connection, indexes dropped inside a rolled-back transaction
 two indexes take 52 MB and 27 MB. The start and sources pages read the
 `public_figures` snapshot (migration 005), so the figure indexes requested in
 `docs/catalogue-frontend-perf.md` are no longer needed.
+
+## Person normalisation on the full import
+
+Dress rehearsal on the local full import, 2026-12-02, branch
+`feature/eerc-person-normalization`: backup of `person`, `person_redirect` and
+`mention_person` (69 MB), migration 007, `person_names`, `rederive_credits dnb`, then
+`rederive_credits discogs`. Docker Desktop on Windows, PostgreSQL defaults.
+
+### Runtimes
+
+| Step | Runtime |
+|---|---:|
+| migration 007 (add columns, set `link_method` on the linked credits) | about 2.5 min |
+| `person_names` (17 names from DNB records, 17,078 from lobid, 8,473 from Wikidata, 718 without a name; 15,233 names changed) | 851 s |
+| `rederive_credits dnb`, re-deriving 327,766 records (0 unmatched mentions) | 2,720 s |
+| after it: create persons 50 s, link by authority 10 s, backfill roles 480 s, `link_by_name(None)` 316 s, figures 5 s | about 14 min |
+| `rederive_credits discogs`, 14,860 records, 108,620 credits linked by authority | 203 s for re-deriving, 582 s in total |
+| `link_by_name(None)` inside the Discogs run | 280 s |
+
+The DNB run is the long one (45 minutes of re-deriving); plan about 1 hour for it on
+staging, more with 2 vCPU. `link_by_name(None)` takes 5 minutes locally. The first
+version of `backfill_roles` updated the table once per distinct role (16,825 roles, about
+1 s each, projected 4-5 hours, stopped after 18 minutes); it now fills a temporary role
+table and updates in two statements (480 s, 3,044,262 rows, almost all of them
+non-DNB credits that had no role category yet). `catalogue.check_credit_sample` takes
+a few seconds.
+
+### Credits and links (DNB)
+
+Before: 810,511 credits, all unlinked, none with a role category.
+After: 1,028,030 credits (the free text is now split into more credits, one per
+role), of which:
+
+| `link_method` | Credits | Share |
+|---|---:|---:|
+| `recording_context` | 109,731 | 10.7 % |
+| `unique_name` | 321,921 | 31.3 % |
+| `authority` | 0 | 0 % |
+| unlinked | 596,378 | 58.0 % |
+
+DNB's free text carries no authority IDs, so no credit links by authority; links come
+from the recording context (the same name is already credited on the recording by
+another source) and from a unique name.
+
+- Kept-whole unreadable credits (category `performer`, no term, no person, a name
+  containing `,` or `:` or more than 4 tokens): 43,033 credits, 4.2 % of all DNB credits.
+- Recordings whose public mentions all come from DNB ("DNB-only", mentions with
+  link status `confirmed` or `candidate`): 223,550; 139,014 of them (62.2 %) now have at
+  least one linked person, before none. 217,957 (97.5 %) have at least one credit row.
+- Persons renamed by the names run: 15,233 (for example person 19574 now reads
+  "Breuer, Franz Josef").
+
+### Sample check
+
+`python -m catalogue.check_credit_sample tests/fixtures/catalogue/dnb_credit_sample.jsonl`
+compared 394 credit rows: 0 wrong links, 10 missed links, 3 sample credits without a
+row (the parser reads those lines differently from the labelled form). The missed
+links are four surname-only credits in "Heyman, Sour, Eyton, Green", two in "Kennedy,
+Turner", "Guy Mitchell" in a line with "chorus and orchestra under the direction of",
+"Eduard Mörike" ("mit großem Opernorchester"), "Weißmann" (after "Dr.") and
+"Richard Wagner" (245 $c); they were not investigated one by one. The result is the same after the Discogs run.
+
+### Known limits
+
+- The parser reads about 5-9 % of the 500a lines on unseen data wrongly or only
+  as pseudo credits (garbled lines, lines without names); the held-out lines are in
+  `dnb_credit_heldout.txt`.
+- Contractions such as "Frz." (Franz) are not expanded; such credits link only if the
+  recording context or a unique surname decides.
+- Shared surnames stay unlinked unless the recording context decides (precision over
+  recall).
+- Discogs duplicates remain: one artist can have several Discogs IDs, so the same
+  person can appear twice on a page when two sources name them differently (recording
+  3094: "Giacomo Puccini" as performer from Discogs and as composer).
