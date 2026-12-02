@@ -96,6 +96,10 @@ def test_split_authors():
     assert split_authors("Seidler-Winkler") == ["Seidler-Winkler"]
     assert split_authors("Jean-Pierre Rampal & A. Seidler-Winkler") == ["Jean-Pierre Rampal", "A. Seidler-Winkler"]
     assert split_authors("Akst, Lewis and Young u. Mills") == ["Akst", "Lewis", "Young", "Mills"]
+    assert split_authors("Johann Strauss, Jr.") == ["Johann Strauss, Jr."]
+    assert split_authors("Lehár, Franz") == ["Lehár, Franz"]
+    assert split_authors("Grolimund, Robert Braun") == ["Grolimund", "Robert Braun"]
+    assert split_authors("Richard Rodgers, Oscar Hammerstein II") == ["Richard Rodgers", "Oscar Hammerstein II"]
 
 
 def test_trailing_role_does_not_contradict_own_role():
