@@ -85,9 +85,11 @@ def run(source: str) -> None:
     report: dict = {}
     with connect() as conn, pipeline_lock(conn):
         print("records re-derived:", rederive_credits(conn, source, report), "unmatched mentions:", report["unmatched"])
+        print(f"  ({time.monotonic() - started:.0f} s)")
         print("persons created:", create_persons_from_hints(conn), "credits linked:", resolve_credits(conn))
         print("roles backfilled:", backfill_roles(conn))
-        print("linked by name:", link_by_name(conn))
+        name_started = time.monotonic()
+        print("linked by name:", link_by_name(conn), f"in {time.monotonic() - name_started:.0f} s")
         refresh_figures(conn)
     print(f"done in {time.monotonic() - started:.0f} s")
 

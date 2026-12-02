@@ -1,6 +1,6 @@
 # EERC: normalising credits into persons and roles
 
-Status: design approved by the owner on 2026-12-01, not implemented. Branch:
+Status: design approved by the owner on 2026-12-01, implemented on the branch, local dress rehearsal done (2026-12-02). Branch:
 `feature/eerc-person-normalization` (from `main` at 173c2d5; PR #18 is still open
 and also touches `messages.po`, see "Constraints").
 

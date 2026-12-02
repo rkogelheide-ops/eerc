@@ -99,12 +99,21 @@ def backfill_roles(conn) -> int:
     roles = [r["role"] for r in conn.execute(
         "select distinct role from mention_person where role_category is null")]
     total = 0
-    for raw in roles:
-        cur = conn.execute(
+    # One pass over the table: a table scan per distinct role takes hours on the full import.
+    conn.execute("create temp table if not exists role_map (role text primary key, category text, term text)"
+                 " on commit drop")
+    conn.execute("truncate role_map")
+    with conn.cursor() as cur:
+        cur.executemany("insert into role_map (role, category, term) values (%s, %s, %s)",
+                        [(r, role_category(r), role_term(r)) for r in roles if r is not None])
+    total += conn.execute(
+        "update mention_person mp set role_category = m.category, role_term = m.term from role_map m"
+        " where mp.role_category is null and mp.role = m.role").rowcount
+    if None in roles:
+        total += conn.execute(
             "update mention_person set role_category = %s, role_term = %s"
-            " where role_category is null and role is not distinct from %s",
-            (role_category(raw), role_term(raw), raw))
-        total += cur.rowcount
+            " where role_category is null and role is null",
+            (role_category(None), role_term(None))).rowcount
     conn.commit()
     return total
 
