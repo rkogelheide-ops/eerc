@@ -18,6 +18,8 @@ ID; such files are taken into the map when their ID is missing there, and
 otherwise no longer read.
 
 Usage: python -m catalogue.person_names <cache_dir>   (uses CATALOGUE_DATABASE_URL)
+  When a name changed, the name links are evaluated again (catalogue.name_linking
+  compares credits with person.name).
 """
 
 import http.client
@@ -35,6 +37,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from catalogue import wikidata
+from catalogue.name_linking import link_by_name
 
 log = logging.getLogger(__name__)
 USER_AGENT = "eerc/0.1"
@@ -405,10 +408,14 @@ def main(cache_dir: Path) -> None:
     stats: dict = {}
     with connect() as conn, pipeline_lock(conn):
         refresh_person_names(conn, cache_dir, stats=stats)
-    print(f"person names: {stats['dnb']} from DNB records, {stats['lobid']} from lobid, "
-          f"{stats['wikidata']} from Wikidata, {stats['none']} without a name; "
-          f"{stats['changed']} changed, {stats['unchanged']} unchanged "
-          f"({time.monotonic() - started:.0f} s)")
+        print(f"person names: {stats['dnb']} from DNB records, {stats['lobid']} from lobid, "
+              f"{stats['wikidata']} from Wikidata, {stats['none']} without a name; "
+              f"{stats['changed']} changed, {stats['unchanged']} unchanged "
+              f"({time.monotonic() - started:.0f} s)")
+        if stats["changed"]:
+            # person.name is one of the name variants link_by_name compares credits with.
+            step = time.monotonic()
+            print("linked by name:", link_by_name(conn), f"({time.monotonic() - step:.0f} s)")
 
 
 if __name__ == "__main__":
