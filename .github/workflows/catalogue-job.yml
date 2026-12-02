@@ -7,7 +7,11 @@
 #                                   (complete = withdraw records missing from it)
 #   persons                         create persons, link credits
 #   wikidata                        add authority IDs and life dates
+#   person-names                    names from GND/Wikidata, then link credits by
+#                                   name (run after wikidata)
 #   renormalize                     recompute matrix keys and links
+#   rederive-credits <sources>      parse the credits of the stored records again
+#                                   (rederive_sources: dnb, discogs or "dnb discogs")
 # A stopped database server is started first and left running; the nightly
 # "Stop staging" stops it again.
 #
@@ -15,8 +19,10 @@
 # fails red if it fails. A second run waits (concurrency), and inside the
 # database the pipeline lock refuses a second writer anyway.
 #
-# Example:  gh workflow run catalogue-job.yml -f command=import -f source=dnb \
+# Examples: gh workflow run catalogue-job.yml -f command=import -f source=dnb \
 #             -f harvest_date=2026-11-30 -f complete=true
+#           gh workflow run catalogue-job.yml -f command=rederive-credits \
+#             -f rederive_sources="dnb discogs"
 
 name: Run catalogue job
 
@@ -31,7 +37,7 @@ on:
       command:
         description: Command
         type: choice
-        options: [migrate, import, persons, wikidata, renormalize]
+        options: [migrate, import, persons, wikidata, person-names, renormalize, rederive-credits]
         default: import
       source:
         description: Source (import only)
@@ -46,6 +52,10 @@ on:
         description: Complete harvest, withdraw missing records (import only)
         type: boolean
         default: false
+      rederive_sources:
+        description: Sources, "dnb", "discogs" or "dnb discogs" (rederive-credits only)
+        type: string
+        default: dnb discogs
 
 permissions:
   id-token: write   # OIDC sign-in to Azure
@@ -71,6 +81,7 @@ jobs:
       SOURCE: ${{ inputs.source }}
       HARVEST_DATE: ${{ inputs.harvest_date }}
       COMPLETE: ${{ inputs.complete }}
+      REDERIVE_SOURCES: ${{ inputs.rederive_sources }}
 
     steps:
       - name: Check out the code
@@ -91,6 +102,13 @@ jobs:
             if [ "$COMPLETE" = "true" ]; then
               args="${args} --complete"
             fi
+          fi
+          if [ "$COMMAND" = "rederive-credits" ]; then
+            if ! [[ "$REDERIVE_SOURCES" =~ ^(dnb|discogs)( (dnb|discogs))?$ ]]; then
+              echo "::error::rederive_sources must be dnb, discogs or \"dnb discogs\", got '${REDERIVE_SOURCES}'"
+              exit 1
+            fi
+            args="rederive-credits ${REDERIVE_SOURCES}"
           fi
           echo "Job arguments: ${args}"
           echo "args=${args}" >> "$GITHUB_OUTPUT"
