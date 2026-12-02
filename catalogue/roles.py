@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+from functools import lru_cache
 
 CATEGORIES = (
     "vocal", "instrumental", "conductor", "ensemble", "accompanist",
@@ -260,6 +261,8 @@ def normalize(text: str) -> str:
     return unicodedata.normalize("NFC", text.replace("\u034f", ""))
 
 
+# Pure and asked about the same words over and over by the credit parser.
+@lru_cache(maxsize=65536)
 def role_word(phrase: str) -> tuple[str, str | None] | None:
     """(category, term) of a role word or phrase as written ("Dir.", "am Flügel",
     "Tenor-Saxophon", "sous la direction de"), or None."""
