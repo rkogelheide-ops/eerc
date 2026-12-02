@@ -1,10 +1,12 @@
 """Re-derive the credits of stored source records without a new harvest.
 
 The payloads are kept in source_record, so a change to the credit parsing is applied by
-deriving them again and replacing the mention_person rows. Mentions, copies, recordings and
-all IDs stay as they are: a derived mention is matched to the stored one by
+deriving them again and replacing the mention_person rows that changed. Mentions, copies,
+recordings and all IDs stay as they are: a derived mention is matched to the stored one by
 (source record, matrix_raw); without a counterpart on either side the mention is left alone
-and counted as "unmatched".
+and counted as "unmatched". A matched mention whose stored credits equal the derived ones
+(every derived column, in order) is left untouched, links included; otherwise all its credit
+rows are replaced. Re-deriving unchanged data therefore writes nothing.
 
 Withdrawn records are skipped. Of Discogs only records holding a credit without authority
 hints and with an authoring role are touched (the free text the parser changed for);
@@ -21,8 +23,8 @@ import time
 from catalogue.db import connect, pipeline_lock
 from catalogue.figures import refresh_figures
 from catalogue.importers import discogs, dnb
-from catalogue.importers.flow import derive_pending, insert_persons
-from catalogue.name_linking import link_by_name
+from catalogue.importers.flow import derive_pending, insert_persons, person_rows
+from catalogue.name_linking import NAME_METHODS, link_by_name
 from catalogue.persons import backfill_roles, create_persons_from_hints, resolve_credits
 from catalogue.roles import AUTHORING, role_category
 
@@ -35,14 +37,35 @@ def _has_free_text_author(pending) -> bool:
                for p in pending for pc in p.data.persons)
 
 
-def rederive_credits(conn, source_code: str, report: dict | None = None) -> int:
-    """Replace the credits of the source's records; returns the number of records processed.
+def _stored_rows(conn, mention_ids: list[int]) -> dict[int, list[tuple]]:
+    """Stored credits per mention, in the shape of `person_rows`, as derive would produce them.
 
-    `report` (optional) receives "unmatched": derived or stored mentions without a counterpart.
+    link_by_name turns an `author` credit (no role, no term) into composer/lyricist when it
+    links it by name, and turns it back when it clears the link; undo that here so such a
+    row compares equal to its derived form.
+    """
+    out: dict[int, list[tuple]] = {mid: [] for mid in mention_ids}
+    for r in conn.execute(
+            "select mention_id, position, name_as_credited, role, authority_hints,"
+            " case when link_method = any(%s) and role is null and role_term is null"
+            "   and role_category in ('composer', 'lyricist') then 'author' else role_category end role_category,"
+            " role_term, source_text from mention_person where mention_id = any(%s)"
+            " order by mention_id, position", (list(NAME_METHODS), mention_ids)):
+        out[r["mention_id"]].append((r["mention_id"], r["position"], r["name_as_credited"], r["role"],
+                                     list(r["authority_hints"]), r["role_category"], r["role_term"],
+                                     r["source_text"]))
+    return out
+
+
+def rederive_credits(conn, source_code: str, report: dict | None = None) -> int:
+    """Replace the changed credits of the source's records; returns the number of records processed.
+
+    `report` (optional) receives "unmatched": derived or stored mentions without a counterpart,
+    "unchanged": matched mentions whose credits were kept, "replaced": those whose rows were replaced.
     """
     importer = IMPORTERS[source_code]
     source_id = conn.execute("select id from source where code = %s", (source_code,)).fetchone()["id"]
-    processed = unmatched = 0
+    processed = unmatched = unchanged = replaced = 0
     last = 0
     while True:
         records = conn.execute(
@@ -70,12 +93,16 @@ def rederive_credits(conn, source_code: str, report: dict | None = None) -> int:
                     pending.append(p)
                     mention_ids.append(mid)
             unmatched += len(counterparts.keys() - {p.data.matrix_raw for p in derived})
-        if mention_ids:
-            conn.execute("delete from mention_person where mention_id = any(%s)", (mention_ids,))
-            insert_persons(conn, pending, mention_ids)
+        stored_rows = _stored_rows(conn, mention_ids) if mention_ids else {}
+        changed = [(p, mid) for p, mid in zip(pending, mention_ids) if person_rows(p, mid) != stored_rows[mid]]
+        unchanged += len(mention_ids) - len(changed)
+        replaced += len(changed)
+        if changed:
+            conn.execute("delete from mention_person where mention_id = any(%s)", ([mid for _, mid in changed],))
+            insert_persons(conn, [p for p, _ in changed], [mid for _, mid in changed])
         conn.commit()
     if report is not None:
-        report["unmatched"] = unmatched
+        report.update(unmatched=unmatched, unchanged=unchanged, replaced=replaced)
     return processed
 
 
@@ -84,7 +111,8 @@ def run(source: str) -> None:
     started = time.monotonic()
     report: dict = {}
     with connect() as conn, pipeline_lock(conn):
-        print("records re-derived:", rederive_credits(conn, source, report), "unmatched mentions:", report["unmatched"])
+        print("records re-derived:", rederive_credits(conn, source, report), "unmatched mentions:", report["unmatched"],
+              "unchanged:", report["unchanged"], "replaced:", report["replaced"])
         print(f"  ({time.monotonic() - started:.0f} s)")
         print("persons created:", create_persons_from_hints(conn), "credits linked:", resolve_credits(conn))
         print("roles backfilled:", backfill_roles(conn))

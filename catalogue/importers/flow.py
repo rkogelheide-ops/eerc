@@ -129,13 +129,16 @@ def _insert_mentions(conn, pending: list[_Pending], recordings: dict[str, int]) 
     return ids
 
 
+def person_rows(p: _Pending, mention_id: int) -> list[tuple]:
+    """The mention_person rows of one mention as derived: (mention_id, position, name_as_credited,
+    role, authority_hints, role_category, role_term, source_text)."""
+    return [(mention_id, pos, pc.name_as_credited, pc.role, list(pc.authority_hints),
+             pc.role_category or role_category(pc.role), pc.role_term or role_term(pc.role), pc.source_text)
+            for pos, pc in enumerate(p.data.persons)]
+
+
 def insert_persons(conn, pending: list[_Pending], mention_ids: list[int]) -> None:
-    persons = []
-    for p, mid in zip(pending, mention_ids):
-        for pos, pc in enumerate(p.data.persons):
-            persons.append((mid, pos, pc.name_as_credited, pc.role, list(pc.authority_hints),
-                            pc.role_category or role_category(pc.role), pc.role_term or role_term(pc.role),
-                            pc.source_text))
+    persons = [row for p, mid in zip(pending, mention_ids) for row in person_rows(p, mid)]
     if persons:
         with conn.cursor() as cur:
             cur.executemany("insert into mention_person (mention_id, position, name_as_credited, role,"
