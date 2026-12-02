@@ -352,3 +352,74 @@ def test_round4_with_rule_keeps_names(text, name):
     credits = parse_note(text)
     assert any(name in c.name_as_credited for c in credits)
     assert credit_text.uncovered_words(text, credits) == set()
+
+
+# ---------------------------------------------------------------- fix round 5
+
+@pytest.mark.parametrize("text,name", [
+    ("Orchestra with Crosby", "Crosby"), ("Orchestra with Bryan", "Bryan"), ("Chorus with Sinatra", "Sinatra"),
+    ("Chorus w. Bryan", "Bryan"), ("Orchester mit Huber", "Huber"), ("Orchester mit Tauber", "Tauber"),
+    ("Chor mit Rothmayer", "Rothmayer"), ("Orchester mit Hubers", "Hubers"),
+    ("Orchester mit Glockengeläute und Tauber", "Tauber"),
+])
+def test_round5_person_after_with_survives(text, name):
+    """Only a genre or sound noun after "with" is a descriptor; a surname there stays (at least kept whole)."""
+    credits = parse_note(text)
+    assert any(name in c.name_as_credited for c in credits)
+    assert credit_text.uncovered_words(text, credits) == set()
+
+
+@pytest.mark.parametrize("label", ["Piano: ", "Sopran: ", "Dirigent: ", "Vocal chorus by "])
+@pytest.mark.parametrize("surname", ["Huber", "Bryan", "Crosby", "March", "Bell", "Carol", "Song", "Waltz", "Air",
+                                     "Melody", "Polka"])
+def test_round5_role_slot_names_someone(label, surname):
+    assert [c.name_as_credited for c in parse_note(label + surname)] == [surname]
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Chant duo Kark und Huber", [("Kark", "performer", None), ("Huber", "performer", None)]),
+    ("Okarina-Duo Kerschbaumer und Scheimbauer",
+     [("Kerschbaumer", "performer", None), ("Scheimbauer", "performer", None)]),
+    ("Aksel Schiøtz. Piano: Herm. D. Koppel",
+     [("Aksel Schiøtz", "performer", None), ("Herm. D. Koppel", "instrumental", "piano")]),
+    ("Wilhelm Lang, Bass, mit Orchesterbegleitung. Dir.: Kapellmeister Siegfr. Mitlacher",
+     [("Wilhelm Lang", "vocal", "bass"), ("Siegfr. Mitlacher", "conductor", "conductor")]),
+    ("Adolf Steimel mit seinem Tanz-Orchester und Gesang:Herta Berlo",
+     [("Adolf Steimel", "performer", None), ("Herta Berlo", "vocal", "voice")]),
+    ("Harry Steier mit Chor und Orchester unt. Ltg. v. Kapellmstr. O. Dobrindt",
+     [("Harry Steier", "performer", None), ("O. Dobrindt", "conductor", "conductor")]),
+    ("Apollo Granforte - bar. Hilda Monti - sop.",
+     [("Apollo Granforte", "vocal", "baritone"), ("Hilda Monti", "vocal", "soprano")]),
+    ("M. Sheridan - soprano & A. Pertile - tenor",
+     [("M. Sheridan", "vocal", "soprano"), ("A. Pertile", "vocal", "tenor")]),
+    ("Slow-fox", []), ("Ges. u. Instr.", []), ("Chant, acc. orchestre", []), ("Orchestre d'Accordéons", []),
+    ("Victor Cornelius, Klavier, mit kleiner Rhythmusgruppe", [("Victor Cornelius", "instrumental", "piano")]),
+])
+def test_round5_notes(text, expected):
+    assert parsed(parse_note(text)) == expected
+
+
+def test_round5_lone_word_after_person_with_role_is_not_a_person():
+    text = "Fritz Vogelstrom, Tenor, Großherzogl. Badischer Hofopernsänger, Mannheim"
+    credits = parse_note(text)
+    assert "Mannheim" not in [c.name_as_credited for c in credits]
+    assert credit_text.uncovered_words(text, credits) == set()
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("V. Scotto", [("V. Scotto", "author", None)]),
+    ("Moar, jr.", [("Moar, jr.", "author", None)]),
+    ("von Pressel", [("Pressel", "author", None)]),
+])
+def test_round5_responsibility(text, expected):
+    assert parsed(parse_responsibility(text)) == expected
+
+
+@pytest.mark.parametrize("text,credits,lost", [
+    ("M. Sheridan - soprano", ["Sheridan"], {"M."}),
+    ("Bob Cats. I. Fazola, clar", ["Bob Cats", "Fazola"], {"I."}),
+    ("Chanté par M. Lestelly", ["Lestelly"], set()),  # Monsieur in a French note
+])
+def test_round5_coverage_counts_initials(text, credits, lost):
+    from catalogue.importers.model import PersonCredit
+    assert credit_text.uncovered_words(text, [PersonCredit(n) for n in credits]) == lost
