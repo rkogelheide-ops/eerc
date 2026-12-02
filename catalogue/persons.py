@@ -7,8 +7,9 @@ persons with different GND or Wikidata IDs, nothing is merged and the
 conflict is logged.
 
 Usage: python -m catalogue.persons   (uses CATALOGUE_DATABASE_URL)
-  creates persons from new IDs and links unresolved credits; the import command
-  does this after every import, so a separate run is rarely needed.
+  creates persons from new IDs, links unresolved credits and re-evaluates every
+  name link (catalogue.name_linking; after a Wikidata merge any of them can change).
+  The import command does the first two after every import.
 """
 
 from psycopg.types.json import Jsonb
@@ -191,8 +192,10 @@ def _fill(conn, person: dict, row: dict) -> bool:
 
 def main() -> None:
     from catalogue.db import connect, pipeline_lock
+    from catalogue.name_linking import link_by_name
     with connect() as conn, pipeline_lock(conn):
         print("persons created:", create_persons_from_hints(conn), "credits linked:", resolve_credits(conn))
+        print("linked by name:", link_by_name(conn))
 
 
 if __name__ == "__main__":

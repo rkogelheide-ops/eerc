@@ -1,0 +1,254 @@
+# Linking parsed credits to existing persons by name: recording context first,
+# then a unique name in the whole catalogue (spec "Linking rule").
+
+import itertools
+
+import pytest
+
+from catalogue.name_linking import link_by_name
+
+_serial = itertools.count(1)
+
+
+class World:
+    """Hand-built catalogue state: recordings, mentions, persons and credits."""
+
+    def __init__(self, conn):
+        self.conn = conn
+
+    def recording(self) -> int:
+        n = next(_serial)
+        return self.conn.execute("insert into recording (matrix_key, family, number) values (%s, 'odeon', %s)"
+                                 " returning id", (f"odeon||{n}|", str(n))).fetchone()["id"]
+
+    def mention(self, recording_id: int | None, status: str | None = "confirmed", source: str = "dnb") -> int:
+        record = self.conn.execute(
+            "insert into source_record (source_id, external_id, payload, payload_hash)"
+            " select id, %s, '{}', '' from source where code = %s returning id",
+            (str(next(_serial)), source)).fetchone()["id"]
+        return self.conn.execute(
+            "insert into mention (source_record_id, normalizer_version, recording_id, link_status)"
+            " values (%s, 'test', %s, %s) returning id",
+            (record, recording_id, status if recording_id else None)).fetchone()["id"]
+
+    def person(self, name: str, gnd: str | None = None, wikidata: str | None = None,
+               discogs: str | None = None) -> int:
+        return self.conn.execute("insert into person (name, gnd, wikidata, discogs) values (%s, %s, %s, %s)"
+                                 " returning id", (name, gnd, wikidata, discogs)).fetchone()["id"]
+
+    def credit(self, mention_id: int, name: str, category: str, person_id: int | None = None,
+               hints: list[str] | None = None, term: str | None = None) -> tuple[int, int]:
+        """A credit; with person_id it is linked by authority (as resolve_credits does)."""
+        position = self.conn.execute("select count(*) n from mention_person where mention_id = %s",
+                                     (mention_id,)).fetchone()["n"] + 1
+        if person_id and hints is None:
+            hints = [f"discogs:p{person_id}"]
+        self.conn.execute(
+            "insert into mention_person (mention_id, position, name_as_credited, authority_hints, person_id,"
+            " role_category, role_term, link_method) values (%s, %s, %s, %s, %s, %s, %s, %s)",
+            (mention_id, position, name, hints or [], person_id, category, term,
+             "authority" if person_id else None))
+        return mention_id, position
+
+    def elsewhere(self, person_id: int, name: str, category: str) -> None:
+        """An authority credit of the person on another recording."""
+        self.credit(self.mention(self.recording()), name, category, person_id)
+
+    def link(self, credit: tuple[int, int]) -> tuple[int | None, str | None, str]:
+        row = self.conn.execute("select person_id, link_method, role_category from mention_person"
+                                " where mention_id = %s and position = %s", credit).fetchone()
+        return row["person_id"], row["link_method"], row["role_category"]
+
+
+@pytest.fixture
+def world(catalogue_db):
+    return World(catalogue_db)
+
+
+def test_recording_3094_shape(world):
+    gigli = world.person("Gigli, Beniamino", gnd="118694871")
+    caniglia = world.person("Caniglia, Maria", gnd="132588366")
+    puccini = world.person("Puccini, Giacomo", gnd="118596942")
+    goehr = world.person("Goehr, Walter", gnd="11670313X")
+    pseudo = world.person("Orchestra Conducted By Walter Goehr", discogs="185669")
+    giacosa = world.person("Giacosa, Giuseppe", gnd="118717251")
+    illica = world.person("Illica, Luigi", gnd="119533219")
+    for p, name in ((giacosa, "Giacosa, Giuseppe"), (illica, "Illica, Luigi")):
+        world.elsewhere(p, name, "lyricist")
+    world.elsewhere(puccini, "Puccini, Giacomo", "composer")
+
+    rec = world.recording()
+    discogs = world.mention(rec, source="discogs")
+    world.credit(discogs, "Benjamino Gigli", "vocal", gigli)
+    world.credit(discogs, "Maria Caniglia", "vocal", caniglia)
+    world.credit(discogs, "Giacomo Puccini", "composer", puccini)
+    world.credit(discogs, "Orchestra Conducted By Walter Goehr", "ensemble", pseudo)
+    slub = world.mention(rec, status="candidate", source="slub")
+    world.credit(slub, "Goehr, Walter", "conductor", goehr)
+
+    dnb = world.mention(rec)
+    c_puccini = world.credit(dnb, "Puccini", "author")
+    c_giacosa = world.credit(dnb, "Giacosa", "author")
+    c_illica = world.credit(dnb, "Illica", "author")
+    c_gigli = world.credit(dnb, "Beniamino Gigli", "vocal", term="tenor")
+    c_caniglia = world.credit(dnb, "Maria Caniglia", "vocal", term="soprano")
+    c_goehr = world.credit(dnb, "W. Goehr", "conductor", term="conductor")
+    c_benjamino = world.credit(world.mention(rec), "Benjamino Gigli", "performer")
+
+    counts = link_by_name(world.conn, {rec})
+
+    assert world.link(c_puccini) == (puccini, "recording_context", "composer")
+    assert world.link(c_giacosa) == (giacosa, "unique_name", "lyricist")
+    assert world.link(c_illica) == (illica, "unique_name", "lyricist")
+    assert world.link(c_gigli) == (gigli, "recording_context", "vocal")
+    assert world.link(c_benjamino) == (gigli, "recording_context", "performer")
+    assert world.link(c_caniglia) == (caniglia, "recording_context", "vocal")
+    assert world.link(c_goehr) == (goehr, "recording_context", "conductor")
+    assert counts == {"recording_context": 5, "unique_name": 2, "cleared": 0}
+
+
+def test_contradicting_initial_unlinked(world):
+    goehr = world.person("Goehr, Walter", gnd="11670313X")
+    rec = world.recording()
+    other = world.mention(rec, source="discogs")
+    world.credit(other, "Walter Goehr", "conductor", goehr)
+    world.credit(other, "Goehr", "conductor", goehr)   # a surname-only variant does not open the door
+    dnb = world.mention(rec)
+    wrong, right = world.credit(dnb, "R. Goehr", "conductor"), world.credit(dnb, "W. Goehr", "conductor")
+    link_by_name(world.conn, {rec})
+    assert world.link(wrong) == (None, None, "conductor")
+    assert world.link(right) == (goehr, "recording_context", "conductor")
+
+
+def test_two_same_surname_unlinked(world):
+    rec = world.recording()
+    other = world.mention(rec, source="discogs")
+    world.credit(other, "Beniamino Gigli", "vocal", world.person("Gigli, Beniamino", gnd="118694871"))
+    world.credit(other, "Rina Gigli", "vocal", world.person("Gigli, Rina", gnd="1"))
+    credit = world.credit(world.mention(rec), "Gigli", "vocal")
+    assert link_by_name(world.conn, {rec})["recording_context"] == 0
+    assert world.link(credit) == (None, None, "vocal")
+
+
+@pytest.mark.parametrize("other_status,own_status,linked", [
+    ("confirmed", "confirmed", True), ("candidate", "confirmed", True),
+    ("rejected", "confirmed", False), ("confirmed", "rejected", False), ("confirmed", "candidate", True),
+])
+def test_candidate_counts_rejected_not(world, other_status, own_status, linked):
+    goehr = world.person("Goehr, Walter", gnd="11670313X")
+    rec = world.recording()
+    world.credit(world.mention(rec, status=other_status, source="slub"), "Goehr, Walter", "conductor", goehr)
+    credit = world.credit(world.mention(rec, status=own_status), "Goehr", "conductor")
+    link_by_name(world.conn, {rec})
+    assert world.link(credit) == ((goehr, "recording_context", "conductor") if linked else (None, None, "conductor"))
+
+
+def test_context_ignores_ensemble_only_and_author_needs_authoring(world):
+    rec = world.recording()
+    other = world.mention(rec, source="discogs")
+    world.credit(other, "Kapelle Hans Huber", "ensemble", world.person("Huber, Hans", discogs="1"))
+    world.elsewhere(world.person("Huber, Heinrich", gnd="2"), "Heinrich Huber", "conductor")  # global: ambiguous
+    singer = world.person("Lehár, Franz", gnd="118571249")
+    world.credit(other, "Franz Lehár", "vocal", singer)
+    dnb = world.mention(rec)
+    huber, lehar = world.credit(dnb, "H. Huber", "conductor"), world.credit(dnb, "Lehár", "author")
+    link_by_name(world.conn, {rec})
+    assert world.link(huber) == (None, None, "conductor")
+    assert world.link(lehar) == (None, None, "author")
+
+
+def test_global_full_name_needs_unique(world):
+    first = world.person("Müller, Hans", gnd="1")
+    world.elsewhere(first, "Hans Müller", "vocal")
+    credit = world.credit(world.mention(None), "Hans Müller", "vocal")
+    link_by_name(world.conn)
+    assert world.link(credit) == (first, "unique_name", "vocal")
+
+    world.elsewhere(world.person("Müller, Hans", gnd="2"), "Müller, Hans", "instrumental")
+    counts = link_by_name(world.conn)
+    assert world.link(credit) == (None, None, "vocal")
+    assert counts["cleared"] == 1
+
+
+def test_global_given_name_beats_surname_only_person(world):
+    # Owner's decision V1: "Max Kuttner" -> Kuttner, Max although a Discogs "Kuttner" exists.
+    max_kuttner = world.person("Kuttner, Max", gnd="134437470")
+    world.elsewhere(max_kuttner, "Max Kuttner", "vocal")
+    world.elsewhere(world.person("Kuttner", discogs="2"), "Kuttner", "composer")
+    willy = world.person("Willy Breuer", discogs="3165250")
+    world.elsewhere(willy, "Willy Breuer", "vocal")
+    world.elsewhere(world.person("Willi Breuer", discogs="6558812"), "Willi Breuer", "vocal")
+    dnb = world.mention(None)
+    c_max, c_willy = world.credit(dnb, "Max Kuttner", "vocal"), world.credit(dnb, "Willy Breuer", "vocal")
+    c_moritz = world.credit(dnb, "Moritz Kuttner", "vocal")
+    link_by_name(world.conn)
+    assert world.link(c_max) == (max_kuttner, "unique_name", "vocal")
+    assert world.link(c_willy) == (willy, "unique_name", "vocal")
+    assert world.link(c_moritz) == (None, None, "vocal")
+
+
+def test_global_surname_only_needs_identity(world):
+    # Owner's decision V2: surname-only authors link only to the one compatible
+    # author with a GND or Wikidata ID; persons without one still compete.
+    world.elsewhere(world.person("W. O. Ullmann", discogs="1"), "W. O. Ullmann", "composer")
+    franz = world.person("Lehár, Franz", gnd="118571249")
+    world.elsewhere(franz, "Franz Lehár", "composer")
+    world.elsewhere(world.person("Lehar", discogs="2"), "Lehar", "composer")
+    loewe = world.person("Loewe, Carl", wikidata="Q57266")
+    world.elsewhere(loewe, "Carl Loewe", "composer")
+    world.elsewhere(world.person("Loewe, Frederick", gnd="9"), "Frederick Loewe", "vocal")  # not an author
+    dnb = world.mention(None)
+    ullmann, lehar = world.credit(dnb, "von Ullmann", "author"), world.credit(dnb, "Lehar", "author")
+    c_loewe, sung = world.credit(dnb, "Loewe", "author"), world.credit(dnb, "Loewe", "vocal")
+    link_by_name(world.conn)
+    assert world.link(ullmann) == (None, None, "author")
+    assert world.link(lehar) == (None, None, "author")
+    assert world.link(c_loewe) == (loewe, "unique_name", "composer")
+    assert world.link(sung) == (None, None, "vocal")
+
+
+def test_unreadable_credit_not_linked(world):
+    crosby = world.person("Crosby, Bing", discogs="1")
+    rec = world.recording()
+    world.credit(world.mention(rec, source="discogs"), "Bing Crosby", "vocal", crosby)
+    dnb = world.mention(rec)
+    whole = world.credit(dnb, "Orchestra with Crosby", "performer")
+    listed = world.credit(dnb, "Gigli, tenor, Crosby", "performer")
+    link_by_name(world.conn)
+    assert world.link(whole) == (None, None, "performer")
+    assert world.link(listed) == (None, None, "performer")
+
+
+def test_link_cleared_when_ambiguous(world):
+    puccini = world.person("Puccini, Giacomo", gnd="118596942")
+    rec = world.recording()
+    world.credit(world.mention(rec, source="discogs"), "Giacomo Puccini", "composer", puccini)
+    credit = world.credit(world.mention(rec), "Puccini", "author")
+    assert link_by_name(world.conn, {rec}) == {"recording_context": 1, "unique_name": 0, "cleared": 0}
+    assert world.link(credit) == (puccini, "recording_context", "composer")
+
+    world.credit(world.mention(rec, source="discogs"), "Domenico Puccini", "composer",
+                 world.person("Puccini, Domenico", gnd="2"))
+    assert link_by_name(world.conn, {rec}) == {"recording_context": 0, "unique_name": 0, "cleared": 1}
+    assert world.link(credit) == (None, None, "author")
+
+
+def test_authority_links_untouched(world):
+    goehr = world.person("Goehr, Walter", gnd="11670313X")
+    rec = world.recording()
+    linked = world.credit(world.mention(rec, source="discogs"), "R. Goehr", "conductor", goehr)
+    hinted = world.credit(world.mention(rec), "Walter Goehr", "conductor", hints=["gnd:999"])
+    link_by_name(world.conn)
+    assert world.link(linked) == (goehr, "authority", "conductor")
+    assert world.link(hinted) == (None, None, "conductor")
+
+
+def test_scope_limits_the_run(world):
+    goehr = world.person("Goehr, Walter", gnd="11670313X")
+    rec, other = world.recording(), world.recording()
+    for r in (rec, other):
+        world.credit(world.mention(r, source="discogs"), "Walter Goehr", "conductor", goehr)
+    inside, outside = (world.credit(world.mention(r), "Goehr", "conductor") for r in (rec, other))
+    link_by_name(world.conn, {rec})
+    assert world.link(inside)[1] == "recording_context"
+    assert world.link(outside)[1] is None

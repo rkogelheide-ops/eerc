@@ -5,7 +5,8 @@ from the data are withdrawn. Without it the run is partial and withdraws nothing
 
 After the import, persons are created from new authority IDs and credits are
 linked to them: re-derived records lose their person links, so this step is part
-of every import. Finally the public figures are stored again.
+of every import. Credits without IDs on the recordings the run touched are then
+linked by name (catalogue.name_linking). Finally the public figures are stored again.
 """
 
 import argparse
@@ -15,13 +16,14 @@ from catalogue.db import connect, pipeline_lock
 from catalogue.figures import refresh_figures
 from catalogue.importers import bnf, discogs, dnb, slub
 from catalogue.importers.flow import RunStats, run_import
+from catalogue.name_linking import link_by_name
 from catalogue.persons import create_persons_from_hints, resolve_credits
 
 IMPORTERS = {m.SOURCE_CODE: m for m in (slub, dnb, bnf, discogs)}
 
 
 def run(source: str, data_dir: Path, complete: bool) -> RunStats:
-    """Import one source from data_dir, then resolve persons and store the figures.
+    """Import one source from data_dir, then resolve persons, link by name and store the figures.
 
     Holds the pipeline lock; raises RuntimeError at once if another run holds it.
     """
@@ -30,6 +32,7 @@ def run(source: str, data_dir: Path, complete: bool) -> RunStats:
         stats = run_import(conn, importer, importer.read(data_dir), complete=complete)
         print(stats)
         print("persons created:", create_persons_from_hints(conn), "credits linked:", resolve_credits(conn))
+        print("linked by name:", link_by_name(conn, stats.recordings))
         refresh_figures(conn)
     return stats
 
