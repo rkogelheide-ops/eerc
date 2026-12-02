@@ -122,7 +122,7 @@ def test_broken_cache_file_is_a_miss_and_is_rewritten(catalogue_db, tmp_path):
     assert auth.refresh(catalogue_db, tmp_path) == 1
     assert auth.searched == ["120553686"]
     assert not list(tmp_path.glob("*.tmp"))
-    assert "Breuer, Franz Josef" in (tmp_path / "gnd-120553686.json").read_text(encoding="utf-8")
+    assert "Breuer, Franz Josef" in (tmp_path / "gnd-names.json").read_text(encoding="utf-8")
 
 
 def test_other_client_error_is_unknown_not_fatal(monkeypatch):
@@ -142,7 +142,7 @@ def test_persistent_server_error_skips_the_id_without_caching(catalogue_db, tmp_
     assert auth.refresh(catalogue_db, tmp_path) == 1
     assert name_of(catalogue_db, bad) == "Bad"
     assert name_of(catalogue_db, good) == "Fine, Name"
-    assert not (tmp_path / "gnd-500.json").exists()
+    assert '"500"' not in (tmp_path / "gnd-names.json").read_text(encoding="utf-8")
 
 
 def test_no_transaction_is_open_while_asking_the_authorities(catalogue_db, tmp_path):

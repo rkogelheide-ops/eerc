@@ -75,13 +75,19 @@ def _person_names(_args) -> None:
 
     # Same Blob container as the Wikidata cache, in its own folder.
     prefix = "person-names/"
+    name_map = prefix + person_names.GND_MAP
     client = harvest_store.container_client(os.environ.get("WIKIDATA_CACHE_CONTAINER", "wikidata-cache"))
+    # Once the GND answers are in the map file, the per-ID files of the first version
+    # (gnd-<id>.json, about 17,000) are not needed any more: leave them in the container.
+    has_map = any(b.name == name_map for b in client.list_blobs(name_starts_with=name_map))
+    per_id = (lambda name: name.startswith(prefix + "gnd-") and name != name_map) if has_map else None
     with tempfile.TemporaryDirectory(prefix="person-names-") as tmp:
-        log.info("cache files downloaded: %d", harvest_store.sync_down(client, Path(tmp), prefix))
+        log.info("cache files downloaded: %d", harvest_store.sync_down(client, Path(tmp), prefix, skip=per_id))
         try:
             person_names.main(Path(tmp) / "person-names")
         finally:
-            log.info("cache files uploaded: %d", harvest_store.sync_up(client, Path(tmp), prefix))
+            log.info("cache files uploaded: %d",
+                     harvest_store.sync_up(client, Path(tmp), prefix, replace={name_map}))
 
 
 def _renormalize(_args) -> None:
