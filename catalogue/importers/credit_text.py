@@ -31,7 +31,7 @@ _TITLES = re.compile(
     r"|signor|signora|sr\.|señor|señora|srta\.|lieut\.|lt\.|capt\.|pvt\.|sgt\.|m\.o|maestro|reverend|rev\."
     r"|ecc\.|kongl\.?|kungl\.?|don|orchesterbegl\.|orchester-?begleitung|komponist(?:en)?|st\.")
 # "von Emil Waldteufel", "Par Richard Tauber", "av Sten Axelson": "by", only first in a piece.
-_BY_WORDS = {"von", "vom", "par", "por", "av", "af", "door", "by"}
+_BY_WORDS = {"von", "vom", "par", "por", "av", "af", "door", "by", "v."}
 # Ensemble labels that only count with a colon ("orchestre: membres de ..."), never "Orchester Fred Hermann".
 _COLON_ENSEMBLE = re.compile(r"orchestre|orchester|orchestra|chor|chœur|kapelle|begleitorchester")
 # Descriptive job nouns used like titles: "Kammervirtuosen", "Meisterjodlerin", "Vortragskünstler".
@@ -62,6 +62,8 @@ _GENRE = {
     "blues", "polka", "couplet", "potpourri", "jodel", "humoreske", "rumba", "bolero", "shimmy", "onestep",
     "quickstep", "slowfox", "beguine", "tune", "tunes", "melody", "melodies", "medley", "dance", "dances", "ballad",
     "hymn", "carol", "chant", "air", "aria", "romance", "serenade", "selection", "fantasia", "sketch", "recitation",
+    # sounds that accompany a band: "Chorus w. Yodle", "Orchestra with chimes"
+    "yodle", "yodel", "yodelling", "yodling", "chimes", "bells", "effects", "comedy", "duologue",
 }
 # Endings of common nouns that describe the sound, not a person: "Kirchenglocken", "Glockengeläute".
 _DESCRIPTOR_SUFFIXES = ("begleitung", "begl.", "solo", "gesang", "glocken", "geläut", "geläute", "stimme",
@@ -85,7 +87,7 @@ _GENERIC = {
     "des", "dem", "den", "ein", "eine", "einem", "les", "le", "la", "aus", "membres", "members", "mitgl.",
     "mitglieder", "mitgliedern", "original", "tiroler", "wiener", "bayrische", "bayerische", "bayrischer",
     "schweizer", "steirische", "steirisches", "deutsche", "deutschen", "deutsches", "begleit", "unter",
-    "mitwirkung",
+    "mitwirkung", "rhythmus", "accordéon", "accordéons", "akkordeon",
 }
 _PARTICLES = {"van", "von", "de", "dal", "di", "da", "du", "del", "della", "dei", "des", "la", "le", "ter",
               "ten", "zu", "y", "jr.", "jun.", "sen.", "d'", "v.", "ifj.", "id.", "dall'"}
@@ -98,9 +100,9 @@ _ENSEMBLE_WORDS = {
     "quartett", "quartet", "quintett", "quintet", "sextett", "sextet", "terzett", "trio", "kvartett",
     "kvartetten", "singers", "regiment", "regt.", "regt", "regmt.", "reg.", "schrammeln", "gesellschaft",
     "groupe", "solisten", "regts.", "rgt.", "banda", "regimiento", "sextette", "quartette", "quintette", "orkest", "quatuor", "orchestrem", "corps", "musikkår", "kapel", "soloists", "players", "sinfoniker", "symphoniker", "philharmoniker", "sisters",
-    "vokalisten", "society", "club", "staatsorch.", "staatskapelle",
+    "vokalisten", "society", "club", "duettisten", "gruppe", "staatsorch.", "staatskapelle",
 }
-_ENSEMBLE_SUFFIXES = ("gilde", "ensemble", "orchester", "orchesters", "kapelle", "chor", "quartett", "quintett", "sextett", "terzett",
+_ENSEMBLE_SUFFIXES = ("gilde", "ensemble", "gruppe", "orchester", "orchesters", "kapelle", "chor", "quartett", "quintett", "sextett", "terzett",
                       "musik", "schrammeln", "band", "sinfoniker", "symphoniker", "sinfonikern", "symphonikern",
                       "orkester",
                       "orch.", "zenekar", "zenekara", "kvartetten", "kvartett")
@@ -129,9 +131,8 @@ _PHRASE_WORDS = {
 }
 _AFFILIATION_LINKS = {"by", "v.", "von", "vom", "der", "des", "dem", "de", "du", "la", "le", "of", "the", "at", "am",
                       "an", "im", "zu", "della", "del", "di", "au", "in"}
-# "M." is Monsieur in French and English notes ("Chanté par M. Lestelly"), an initial in German ones.
-_FRENCH_OR_ENGLISH = re.compile(
-    r"(?i)\b(?:par|avec|chanté|ténor|baryton|basse|soprano|tenor|baritone|bass|orchestre|sung|by|with)\b|de l'")
+# "M." is Monsieur in French notes ("Chanté par M. Lestelly"), an initial elsewhere ("M. Sheridan - soprano").
+_FRENCH = re.compile(r"(?i)\b(?:par|avec|chanté|chantée|ténor|baryton|basse|orchestre|accompagn\w*)\b|de l'")
 _ARTICLES = {"die", "the", "les", "der", "das", "la", "le", "il", "de", "los", "las", "el"}
 _LEADING_ARTICLE = re.compile(r"^(?:the|das|die|der|den|dem|les|la|le|il|el|a|az|d\.|l')\s*(?<=\s|')")
 _ABBREVIATIONS = {
@@ -140,7 +141,7 @@ _ABBREVIATIONS = {
     "jun", "sen", "begl", "orchesterbegl", "ca", "nr", "op", "no", "vgl", "av", "leit", "adapt", "arr", "bearb",
     "frl", "hr", "geb", "unt", "gebr", "kaiserl", "russ", "österr", "bayr", "preuss", "sächs", "württ",
     "herzogl", "großherzogl", "fürstl", "kongl", "kungl", "städt", "mitw", "condr", "ehem", "freih", "vorm",
-    "generalmusikdir", "musikdir", "regts", "retg", "lt", "capt", "pvt", "sgt", "sr", "ecc", "rev", "verst", "rob", "staatl",
+    "generalmusikdir", "musikdir", "instr", "ref", "refr", "regts", "retg", "lt", "capt", "pvt", "sgt", "sr", "ecc", "rev", "verst", "rob", "staatl",
 }
 
 NOT_PERFORMER = re.compile(
@@ -165,7 +166,7 @@ def _lookup(phrase: str, colon: bool = False, first: bool = True) -> tuple[str |
     hit = role_word(key)
     if hit:
         return hit
-    if first and key in _BY_WORDS:
+    if first and key in _BY_WORDS and phrase.strip()[:2] != "V.":  # "V. Zahradník" is an initial
         return "performer", None
     if colon and key == "sang":
         return "vocal", "voice"  # "Sang: Eddie Russell"; never the surname "Sang"
@@ -209,6 +210,10 @@ def _known(token: str) -> bool:
     if bare.endswith("s") and bare[:-1] in _PLACES:
         return True  # "Englands"
     stem = bare.rstrip(".")
+    if "-" in stem and stem.replace("-", "") in _ATTR | _NATIONALITY | _GENRE:
+        return True  # "Slow-fox"
+    if _lookup(stem):
+        return True  # "Hofopernsängerin."
     for plural in ("s", "es"):
         if stem.endswith(plural) and len(stem) - len(plural) >= 4 \
                 and stem[:-len(plural)] in _ATTR | _GENRE | _AFFILIATION | _NATIONALITY:
@@ -233,7 +238,7 @@ def _significant(text: str) -> set[str]:
         elif tokens[i][:1].isupper() and re.search(r"(?:e|er|en|es)\.?$", tokens[i]) \
                 and (_lookup(_bare(tokens[i + 1]).rstrip(":"), first=False) or _bare(tokens[i + 1]) in _AFFILIATION):
             phrase.add(i)  # "Frankfurter Lokal-Humorist", "Komische Oper"
-        if _bare(tokens[i]) in ("in", "en", "auf", "i."):
+        if _bare(tokens[i]) in ("in", "en", "auf", "i.") and tokens[i] != "I.":  # "I. Fazola" is an initial
             phrase.add(i + 1)  # "In Ukrainian"
     phrase |= _descriptor_indices(tokens)
     return {_bare(t).rstrip(".") for i, t in enumerate(tokens) if _name_like(t) and i not in phrase}
@@ -257,9 +262,9 @@ def _descriptor_indices(tokens: list[str]) -> set[int]:
     - two capitalised words that spell one vocabulary word: "Fox Trot";
     - a lone capitalised word that modifies a lowercase genre noun: "Yodle song",
       "Chant duo", "Konkanim goan folk song";
-    - the only name-like word after "with" when the subject is an unnamed
-      ensemble and no role word stands in between: "Chorus w. Yodle",
-      "Orchester mit Glockengeläute"."""
+    - a genre or sound noun after "with" when the subject is an unnamed
+      ensemble: "Chorus w. Yodle". Any other word there stays a name
+      ("Orchestra with Crosby")."""
     bares = [_bare(t).rstrip(".") for t in tokens]
     stop = _AND_WORDS | _WITH_WORDS | _AFFILIATION_LINKS | _POSSESSIVE | _PARTICLES | {"in", "en", "auf"}
     out: set[int] = set()
@@ -282,6 +287,11 @@ def _descriptor_indices(tokens: list[str]) -> set[int]:
                 break
         if run and (bares[run[-1]] in _GENRE or bares[run[-1]].endswith(("song", "lied", "lieder"))):
             out |= {i, *run}
+    for i, token in enumerate(tokens):
+        if bares[i] in _GENRE and _name_like(token) and not (i and (tokens[i - 1].endswith(":") or bares[i - 1] in _BY_WORDS or (
+                _name_like(tokens[i - 1]) and not _CLOSED.search(tokens[i - 1])) or _is_role_word(bares[i - 1]))) \
+                and not (i + 1 < len(tokens) and _name_like(tokens[i + 1]) and not _CLOSED.search(token)):
+            out.add(i)  # "Chant, acc. orchestre"; "March" in "Fredric March" stays a name
     for w in range(1, len(tokens)):
         if bares[w] not in _WITH_WORDS and _bare(tokens[w]) not in _WITH_WORDS:
             continue
@@ -289,11 +299,7 @@ def _descriptor_indices(tokens: list[str]) -> set[int]:
         if any(_name_like(t) for t in before) or not any(_is_ensemble_token(t) for t in before) \
                 or any(re.search(r"[,;:]", t) for t in before) or not _generic_ensemble_only(" ".join(before)):
             break
-        names = [k for k in after if _name_like(tokens[k]) and k not in out]
-        # "mit kleinem Orchester M. Tevelian": an initial makes it a person
-        if len(names) == 1 and not any(_is_role_word(bares[k]) or ":" in tokens[k]
-                                       or re.fullmatch(r"[^\W\d_]{1,2}\.", tokens[k]) for k in after):
-            out.add(names[0])
+        out |= {k for k in after if _name_like(tokens[k]) and bares[k] in _GENRE}
         break
     return out
 
@@ -370,7 +376,7 @@ _AUTHOR_ROLES = (
 _ADAPTED_FROM = re.compile(
     r"(?i)(adapt\.|adapted|(?:frei )?bearb\.|bearbeitet)\s+(?:from|nach)\s+(.+?)\s+(?:by|v\.|von)\s+(.+)")
 _LEADING_BY = re.compile(
-    r"(?i)(?:verfa(?:ß|ss)t von|geschrieben von|zusammengestellt von|compiled by|written by|von|v\.|by|av|af)\s+")
+    r"(?i:verfa(?:ß|ss)t von|geschrieben von|zusammengestellt von|compiled by|written by|von|by|av|af)\s+|v\.\s+")
 _AUTHOR_TITLES = re.compile(r"^(?:(?:Dr|Prof|Professor|Meister)\.?\s+)+")
 _NEXT_ROLE = re.compile(rf"(?<=\w\w)\.\s+(?=(?:{_WORDS}|{_MUSIC}|arr|bearb)\b)", re.I)
 
@@ -442,6 +448,9 @@ def parse_responsibility(text: str) -> list[PersonCredit]:
         m = _LEADING_BY.match(piece)
         if m:
             piece = piece[m.end():]
+        if credits and re.fullmatch(r"(?i)jr\.?|jun\.|sen\.|sr\.", piece):
+            credits[-1].name_as_credited += ", " + piece  # "Moar, jr."
+            continue
         if credits and piece[:1].islower() and piece.split()[0] not in _PARTICLES and roles is None:
             for c in credits[-1:]:
                 c.name_as_credited += ", " + piece  # "Ecole parisienne, milieu du XIIIe siècle"
@@ -462,7 +471,7 @@ def _is_abbreviation(word: str) -> bool:
         return False
     if "." in w or (len(w) <= 2 and w.isalpha()) or (w.isdigit() and len(w) <= 2):
         return True
-    if w.casefold() in _ABBREVIATIONS or _lookup(w + ".") or _is_ensemble_token(w + "."):
+    if w.casefold() in _ABBREVIATIONS or w.lower() in _ABBREVIATIONS or _lookup(w + ".") or _is_ensemble_token(w + "."):
         return True  # "Sopr.", "Dir.", "Orch.", "Acomp."
     return False
 
@@ -495,11 +504,19 @@ def _sentences(text: str) -> list[str]:
         word = re.sub(r"^[dlDL]'", "", before[-1])  # "d'Alex. Cellier"
         if _is_abbreviation(word) or (word[:1].islower() and word.isalpha() and not _complete_word(word)):
             continue
+        # "Kapellmeister Siegfr. Mitlacher": a long abbreviated given name right after a title
+        if len(before) > 1 and word[:1].isupper() and word.isalpha() and not _complete_word(word) \
+                and not before[-2].endswith(",") and _lookup(_bare(before[-2]).rstrip(":")):
+            tail = re.split(r"\.\s+(?=[A-ZÀ-Þ])", _PIECE_EDGE.split(text[m.end():])[0])[0].split()
+            if len(tail) == 1 and not _known(tail[0]):
+                continue
         if _unknown_short(word):
             head = _PIECE_EDGE.split(text[start:m.start()])[-1].split()
             tail = re.split(r"\.\s+(?=[A-ZÀ-Þ])", _PIECE_EDGE.split(text[m.end():])[0])[0].split()
             # "Frieda Hempel und Herm. Jadlowker", "Capt. Glenn Miller", "Von Frl. Marg. Wiedecke u. ..."
             labelled = text[start:m.start()].rstrip().rsplit(None, 1)[0].endswith(":") if len(before) > 1 else False
+            if labelled and not re.match(r"\s*(?:\S+\s+){0,2}\S+:", text[m.end():]):
+                continue  # "Piano: Herm. D. Koppel"; but "Guitar: Bryan. Bass: Bernstein" splits
             alone = not labelled and (not any(_lookup(t.rstrip(":")) for t in head[:-1])
                      and len([t for t in head if not _known(t) or t == word]) == 1)
             if alone or (len(tail) == 1 and (not _known(tail[0]) or _bare(tail[0]) in _AFFILIATION | _PLACES)):
@@ -514,6 +531,15 @@ def _sentences(text: str) -> list[str]:
 
 
 # --------------------------------------------------------------- 500 $a pieces
+
+def _slot_name(token: str) -> bool:
+    """A capitalised vocabulary word that reads as a surname in a role slot ("March", "Song")."""
+    bare = _bare(token)
+    return token[:1].isupper() and len(_LETTER.findall(bare)) >= 3 and bare.rstrip(".") not in _ABBREVIATIONS \
+        and not ({bare, bare.rstrip(".")} & (_NATIONALITY - _GENRE - {"march", "waltz", "rumba", "bolero"}
+                                            | _PLACES | _ARTICLES | _GENERIC)) \
+        and not _is_ensemble_token(token) and not _lookup(bare) and not NOT_PERFORMER.search(bare)
+
 
 def _possessive(text: str) -> bool:
     """"seinem Jazz-Symphonikern", "s. Solisten", "la sua orchestra": the person's own band, unnamed."""
@@ -570,7 +596,7 @@ def _generic_ensemble_only(text: str) -> bool:
 
 def _token_kind(token: str, previous: str = "") -> str:
     bare = _bare(token)
-    if _bare(previous) in ("in", "en", "auf", "i.") and token[:1].isupper():
+    if _bare(previous) in ("in", "en", "auf", "i.") and previous != "I." and token[:1].isupper():
         return "attr"  # "In Spanish", "Tenor in Danish"
     if not bare or bare in _ATTR or bare in _GENERIC or bare in _NATIONALITY or bare in _PLACES:
         return "attr"
@@ -618,7 +644,7 @@ def _take_role(text: str) -> tuple[_Role | None, str, bool, str | None]:
                 continue
             phrase = " ".join(tokens[i:i + n])
             colon = phrase.endswith(":")
-            hit = _lookup(phrase.rstrip(":"), colon, first=i == 0)
+            hit = _lookup(phrase.rstrip(":"), colon, first=i == 0 or (role is not None and n == 1))
             if hit:
                 if hit[0] and (role is None or role.category == "performer"):
                     role = _Role(phrase.rstrip(":"), hit[0], hit[1])
@@ -733,6 +759,10 @@ class _Segment:
             return
         role, rest, colon, label = _take_role(core)
         rest = _LEADING_ARTICLE.sub("", rest)  # "Exécuté par le New Yorker Band"
+        if role and rest and not colon and kind == "-" and role.word.endswith(".") \
+                and role.category in ("vocal", "instrumental") and self.pending and self.pending[-1].role is None:
+            self.apply(role, self.pending[-1:])  # "Apollo Granforte - bar. Hilda Monti - sop."
+            self.pending, role = [], None
         if label is not None:
             self.labelled(kind, label, rest[len(label) + 1:].strip(), paren_ids)
             return
@@ -753,6 +783,9 @@ class _Segment:
             return
         kinds = ["attr" if _bare(t) in self.descriptors else _token_kind(t, tokens[k - 1] if k else "")
                  for k, t in enumerate(tokens)]
+        if role and role.category not in ("ensemble", None) and (colon or role.word.split()[-1].casefold() in _BY_WORDS):
+            # A role slot names someone: "Piano: March", "Vocal chorus by Carol" - not a language or a place.
+            kinds = ["name" if k == "attr" and _slot_name(t) else k for t, k in zip(tokens, kinds)]
         if "name" not in kinds:
             if role:
                 self.role_only(kind, role, colon, rest=" ".join(tokens))
@@ -761,8 +794,12 @@ class _Segment:
             return
         if "other" in kinds:
             raise _Unreadable
+        while len(tokens) > 1 and "name" in kinds[1:] and self.leading_descriptor(tokens[0])                 and (_name_like(tokens[1]) or self.leading_descriptor(tokens[1]) or _bare(tokens[1]) in _BY_WORDS):
+            tokens, kinds = tokens[1:], kinds[1:]  # "Okarina-Duo Kerschbaumer", "Chant duo Kark"
+            if len(tokens) > 1 and _bare(tokens[0]) in _BY_WORDS:
+                tokens, kinds = tokens[1:], kinds[1:]  # "Comedy duologue by Jimmy O'Dea"
         if tokens[0] == "M." and len(tokens) >= 2 and not re.fullmatch(r"\w{1,2}\.", tokens[1]) \
-                and _FRENCH_OR_ENGLISH.search(self.note):
+                and _FRENCH.search(self.note):
             tokens = tokens[1:]  # "M. Lestelly", "M. Richard Tauber": Monsieur
         while len(tokens) > 1 and tokens[-1] in ("a", "az", "e", "y", "u", "und", "and", "&"):
             tokens = tokens[:-1]  # "Kalmár József a": a trailing article or conjunction
@@ -770,8 +807,9 @@ class _Segment:
         if not role and len(tokens) == 1:
             if all(_known(t) for t in tokens):
                 return  # a place after a name: "Alfred Jerger, Staatsoper, Wien"
-            if kind == "," and self.last == "person" and len(self.credits[-1].name_as_credited.split()) > 1:
-                raise _Unreadable  # "Arnold Müller, Naefels": a place or a second surname?
+            if kind == "," and self.last == "person" and self.credits and (
+                    len(self.credits[-1].name_as_credited.split()) > 1 or (self.credits[-1].role and not paren_ids)):
+                raise _Unreadable  # "Arnold Müller, Naefels", "X, Tenor, Mannheim": a place or a second surname?
             if self.mode == "with":
                 raise _Unreadable  # "mit Orchester, Weimar", "u. s. Solisten (CSR)": not a person
         if not role and kind == "," and self.last == "generic":
@@ -788,6 +826,13 @@ class _Segment:
         self.last = "person"
         for i in paren_ids:
             self.paren(i, credit)
+
+    def leading_descriptor(self, token: str) -> bool:
+        """"Okarina-Duo", "Chant duo", "Solo": a genre or group word in front of a name, never a place."""
+        bare = _bare(token)
+        return len(_LETTER.findall(bare)) >= 3 and bare not in _PLACES and (
+            bare in self.descriptors or (bare in _GENRE and token[:1].islower()) or bare.endswith(_DESCRIPTOR_SUFFIXES)
+            or (_is_ensemble_token(token) and bare not in _GENERIC) or ("-" in bare and bare.split("-")[-1] in _GENRE))
 
     def labelled(self, kind: str, label: str, rest: str, paren_ids: list[int]) -> None:
         """"Das Winterthurer Streichquartett: Peter Rybar, ..." - an ensemble label before its members."""
@@ -904,6 +949,7 @@ def _prepare_note(text: str) -> tuple[str, list[str]]:
     work = re.sub(r"\[([^\]]*)\]", r"\1", work)
     work = re.sub(r"(?i)\bk\.\s*u\.\s*k\.", "K.u.K.", work)
     work = re.sub(r"(?<!\S)u\.(?=\S)", "u. ", work)
+    work = re.sub(r"(?<=[^\W\d_]{2}):(?=[^\W\d_])", ": ", work)  # "Gesang:Herta Berlo"
     work = re.sub(r"(?i)\b(direction) d'(?=[A-ZÀ-Þ])", r"\1 de ", work)  # "sous la direction d'Alex. Cellier"
     work = _OBJECT_YEAR.sub("", work)
     parens: list[str] = []
@@ -926,14 +972,30 @@ def _performer_sentences(work: str, parens: list[str]) -> list[str]:
     return out
 
 
+_INITIAL_PAIR = re.compile(r"(?<![\w.'])([A-ZÄÖÜÀ-Þ])\.\s+([^\W\d_][\w'-]*)")
+
+
+def _lost_initials(text: str, credits: list[PersonCredit], note: str = "") -> set[str]:
+    """Initials before a surname ("M. Sheridan", "V. Scotto") that no credit name keeps."""
+    names = [re.sub(r"\s+", " ", c.name_as_credited) for c in credits]
+    lost = set()
+    for m in _INITIAL_PAIR.finditer(text):
+        if not _name_like(m.group(2)) or (m.group(1) == "M" and _FRENCH.search(note or text)):
+            continue  # "M. Lestelly": Monsieur in a French note
+        if not any(f"{m.group(1)}. {m.group(2)}" in n for n in names):
+            lost.add(f"{m.group(1)}.")
+    return lost
+
+
 def uncovered_words(text: str, credits: list[PersonCredit], field: str = "500a") -> set[str]:
-    """Name-like words of a line that appear in no credit name; empty when nothing vanished."""
+    """Name-like words and initials of a line that appear in no credit name; empty when nothing vanished."""
     if field == "245c":
-        return _significant(re.sub(r"\[\.\.\.\]|\b(?:[a-z]|\d{1,2})\)", " ", text)) - _name_words(credits)
+        plain = re.sub(r"\[\.\.\.\]|\b(?:[a-z]|\d{1,2})\)", " ", text)
+        return (_significant(plain) - _name_words(credits)) | _lost_initials(plain, credits)
     work, parens = _prepare_note(text)
     words: set[str] = set()
     for sentence in _performer_sentences(work, parens):
-        words |= _sentence_words(sentence, parens)
+        words |= _sentence_words(sentence, parens) | _lost_initials(_sentence_text(sentence, parens), credits, text)
     return words - _name_words(credits)
 
 
@@ -964,8 +1026,9 @@ def parse_note(text: str) -> list[PersonCredit]:
         segment = _Segment(sentence, parens, note_ensembles, text)
         try:
             found = segment.parse()
-            if _sentence_words(sentence, parens) - _name_words(found):
-                raise _Unreadable  # a name would vanish: keep the sentence whole
+            if _sentence_words(sentence, parens) - _name_words(found) \
+                    or _lost_initials(_sentence_text(sentence, parens), found, text):
+                raise _Unreadable  # a name or an initial would vanish: keep the sentence whole
             credits += found
         except _Unreadable:
             whole = segment.restore(sentence)
