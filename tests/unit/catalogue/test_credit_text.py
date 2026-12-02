@@ -218,9 +218,11 @@ def test_heldout_invariants(field, text):
         name = c.name_as_credited
         assert not _abbreviation_fragment(name, text), name
         first = name.split()[0]
-        assert not (first[:1].islower() and first not in credit_text._PARTICLES
+        # An ensemble may start with a lowercase word as written ("membres de l'orch.", "banda del ...").
+        assert c.role_category == "ensemble" or not (first[:1].islower() and first not in credit_text._PARTICLES
                     and not re.match(r"[dl]'[A-Z]", first) and text not in KNOWN_SOURCE_TYPOS), name
-        assert not name.startswith(("&", "In ", "Par ")) and not _ENUMERATOR.match(name), name
+        assert not name.startswith(("&", "In ", "Par ")), name
+        assert c.role_category == "ensemble" or not _ENUMERATOR.match(name), name  # "1. Grenadier-Regt."
         last = name.split()[-1]
         assert not (len(last) == 1 and last.isalpha()) and last not in ("u.", "v.", "d."), name
         assert not _ROLE_START.match(name), name
@@ -267,3 +269,46 @@ def test_round2_responsibility(text, expected):
 ])
 def test_round2_notes(text, expected):
     assert parsed(parse_note(text)) == expected
+
+
+# ---------------------------------------------------------------- fix round 3
+
+@pytest.mark.parametrize("text,expected", [
+    ("Benny Goodman and his Orchestra. Piano: Guarneri. Guitar: Bryan. Bass: Bernstein. Drums: Tough",
+     [("Benny Goodman", "performer", None), ("Guarneri", "instrumental", "piano"),
+      ("Bryan", "instrumental", "guitar"), ("Bernstein", "instrumental", "double-bass"),
+      ("Tough", "instrumental", "drums")]),
+    ("Sir Thomas Beecham conducting the London Philharmonic Orchestra",
+     [("Thomas Beecham", "conductor", "conductor"), ("London Philharmonic Orchestra", "ensemble", None)]),
+    ("Staatsschauspielerin Hermine Körner", [("Hermine Körner", "performer", None)]),
+    ("Sonja Schöner, Komische Oper Berlin", [("Sonja Schöner", "performer", None)]),
+    ("German. Comic w. orch.", []),
+    ("Max Hansen [Veröff. Sept. 1928]", [("Max Hansen", "performer", None)]),
+    ("S. Ogliari mit seinen Solisten", [("S. Ogliari", "performer", None)]),
+    ("Kammersänger P. Baust, m. Orch. u. Leitung v. Kapellmeister Fr. Loschelder v. Stadttheater, Basel",
+     [("P. Baust", "vocal", "voice"), ("Fr. Loschelder", "conductor", "conductor")]),
+    ("Orchester mit großen Kirchenglocken", []),
+])
+def test_round3_notes(text, expected):
+    assert parsed(parse_note(text)) == expected
+
+
+def test_round3_fallback_keeps_every_name():
+    text = ("Gespielt von der I. Bayr. Schützenkapelle unt. persönl. Leitg. ihres Kapellm. Ad. Eichinger, "
+            "Fürth i. B.")
+    credits = parse_note(text)
+    assert credit_text.uncovered_words(text, credits) == set()
+    assert any("Eichinger" in c.name_as_credited for c in credits)
+    assert any("Schützenkapelle" in c.name_as_credited for c in credits)
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Claudio Monteverdi - arr. for 5 mixed voices by Nadia Boulanger",
+     [("Claudio Monteverdi", "author", None), ("Nadia Boulanger", "arranger", "arranger")]),
+    ("Karl Loewe. Th. Fontane", [("Karl Loewe", "author", None), ("Th. Fontane", "author", None)]),
+    ("[a] Musik: Paul Lincke, Text: Otto Wellmann",
+     [("Paul Lincke", "composer", "composer"), ("Otto Wellmann", "lyricist", "lyricist")]),
+    ("comp. Hans Meier", [("Hans Meier", "composer", "composer")]),
+])
+def test_round3_responsibility(text, expected):
+    assert parsed(parse_responsibility(text)) == expected

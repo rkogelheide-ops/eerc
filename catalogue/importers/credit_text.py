@@ -29,13 +29,14 @@ _TITLES = re.compile(
     r"dr\.|prof\.|proff\.|professor|professeur|cav\.|comm\.|kgl\.|königl\.|k\.u\.k\.|studienrat|herr|frau"
     r"|fräulein|frl\.|melle\.?|mlle\.?|mme\.?|madame|monsieur|mr\.?|mrs\.?|miss|master|sir|sig\.|sig\.ra"
     r"|signor|signora|sr\.|señor|señora|srta\.|lieut\.|lt\.|capt\.|pvt\.|sgt\.|m\.o|maestro|reverend|rev\."
-    r"|ecc\.|orchesterbegl\.|orchester-?begleitung|komponist(?:en)?|st\.")
+    r"|ecc\.|kongl\.?|kungl\.?|don|orchesterbegl\.|orchester-?begleitung|komponist(?:en)?|st\.")
 # "von Emil Waldteufel", "Par Richard Tauber", "av Sten Axelson": "by", only first in a piece.
-_BY_WORDS = {"von", "vom", "par", "av", "af", "door", "by"}
+_BY_WORDS = {"von", "vom", "par", "por", "av", "af", "door", "by"}
 # Ensemble labels that only count with a colon ("orchestre: membres de ..."), never "Orchester Fred Hermann".
 _COLON_ENSEMBLE = re.compile(r"orchestre|orchester|orchestra|chor|chœur|kapelle|begleitorchester")
 # Descriptive job nouns used like titles: "Kammervirtuosen", "Meisterjodlerin", "Vortragskünstler".
-_JOB = re.compile(r"[\w-]*(?:meister(?:in)?|virtuos(?:e|en|in)|jodler(?:in)?|künstler(?:in)?)|meister\w*")
+_JOB = re.compile(r"[\w-]*(?:meister(?:in)?|virtuos(?:e|en|in)|jodler(?:in)?|künstler(?:in)?|schauspieler(?:in)?"
+                  r"|humorist(?:in)?|komiker(?:in)?|sängerin|kantor)|meister\w*")
 _AT = re.compile(r"(?:am|an der|a\. d\.|at the|au|al|à la) ([\w'-]+)")
 
 _NATIONALITY = {
@@ -45,6 +46,9 @@ _NATIONALITY = {
     "français", "francais", "italien", "espagnol", "ital", "ital.", "span.", "engl.", "deutsch.", "dansk",
     "allemand", "allemande", "anglais", "anglaise", "italienne", "russe", "schwedisch", "dänisch", "norwegisch",
     "ungarisch", "tschechisch", "polnisch", "holländisch", "bohemian", "bohémien", "wienerisch", "bayrisch",
+    "italiano", "italiana", "austrian", "österreichisch", "tedesco", "americano", "español", "francese",
+    "whispering", "comic", "jodlingsong", "männerstimme", "frauenstimme", "kinderstimme", "rumba", "waltz",
+    "cigány", "spieler", "kommandos", "hague", "corps", "slowfox", "quickstep", "march", "shimmy", "onestep", "bolero", "beguine", "terzette", "manuskript",
     "jiddisch", "hebräisch", "lateinisch", "neapolitanisch", "gesungen", "schweiz.", "slov", "slov.",
     "slovak", "tschech.", "ungar.", "poln.", "russ.", "schwed.", "dän.", "norw.",
 }
@@ -72,17 +76,17 @@ _GENERIC = {
 _PARTICLES = {"van", "von", "de", "dal", "di", "da", "du", "del", "della", "dei", "des", "la", "le", "ter",
               "ten", "zu", "y", "jr.", "jun.", "sen.", "d'", "v.", "ifj.", "id.", "dall'"}
 _POSSESSIVE = {"s.", "sein", "seine", "seinem", "seinen", "seiner", "his", "her", "their", "ihr", "ihre",
-               "ihrem", "ihren", "son", "sa", "ses", "leur", "sua", "suo", "sue", "su", "sus"}
+               "ihrem", "ihren", "son", "sa", "ses", "leur", "sua", "suo", "sue", "su", "sus", "svým", "svou"}
 _ENSEMBLE_WORDS = {
     "orchester", "orchesters", "orchestra", "orchestre", "orch.", "orch", "orq.", "orq", "orquesta",
     "orkester", "orkestern", "orkestret", "orchestr", "orchestru", "zenekar", "zenekara", "band", "kapelle",
     "kapela", "chor", "chores", "chœur", "choeur", "chœurs", "choeurs", "choir", "chorus", "coro", "ensemble",
     "quartett", "quartet", "quintett", "quintet", "sextett", "sextet", "terzett", "trio", "kvartett",
     "kvartetten", "singers", "regiment", "regt.", "regt", "regmt.", "reg.", "schrammeln", "gesellschaft",
-    "groupe", "solisten", "sextette", "quartette", "quintette", "orkest", "musikkår", "kapel", "soloists", "players", "sinfoniker", "symphoniker", "philharmoniker", "sisters",
+    "groupe", "solisten", "regts.", "rgt.", "banda", "regimiento", "sextette", "quartette", "quintette", "orkest", "quatuor", "orchestrem", "corps", "musikkår", "kapel", "soloists", "players", "sinfoniker", "symphoniker", "philharmoniker", "sisters",
     "vokalisten", "society", "club", "staatsorch.", "staatskapelle",
 }
-_ENSEMBLE_SUFFIXES = ("orchester", "orchesters", "kapelle", "chor", "quartett", "quintett", "sextett", "terzett",
+_ENSEMBLE_SUFFIXES = ("gilde", "orchester", "orchesters", "kapelle", "chor", "quartett", "quintett", "sextett", "terzett",
                       "musik", "schrammeln", "band", "sinfoniker", "symphoniker", "sinfonikern", "symphonikern",
                       "orkester",
                       "orch.", "zenekar", "zenekara", "kvartetten", "kvartett")
@@ -106,27 +110,28 @@ _PHRASE_WORDS = {
     "sunget", "sang", "gezongen", "accompanied", "accompaniment", "regencia", "sob", "onder", "leiding",
     "begleitet", "assolo", "obbligato", "chef", "text", "texte", "worte", "words", "lyrics", "paroles",
     "musique", "mus.", "liv.", "lib.", "arrangiert", "bearbeitet", "arranged", "from", "fa-burden",
-    "realized", "realised", "verfaßt", "verfasst", "geschrieben", "written", "meister", "unter", "unt.",
+    "realized", "realised", "verfaßt", "verfasst", "geschrieben", "zusammengestellt", "compiled", "written", "meister", "unter", "unt.",
     "musik", "music", "begleitorchester",
 }
-_AFFILIATION_LINKS = {"by", "von", "vom", "der", "des", "dem", "de", "du", "la", "le", "of", "the", "at", "am",
+_AFFILIATION_LINKS = {"by", "v.", "von", "vom", "der", "des", "dem", "de", "du", "la", "le", "of", "the", "at", "am",
                       "an", "im", "zu", "della", "del", "di", "au", "in"}
 # "M." is Monsieur in French and English notes ("Chanté par M. Lestelly"), an initial in German ones.
 _FRENCH_OR_ENGLISH = re.compile(
     r"(?i)\b(?:par|avec|chanté|ténor|baryton|basse|soprano|tenor|baritone|bass|orchestre|sung|by|with)\b|de l'")
 _ARTICLES = {"die", "the", "les", "der", "das", "la", "le", "il", "de", "los", "las", "el"}
-_LEADING_ARTICLE = re.compile(r"^(?:the|das|die|der|den|dem|les|la|le|il|el|a|az|l')\s*(?<=\s|')")
+_LEADING_ARTICLE = re.compile(r"^(?:the|das|die|der|den|dem|les|la|le|il|el|a|az|d\.|l')\s*(?<=\s|')")
 _ABBREVIATIONS = {
     "kapellm", "kapellmstr", "kgl", "königl", "prof", "proff", "dr", "lieut", "mlle", "melle", "mme", "mr",
     "mrs", "st", "cav", "comm", "sig", "ital", "ges", "berl", "philharm", "mitgl", "gren", "regt", "ad", "jr",
     "jun", "sen", "begl", "orchesterbegl", "ca", "nr", "op", "no", "vgl", "av", "leit", "adapt", "arr", "bearb",
     "frl", "hr", "geb", "unt", "gebr", "kaiserl", "russ", "österr", "bayr", "preuss", "sächs", "württ",
-    "herzogl", "großherzogl", "fürstl", "kongl", "kungl", "lt", "capt", "pvt", "sgt", "sr", "ecc", "rev", "verst", "rob", "staatl",
+    "herzogl", "großherzogl", "fürstl", "kongl", "kungl", "städt", "mitw", "condr", "ehem", "freih", "vorm",
+    "generalmusikdir", "musikdir", "regts", "retg", "lt", "capt", "pvt", "sgt", "sr", "ecc", "rev", "verst", "rob", "staatl",
 }
 
 NOT_PERFORMER = re.compile(
     r"(?i)(\baufgenommen|aufnahme|laut\b|vgl\b|siehe|matrize|etikett|reproduktion|digitalisat|katalog"
-    r"|musterplatte|labeletikett|recording|published|quelle\b|permission)")
+    r"|musterplatte|labeletikett|recording|published|quelle\b|permission|erlös)")
 YEAR = re.compile(r"(?<!\d)\d{4}(?!\d)")
 # "Hammerklavier aus dem Jahre 1790": a year describing an instrument, not the recording.
 _OBJECT_YEAR = re.compile(r"(?i)\s*\b(?:aus dem|vom) jahre?\s+\d{4}")
@@ -148,6 +153,8 @@ def _lookup(phrase: str, colon: bool = False, first: bool = True) -> tuple[str |
         return hit
     if first and key in _BY_WORDS:
         return "performer", None
+    if colon and key == "sang":
+        return "vocal", "voice"  # "Sang: Eddie Russell"; never the surname "Sang"
     if colon and _COLON_ENSEMBLE.fullmatch(key):
         return "ensemble", None
     if _JOB.fullmatch(key):
@@ -189,7 +196,8 @@ def _known(token: str) -> bool:
         return True  # "Englands"
     if _lookup(bare) or _is_ensemble_token(bare) or NOT_PERFORMER.search(bare):
         return True
-    if bare.endswith(("begleitung", "begl.", "solo", "gesang", "glocken", "-")) or bare.startswith("refrain"):
+    if bare.endswith(("begleitung", "begl.", "solo", "gesang", "glocken", "stimme", "stimmen", "song", "-")) \
+            or bare.startswith("refrain"):
         return True  # also truncated words: "Refrainges", "Harmonika-"
     parts = [p for p in bare.split("-") if p]
     return len(parts) > 1 and _known(parts[-1])  # "Steinway-Flügel", "Tenor-Saxophon"
@@ -204,6 +212,11 @@ def _significant(text: str) -> set[str]:
         hit = _lookup(f"{_bare(tokens[i])} {_bare(tokens[i + 1])}", tokens[i + 1].endswith(":"), first=False)
         if hit and hit[0]:
             phrase |= {i, i + 1}  # also "am Polychord:"
+        elif tokens[i][:1].isupper() and re.search(r"(?:e|er|en|es)\.?$", tokens[i]) \
+                and (_lookup(_bare(tokens[i + 1]).rstrip(":"), first=False) or _bare(tokens[i + 1]) in _AFFILIATION):
+            phrase.add(i)  # "Frankfurter Lokal-Humorist", "Komische Oper"
+        if _bare(tokens[i]) in ("in", "en", "auf", "i."):
+            phrase.add(i + 1)  # "In Ukrainian"
     return {_bare(t).rstrip(".") for i, t in enumerate(tokens)
             if t.lstrip("\"'([«")[:1].isupper() and i not in phrase and not _known(t)}
 
@@ -213,7 +226,7 @@ def _significant(text: str) -> set[str]:
 _LIST_SEP = re.compile(
     r"\s*[,;]\s*(?:(?:and|und|u\.|et|&)\s+)?|\s+[-–—]\s+|\s+(?:&|and|und|u\.|et)\s+")
 _NOTE_SEP = re.compile(
-    r"\s*[,;]\s*(?:(?:and|und|u\.|et|&)\s+)?|\s+[-–—]\s+|\s+(?:&|and|und|u\.|et|e|y|och)\s+")
+    r"\s*[,;]\s*(?:(?:and|und|u\.|et|&)\s+)?|\s+[-–—]\s+|\s+(?:&|and|und|u\.|et|e|y|och|és|a)\s+")
 _AND_WORDS = {"&", "and", "und", "u.", "et", "e", "y", "och"}
 
 
@@ -232,7 +245,7 @@ def _sep_kind(sep: str) -> str:
     if not s:
         return ""
     if s[0] in ",;":
-        return ","
+        return "and" if s[1:].strip() else ","
     if s in "-–—":
         return "-"
     return "and"
@@ -256,14 +269,15 @@ def split_authors(text: str) -> list[str]:
 
 # ------------------------------------------------------------ 245 $c authors
 
-_WORK_MARK = re.compile(r"(?:^|(?<=[\s,;]))(?:[a-z]|\d{1,2})\)\s*|(?:^|(?<=[,;])\s*|(?<= - )|(?<= – ))\d{1,2}\.\s+")
-_WORDS = r"text|texte|worte|words|lyrics|paroles"
-_MUSIC = r"musik|music|musique"
+_WORK_MARK = re.compile(r"(?:^|(?<=[\s,;.]))\[(?:[a-z]|\d{1,2})\]\s*|(?:^|(?<=[\s,;]))(?:[a-z]|\d{1,2})\)\s*|(?:^|(?<=[,;])\s*|(?<= - )|(?<= – ))\d{1,2}\.\s+")
+_WORDS = r"text|texte|tekst|worte|words|lyrics|paroles"
+_MUSIC = r"musik|music|musique|muziek"
 _BOTH = re.compile(
     rf"(?i)\b(?P<w1>{_WORDS})\s+(?:und|u\.|&|and|et)\s+(?P<m1>{_MUSIC})\b"
     rf"|\b(?P<m2>{_MUSIC})\s+(?:und|u\.|&|and|et)\s+(?P<w2>{_WORDS})\b")
-_BY = r"\s*(?::|\s(?:von|by|de|di|du)\b|\sv\.|\s(?=d'))\s*"
+_BY = r"\s*(?:[:;]|\s(?:von|by|de|di|du)\b|\sv\.|\s(?=d'))\s*"
 _AUTHOR_ROLES = (
+    (re.compile(r"(?i)((?:arr\.|arranged|orchestr\.)?\s*for [^,;]+?) by\s+"), "arranger"),
     (re.compile(rf"(?i)({_MUSIC}|musica|composed|komponiert){_BY}"), "composer"),
     (re.compile(r"(?i)(mus\.|muz\.)(?:\s*:|\s+(?:von|by|de|di|du)\b)?\s*"), "composer"),
     (re.compile(rf"(?i)({_WORDS}|parole|versi|libretto|livret|dichtung){_BY}"), "lyricist"),
@@ -273,10 +287,13 @@ _AUTHOR_ROLES = (
                 rf"|harmoni[sz]ed|orchestrated|instrumentiert|adapt\.|adapted|musikalische einrichtung|einrichtung){_BY}"),
      "arranger"),
     (re.compile(r"(?i)((?:[\w-]+ )?(?:realized|realised|transcribed)) by\s+"), "arranger"),
+    (re.compile(r"(?i)(comp\.|komp\.)\s*(?::|\s(?:by|von)\b)?\s*"), "composer"),
+    (re.compile(r"(?i)(orchestr\.|orch\.)\s*(?::|\s(?:by|von)\b)?\s*"), "arranger"),
 )
 _ADAPTED_FROM = re.compile(
     r"(?i)(adapt\.|adapted|(?:frei )?bearb\.|bearbeitet)\s+(?:from|nach)\s+(.+?)\s+(?:by|v\.|von)\s+(.+)")
-_LEADING_BY = re.compile(r"(?i)(?:verfa(?:ß|ss)t von|geschrieben von|written by|von|v\.|by|av|af)\s+")
+_LEADING_BY = re.compile(
+    r"(?i)(?:verfa(?:ß|ss)t von|geschrieben von|zusammengestellt von|compiled by|written by|von|v\.|by|av|af)\s+")
 _AUTHOR_TITLES = re.compile(r"^(?:(?:Dr|Prof|Professor|Meister)\.?\s+)+")
 _NEXT_ROLE = re.compile(rf"(?<=\w\w)\.\s+(?=(?:{_WORDS}|{_MUSIC}|arr|bearb)\b)", re.I)
 
@@ -290,6 +307,13 @@ def _clean_author(name: str) -> str:
     return name if re.search(r"[^\W\d_]{2}", name) else ""
 
 
+def _author_sentence_end(m: re.Match) -> str:
+    """A period after a full word ends a name ("Loewe. Th. Fontane"); "Heinr. Strecker" is an abbreviation."""
+    word = m.group(1)
+    full = len(word) >= 4 and (word[-1].lower() in "aeiouyäöü" or len(word) >= 7)
+    return f"{word}, " if full and word.lower() not in _ABBREVIATIONS else m.group(0)
+
+
 def parse_responsibility(text: str) -> list[PersonCredit]:
     """Authors from one 245 $c. Role prefixes ("Musik:", "paroles de") give
     composer/lyricist/arranger; without one the credit is an `author`."""
@@ -301,6 +325,8 @@ def parse_responsibility(text: str) -> list[PersonCredit]:
         return f"\x01{len(both) - 1}\x01"
 
     work = _NEXT_ROLE.sub(", ", _BOTH.sub(protect, work))
+    # "Karl Loewe. Th. Fontane": a sentence end after a full word separates two authors
+    work = re.sub(r"\b([^\W\d_]+)\.\s+(?=[A-ZÄÖÜ])", _author_sentence_end, work)
     credits: list[PersonCredit] = []
 
     def add(name: str, roles: list[tuple[str | None, str]]) -> None:
@@ -339,6 +365,10 @@ def parse_responsibility(text: str) -> list[PersonCredit]:
         m = _LEADING_BY.match(piece)
         if m:
             piece = piece[m.end():]
+        if credits and piece[:1].islower() and piece.split()[0] not in _PARTICLES and roles is None:
+            for c in credits[-1:]:
+                c.name_as_credited += ", " + piece  # "Ecole parisienne, milieu du XIIIe siècle"
+            continue
         for name in split_authors(piece) if " y " in piece else [piece]:
             add(name, roles or [(None, "author")])
     if uncovered_words(text, credits, "245c"):
@@ -386,13 +416,14 @@ def _sentences(text: str) -> list[str]:
         if not before or not (nxt.isupper() or nxt in "\"'«(\x00"):
             continue
         word = before[-1]
-        if _is_abbreviation(word):
+        if _is_abbreviation(word) or (word[:1].islower() and word.isalpha() and not _complete_word(word)):
             continue
         if _unknown_short(word):
             head = _PIECE_EDGE.split(text[start:m.start()])[-1].split()
             tail = re.split(r"\.\s+(?=[A-ZÀ-Þ])", _PIECE_EDGE.split(text[m.end():])[0])[0].split()
             # "Frieda Hempel und Herm. Jadlowker", "Capt. Glenn Miller", "Von Frl. Marg. Wiedecke u. ..."
-            alone = (not any(_lookup(t.rstrip(":")) for t in head[:-1])
+            labelled = text[start:m.start()].rstrip().rsplit(None, 1)[0].endswith(":") if len(before) > 1 else False
+            alone = not labelled and (not any(_lookup(t.rstrip(":")) for t in head[:-1])
                      and len([t for t in head if not _known(t) or t == word]) == 1)
             if alone or (len(tail) == 1 and (not _known(tail[0]) or _bare(tail[0]) in _AFFILIATION | _PLACES)):
                 continue
@@ -410,7 +441,7 @@ def _sentences(text: str) -> list[str]:
 def _possessive(text: str) -> bool:
     """"seinem Jazz-Symphonikern", "s. Solisten", "la sua orchestra": the person's own band, unnamed."""
     tokens = [t for t in text.split() if _bare(t) not in ("la", "il", "le")]
-    return bool(tokens) and _bare(tokens[0]) in _POSSESSIVE
+    return bool(tokens) and _bare(tokens[0]) in _POSSESSIVE and tokens[0] != "S."
 
 
 def _ensemble_count(text: str) -> int:
@@ -442,7 +473,7 @@ def _named_ensemble(text: str) -> bool:
             stem = next((part[:-len(s)] for s in _ENSEMBLE_SUFFIXES
                          if part.endswith(s) and len(part) >= len(s) + 4), None)
             if stem is not None:
-                named |= stem not in _GENERIC
+                named |= not _generic_part(stem)
                 continue
             if shown[:1].isupper():
                 named = True
@@ -464,7 +495,10 @@ def _token_kind(token: str, previous: str = "") -> str:
         return "attr"  # "In Spanish", "Tenor in Danish"
     if not bare or bare in _ATTR or bare in _GENERIC or bare in _NATIONALITY or bare in _PLACES:
         return "attr"
-    if bare.endswith(("begleitung", "begl.", "solo")):
+    if bare.endswith(("begleitung", "begl.", "solo", "glocken", "stimme", "stimmen", "song", "gesang")):
+        return "attr"
+    if token[:1].islower() and re.fullmatch(r"\w+is?ch(?:e|em|en|er|es)?", bare):
+        return "attr"  # "englischem", "argentinisches"
         return "attr"
     if _is_role_word(bare):
         return "role"
@@ -489,6 +523,9 @@ def _cut_affiliation(tokens: list[str]) -> list[str]:
                     break
             while k > 0 and tokens[k - 1].casefold() in _AFFILIATION_LINKS:
                 k -= 1
+            if 0 < k <= 2 and all(re.search(r"(?:e|es|en|er)$", t) and t[:1].isupper() for t in tokens[:k]) \
+                    and not any(t.casefold() in _AFFILIATION_LINKS for t in tokens[:i]):
+                k = 0  # "Komische Oper Berlin", "Städtische Oper"
             return tokens[:k]
     return tokens
 
@@ -498,7 +535,7 @@ def _take_role(text: str) -> tuple[_Role | None, str, bool, str | None]:
     tokens = text.split()
     role, i, colon_seen = None, 0, False
     while i < len(tokens):
-        for n in (4, 3, 2, 1):
+        for n in (5, 4, 3, 2, 1):
             if i + n > len(tokens):
                 continue
             phrase = " ".join(tokens[i:i + n])
@@ -513,7 +550,9 @@ def _take_role(text: str) -> tuple[_Role | None, str, bool, str | None]:
         else:
             # "Kgl. Bayr. Kammersänger", "Kgl. Preussische Kammersängerin": a modifier before a role word.
             if i + 1 < len(tokens) and (tokens[i] in ("des", "der", "dem", "den", "by") or (
-                    tokens[i][:1].isupper() and tokens[i].endswith(("e", "er", ".")))) \
+                    (tokens[i][:1].isupper() or re.fullmatch(r"\w+is?ch(?:e|em|en|er|es)?", tokens[i]))
+                    and (tokens[i].endswith(("e", "er")) or (
+                        tokens[i].endswith(".") and _known(tokens[i]))))) \
                     and _lookup(tokens[i + 1].rstrip(":"), first=False):
                 i += 1
                 continue
@@ -529,15 +568,15 @@ def _take_role(text: str) -> tuple[_Role | None, str, bool, str | None]:
 
 # ------------------------------------------------------------ 500 $a parser
 
-_WITH = r"(?i:mit|with|avec|med)|con|met|w\.|m\.|av\."
+_WITH = r"(?i:mit|with|avec|med)|con|com|met|se|w\.|m\.|av\."
 _ROLE_AHEAD = (r"(?i:sous la direction de|under the direction of|conducted by|cond\."
                r"|(?:unter|unt\.) (?:der |d\. )?leit(?:ung|g?\.)|dirigiert von|diretta da|diretto da|diretti da"
                r"|dirigida por|dirigido por|onder leiding van"
-               r"|sob a regencia de)[\s:]"
+               r"|sob a regencia de|unt\. persönl\. leit|unter (?!(?:der|dem|den|mitwirkung|leitung)\b)(?=[A-ZÄÖÜ]))[\s:]?"
                r"|(?:Dir|Dirig|Dirigent|Leitung|Direction|Cond|Ltg|Leitg|Conductor)\.?:"
-               r"|(?:Direc|Dir|Ltg|Leitg|Mtro|M\.o)\.\s")
+               r"|(?:Direc|Dir|Ltg|Leitg|Mtro|M\.o)\.\s|am [\w-]*(?:flügel|klavier|orgel)\b")
 _SUBSPLIT = re.compile(
-    rf"(?:^|\s+)(?P<with>{_WITH})\s+|\s+(?=(?:{_ROLE_AHEAD}))|\s+dirigiert\s+(?!von\b)")
+    rf"(?:^|\s+)(?P<with>{_WITH})\s+|\s+(?=(?:{_ROLE_AHEAD}))|\s+(?P<conducts>dirigiert|conducting|dirige)\s+(?!von\b)")
 _WITH_PAREN = re.compile(r"(?i)(?:with|mit|avec|con)\s+")
 
 
@@ -545,7 +584,7 @@ def _subpieces(kind: str, piece: str) -> list[tuple[str, str]]:
     out, pos = [], 0
     for m in _SUBSPLIT.finditer(piece):
         out.append((kind, piece[pos:m.start()]))
-        kind = "with" if m.group("with") else "and"
+        kind = "with" if m.group("with") else "conducts" if m.group("conducts") else "and"
         pos = m.end()
     out.append((kind, piece[pos:]))
     return [(k, p.strip()) for k, p in out if p.strip() or k == "with"]
@@ -600,6 +639,8 @@ class _Segment:
                 c.role, c.role_category, c.role_term = role.word, role.category, role.term
 
     def piece(self, kind: str, raw: str) -> None:
+        if kind == "conducts" and self.pending:
+            self.apply(_Role("conducting", "conductor", "conductor"), self.pending[-1:])
         if kind == "with":
             self.mode, self.sticky = "with", None
         paren_ids = [int(i) for i in _PLACEHOLDER.findall(raw)]
@@ -625,7 +666,9 @@ class _Segment:
             if role:
                 self.role_only(kind, role, colon, rest="")
             return  # affiliation such as "Staatsoper Berlin"
-        if not role and kind == "," and self.last == "ensemble" and len(tokens) <= 2:
+        if not role and kind == "," and self.last == "ensemble" and len(tokens) <= 2 \
+                and not any(re.fullmatch(r"[A-ZÄÖÜ]\.", t) for t in tokens) \
+                and (len(tokens) == 1 or all(_known(t) for t in tokens) or not tokens[1][:1].isupper()):
             self.credits[-1].name_as_credited += ", " + self.restore(raw)  # "Odeon-Orchester, Berlin"
             return
         kinds = [_token_kind(t, tokens[k - 1] if k else "") for k, t in enumerate(tokens)]
@@ -648,8 +691,10 @@ class _Segment:
                 return  # a place after a name: "Alfred Jerger, Staatsoper, Wien"
             if kind == "," and self.last == "person" and len(self.credits[-1].name_as_credited.split()) > 1:
                 raise _Unreadable  # "Arnold Müller, Naefels": a place or a second surname?
-            if self.mode == "with" or self.last == "generic":
+            if self.mode == "with":
                 raise _Unreadable  # "mit Orchester, Weimar", "u. s. Solisten (CSR)": not a person
+        if not role and kind == "," and self.last == "generic":
+            raise _Unreadable  # "Tiroler Musik-Kapelle, Hall i. Tirol": a place or the band's name?
         if not role and not self.sticky and tokens[0].casefold() in _ARTICLES and tokens[0][:1].isupper() \
                 and self.note_ensembles > _ensemble_count(core):
             self.add(name, None, "ensemble")  # "Die Lustigen Jungs. Orchester Fred Hermann"
@@ -701,7 +746,10 @@ class _Segment:
             elif named:
                 name += f" ({content})"  # "The Radio Philharmonic Orchestra (Hilversum)"
         if named:
-            self.add(name, None, "ensemble")
+            words = name.split()
+            while len(words) > 1 and words[0][:1].islower() and _bare(words[0]) in _GENERIC                     and not _bare(words[0]).startswith(("memb", "mitgl")):
+                words = words[1:]
+            self.add(" ".join(words), None, "ensemble")
             self.last = "ensemble"
         else:
             self.last = "generic"
@@ -717,7 +765,7 @@ class _Segment:
                 self.piece(sub_kind, sub)
 
     def paren(self, index: int, credit: PersonCredit | None) -> None:
-        content = self.parens[index].strip()
+        content = re.sub(r"^\d{1,2}\.\s+", "", self.parens[index].strip())  # "(2. Cello)"
         if YEAR.search(content):
             return  # "(1876-1949)", "(b. 1888)"
         m = _WITH_PAREN.match(content)
@@ -740,7 +788,7 @@ class _Segment:
 # "his B.B.C. Dance Orchestra (of Mecca Dancing ...)", "seinem Tanz-Orchester vom Mayfair-Hotel":
 # the leader's own band; its description is not a name.
 _POSSESSIVE_PHRASE = re.compile(
-    r"(?<!\w)(?:s\.|(?i:sein\w*|his|their|ihr\w*)|son|sa|ses|sua|suo|sue|sus|su)\s"
+    r"(?<!\w)(?:s\.|(?i:sein\w*|his|her|their|ihr\w*)|son|sa|ses|sua|suo|sue|sus|su|svým|svou)\s"
     r"[^,;()\x00]*")
 # "(of Mecca Dancing from the Lyceum, London)": a description, not a list of people.
 _DESCRIPTION = re.compile(r"(?i)(?:of|from|at|vom|aus|du|de la|del|in|im)\s")
@@ -760,7 +808,8 @@ def _sentence_words(sentence: str, parens: list[str]) -> set[str]:
 
 def _prepare_note(text: str) -> tuple[str, list[str]]:
     work = re.sub(r"\s*\[\.\.\.\]", "", text.strip())
-    work = re.sub(r"(?:^|(?<=[,;]))\s*\[[a-z]\]\s*", " ", work).strip()  # "[a] ..., [b] ..."
+    work = re.sub(r"\s*\[[^\]]*(?:\d{4}|veröff|vgl|sic)[^\]]*\]", "", work, flags=re.I)  # editorial notes
+    work = re.sub(r"(?:^|(?<=[,;.]))\s*\[[a-z\d]\]\s*", " ", work).strip()  # "[a] ..., [b] ..."
     work = re.sub(r"\[([^\]]*)\]", r"\1", work)
     work = re.sub(r"(?i)\bk\.\s*u\.\s*k\.", "K.u.K.", work)
     work = re.sub(r"(?<!\S)u\.(?=\S)", "u. ", work)
@@ -797,8 +846,19 @@ def uncovered_words(text: str, credits: list[PersonCredit], field: str = "500a")
 
 
 _BY_PREFIX = re.compile(
-    r"^(?i:par|von|av|af|door|exécuté par|interprété par|gespielt von(?: der| dem)?|gespielt vom|played by"
+    r"^(?i:par|por|von|av|af|door|exécuté par|exécutée par|interprété par|gespielt von(?: der| dem)?|gespielt vom|played by"
     r"|vorgetragen von)\s+(?:(?:le|la|les|der|die|das|the)\s+)?")
+
+
+def _strip_role_phrase(text: str) -> str:
+    """"Gesungen von Elisabeth van Endert, ..." -> "Elisabeth van Endert, ...": a leading role
+    phrase directly followed by a capitalised word; nothing else is removed."""
+    tokens = text.split()
+    for n in (4, 3, 2, 1):
+        if n < len(tokens) and role_word(" ".join(tokens[:n])) and tokens[n][:1].isupper() \
+                and not tokens[n - 1].endswith(":"):
+            return " ".join(tokens[n:])
+    return text
 
 
 def parse_note(text: str) -> list[PersonCredit]:
@@ -818,10 +878,11 @@ def parse_note(text: str) -> list[PersonCredit]:
         except _Unreadable:
             whole = segment.restore(sentence)
             if _LETTER.search(whole):
-                name = _BY_PREFIX.sub("", whole)
-                role, rest, _, _ = _take_role(name)
-                if role and rest[:1].isupper():
-                    name = rest  # "Gesungen von Elisabeth van Endert, Kammers., ...": no role phrase in a name  # "Par le New-Yorkers band ..."
+                name = _strip_role_phrase(_BY_PREFIX.sub("", whole))
+                while name.split() and name[:1].islower() and _known(name.split()[0]):
+                    name = name.split(None, 1)[1] if " " in name else ""  # "Gespielt vom ehem. ..."
+                if _sentence_words(name, []) != _sentence_words(whole, []) or not name[:1].isupper():
+                    name = whole  # stripping must never lose a name
                 credits.append(PersonCredit(name, role_category="performer"))
     if any(c.role_category == "instrumental" for c in credits):
         for c in credits:  # "Baß:" in a list of instruments is the double bass
