@@ -1,5 +1,8 @@
+import io
 import json
 import urllib.error
+
+import pytest
 
 from catalogue.person_names import refresh_person_names
 
@@ -100,6 +103,16 @@ def test_name_source_is_set_also_where_the_name_was_already_right(catalogue_db, 
     assert [source_of(catalogue_db, p) for p in (lincke, breuer, caruso, nobody)] == ["gnd", "gnd", "wikidata", None]
 
 
+def test_withdrawn_dnb_records_give_no_names(catalogue_db, tmp_path):
+    add_dnb_record(catalogue_db, "1", ("100", person_field("1", "Linke, Paul")))
+    catalogue_db.execute("update source_record set withdrawn_at = now() where external_id = '1'")
+    pid = add(catalogue_db, "Paul Lincke", gnd="1")
+    auth = Authorities(lobid={"1": "Lincke, Paul"})
+    assert auth.refresh(catalogue_db, tmp_path) == 1
+    assert name_of(catalogue_db, pid) == "Lincke, Paul"
+    assert auth.searched == ["1"]
+
+
 def test_dnb_spelling_used_most_often_wins(catalogue_db, tmp_path):
     for idn in ("1", "2"):
         add_dnb_record(catalogue_db, idn, ("100", person_field("1", "Lincke, Paul")))
@@ -142,14 +155,34 @@ def test_broken_cache_file_is_a_miss_and_is_rewritten(catalogue_db, tmp_path):
     assert "Breuer, Franz Josef" in (tmp_path / "gnd-names.json").read_text(encoding="utf-8")
 
 
-def test_other_client_error_is_unknown_not_fatal(monkeypatch):
+def test_other_client_error_skips_the_id_without_caching(catalogue_db, tmp_path, monkeypatch):
+    """Only 404/410 mean "unknown"; 401/403/408 may pass, so the ID is asked again next run."""
     from catalogue import person_names
+    pid = add(catalogue_db, "Breuer", gnd="120553686")
+    for code in (401, 403, 408):
+        def boom(request, timeout, code=code):
+            raise urllib.error.HTTPError(request.full_url, code, "error", {}, None)
 
-    def boom(request, timeout):
-        raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, None)
+        monkeypatch.setattr("urllib.request.urlopen", boom)
+        assert refresh_person_names(catalogue_db, tmp_path, pause=0) == 0
+        assert name_of(catalogue_db, pid) == "Breuer"
+        cached = tmp_path / "gnd-names.json"
+        assert not cached.exists() or "120553686" not in cached.read_text(encoding="utf-8")
+        with pytest.raises(urllib.error.HTTPError):
+            person_names._fetch_json("gnd", "120553686")
 
-    monkeypatch.setattr("urllib.request.urlopen", boom)
-    assert person_names._fetch_json("gnd", "1") is None
+
+def test_not_found_is_cached_as_unknown(catalogue_db, tmp_path, monkeypatch):
+    add(catalogue_db, "Gone", gnd="999")
+
+    def gone(request, timeout):
+        if "search" in request.full_url:
+            return io.BytesIO(b'{"member": []}')
+        raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr("urllib.request.urlopen", gone)
+    assert refresh_person_names(catalogue_db, tmp_path, pause=0) == 0
+    assert json.loads((tmp_path / "gnd-names.json").read_text(encoding="utf-8")) == {"999": None}
 
 
 def test_persistent_server_error_skips_the_id_without_caching(catalogue_db, tmp_path):
@@ -173,7 +206,7 @@ def test_no_transaction_is_open_while_asking_the_authorities(catalogue_db, tmp_p
     assert seen == [TransactionStatus.IDLE]
 
 
-def test_main_relinks_names_only_when_a_name_changed(catalogue_db, tmp_path, monkeypatch, capsys):
+def test_main_always_relinks_names(catalogue_db, tmp_path, monkeypatch, capsys):
     from catalogue import person_names
     pid = add(catalogue_db, "Old Name", gnd="11670313X")
     record = catalogue_db.execute("insert into source_record (source_id, external_id, payload, payload_hash)"
@@ -195,6 +228,10 @@ def test_main_relinks_names_only_when_a_name_changed(catalogue_db, tmp_path, mon
     assert catalogue_db.execute("select person_id, link_method from mention_person").fetchone() == \
         {"person_id": pid, "link_method": "unique_name"}
     assert relinked == [1]
-    person_names.main(tmp_path)   # nothing changed: the name links stay as they are
-    assert relinked == [1]
+    # No name changed, but the wikidata job may have changed the IDs the decisions use
+    # (V2: a surname-only author needs a GND or Wikidata ID): evaluate the links again.
+    person_names.main(tmp_path)
+    assert relinked == [1, 1]
+    catalogue_db.rollback()
+    assert catalogue_db.execute("select person_id from mention_person").fetchone()["person_id"] == pid
     assert "linked by name" in capsys.readouterr().out
