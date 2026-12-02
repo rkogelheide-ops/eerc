@@ -3,6 +3,7 @@
 from collections import defaultdict
 
 from catalogue.roles import PERFORMING, role_category, role_term
+from catalogue.web.names import display_name
 
 # Public statements only: the source is cleared for publication and the record
 # is still delivered. Aliases: m mention, r source_record, s source.
@@ -61,10 +62,11 @@ def credits_by_mention(conn, mention_ids) -> dict[int, list]:
 
 
 def performer_names(credit_rows) -> tuple[str, ...]:
-    """Distinct performing names of one mention's credits (person name if resolved), in order."""
+    """Distinct performing names of one mention's credits, in order: the person's display
+    name if resolved, otherwise the name as credited."""
     names = []
     for c in credit_rows:
-        name = c["person_name"] or c["name_as_credited"]
+        name = display_name(c["person_name"]) or c["name_as_credited"]
         if c["role_category"] in PERFORMING and name not in names:
             names.append(name)
     return tuple(names)

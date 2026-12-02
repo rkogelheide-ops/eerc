@@ -9,7 +9,7 @@ def test_recording_page_shows_sources_and_copy(web, catalogue_db):
     load_fixtures(catalogue_db)
     rid = recording_of_dnb(catalogue_db, "380749696")
     html = web.get(f"/de/recording/{rid}").get_data(as_text=True)
-    assert "Tauber, Richard" in html and "D-Dl" in html and "Titelabgleich" in html
+    assert "Richard Tauber" in html and "D-Dl" in html and "Titelabgleich" in html
     assert 'class="listen"' in html and '"@type": "MusicRecording"' in html
 
 
@@ -134,9 +134,8 @@ def test_performers_deduplicated_with_authority_links(web, catalogue_db):
     rid, _ = add_statement(catalogue_db, external_id="a", credits=credits)
     add_statement(catalogue_db, source="discogs", external_id="b", link_status="candidate", credits=credits)
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
-    assert html.count("Tauber, Richard") >= 1
     performers = html.split('id="performers"')[1].split("</section>")[0]
-    assert performers.count("Tauber, Richard") == 1
+    assert performers.count("Richard Tauber") == 1
     assert "https://d-nb.info/gnd/118620967" in html
     assert "https://www.wikidata.org/wiki/Q77213" in html
 
@@ -220,3 +219,24 @@ def test_not_yet_normalised_credits_fall_back_to_the_raw_role(web, catalogue_db)
     pid = add_person(catalogue_db, "Gigli, Beniamino")
     rid, _ = add_statement(catalogue_db, external_id="d", credits=(("Gigli", "Interpret, Tenor", pid),))
     assert ">Tenor</span>" in web.get(f"/en/recording/{rid}").get_data(as_text=True)
+
+
+def test_inverted_person_names_shown_in_direct_order(web, catalogue_db):
+    cleva = add_person(catalogue_db, "Cleva, Fausto")
+    verdi = add_person(catalogue_db, "Verdi, Giuseppe")
+    rid, _ = add_statement(catalogue_db, source="dnb", external_id="c", title="Aida", credits=(
+        ("Fausto Cleva", "Dirigent", cleva, "conductor", None),
+        ("Breuer, Franz Josef", "Interpret", None, "vocal", None),
+        ("Verdi, Giuseppe", "Komponist", verdi, "composer", None)))
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    lists = _lists(html)
+    assert f'href="/en/person/{cleva}">Fausto Cleva</a>' in lists["performers"]
+    assert "Cleva, Fausto" not in html
+    # Unlinked names stay as the source credits them.
+    assert "Breuer, Franz Josef" in lists["performers"]
+    assert f'href="/en/person/{verdi}">Giuseppe Verdi</a>' in lists["composer"]
+    assert '"name": "Fausto Cleva"' in html
+    # The citation keeps the composer's surname only.
+    assert "Aida (Verdi)" in html and "Fausto Cleva, Aida" in html
+    entry = web.get("/en/entry/dnb/c").get_data(as_text=True)
+    assert ">Fausto Cleva</a>" in entry and "Cleva, Fausto" not in entry
