@@ -58,3 +58,24 @@ def test_unknown_id_keeps_the_name_and_is_cached(catalogue_db, tmp_path):
     assert refresh_person_names(catalogue_db, tmp_path, fetch=missing, pause=0) == 0
     assert name_of(catalogue_db, pid) == "Gone"
     assert calls == ["999"]
+
+
+def test_broken_cache_file_is_a_miss_and_is_rewritten(catalogue_db, tmp_path):
+    add(catalogue_db, "Breuer", gnd="120553686")
+    (tmp_path / "gnd-120553686.json").write_text('{"na', encoding="utf-8")
+    fake = Fake()
+    assert refresh_person_names(catalogue_db, tmp_path, fetch=fake, pause=0) == 1
+    assert len(fake.calls) == 1
+    assert not list(tmp_path.glob("*.tmp"))
+    assert "Breuer, Franz Josef" in (tmp_path / "gnd-120553686.json").read_text(encoding="utf-8")
+
+
+def test_other_client_error_is_unknown_not_fatal(monkeypatch):
+    import urllib.error
+    from catalogue import person_names
+
+    def boom(request, timeout):
+        raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, None)
+
+    monkeypatch.setattr("urllib.request.urlopen", boom)
+    assert person_names._fetch_json("gnd", "1") is None
