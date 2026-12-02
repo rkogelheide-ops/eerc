@@ -4,6 +4,7 @@
     python -m catalogue.jobs import <source> <YYYY-MM-DD> [--complete]
     python -m catalogue.jobs persons
     python -m catalogue.jobs wikidata
+    python -m catalogue.jobs person-names
     python -m catalogue.jobs renormalize
     python -m catalogue.jobs rederive-credits <dnb|discogs>
 
@@ -69,6 +70,20 @@ def _wikidata(_args) -> None:
             log.info("cache files uploaded: %d", harvest_store.sync_up(client, cache))
 
 
+def _person_names(_args) -> None:
+    from catalogue import person_names
+
+    # Same Blob container as the Wikidata cache, in its own folder.
+    prefix = "person-names/"
+    client = harvest_store.container_client(os.environ.get("WIKIDATA_CACHE_CONTAINER", "wikidata-cache"))
+    with tempfile.TemporaryDirectory(prefix="person-names-") as tmp:
+        log.info("cache files downloaded: %d", harvest_store.sync_down(client, Path(tmp), prefix))
+        try:
+            person_names.main(Path(tmp) / "person-names")
+        finally:
+            log.info("cache files uploaded: %d", harvest_store.sync_up(client, Path(tmp), prefix))
+
+
 def _renormalize(_args) -> None:
     from catalogue import renormalize
 
@@ -92,6 +107,7 @@ def _parser() -> argparse.ArgumentParser:
     imp.set_defaults(func=_import)
     commands.add_parser("persons").set_defaults(func=_persons)
     commands.add_parser("wikidata").set_defaults(func=_wikidata)
+    commands.add_parser("person-names").set_defaults(func=_person_names)
     commands.add_parser("renormalize").set_defaults(func=_renormalize)
     rederive = commands.add_parser("rederive-credits")
     rederive.add_argument("source", choices=["dnb", "discogs"])

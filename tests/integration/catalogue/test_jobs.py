@@ -112,3 +112,19 @@ def test_jobs_rederive_command_parses(catalogue_db, fake_harvest):
     assert jobs.main(["rederive-credits", "dnb"]) == 0
     with pytest.raises(SystemExit):
         jobs.main(["rederive-credits", "slub"])
+
+
+def test_person_names_job_syncs_only_its_folder(catalogue_db, fake_harvest, monkeypatch):
+    fake_harvest.cache.blobs["person-names/gnd-1.json"] = b"{}"
+    fake_harvest.cache.blobs["gnd/other.json"] = b"{}"
+    seen = {}
+
+    def fake_main(cache_dir):
+        seen["had_old"] = (cache_dir / "gnd-1.json").exists()
+        seen["other"] = (cache_dir.parent / "gnd" / "other.json").exists()
+        (cache_dir / "gnd-2.json").write_bytes(b"{}")
+
+    monkeypatch.setattr("catalogue.person_names.main", fake_main)
+    assert jobs.main(["person-names"]) == 0
+    assert seen == {"had_old": True, "other": False}
+    assert fake_harvest.cache.uploaded == ["person-names/gnd-2.json"]
