@@ -154,3 +154,30 @@ def test_no_transaction_is_open_while_asking_the_authorities(catalogue_db, tmp_p
     auth.search = lambda ids: seen.append(catalogue_db.info.transaction_status) or search(ids)
     auth.refresh(catalogue_db, tmp_path)
     assert seen == [TransactionStatus.IDLE]
+
+
+def test_main_relinks_names_only_when_a_name_changed(catalogue_db, tmp_path, monkeypatch, capsys):
+    from catalogue import person_names
+    pid = add(catalogue_db, "Old Name", gnd="11670313X")
+    record = catalogue_db.execute("insert into source_record (source_id, external_id, payload, payload_hash)"
+                                  " select id, 'x', '{}', '' from source where code = 'dnb' returning id"
+                                  ).fetchone()["id"]
+    mention = catalogue_db.execute("insert into mention (source_record_id, normalizer_version) values (%s, 'test')"
+                                   " returning id", (record,)).fetchone()["id"]
+    catalogue_db.execute("insert into mention_person (mention_id, position, name_as_credited, role_category)"
+                         " values (%s, 0, 'Walter Goehr', 'conductor')", (mention,))
+    catalogue_db.commit()
+    auth = Authorities(lobid={"11670313X": "Goehr, Walter"})
+    monkeypatch.setattr(person_names, "_search_lobid", auth.search)
+    relinked = []
+    original = person_names.link_by_name
+    monkeypatch.setattr(person_names, "link_by_name", lambda conn: relinked.append(1) or original(conn))
+
+    person_names.main(tmp_path)
+    catalogue_db.rollback()
+    assert catalogue_db.execute("select person_id, link_method from mention_person").fetchone() == \
+        {"person_id": pid, "link_method": "unique_name"}
+    assert relinked == [1]
+    person_names.main(tmp_path)   # nothing changed: the name links stay as they are
+    assert relinked == [1]
+    assert "linked by name" in capsys.readouterr().out
