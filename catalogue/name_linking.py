@@ -35,7 +35,12 @@ TITLES = frozenset({"dr", "prof", "professor", "comm", "m.o", "lieut", "cav", "s
                     "mr", "mrs", "mme", "mlle", "kgl", "kapellmeister", "kapellm", "kapellmstr", "kammersanger",
                     "kammersangerin", "maestro", "musikdir", "musikdirektor", "musikmeister", "obermusikmeister",
                     "kantor", "cantor", "oberkantor"})
-SUFFIXES = frozenset({"jr", "sr", "jun", "sen"})
+SUFFIXES = {"jr": "jr", "jun": "jr", "sr": "sr", "sen": "sr"}
+# Words that are no given name: language, voice and role abbreviations the parser
+# can leave in front of a surname ("Deutsch. Bass", "Alt. Deutsch", "Arr. Joyce").
+DESCRIPTORS = frozenset({"deutsch", "alt", "bass", "arr", "bearb", "instr", "orch", "ital", "engl", "sopr",
+                         "ten", "tenor", "sopran", "bariton", "text", "musik", "worte", "ges", "gesang", "dir",
+                         "dirig", "begl"})
 ENSEMBLE_WORDS = ("orchestra", "orchester", "orchestre", "band", "chor", "choir", "chorus", "coro", "ensemble",
                   "quartet", "quartett", "trio", "kapelle")
 CONTEXT_STATUSES = ("confirmed", "candidate")
@@ -45,8 +50,12 @@ CHUNK = 20_000
 
 
 class NameKey(NamedTuple):
+    """Given names are casefolded words; one letter is an initial ("w"), a word of
+    two or more letters written with a full stop is an abbreviation and keeps it
+    ("herm."). suffix: "jr" or "sr" when the name carries one."""
     surname: str
     given: tuple[str, ...]
+    suffix: str = ""
 
 
 def _fold(text: str) -> str:
@@ -54,9 +63,12 @@ def _fold(text: str) -> str:
     return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
 
 
+_SUFFIX = re.compile(r"(?i),?\s+(jr|sr|jun|sen)\.?\s*$")
+
+
 def _strip_suffix(text: str) -> str:
     """'Strauss, Johann, Jr.' -> 'Strauss, Johann'."""
-    return re.sub(r"(?i),?\s+(?:jr|sr|jun|sen)\.?\s*$", "", text)
+    return _SUFFIX.sub("", text)
 
 
 def _plain(text: str) -> str:
@@ -68,18 +80,25 @@ def _is_title(token: str) -> bool:
 
 
 def _words(token: str) -> list[str]:
-    """Name words of one token: 'W.O.' -> ['w', 'o'], 'Müller,' -> ['muller']."""
-    token = _fold(token).strip(".,;:'\"")
-    parts = token.split(".") if re.search(r"\w\.\W*\w", token) else [token]
-    words = [re.sub(r"[^\w'-]", "", p).strip("-'") for p in parts]
-    return [w for w in words if w and not w.isdigit()]
+    """Name words of one token: 'W.O.' -> ['w', 'o'], 'Herm.' -> ['herm.'],
+    'Müller,' -> ['muller']. Words of two or more letters before a full stop keep it."""
+    words = []
+    for part in re.findall(r"[^.]+\.?", _fold(token).strip(",;:'\"")):
+        word = re.sub(r"[^\w'-]", "", part).strip("-'")
+        if word and not word.isdigit():
+            words.append(word + "." if part.endswith(".") and len(word) > 1 else word)
+    return words
+
+
+def _bare(word: str) -> str:
+    return word.rstrip(".")
 
 
 def _tokens(text: str) -> list[str]:
     out = []
     for token in text.split():
         if not _is_title(token):
-            out += [w for w in _words(token) if w not in PARTICLES and w not in SUFFIXES]
+            out += [w for w in _words(token) if _bare(w) not in PARTICLES and _bare(w) not in SUFFIXES]
     return out
 
 
@@ -87,24 +106,37 @@ def _tokens(text: str) -> list[str]:
 def name_key(name: str) -> NameKey:
     """Comparable form of a name: casefolded, accents stripped, particles, titles
     and suffixes dropped; 'Surname, Given' and 'Given Surname' give the same key."""
+    m = _SUFFIX.search(re.sub(r"\([^)]*\)", " ", name or "").rstrip())
+    suffix = SUFFIXES[m.group(1).casefold()] if m else ""
     text = _plain(name or "")
     if "," in text:
         surname, _, given = text.partition(",")
-        return NameKey(" ".join(_tokens(surname)), tuple(_tokens(given)))
+        return NameKey(" ".join(_bare(w) for w in _tokens(surname)), tuple(_tokens(given)), suffix)
     tokens = _tokens(text)
     if not tokens:
-        return NameKey("", ())
-    return NameKey(tokens[-1], tuple(tokens[:-1]))
+        return NameKey("", (), suffix)
+    return NameKey(_bare(tokens[-1]), tuple(tokens[:-1]), suffix)
+
+
+def _kind(given: str) -> str:
+    return "initial" if len(given) == 1 else "abbrev" if given.endswith(".") else "full"
 
 
 def _agree(a: str, b: str) -> bool:
-    """Two given names agree; an initial agrees with any name starting with it."""
-    return a == b or (len(a) == 1 and b.startswith(a)) or (len(b) == 1 and a.startswith(b))
+    """Two given names agree: equal full names; an initial or an abbreviation
+    ("herm.") agrees with what starts with it ("hermann", not "horst")."""
+    if _kind(a) == "full" and _kind(b) == "full":
+        return a == b
+    a, b = _bare(a), _bare(b)
+    return a.startswith(b) or b.startswith(a)
 
 
 def compatible(a: NameKey, b: NameKey) -> bool:
-    """Same surname and, where both have given names, agreeing first given names."""
+    """Same surname, no different suffixes and, where both have given names,
+    agreeing first given names."""
     if not a.surname or a.surname != b.surname:
+        return False
+    if a.suffix and b.suffix and a.suffix != b.suffix:
         return False
     return not (a.given and b.given) or _agree(a.given[0], b.given[0])
 
@@ -130,7 +162,10 @@ def _readable(name: str, inverted: bool) -> bool:
     for t in tokens:
         if not t[0].isalpha() or (t[0].islower() and _fold(t) not in PARTICLES):
             return False
-    return bool(name_key(name).surname) and not is_pseudo(name)
+    key = name_key(name)
+    if any(_bare(g) in DESCRIPTORS for g in key.given):
+        return False
+    return bool(key.surname) and not is_pseudo(name)
 
 
 def linkable(name: str) -> bool:
@@ -146,6 +181,31 @@ def linkable(name: str) -> bool:
 class _Group:
     """What one person's variants with one surname say about the given name."""
     firsts: set[str] = field(default_factory=set)   # first given names; empty: surname only
+    suffixes: set[str] = field(default_factory=set)
+
+    def fits(self, key: NameKey) -> str | None:
+        """'fit' when the credit's name agrees, 'bare' when the person is known by
+        the surname alone, None on a contradiction.
+
+        The most specific form the person is known by decides: with a full given
+        name only full names count (the initial "J." of a person also called
+        "Josef" does not let in "Joh."), else abbreviations, else initials. An
+        initial in the credit agrees with whatever starts with it.
+        """
+        if key.suffix and key.suffix not in self.suffixes:
+            return None
+        if not key.given:
+            return "fit"
+        if not self.firsts:
+            return "bare"
+        given = key.given[0]
+        if _kind(given) == "initial":
+            return "fit" if any(_agree(given, f) for f in self.firsts) else None
+        for kind in ("full", "abbrev", "initial"):
+            known = [f for f in self.firsts if _kind(f) == kind]
+            if known:
+                return "fit" if any(_agree(given, f) for f in known) else None
+        return None
 
 
 @dataclass
@@ -156,36 +216,40 @@ class _Index:
     has_id: set[int]
 
 
-def _match(key: NameKey, group: _Group) -> str | None:
-    """'positive' when the given names agree, 'weak' when either side has none,
-    None when they contradict."""
-    if not key.given or not group.firsts:
-        return "weak"
-    return "positive" if any(_agree(key.given[0], g) for g in group.firsts) else None
+def _usable_variants(name: str, credited: dict[str, int]) -> list[NameKey]:
+    """Keys of a person's readable variants. A variant whose surname differs from
+    that of person.name and of every other variant is used only if it occurs on
+    two or more credits: a Discogs name variation seen once ("Ernest Tompa" on
+    Camillo Morena) is too thin to identify the person by."""
+    keys = {v: name_key(v) for v in {name, *credited} if _readable(v, inverted=True)}
+    surnames: dict[str, int] = defaultdict(int)
+    for key in keys.values():
+        surnames[key.surname] += 1
+    own = name_key(name).surname
+    return [k for v, k in keys.items()
+            if k.surname == own or surnames[k.surname] > 1 or v == name or credited.get(v, 0) >= 2]
 
 
 def _load_index(conn) -> _Index:
     by_surname: dict[str, dict[int, _Group]] = defaultdict(dict)
-    pseudo, has_id = set(), set()
-
-    def add(person_id: int, name: str) -> None:
-        if person_id in pseudo or not _readable(name, inverted=True):
-            return
-        key = name_key(name)
-        group = by_surname[key.surname].setdefault(person_id, _Group())
-        if key.given:
-            group.firsts.add(key.given[0])
-
+    names, has_id = {}, set()
     for r in conn.execute("select id, name, gnd is not null or wikidata is not null has_id from person"):
-        if is_pseudo(r["name"]):
-            pseudo.add(r["id"])
-            continue
-        if r["has_id"]:
-            has_id.add(r["id"])
-        add(r["id"], r["name"])
-    for r in conn.execute("select distinct person_id, name_as_credited from mention_person"
-                          " where link_method = 'authority'"):
-        add(r["person_id"], r["name_as_credited"])
+        if not is_pseudo(r["name"]):
+            names[r["id"]] = r["name"]
+            if r["has_id"]:
+                has_id.add(r["id"])
+    credited: dict[int, dict[str, int]] = defaultdict(dict)
+    for r in conn.execute("select person_id, name_as_credited, count(*) n from mention_person"
+                          " where link_method = 'authority' group by 1, 2"):
+        if r["person_id"] in names:
+            credited[r["person_id"]][r["name_as_credited"]] = r["n"]
+    for person_id, name in names.items():
+        for key in _usable_variants(name, credited.pop(person_id, {})):
+            group = by_surname[key.surname].setdefault(person_id, _Group())
+            if key.given:
+                group.firsts.add(key.given[0])
+            if key.suffix:
+                group.suffixes.add(key.suffix)
 
     categories: dict[int, set[str]] = defaultdict(set)
     counts: dict[int, list[int]] = defaultdict(lambda: [0, 0])
@@ -205,7 +269,7 @@ def _context(key: NameKey, category: str | None, present: dict[int, set[str]], i
     found = []
     for person_id, cats in present.items():
         group = groups.get(person_id)
-        if group is None or _match(key, group) is None or not cats - {"ensemble"}:
+        if group is None or group.fits(key) is None or not cats - {"ensemble"}:
             continue
         if category == "author" and not cats & AUTHORING:
             continue
@@ -216,13 +280,14 @@ def _context(key: NameKey, category: str | None, present: dict[int, set[str]], i
 def _global(key: NameKey, category: str | None, index: _Index) -> int | None:
     groups = index.by_surname.get(key.surname, {})
     if key.given:
-        # V1: only a positively agreeing given name counts; persons known by a
-        # surname alone neither compete nor are enough on their own.
-        positive = [p for p, g in groups.items() if _match(key, g) == "positive"]
-        return positive[0] if len(positive) == 1 else None
+        # V1: only an agreeing given name counts; persons known by a surname alone
+        # neither compete nor are enough on their own. Every fitting person
+        # competes: for "Jul." a person known as "J." as well as a "Julius".
+        fitting = [p for p, g in groups.items() if g.fits(key) == "fit"]
+        return fitting[0] if len(fitting) == 1 else None
     if category != "author":
         return None
-    authors = [p for p in groups if index.categories.get(p, set()) & AUTHORING]
+    authors = [p for p, g in groups.items() if g.fits(key) and index.categories.get(p, set()) & AUTHORING]
     # V2: the one author must have an identity; authors without one still compete.
     return authors[0] if len(authors) == 1 and authors[0] in index.has_id else None
 

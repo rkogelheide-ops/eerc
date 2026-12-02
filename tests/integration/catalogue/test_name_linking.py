@@ -252,3 +252,58 @@ def test_scope_limits_the_run(world):
     link_by_name(world.conn, {rec})
     assert world.link(inside)[1] == "recording_context"
     assert world.link(outside)[1] is None
+
+
+def test_abbreviated_given_names(world):
+    franz = world.person("Hiller", discogs="1")
+    world.elsewhere(franz, "F. Hiller", "composer")
+    world.elsewhere(franz, "Franz Hiller", "composer")
+    ferdinand = world.person("Hiller, Ferdinand", gnd="118704931")
+    horst = world.person("Hoffmann, Horst", gnd="2")
+    world.elsewhere(horst, "H. Hoffmann", "vocal")
+    hermann = world.person("Hoffmann, Hermann", gnd="3")
+    world.elsewhere(world.person("Otto", discogs="4"), "J. Otto", "composer")
+    world.person("Otto, Julius", gnd="104141786")
+    world.person("Duane Bass", discogs="5")
+    world.person("Joyce, Archibald", gnd="6")
+    dnb = world.mention(None)
+    credits = {name: world.credit(dnb, name, "performer")
+               for name in ("Ferd. Hiller", "Herm. Hoffmann", "Jul. Otto", "Deutsch. Bass", "Arr. Joyce")}
+    link_by_name(world.conn)
+    assert world.link(credits["Ferd. Hiller"])[0] == ferdinand
+    assert world.link(credits["Herm. Hoffmann"])[0] == hermann
+    assert world.link(credits["Jul. Otto"])[0] is None   # "J." and "Julius" both fit
+    assert world.link(credits["Deutsch. Bass"])[0] is None
+    assert world.link(credits["Arr. Joyce"])[0] is None
+
+
+@pytest.mark.parametrize("persons,expected", [
+    # only the father known: "Jr." does not link to him, the plain name does
+    ({"father"}, {"Johann Strauss Jr.": None, "Johann Strauss": "father"}),
+    # only the son known (with his suffix): both forms link to him
+    ({"son"}, {"Johann Strauss Jr.": "son", "Johann Strauss": "son"}),
+    # both known: the plain name is ambiguous, the suffix decides
+    ({"father", "son"}, {"Johann Strauss Jr.": "son", "Johann Strauss": None}),
+])
+def test_generational_suffix(world, persons, expected):
+    ids = {}
+    if "father" in persons:
+        ids["father"] = world.person("Strauss, Johann", gnd="118618997")
+    if "son" in persons:
+        ids["son"] = world.person("Strauss, Johann, Jr.", gnd="118618954")
+        world.elsewhere(ids["son"], "Johann Strauss Jr.", "composer")
+    dnb = world.mention(None)
+    credits = {name: world.credit(dnb, name, "performer") for name in expected}
+    link_by_name(world.conn)
+    for name, who in expected.items():
+        assert world.link(credits[name])[0] == (ids[who] if who else None), name
+
+
+@pytest.mark.parametrize("times,linked", [(1, False), (2, True)])
+def test_stray_variant_with_other_surname_needs_two_credits(world, times, linked):
+    morena = world.person("Morena, Camillo", gnd="141536683")
+    for _ in range(times):
+        world.elsewhere(morena, "Ernest Tompa", "composer")
+    credit = world.credit(world.mention(None), "Ernest Tompa", "performer")
+    link_by_name(world.conn)
+    assert world.link(credit)[0] == (morena if linked else None)
