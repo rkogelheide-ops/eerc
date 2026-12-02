@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from catalogue import jobs
-from catalogue.db import pipeline_lock
+from catalogue.db import connect, pipeline_lock
 from tests.fake_blob import FakeClient
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "catalogue"
@@ -69,6 +69,21 @@ def test_unknown_source_is_rejected(catalogue_db):
 
 def test_migrate_job_succeeds_on_current_schema(catalogue_db):
     assert jobs.main(["migrate"]) == 0
+
+
+def test_migrate_job_commits_what_it_applies(catalogue_db, _catalogue_schema):
+    # Regression: the job applied the migrations inside the pipeline lock, whose
+    # exit rolls back; the migrations ran as savepoints of one open transaction
+    # and were rolled back, while the job reported them as applied.
+    catalogue_db.execute("alter table person drop column name_source")
+    catalogue_db.execute("delete from schema_migrations where filename = '008_person_name_source.sql'")
+    catalogue_db.commit()
+    assert jobs.main(["migrate"]) == 0
+    with connect(_catalogue_schema) as fresh:
+        assert fresh.execute("select count(*) n from schema_migrations"
+                             " where filename = '008_person_name_source.sql'").fetchone()["n"] == 1
+        assert fresh.execute("select count(*) n from information_schema.columns"
+                             " where table_name = 'person' and column_name = 'name_source'").fetchone()["n"] == 1
 
 
 def test_migrate_job_waits_for_no_running_import(catalogue_db):
