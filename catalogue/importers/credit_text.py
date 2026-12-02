@@ -11,6 +11,7 @@ from in `source_text`.
 """
 
 import re
+from functools import lru_cache
 from typing import NamedTuple
 
 from catalogue.importers.model import PersonCredit
@@ -152,12 +153,23 @@ YEAR = re.compile(r"(?<!\d)\d{4}(?!\d)")
 _OBJECT_YEAR = re.compile(r"(?i)\s*\b(?:aus dem|vom) jahre?\s+\d{4}")
 _PLACEHOLDER = re.compile(r"\x00(\d+)\x00")
 _LETTER = re.compile(r"[^\W\d_]")
+# Unions of the vocabulary, built once: the parser asks about every token many times.
+_NOT_NAME_WORDS = frozenset(_ATTR | _GENERIC | _NATIONALITY | _PARTICLES | _POSSESSIVE | _ARTICLES | _AFFILIATION
+                            | _PLACES | _AFFILIATION_LINKS | _PHRASE_WORDS)
+_DESCRIPTIVE_WORDS = frozenset(_ATTR | _NATIONALITY | _GENRE)
+_COMMON_WORDS = frozenset(_ATTR | _NATIONALITY | _GENERIC | _PLACES | _AFFILIATION)
+_PLURAL_NOUNS = frozenset(_ATTR | _GENRE | _AFFILIATION | _NATIONALITY)
+# The string helpers below are pure functions of their arguments and the constant
+# vocabulary above; the same tokens recur in every line, so their results are cached.
+_CACHE = 65536
 
 
+@lru_cache(maxsize=_CACHE)
 def _bare(token: str) -> str:
     return re.sub(r"^[ld]'", "", normalize(token).strip(",;:\"'()[]!?«»").lower())
 
 
+@lru_cache(maxsize=_CACHE)
 def _lookup(phrase: str, colon: bool = False, first: bool = True) -> tuple[str | None, str | None] | None:
     """(category, term) of a role word, or (None, None) for a title; None if neither."""
     key = normalize(phrase).casefold()
@@ -189,6 +201,7 @@ def _has_role_word(text: str) -> bool:
     return any(_is_role_word(_bare(t)) for t in text.split())
 
 
+@lru_cache(maxsize=_CACHE)
 def _is_ensemble_token(token: str) -> bool:
     for part in _bare(token).split("-"):
         if part in _ENSEMBLE_WORDS:
@@ -198,25 +211,24 @@ def _is_ensemble_token(token: str) -> bool:
     return False
 
 
+@lru_cache(maxsize=_CACHE)
 def _known(token: str) -> bool:
     """A word that is not part of a name: role, title, attribute, ensemble word, place, filter word."""
     bare = _bare(token)
     if len(_LETTER.findall(bare)) <= 1:
         return True  # initials, numbers, punctuation
-    words = (_ATTR | _GENERIC | _NATIONALITY | _PARTICLES | _POSSESSIVE | _ARTICLES | _AFFILIATION | _PLACES
-             | _AFFILIATION_LINKS | _PHRASE_WORDS)
-    if bare in words or bare.rstrip(".") in words or bare.rstrip(".") in _ABBREVIATIONS:
+    if bare in _NOT_NAME_WORDS or bare.rstrip(".") in _NOT_NAME_WORDS or bare.rstrip(".") in _ABBREVIATIONS:
         return True
     if bare.endswith("s") and bare[:-1] in _PLACES:
         return True  # "Englands"
     stem = bare.rstrip(".")
-    if "-" in stem and stem.replace("-", "") in _ATTR | _NATIONALITY | _GENRE:
+    if "-" in stem and stem.replace("-", "") in _DESCRIPTIVE_WORDS:
         return True  # "Slow-fox"
     if _lookup(stem):
         return True  # "Hofopernsängerin."
     for plural in ("s", "es"):
         if stem.endswith(plural) and len(stem) - len(plural) >= 4 \
-                and stem[:-len(plural)] in _ATTR | _GENRE | _AFFILIATION | _NATIONALITY:
+                and stem[:-len(plural)] in _PLURAL_NOUNS:
             return True  # "Operas", "Waltzes": a plural common noun
     if _lookup(bare) or _is_ensemble_token(bare) or NOT_PERFORMER.search(bare):
         return True
@@ -270,7 +282,7 @@ def _descriptor_indices(tokens: list[str]) -> set[int]:
     out: set[int] = set()
     for i in range(len(tokens) - 1):
         if not _CLOSED.search(tokens[i]) and tokens[i + 1][:1].isupper() \
-                and bares[i] + bares[i + 1] in _ATTR | _NATIONALITY | _GENRE:
+                and bares[i] + bares[i + 1] in _DESCRIPTIVE_WORDS:
             out |= {i, i + 1}
     for i, token in enumerate(tokens):
         if i in out or not _name_like(token) or _CLOSED.search(token) or (
@@ -495,7 +507,7 @@ def _is_abbreviation(word: str) -> bool:
 
 def _complete_word(word: str) -> bool:
     bare = _bare(word)
-    return bool(_lookup(bare) or bare in _ATTR | _NATIONALITY | _GENERIC | _PLACES | _AFFILIATION
+    return bool(_lookup(bare) or bare in _COMMON_WORDS
                 or _is_ensemble_token(bare))
 
 
