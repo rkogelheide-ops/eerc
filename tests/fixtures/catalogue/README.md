@@ -9,3 +9,8 @@ Subsets of the harvested data under the real file names, so every importer's
   `discogs_shellac_v2.jsonl`: real records from CC0 sources (SLUB via DDB, DNB, Discogs).
 - `bnf_records.jsonl`: synthetic, written by hand in the BnF UNIMARC layout; all
   values are invented.
+- `dnb_credit_sample.jsonl`: hand-labelled DNB credit lines (245 $c, 500 $a) with
+  the expected parsed credits (`name`, `category`, `term`) and the expected link:
+  `gnd` (person with that GND), `discogs` (person without GND, by Discogs ID), or
+  neither (must stay unlinked). Links follow the linking rule of the person
+  normalisation spec, including the owner's decisions V1 and V2.

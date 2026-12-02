@@ -7,11 +7,14 @@ persons with different GND or Wikidata IDs, nothing is merged and the
 conflict is logged.
 
 Usage: python -m catalogue.persons   (uses CATALOGUE_DATABASE_URL)
-  creates persons from new IDs and links unresolved credits; the import command
-  does this after every import, so a separate run is rarely needed.
+  creates persons from new IDs, links unresolved credits and re-evaluates every
+  name link (catalogue.name_linking; after a Wikidata merge any of them can change).
+  The import command does the first two after every import.
 """
 
 from psycopg.types.json import Jsonb
+
+from catalogue.roles import role_category, role_term
 
 NOID_ALPHABET = "0123456789bcdfghjkmnpqrstvwxz"
 PRIMARY = ("gnd", "bnf", "discogs")      # order of preference for a credit's own person
@@ -79,7 +82,7 @@ def resolve_credits(conn) -> int:
     ]
     for keys in person_keys:
         cur = conn.execute(
-            "update mention_person mp set person_id = x.person_id from ("
+            "update mention_person mp set person_id = x.person_id, link_method = 'authority' from ("
             "  select distinct on (h.mention_id, h.position) h.mention_id, h.position, k.id person_id"
             "  from (select mention_id, position, unnest(authority_hints) hint from mention_person"
             "        where person_id is null and cardinality(authority_hints) > 0) h"
@@ -87,6 +90,40 @@ def resolve_credits(conn) -> int:
             "  order by h.mention_id, h.position, k.id) x"
             " where mp.mention_id = x.mention_id and mp.position = x.position and mp.person_id is null")
         total += cur.rowcount
+    conn.commit()
+    return total
+
+
+def backfill_roles(conn) -> int:
+    """Fill role_category/role_term of credits that have none; returns rows updated.
+
+    Only rows from before migration 007 lack them (every insert sets them), so after the
+    first run there is nothing to do: then the one query below, a sequential scan of
+    mention_person (1.8 s on the full local import), is the whole cost. A partial index
+    would make that check instant but would be maintained on each of the ~3M rows the
+    first backfill updates on a database fresh from 007; it runs only in rederive_credits.
+    """
+    roles = [r["role"] for r in conn.execute(
+        "select distinct role from mention_person where role_category is null")]
+    if not roles:
+        conn.commit()
+        return 0
+    total = 0
+    # One pass over the table: a table scan per distinct role takes hours on the full import.
+    conn.execute("create temp table if not exists role_map (role text primary key, category text, term text)"
+                 " on commit drop")
+    conn.execute("truncate role_map")
+    with conn.cursor() as cur:
+        cur.executemany("insert into role_map (role, category, term) values (%s, %s, %s)",
+                        [(r, role_category(r), role_term(r)) for r in roles if r is not None])
+    total += conn.execute(
+        "update mention_person mp set role_category = m.category, role_term = m.term from role_map m"
+        " where mp.role_category is null and mp.role = m.role").rowcount
+    if None in roles:
+        total += conn.execute(
+            "update mention_person set role_category = %s, role_term = %s"
+            " where role_category is null and role is null",
+            (role_category(None), role_term(None))).rowcount
     conn.commit()
     return total
 
@@ -174,8 +211,10 @@ def _fill(conn, person: dict, row: dict) -> bool:
 
 def main() -> None:
     from catalogue.db import connect, pipeline_lock
+    from catalogue.name_linking import link_by_name
     with connect() as conn, pipeline_lock(conn):
         print("persons created:", create_persons_from_hints(conn), "credits linked:", resolve_credits(conn))
+        print("linked by name:", link_by_name(conn))
 
 
 if __name__ == "__main__":

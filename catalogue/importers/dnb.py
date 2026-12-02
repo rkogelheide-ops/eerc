@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from catalogue.importers.common import marc_fields, parse_year_range, read_jsonl, subfields
+from catalogue.importers.credit_text import parse_note, parse_responsibility
 from catalogue.importers.model import CopyData, MentionData, PersonCredit, SourceRecord
 
 SOURCE_CODE = "dnb"
@@ -22,9 +23,6 @@ DNB_ACCESS_NOTE = "Only in the DNB reading rooms"
 
 RECORDED_NOTE = re.compile(r"aufgenommen|aufnahme", re.IGNORECASE)
 DAY = re.compile(r"\b\d{1,2}\.\d{1,2}\.\d{4}\b")
-NOT_PERFORMER = re.compile(
-    r"(?i)\b(aufgenommen|aufnahme|laut|vgl|siehe|matrize|etikett|reproduktion|digitalisat|katalog)")
-YEAR = re.compile(r"(?<!\d)\d{4}(?!\d)")
 
 
 def is_reproduction(record: dict) -> bool:
@@ -83,12 +81,12 @@ def _date(record: dict) -> str | None:
 
 
 def _persons(record: dict) -> list[PersonCredit]:
-    credits = [c.strip() for f in marc_fields(record, "245") for c in subfields(f, "c") if c.strip()]
-    for f in marc_fields(record, "500"):
-        for note in subfields(f, "a"):
-            if note.strip() and not YEAR.search(note) and not NOT_PERFORMER.search(note):
-                credits.append(note.strip())
-    return [PersonCredit(c) for c in credits]
+    """Authors from 245 $c and performers from 500 $a, parsed into names and roles."""
+    credits = [p for f in marc_fields(record, "245") for c in subfields(f, "c") if c.strip()
+               for p in parse_responsibility(c.strip())]
+    credits += [p for f in marc_fields(record, "500") for note in subfields(f, "a") if note.strip()
+                for p in parse_note(note.strip())]
+    return credits
 
 
 def derive(payload: dict) -> list[MentionData]:

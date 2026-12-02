@@ -11,9 +11,12 @@ from catalogue.web.search_input import ParsedQuery
 class Credit:
     name: str                    # name as credited by the source
     role_raw: str | None         # role as given by the source
-    category: str                # see catalogue.web.roles
+    category: str                # see catalogue.roles
     person_id: int | None
     person_name: str | None
+    role_term: str | None = None     # specific role, from catalogue.roles.TERMS
+    source_text: str | None = None   # the source line the credit was parsed from
+    person_name_source: str | None = None   # person.name_source: 'gnd', 'wikidata' or None
 
 
 @dataclass(frozen=True)
@@ -178,6 +181,7 @@ class ListRow:
 class PersonPage:
     id: int
     name: str
+    name_source: str | None          # person.name_source, see catalogue.web.names
     birth_text: str | None
     death_text: str | None
     ids: dict[str, str | list[str]]  # authority IDs by person column, e.g. {'gnd': '118620967'}
@@ -199,6 +203,7 @@ class SearchFilters:
 class PersonHit:
     id: int
     name: str
+    name_source: str | None      # person.name_source, see catalogue.web.names
     birth_text: str | None
     death_text: str | None
     n_credits: int               # public mentions crediting the person

@@ -17,6 +17,7 @@ from psycopg.types.json import Jsonb
 from catalogue.importers.model import MentionData, SourceRecord
 from catalogue.linking import LinkInput, evaluate_recording
 from catalogue.matrix import NORMALIZER_VERSION, MatrixKey, normalize_matrix
+from catalogue.roles import role_category, role_term
 
 RELINK_CHUNK = 5000
 
@@ -28,6 +29,10 @@ class RunStats:
     n_changed: int = 0
     n_unchanged: int = 0
     n_withdrawn: int = 0
+    recordings: set[int] = field(default_factory=set)   # every recording relinked by the run
+    # Every source record whose mentions the run derived again (new or changed), also
+    # mentions without a recording: their credits were re-created without links.
+    source_records: set[int] = field(default_factory=set)
 
 
 @dataclass
@@ -86,6 +91,12 @@ def _merge_equal_keys(pending: list[_Pending]) -> list[_Pending]:
     return out
 
 
+def derive_pending(importer, record_id: int, external_id: str, payload: dict) -> list[_Pending]:
+    """The mentions of one record as the import would insert them."""
+    return _merge_equal_keys([_Pending(record_id, external_id, d, normalize_matrix(d.label, d.matrix_raw))
+                              for d in importer.derive(payload)])
+
+
 def _get_recordings(conn, keys: dict[str, MatrixKey]) -> dict[str, int]:
     if not keys:
         return {}
@@ -121,20 +132,31 @@ def _insert_mentions(conn, pending: list[_Pending], recordings: dict[str, int]) 
     return ids
 
 
-def _insert_details(conn, pending: list[_Pending], mention_ids: list[int]) -> None:
-    copies, persons = [], []
-    for p, mid in zip(pending, mention_ids):
-        for c in p.data.copies:
-            copies.append((mid, c.institution, c.rism_siglum, c.shelfmark, c.digitised, c.listen_url, c.access_note))
-        for pos, pc in enumerate(p.data.persons):
-            persons.append((mid, pos, pc.name_as_credited, pc.role, list(pc.authority_hints)))
-    with conn.cursor() as cur:
-        if copies:
+def person_rows(p: _Pending, mention_id: int) -> list[tuple]:
+    """The mention_person rows of one mention as derived: (mention_id, position, name_as_credited,
+    role, authority_hints, role_category, role_term, source_text)."""
+    return [(mention_id, pos, pc.name_as_credited, pc.role, list(pc.authority_hints),
+             pc.role_category or role_category(pc.role), pc.role_term or role_term(pc.role), pc.source_text)
+            for pos, pc in enumerate(p.data.persons)]
+
+
+def insert_persons(conn, pending: list[_Pending], mention_ids: list[int]) -> None:
+    persons = [row for p, mid in zip(pending, mention_ids) for row in person_rows(p, mid)]
+    if persons:
+        with conn.cursor() as cur:
+            cur.executemany("insert into mention_person (mention_id, position, name_as_credited, role,"
+                            " authority_hints, role_category, role_term, source_text)"
+                            " values (%s, %s, %s, %s, %s, %s, %s, %s)", persons)
+
+
+def insert_details(conn, pending: list[_Pending], mention_ids: list[int]) -> None:
+    copies = [(mid, c.institution, c.rism_siglum, c.shelfmark, c.digitised, c.listen_url, c.access_note)
+              for p, mid in zip(pending, mention_ids) for c in p.data.copies]
+    if copies:
+        with conn.cursor() as cur:
             cur.executemany("insert into copy (mention_id, institution, rism_siglum, shelfmark, digitised,"
                             " listen_url, access_note) values (%s, %s, %s, %s, %s, %s, %s)", copies)
-        if persons:
-            cur.executemany("insert into mention_person (mention_id, position, name_as_credited, role,"
-                            " authority_hints) values (%s, %s, %s, %s, %s)", persons)
+    insert_persons(conn, pending, mention_ids)
 
 
 def apply_decisions(conn, source_id: int, external_ids: list[str]) -> set[int]:
@@ -210,7 +232,9 @@ def run_import(conn, importer, records: Iterable[SourceRecord], complete: bool,
         for batch in _batches(records, batch_size):
             # Link in the batch's own transaction, so a later failure leaves
             # every committed batch fully linked.
-            relink_recordings(conn, _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats))
+            batch_recordings = _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats)
+            stats.recordings |= batch_recordings
+            relink_recordings(conn, batch_recordings)
             conn.commit()
         if complete:
             gone = [r["id"] for r in conn.execute(
@@ -219,6 +243,7 @@ def run_import(conn, importer, records: Iterable[SourceRecord], complete: bool,
                 (source_id, run_id))]
             stats.n_withdrawn = len(gone)
             affected |= _recordings_of(conn, gone)
+        stats.recordings |= affected
         relink_recordings(conn, affected)
         conn.execute(
             "update import_run set finished_at = now(), status = 'done', n_new = %s, n_changed = %s,"
@@ -280,16 +305,15 @@ def _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats) 
                 cur.nextset()
         stats.n_new += len(new)
 
+    stats.source_records.update(rid for rid, _ in to_derive)
     pending: list[_Pending] = []
     for rid, rec in to_derive:
-        per_record = [_Pending(rid, rec.external_id, d, normalize_matrix(d.label, d.matrix_raw))
-                      for d in importer.derive(rec.payload)]
-        pending += _merge_equal_keys(per_record)
+        pending += derive_pending(importer, rid, rec.external_id, rec.payload)
     if pending:
         keys = {p.key.key: p.key for p in pending if p.key.number}
         recordings = _get_recordings(conn, keys)
         mention_ids = _insert_mentions(conn, pending, recordings)
-        _insert_details(conn, pending, mention_ids)
+        insert_details(conn, pending, mention_ids)
         affected |= set(recordings.values())
     affected |= apply_decisions(conn, source_id, [rec.external_id for _, rec in to_derive])
     return affected

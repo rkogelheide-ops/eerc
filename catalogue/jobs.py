@@ -4,7 +4,9 @@
     python -m catalogue.jobs import <source> <YYYY-MM-DD> [--complete]
     python -m catalogue.jobs persons
     python -m catalogue.jobs wikidata
+    python -m catalogue.jobs person-names
     python -m catalogue.jobs renormalize
+    python -m catalogue.jobs rederive-credits <dnb|discogs> [...]
 
 `import` downloads the named harvest folder from Blob Storage into a temporary
 folder first and imports only when every file arrived. All commands that write
@@ -60,18 +62,44 @@ def _wikidata(_args) -> None:
     client = harvest_store.container_client(os.environ.get("WIKIDATA_CACHE_CONTAINER", "wikidata-cache"))
     with tempfile.TemporaryDirectory(prefix="wikidata-cache-") as tmp:
         cache = Path(tmp)
-        log.info("cache files downloaded: %d", harvest_store.sync_down(client, cache))
+        log.info("cache files downloaded: %d", harvest_store.sync_down(client, cache, exclude_prefix="person-names/"))
         try:
             wikidata.main(cache)
         finally:
             # Keep what was fetched even if the run failed halfway; the cache only grows.
-            log.info("cache files uploaded: %d", harvest_store.sync_up(client, cache))
+            log.info("cache files uploaded: %d", harvest_store.sync_up(client, cache, exclude_prefix="person-names/"))
+
+
+def _person_names(_args) -> None:
+    from catalogue import person_names
+
+    # Same Blob container as the Wikidata cache, in its own folder.
+    prefix = "person-names/"
+    name_map = prefix + person_names.GND_MAP
+    client = harvest_store.container_client(os.environ.get("WIKIDATA_CACHE_CONTAINER", "wikidata-cache"))
+    # Once the GND answers are in the map file, the per-ID files of the first version
+    # (gnd-<id>.json, about 17,000) are not needed any more: leave them in the container.
+    has_map = any(b.name == name_map for b in client.list_blobs(name_starts_with=name_map))
+    per_id = (lambda name: name.startswith(prefix + "gnd-") and name != name_map) if has_map else None
+    with tempfile.TemporaryDirectory(prefix="person-names-") as tmp:
+        log.info("cache files downloaded: %d", harvest_store.sync_down(client, Path(tmp), prefix, skip=per_id))
+        try:
+            person_names.main(Path(tmp) / "person-names")
+        finally:
+            log.info("cache files uploaded: %d",
+                     harvest_store.sync_up(client, Path(tmp), prefix, replace={name_map}))
 
 
 def _renormalize(_args) -> None:
     from catalogue import renormalize
 
     renormalize.main()
+
+
+def _rederive_credits(args) -> None:
+    from catalogue import rederive_credits
+
+    rederive_credits.run(args.sources)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -85,7 +113,11 @@ def _parser() -> argparse.ArgumentParser:
     imp.set_defaults(func=_import)
     commands.add_parser("persons").set_defaults(func=_persons)
     commands.add_parser("wikidata").set_defaults(func=_wikidata)
+    commands.add_parser("person-names").set_defaults(func=_person_names)
     commands.add_parser("renormalize").set_defaults(func=_renormalize)
+    rederive = commands.add_parser("rederive-credits")
+    rederive.add_argument("sources", nargs="+", choices=["dnb", "discogs"])
+    rederive.set_defaults(func=_rederive_credits)
     return parser
 
 

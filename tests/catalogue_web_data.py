@@ -37,7 +37,8 @@ def add_statement(conn, *, source: str = "dnb", external_id: str, matrix_raw: st
                   withdrawn: bool = False, matrix_uncertain: bool = False) -> tuple[int | None, int]:
     """Insert one mention (and its record and recording if missing); returns (recording_id, mention_id).
 
-    credits: (name_as_credited, role, person_id) in source order. copy: columns of one copy row.
+    credits: (name_as_credited, role, person_id[, role_category, role_term, source_text]) in
+    source order; without a category the credit counts as not yet normalised. copy: columns of one copy row.
     """
     source_id = conn.execute("select id from source where code = %s", (source,)).fetchone()["id"]
     record = conn.execute("select id from source_record where source_id = %s and external_id = %s",
@@ -68,9 +69,11 @@ def add_statement(conn, *, source: str = "dnb", external_id: str, matrix_raw: st
         (record["id"], matrix_raw, label, catalog_no, NORMALIZER_VERSION, title, date_text, year_from,
          year_to, recording_id, link_status, link_method, matrix_uncertain)).fetchone()["id"]
 
-    for position, (name, role, person_id) in enumerate(credits):
-        conn.execute("insert into mention_person (mention_id, position, name_as_credited, role, person_id)"
-                     " values (%s, %s, %s, %s, %s)", (mention_id, position, name, role, person_id))
+    for position, (name, role, person_id, *normalised) in enumerate(credits):
+        category, term, source_text = (normalised + [None] * 3)[:3]
+        conn.execute("insert into mention_person (mention_id, position, name_as_credited, role, person_id,"
+                     " role_category, role_term, source_text) values (%s, %s, %s, %s, %s, %s, %s, %s)",
+                     (mention_id, position, name, role, person_id, category, term, source_text))
     if copy is not None:
         columns = ["mention_id", *copy]
         conn.execute(f"insert into copy ({', '.join(columns)}) values ({', '.join(['%s'] * len(columns))})",

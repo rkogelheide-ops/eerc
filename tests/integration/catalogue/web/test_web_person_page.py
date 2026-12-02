@@ -43,8 +43,8 @@ def test_rows_are_ordered_by_year_then_matrix(catalogue_db):
 
 
 def test_row_values_come_from_the_anchor(catalogue_db):
-    pid = add_person(catalogue_db, "Singer, A")
-    other = add_person(catalogue_db, "Player, B")
+    pid = add_person(catalogue_db, "Singer, A", name_source="gnd")
+    other = add_person(catalogue_db, "Player, B", name_source="gnd")
     rid, _ = add_statement(catalogue_db, source="discogs", external_id="d1", title="Discogs title",
                            year_from=1912, credits=(("A", "Vocals", pid),))
     add_statement(catalogue_db, source="slub", external_id="s1", title="Holding title", catalog_no="O-1",
@@ -56,7 +56,7 @@ def test_row_values_come_from_the_anchor(catalogue_db):
     (row,) = page.rows.items
     assert row.recording_id == rid and row.title == "Holding title" and row.source_code == "slub"
     assert row.year_from == 1910 and row.catalog_no == "O-1" and row.listen_url == "https://example.org/a"
-    assert row.performers == ("Singer, A", "Player, B")
+    assert row.performers == ("A Singer", "B Player")
     assert row.matrix_uncertain is True and row.categories == ("vocal",)
     assert set(page.categories) == {"vocal"} and set(page.credited_as) == {"A", "Singer, A"}
 
@@ -156,3 +156,25 @@ def test_old_confirmed_parameter_is_ignored(web, catalogue_db):   # Review Focus
                   credits=(("Test", None, pid),))
     html = web.get(f"/en/person/{pid}?confirmed=1").get_data(as_text=True)
     assert "/en/recording/" in html and "No published source statements" not in html
+
+
+def test_inverted_person_name_shown_in_direct_order(web, catalogue_db):
+    pid = add_person(catalogue_db, "Cleva, Fausto", name_source="gnd")
+    other = add_person(catalogue_db, "Vigoda, Samuel", name_source="gnd")
+    add_statement(catalogue_db, external_id="c", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
+                  credits=(("Fausto Cleva", "Dirigent", pid), ("Vigoda", "Violine", other)))
+    html = web.get(f"/en/person/{pid}").get_data(as_text=True)
+    assert "<h1>Fausto Cleva</h1>" in html and "<title>Fausto Cleva - " in html
+    assert "Fausto Cleva; Samuel Vigoda" in html
+    assert "Cleva, Fausto" not in html
+
+
+def test_names_not_from_gnd_keep_their_comma(web, catalogue_db):
+    pid = add_person(catalogue_db, "Joe Mares, Jr.")                                 # from a Discogs credit
+    label = add_person(catalogue_db, "Johann Strauss, Vater", wikidata="Q1", name_source="wikidata")
+    add_statement(catalogue_db, source="discogs", external_id="j", matrix_raw="Be 2", recording_key="lindstrom|BE|2|",
+                  credits=(("Joe Mares, Jr.", "Clarinet", pid), ("Strauss", "Violin", label)))
+    html = web.get(f"/en/person/{pid}").get_data(as_text=True)
+    assert "<h1>Joe Mares, Jr.</h1>" in html and "<title>Joe Mares, Jr. - " in html
+    assert "Joe Mares, Jr.; Johann Strauss, Vater" in html
+    assert "Jr. Joe Mares" not in html and "Vater Johann Strauss" not in html

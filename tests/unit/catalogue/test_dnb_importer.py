@@ -17,10 +17,15 @@ def test_odeon_parade_side_two():
     assert (m.label, m.catalog_no, m.title) == ("Odeon (LC 0015)", "O-11756", "Odeon-Parade : II. Teil")
     assert (m.date_text, m.year_from) == ("24.11.1932", 1932)
     assert m.catalog_url == "https://d-nb.info/382109805"
-    assert [p.name_as_credited for p in m.persons] == [
-        "Berl. Philharm. Orchester, Dirigent Dr. Weißmann. Elisabeth Rethberg, Gregor Piatigorsky, "
-        "Karol Szreter, Lotte Lehmenn. Conférence: Paul Nikolaus"]
-    assert m.persons[0].role is None and m.persons[0].authority_hints == []
+    note = ("Berl. Philharm. Orchester, Dirigent Dr. Weißmann. Elisabeth Rethberg, Gregor Piatigorsky, "
+            "Karol Szreter, Lotte Lehmenn. Conférence: Paul Nikolaus")
+    assert [(p.name_as_credited, p.role_category, p.role_term) for p in m.persons] == [
+        ("Berl. Philharm. Orchester", "ensemble", None), ("Weißmann", "conductor", "conductor"),
+        ("Elisabeth Rethberg", "performer", None), ("Gregor Piatigorsky", "performer", None),
+        ("Karol Szreter", "performer", None), ("Lotte Lehmenn", "performer", None),
+        ("Conférence: Paul Nikolaus", "performer", None)]
+    assert all(p.source_text == note and p.authority_hints == [] for p in m.persons)
+    assert m.persons[1].role == "Dirigent"
     assert m.copies[0].rism_siglum == "D-LEdm" and m.copies[0].digitised is False
 
 
@@ -54,7 +59,9 @@ def test_notes_with_years_or_source_words_are_not_performers():
                      ["500", " ", " ", [["a", "Erschienen 1929"]]],
                      ["500", " ", " ", [["a", "Mit Orchester"]]]]}
     [m] = dnb.derive(record)
-    assert [p.name_as_credited for p in m.persons] == ["Richard Tauber", "Mit Orchester"]
+    # "Mit Orchester" is an attribute (accompaniment), not a performer.
+    assert [p.name_as_credited for p in m.persons] == ["Richard Tauber"]
+    assert m.persons[0].role_category == "author" and m.persons[0].source_text == "Richard Tauber"
 
 
 def test_read_deduplicates_idn(tmp_path):

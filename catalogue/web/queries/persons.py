@@ -5,7 +5,7 @@ from collections import Counter
 from catalogue.web.model import ListRow, Page, PersonPage
 from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention, performer_names
 from catalogue.web.queries.recordings import ANCHOR_ORDER
-from catalogue.web.roles import CATEGORIES, role_category
+from catalogue.roles import CATEGORIES, role_category
 
 ID_COLUMNS = ("gnd", "wikidata", "viaf", "musicbrainz", "discogs", "bnf")
 
@@ -29,8 +29,8 @@ PERSON_PAGE_SQL = (
     f"with pm as materialized ({PERSON_MENTIONS_SQL}),"
     " counts as (select count(distinct recording_id) recordings,"
     "   count(*) filter (where recording_id is null) entries from pm),"
-    " credited as (select mp.name_as_credited, mp.role, count(*) n from mention_person mp"
-    "   join pm on pm.id = mp.mention_id where mp.person_id = %(person)s group by 1, 2),"
+    " credited as (select mp.name_as_credited, mp.role, mp.role_category, count(*) n from mention_person mp"
+    "   join pm on pm.id = mp.mention_id where mp.person_id = %(person)s group by 1, 2, 3),"
     " linked as (select recording_id, min(year_from) year_from"
     "   from pm where recording_id is not null group by recording_id),"
     " items as ("
@@ -52,7 +52,8 @@ PERSON_PAGE_SQL = (
     "   left join lateral (select listen_url, access_note from copy"
     "     where mention_id = m.id and listen_url is not null order by id limit 1) c on true)"
     " select c.recordings, c.entries, (select page from clamped) page,"
-    "   (select coalesce(json_agg(json_build_object('name', name_as_credited, 'role', role, 'n', n)), '[]')"
+    "   (select coalesce(json_agg(json_build_object('name', name_as_credited, 'role', role,"
+    "     'category', role_category, 'n', n)), '[]')"
     "     from credited) credited,"
     "   (select coalesce(json_agg(row_to_json(p)"
     "     order by p.year_from nulls last, p.sort_key, p.external_id, p.mention_id), '[]')"
@@ -67,7 +68,7 @@ def _credited(credited) -> tuple[tuple[str, ...], tuple[str, ...]]:
     categories = set()
     for row in credited:
         names[row["name"]] += row["n"]
-        categories.add(role_category(row["role"]))
+        categories.add(row["category"] or role_category(row["role"]))
     credited_as = tuple(name for name, _n in sorted(names.items(), key=lambda item: (-item[1], item[0])))
     return credited_as, tuple(c for c in CATEGORIES if c in categories)
 
@@ -80,7 +81,7 @@ def get_person(conn, person_id: int, page: int = 1, per_page: int = 50) -> Perso
     was recognised in that statement's own credits, whatever its grouping with others.
     """
     person = conn.execute(
-        f"select id, name, birth_text, death_text, isni, {', '.join(ID_COLUMNS)} from person where id = %s",
+        f"select id, name, name_source, birth_text, death_text, isni, {', '.join(ID_COLUMNS)} from person where id = %s",
         (person_id,)).fetchone()
     if person is None:
         return None
@@ -101,7 +102,7 @@ def get_person(conn, person_id: int, page: int = 1, per_page: int = 50) -> Perso
 
     items = []
     for row in rows:
-        own = {role_category(c["role"]) for c in credits[row["mention_id"]] if c["person_id"] == person_id}
+        own = {c["role_category"] for c in credits[row["mention_id"]] if c["person_id"] == person_id}
         items.append(ListRow(
             recording_id=row["recording_id"], source_code=row["source_code"], external_id=row["external_id"],
             year_from=row["year_from"], date_text=row["date_text"], title=row["title"],
@@ -111,6 +112,6 @@ def get_person(conn, person_id: int, page: int = 1, per_page: int = 50) -> Perso
             matrix_uncertain=row["matrix_uncertain"], categories=tuple(c for c in CATEGORIES if c in own)))
 
     return PersonPage(
-        id=person["id"], name=person["name"], birth_text=person["birth_text"],
+        id=person["id"], name=person["name"], name_source=person["name_source"], birth_text=person["birth_text"],
         death_text=person["death_text"], ids=ids, credited_as=credited_as, categories=categories,
         counts=counts, rows=Page(items=tuple(items), page=page, per_page=per_page, total=total))

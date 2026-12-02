@@ -129,14 +129,13 @@ def test_no_copy_note_for_discogs_only(web, catalogue_db):
 
 
 def test_performers_deduplicated_with_authority_links(web, catalogue_db):
-    pid = add_person(catalogue_db, "Tauber, Richard", gnd="118620967", wikidata="Q77213")
+    pid = add_person(catalogue_db, "Tauber, Richard", gnd="118620967", wikidata="Q77213", name_source="gnd")
     credits = (("Richard Tauber", "Interpret, Tenor", pid),)
     rid, _ = add_statement(catalogue_db, external_id="a", credits=credits)
     add_statement(catalogue_db, source="discogs", external_id="b", link_status="candidate", credits=credits)
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
-    assert html.count("Tauber, Richard") >= 1
     performers = html.split('id="performers"')[1].split("</section>")[0]
-    assert performers.count("Tauber, Richard") == 1
+    assert performers.count("Richard Tauber") == 1
     assert "https://d-nb.info/gnd/118620967" in html
     assert "https://www.wikidata.org/wiki/Q77213" in html
 
@@ -157,3 +156,104 @@ def test_matrix_key_and_json_ld_url(web, catalogue_db):
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
     assert "lindstrom|BE|7123|" in html
     assert re.search(r'"url": "http://localhost/recording/%d"' % rid, html)
+
+
+def _lists(html: str) -> dict[str, str]:
+    """The credit lists of the page by section id (performers, composer)."""
+    return {"performers": html.split('id="h-performers"')[1].split("</section>")[0],
+            "composer": html.split('id="h-composer"')[1].split("</section>")[0] if 'id="h-composer"' in html else ""}
+
+
+def test_recording_person_once_with_term(web, catalogue_db):
+    gigli = add_person(catalogue_db, "Gigli, Beniamino")
+    rid, _ = add_statement(catalogue_db, source="slub", external_id="s", credits=(
+        ("Gigli, Beniamino", "Interpret, Tenor", gigli, "vocal", "tenor"),))
+    add_statement(catalogue_db, source="bnf", external_id="b", credits=(
+        ("Gigli, Beniamino", "721", gigli, "vocal", None),))
+    add_statement(catalogue_db, source="dnb", external_id="d", credits=(
+        ("Beniamino Gigli", None, gigli, "vocal", "tenor", "Beniamino Gigli, tenor"),))
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    section = _lists(html)["performers"]
+    assert section.count('class="main"') == 1
+    assert ">Tenor</span> · slub, bnf, dnb" in section
+
+
+def test_conflicting_terms_both_shown(web, catalogue_db):
+    pid = add_person(catalogue_db, "Singer, A")
+    rid, _ = add_statement(catalogue_db, source="slub", external_id="s", credits=(
+        ("Singer, A", "Tenor", pid, "vocal", "tenor"),))
+    add_statement(catalogue_db, source="dnb", external_id="d", credits=(
+        ("A. Singer", None, pid, "vocal", "baritone"),))
+    section = _lists(web.get(f"/en/recording/{rid}").get_data(as_text=True))["performers"]
+    assert ">Tenor, Baritone</span>" in section
+
+
+def test_author_in_composer_section(web, catalogue_db):
+    pid = add_person(catalogue_db, "Glazer, Tibor")
+    rid, _ = add_statement(catalogue_db, source="discogs", external_id="g", credits=(
+        ("Glazer", "Written By", pid, "author", None),))
+    lists = _lists(web.get(f"/en/recording/{rid}").get_data(as_text=True))
+    assert "Glazer" in lists["composer"]
+    assert "Glazer" not in lists["performers"]
+
+
+def test_raw_roles_in_title_attribute(web, catalogue_db):
+    pid = add_person(catalogue_db, "Gigli, Beniamino")
+    rid, _ = add_statement(catalogue_db, source="dnb", external_id="d", credits=(
+        ("Beniamino Gigli", "Interpret, Tenor", pid, "vocal", "tenor", "Beniamino Gigli, tenor. Maria Caniglia, soprano"),))
+    section = _lists(web.get(f"/en/recording/{rid}").get_data(as_text=True))["performers"]
+    assert 'title="Interpret, Tenor · Beniamino Gigli, tenor. Maria Caniglia, soprano"' in section
+
+
+def test_unlinked_names_merge_on_name_key_and_generic_label_is_dropped(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, source="dnb", external_id="d", credits=(
+        ("Gigli, Beniamino", "Interpret", None, "vocal", None),
+        ("Beniamino Gigli", None, None, "vocal", "tenor"),
+        ("Orchestra X", None, None, "performer", None)))
+    section = _lists(web.get(f"/en/recording/{rid}").get_data(as_text=True))["performers"]
+    assert section.count("Beniamino") == 1 and ">Tenor</span>" in section and "Vocal" not in section
+    assert ">Performer</span>" in section
+
+
+def test_not_yet_normalised_credits_fall_back_to_the_raw_role(web, catalogue_db):
+    pid = add_person(catalogue_db, "Gigli, Beniamino")
+    rid, _ = add_statement(catalogue_db, external_id="d", credits=(("Gigli", "Interpret, Tenor", pid),))
+    assert ">Tenor</span>" in web.get(f"/en/recording/{rid}").get_data(as_text=True)
+
+
+def test_inverted_person_names_shown_in_direct_order(web, catalogue_db):
+    cleva = add_person(catalogue_db, "Cleva, Fausto", name_source="gnd")
+    verdi = add_person(catalogue_db, "Verdi, Giuseppe", name_source="gnd")
+    rid, _ = add_statement(catalogue_db, source="dnb", external_id="c", title="Aida", credits=(
+        ("Fausto Cleva", "Dirigent", cleva, "conductor", None),
+        ("Breuer, Franz Josef", "Interpret", None, "vocal", None),
+        ("Verdi, Giuseppe", "Komponist", verdi, "composer", None)))
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    lists = _lists(html)
+    assert f'href="/en/person/{cleva}">Fausto Cleva</a>' in lists["performers"]
+    assert "Cleva, Fausto" not in html
+    # Unlinked names stay as the source credits them.
+    assert "Breuer, Franz Josef" in lists["performers"]
+    assert f'href="/en/person/{verdi}">Giuseppe Verdi</a>' in lists["composer"]
+    assert '"name": "Fausto Cleva"' in html
+    # The citation keeps the composer's surname only.
+    assert "Aida (Verdi)" in html and "Fausto Cleva, Aida" in html
+    entry = web.get("/en/entry/dnb/c").get_data(as_text=True)
+    assert ">Fausto Cleva</a>" in entry and "Cleva, Fausto" not in entry
+
+
+def test_names_not_from_gnd_keep_their_comma(web, catalogue_db):
+    mares = add_person(catalogue_db, "Joe Mares, Jr.")
+    orchestra = add_person(catalogue_db, "Orchester Des Deutschen Opernhauses, Berlin")
+    baxter = add_person(catalogue_db, "Les Baxter, His Chorus and Orchestra", name_source="gnd")
+    rid, _ = add_statement(catalogue_db, source="discogs", external_id="m", title="Song", credits=(
+        ("Joe Mares, Jr.", "Clarinet", mares, "instrumental", "clarinet"),
+        ("Orchester Des Deutschen Opernhauses, Berlin", "Orchestra", orchestra, "ensemble", None),
+        ("Les Baxter, His Chorus and Orchestra", "Performer", baxter, "performer", None)))
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    performers = _lists(html)["performers"]
+    for name in ("Joe Mares, Jr.", "Orchester Des Deutschen Opernhauses, Berlin",
+                 "Les Baxter, His Chorus and Orchestra"):
+        assert f">{name}</a>" in performers
+    assert '"name": "Joe Mares, Jr."' in html and "Joe Mares, Jr., Song" in html
+    assert "Jr. Joe Mares" not in html and "Berlin Orchester" not in html
