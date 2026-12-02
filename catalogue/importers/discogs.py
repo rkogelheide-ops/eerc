@@ -10,8 +10,10 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from catalogue.importers.common import parse_year_range, read_jsonl
+from catalogue.importers.credit_text import split_authors
 from catalogue.importers.model import MentionData, PersonCredit, SourceRecord
 from catalogue.matrix import normalize_matrix
+from catalogue.roles import AUTHORING, role_category
 
 SOURCE_CODE = "discogs"
 RELEASE_URL = "https://www.discogs.com/release/"
@@ -56,9 +58,23 @@ def _choose(values: list[tuple[str, str]], label: str | None) -> tuple[str, list
 
 
 def _credits(entries: list[dict] | None) -> list[PersonCredit]:
-    return [PersonCredit(e.get("anv") or e.get("name"), e.get("role"),
-                         [f"discogs:{e['id']}"] if e.get("id") else [])
-            for e in entries or [] if e.get("anv") or e.get("name")]
+    """Credits of Discogs entries. An entry without an id is free text: for authoring
+    roles it may name several people ("Glazer - Alstone"), one credit per name."""
+    out = []
+    for e in entries or []:
+        name = e.get("anv") or e.get("name")
+        if not name:
+            continue
+        role = e.get("role")
+        if e.get("id"):
+            out.append(PersonCredit(name, role, [f"discogs:{e['id']}"]))
+            continue
+        parts = split_authors(name) if role_category(role) in AUTHORING else []
+        if len(parts) >= 2:
+            out += [PersonCredit(part, role, [], source_text=name) for part in parts]
+        else:
+            out.append(PersonCredit(name, role, []))
+    return out
 
 
 def _on_side(position: str, side: str) -> bool:
