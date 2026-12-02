@@ -68,3 +68,16 @@ def test_abbreviation_agrees_only_with_what_it_abbreviates():
 @pytest.mark.parametrize("name", ["Deutsch. Bass", "Alt. Deutsch", "Arr. Joyce", "Bearb. Seidler-Winkler"])
 def test_descriptors_in_front_of_a_surname_are_not_linkable(name):
     assert not linkable(name)
+
+
+@pytest.mark.parametrize("credit,variant", [
+    ("Hans-J. Müller", "Hans Müller"), ("Ray-Barton-I. Green", "Ray Green"), ("Edw. Smith", "Ed Smith"),
+])
+def test_a_full_name_that_starts_an_abbreviation_does_not_agree(credit, variant):
+    assert not compatible(name_key(credit), name_key(variant))
+    assert not compatible(name_key(variant), name_key(credit))
+
+
+def test_more_titles_are_no_given_names():
+    assert name_key("Generalmusikdirektor Hermann Abendroth") == NameKey("abendroth", ("hermann",))
+    assert name_key("Gebrüder Wolf") == name_key("Capt. Wolf") == name_key("Rev. Wolf") == NameKey("wolf", ())

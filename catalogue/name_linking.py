@@ -34,7 +34,8 @@ PARTICLES = frozenset({"van", "von", "de", "di", "da", "dal", "del", "della", "d
 TITLES = frozenset({"dr", "prof", "professor", "comm", "m.o", "lieut", "cav", "sir", "herr", "frau", "frl",
                     "mr", "mrs", "mme", "mlle", "kgl", "kapellmeister", "kapellm", "kapellmstr", "kammersanger",
                     "kammersangerin", "maestro", "musikdir", "musikdirektor", "musikmeister", "obermusikmeister",
-                    "kantor", "cantor", "oberkantor"})
+                    "kantor", "cantor", "oberkantor", "signor", "rev", "capt", "captain",
+                    "generalmusikdirektor", "generalmusikdir", "gebruder", "nationalpreistrager", "kapelnik"})
 SUFFIXES = {"jr": "jr", "jun": "jr", "sr": "sr", "sen": "sr"}
 # Words that are no given name: language, voice and role abbreviations the parser
 # can leave in front of a surname ("Deutsch. Bass", "Alt. Deutsch", "Arr. Joyce").
@@ -124,9 +125,15 @@ def _kind(given: str) -> str:
 
 def _agree(a: str, b: str) -> bool:
     """Two given names agree: equal full names; an initial or an abbreviation
-    ("herm.") agrees with what starts with it ("hermann", not "horst")."""
-    if _kind(a) == "full" and _kind(b) == "full":
+    ("herm.") agrees with a full name that starts with it ("hermann", not "horst"),
+    never with a full name it merely starts with ("hans" is not "hans-j.");
+    two shortened forms agree when one extends the other."""
+    kinds = (_kind(a), _kind(b))
+    if kinds == ("full", "full"):
         return a == b
+    if "full" in kinds:
+        full, short = (a, b) if kinds[0] == "full" else (b, a)
+        return full.startswith(_bare(short))
     a, b = _bare(a), _bare(b)
     return a.startswith(b) or b.startswith(a)
 
@@ -304,7 +311,7 @@ def _identified(person_id: int, category: str | None, index: _Index) -> bool:
         return False
     known = index.categories.get(person_id, set())
     if category in PERFORMING:
-        return bool(known & PERFORMING)
+        return bool(known & (PERFORMING - {"ensemble"}))   # known only as an ensemble is no identity
     if category in AUTHORING:
         return bool(known & AUTHORING)
     return False

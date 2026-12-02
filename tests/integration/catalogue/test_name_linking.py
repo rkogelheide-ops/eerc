@@ -327,3 +327,23 @@ def test_weak_given_name_needs_identity_and_role(world):
     assert world.link(w_goehr) == (goehr, "unique_name", "conductor")
     assert world.link(k_weill) == (None, None, "author")
     assert world.link(kurt_weill)[:2] == (weill, "unique_name")   # full given names are unaffected
+
+
+def test_title_in_a_variant_is_no_given_name(world):
+    abendroth = world.person("Abendroth, Hermann", gnd="118500163")
+    world.elsewhere(abendroth, "Generalmusikdirektor Abendroth", "conductor")
+    world.elsewhere(abendroth, "Hermann Abendroth", "conductor")
+    credit = world.credit(world.mention(None), "G. Abendroth", "conductor")
+    link_by_name(world.conn)
+    assert world.link(credit) == (None, None, "conductor")
+
+
+def test_weak_performing_credit_needs_more_than_an_ensemble_role(world):
+    huber = world.person("Huber, Hans", gnd="1")
+    world.elsewhere(huber, "Hans Huber", "ensemble")
+    credit = world.credit(world.mention(None), "H. Huber", "conductor")
+    link_by_name(world.conn)
+    assert world.link(credit) == (None, None, "conductor")
+    world.elsewhere(huber, "Hans Huber", "conductor")
+    link_by_name(world.conn)
+    assert world.link(credit) == (huber, "unique_name", "conductor")
