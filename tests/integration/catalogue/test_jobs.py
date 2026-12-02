@@ -128,3 +128,18 @@ def test_person_names_job_syncs_only_its_folder(catalogue_db, fake_harvest, monk
     assert jobs.main(["person-names"]) == 0
     assert seen == {"had_old": True, "other": False}
     assert fake_harvest.cache.uploaded == ["person-names/gnd-2.json"]
+
+
+def test_wikidata_job_ignores_person_names_blobs(catalogue_db, fake_harvest, monkeypatch):
+    fake_harvest.cache.blobs["person-names/gnd-1.json"] = b"{}"
+    seen = {}
+
+    def fake_lookup(cache_dir):
+        seen["person_names"] = (cache_dir / "person-names").exists()
+        (cache_dir / "person-names").mkdir()
+        (cache_dir / "person-names" / "local.json").write_bytes(b"{}")
+
+    monkeypatch.setattr("catalogue.wikidata.main", fake_lookup)
+    assert jobs.main(["wikidata"]) == 0
+    assert seen["person_names"] is False
+    assert fake_harvest.cache.uploaded == []

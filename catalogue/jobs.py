@@ -62,12 +62,12 @@ def _wikidata(_args) -> None:
     client = harvest_store.container_client(os.environ.get("WIKIDATA_CACHE_CONTAINER", "wikidata-cache"))
     with tempfile.TemporaryDirectory(prefix="wikidata-cache-") as tmp:
         cache = Path(tmp)
-        log.info("cache files downloaded: %d", harvest_store.sync_down(client, cache))
+        log.info("cache files downloaded: %d", harvest_store.sync_down(client, cache, exclude_prefix="person-names/"))
         try:
             wikidata.main(cache)
         finally:
             # Keep what was fetched even if the run failed halfway; the cache only grows.
-            log.info("cache files uploaded: %d", harvest_store.sync_up(client, cache))
+            log.info("cache files uploaded: %d", harvest_store.sync_up(client, cache, exclude_prefix="person-names/"))
 
 
 def _person_names(_args) -> None:

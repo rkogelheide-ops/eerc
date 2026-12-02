@@ -10,6 +10,8 @@ Usage: python -m catalogue.person_names <cache_dir>   (uses CATALOGUE_DATABASE_U
 
 import http.client
 import json
+import logging
+import os
 import sys
 import time
 import urllib.error
@@ -17,6 +19,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+log = logging.getLogger(__name__)
 USER_AGENT = "eerc/0.1"
 URLS = {"gnd": "https://lobid.org/gnd/{}.json",
         "wikidata": "https://www.wikidata.org/wiki/Special:EntityData/{}.json"}
@@ -53,7 +56,11 @@ def _fetch_json(kind: str, ident: str) -> dict | None:
         except urllib.error.HTTPError as e:
             if e.code in (404, 410):
                 return None
-            if (e.code != 429 and e.code < 500) or attempt == MAX_RETRIES - 1:
+            if e.code != 429 and e.code < 500:
+                # Another client error would fail again at this ID: treat it as unknown.
+                log.warning("%s %s: HTTP %s, treated as unknown", kind, ident, e.code)
+                return None
+            if attempt == MAX_RETRIES - 1:
                 raise
             wait = e.headers.get("Retry-After")
             time.sleep(int(wait) if wait and wait.isdigit() else 5 * 2 ** attempt)
@@ -83,11 +90,18 @@ def fetch_names(ids: list[tuple[str, str]], cache_dir: Path, fetch=None,
     names = {}
     for kind, ident in ids:
         path = cache_dir / f"{kind}-{urllib.parse.quote(ident, safe='')}.json"
+        name, cached = None, False
         if path.exists():
-            name = json.loads(path.read_text(encoding="utf-8"))["name"]
-        else:
+            try:
+                name, cached = json.loads(path.read_text(encoding="utf-8"))["name"], True
+            except (ValueError, KeyError, TypeError):
+                pass   # unreadable cache file (e.g. a run was killed): ask again
+        if not cached:
             name = _name(kind, ident, fetch(kind, ident))
-            path.write_text(json.dumps({"name": name}), encoding="utf-8")
+            # Write under another name and rename, so a killed run never leaves half a file.
+            tmp = path.with_name(path.name + ".tmp")
+            tmp.write_text(json.dumps({"name": name}), encoding="utf-8")
+            os.replace(tmp, path)
             if pause:
                 time.sleep(pause)
         if name:

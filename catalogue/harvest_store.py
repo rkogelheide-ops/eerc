@@ -78,11 +78,13 @@ def _local_files(root: Path) -> dict[str, Path]:
     return {p.relative_to(root).as_posix(): p for p in Path(root).rglob("*") if p.is_file()}
 
 
-def sync_down(client, dest: Path, prefix: str = "") -> int:
-    """Copy every blob (with the name prefix) that is missing under dest; return the count."""
+def sync_down(client, dest: Path, prefix: str = "", exclude_prefix: str = "") -> int:
+    """Copy every blob (with the name prefix, without the excluded one) missing under dest; return the count."""
     local = _local_files(dest)
     count = 0
-    for blob in client.list_blobs(name_starts_with=prefix) if prefix else client.list_blobs():
+    for blob in client.list_blobs(name_starts_with=prefix or None):
+        if exclude_prefix and blob.name.startswith(exclude_prefix):
+            continue
         if blob.name in local:
             continue
         target = Path(dest) / blob.name
@@ -93,12 +95,12 @@ def sync_down(client, dest: Path, prefix: str = "") -> int:
     return count
 
 
-def sync_up(client, src: Path, prefix: str = "") -> int:
-    """Upload every file under src (with the name prefix) that is missing in the container."""
-    remote = {b.name for b in (client.list_blobs(name_starts_with=prefix) if prefix else client.list_blobs())}
+def sync_up(client, src: Path, prefix: str = "", exclude_prefix: str = "") -> int:
+    """Upload every file under src (with the name prefix, without the excluded one) missing in the container."""
+    remote = {b.name for b in client.list_blobs(name_starts_with=prefix or None)}
     count = 0
     for name, path in sorted(_local_files(src).items()):
-        if name in remote or not name.startswith(prefix):
+        if name in remote or not name.startswith(prefix) or (exclude_prefix and name.startswith(exclude_prefix)):
             continue
         with open(path, "rb") as stream:
             client.upload_blob(name, stream)
