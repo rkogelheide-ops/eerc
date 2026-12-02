@@ -70,3 +70,21 @@ def test_track_side_token_must_end():
     assert _on_side("1", "1") and _on_side("1-2", "1")
     assert not _on_side("10", "1") and not _on_side("11", "1")
     assert not _on_side("B1", "A")
+
+
+def test_free_text_authors_split():
+    def credits(name, id_):
+        return discogs._credits([{"name": name, "role": "Written By", "id": id_}])
+
+    two = credits("Glazer - Alstone", 0)
+    assert [c.name_as_credited for c in two] == ["Glazer", "Alstone"]
+    assert all(c.source_text == "Glazer - Alstone" and c.authority_hints == []
+               and c.role == "Written By" for c in two)
+    three = credits("Fowler-Freeman-Stone", 0)
+    assert [c.name_as_credited for c in three] == ["Fowler", "Freeman", "Stone"]
+    one = credits("Jean-Pierre Rampal", 5)
+    assert [c.name_as_credited for c in one] == ["Jean-Pierre Rampal"]
+    assert one[0].authority_hints == ["discogs:5"]
+    # Not an authoring role: never split.
+    perf = discogs._credits([{"name": "Glazer - Alstone", "role": "Vocals"}])
+    assert len(perf) == 1
