@@ -47,6 +47,19 @@ def test_start_page_shows_claim_showcase_and_what_is_coming(web, catalogue_db):
     assert "Coming next" in html and "not available yet" in html
 
 
+def test_start_page_explains_what_normalization_costs(web, catalogue_db):
+    html = web.get("/en/").get_data(as_text=True)
+    assert 'id="h-costs"' in html and "What normalization costs" in html
+    # The section names the loss with the showcase's own example and says what AI does.
+    for heading in ("What is lost", "What is gained", "How it works", "What AI does"):
+        assert f">{heading}</h3>" in html
+    assert "The II is the take" in html
+    # It follows the showcase, before the catalogue contents.
+    assert html.index('id="h-showcase"') < html.index('id="h-costs"') < html.index('id="h-contents"')
+    de = web.get("/de/").get_data(as_text=True)
+    assert "Was Normalisierung kostet" in de and "Was verloren geht" in de
+
+
 def test_start_page_is_german_and_has_one_search_form_id(web, catalogue_db):
     load_fixtures(catalogue_db)
     html = web.get("/de/").get_data(as_text=True)

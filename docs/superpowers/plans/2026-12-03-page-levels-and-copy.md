@@ -272,6 +272,14 @@ def test_500_page_needs_no_database(client):
 - [ ] **Step 4: Look at it** — `docker compose up -d --build catalogue`, open http://localhost:5001: one record page with two sides (Discogs), one without matrix (BnF), one recording page, search, person, `/de/search` (redirects to English). Fix what reads wrong.
 - [ ] **Step 5: Commit** — `git commit -m "Use record and entry terminology across the site"`
 
+### Task 6b: Start page section "What normalization costs" (added by the owner, 2026-12-03)
+
+**Files:** `catalogue/web/templates/start.html`, `catalogue/web/static/css/catalogue.css`, `messages.po` / `.mo`, `tests/integration/catalogue/web/test_web_sources_pages.py`
+
+- [x] Short version of the normalisation article (draft: `docs/articles/normalisation-draft.md`) as a section between the showcase and "What is in the catalogue": intro plus four blocks (What is lost / What is gained / How it works / What AI does), two columns from 48rem. The loss is shown with the showcase's own example (the take "II" in SLUB's `2 EA 5256 II`). Hero and showcase layout unchanged; their two remaining "statement" strings become "entry" (Global Constraints).
+- [x] Test `test_start_page_explains_what_normalization_costs` (headings, order after the showcase, German).
+- [x] German translations, `messages.mo` recompiled.
+
 ### Task 7: Fresh review and hand-over
 
 - [ ] **Step 1:** superpowers:requesting-code-review on the whole branch (owner's standing rule for UI work), including a read of all changed English and German copy against `.agents/product-marketing.md`.

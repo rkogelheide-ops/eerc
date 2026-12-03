@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-03 22:01+0000\n"
+"POT-Creation-Date: 2026-12-03 22:10+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -348,7 +348,7 @@ msgstr "Katalogeinträge"
 
 #: catalogue/web/templates/disc.html:88
 #: catalogue/web/templates/recording.html:96
-#: catalogue/web/templates/start.html:61
+#: catalogue/web/templates/start.html:87
 msgid "Source"
 msgstr "Quelle"
 
@@ -748,11 +748,11 @@ msgstr ""
 #: catalogue/web/templates/start.html:9
 msgid ""
 "Early European music recordings from library holdings and discographies, "
-"cross-referenced by matrix number. Every statement links to its source."
+"cross-referenced by matrix number. Every entry links to its source."
 msgstr ""
 "Early European music recordings aus Bibliotheksbeständen und "
-"Diskografien, cross-referenced über die Matrizennummer. Jede Angabe führt"
-" zu ihrer Quelle."
+"Diskografien, cross-referenced über die Matrizennummer. Jeder Eintrag "
+"führt zu seiner Quelle."
 
 #: catalogue/web/templates/start.html:12
 msgid "Title, performer or matrix"
@@ -781,39 +781,119 @@ msgid "As the sources record it"
 msgstr "So verzeichnen es die Quellen"
 
 #: catalogue/web/templates/start.html:46
-msgid "In EERC: one recording, with every statement and its source."
-msgstr "In EERC: eine Aufnahme, mit jeder Angabe und ihrer Quelle."
+msgid "In EERC: one recording, with every entry and its source."
+msgstr "In EERC: eine Aufnahme, mit jedem Eintrag und seiner Quelle."
 
 #: catalogue/web/templates/start.html:47
 msgid "See the recording"
 msgstr "Aufnahme ansehen"
 
-#: catalogue/web/templates/start.html:53
+#: catalogue/web/templates/start.html:56
+msgid "What normalization costs"
+msgstr "Was Normalisierung kostet"
+
+#: catalogue/web/templates/start.html:57
+msgid ""
+"Above, four spellings become one matrix number. That lets the catalogues "
+"be searched together, and it throws some detail away."
+msgstr ""
+"Oben wird aus vier Schreibweisen eine Matrizennummer. So lassen sich "
+"die Kataloge gemeinsam durchsuchen, und dabei geht manches Detail "
+"verloren."
+
+#: catalogue/web/templates/start.html:60
+msgid "What is lost"
+msgstr "Was verloren geht"
+
+#: catalogue/web/templates/start.html:61
+msgid ""
+"SLUB writes “2 EA 5256 II”. The II is the take, the second attempt at "
+"this recording. EERC files all takes under one matrix number, because the"
+" sources disagree about takes far more often than about the matrix. Each "
+"source's own wording gives way to one form, too. Both stay in the "
+"source's catalogue entry, one link away."
+msgstr ""
+"Die SLUB schreibt „2 EA 5256 II“. Die II ist der Take, der zweite "
+"Versuch dieser Aufnahme. EERC fasst alle Takes unter einer Matrizennummer "
+"zusammen, weil sich die Quellen bei Takes viel öfter widersprechen als "
+"bei der Matrize. Auch der Wortlaut jeder Quelle weicht einer einheitlichen "
+"Form. Beides bleibt im Katalogeintrag der Quelle erhalten, einen Link "
+"entfernt."
+
+#: catalogue/web/templates/start.html:64
+msgid "What is gained"
+msgstr "Was gewonnen wird"
+
+#: catalogue/web/templates/start.html:65
+msgid ""
+"One search across four catalogues that were never connected. Performers "
+"named only in free-text library notes are linked to persons with a GND "
+"identity. A singer's recordings appear on one person page, whichever "
+"catalogue lists them."
+msgstr ""
+"Eine Suche über vier Kataloge, die nie verbunden waren. Interpreten, die "
+"nur im Freitext von Bibliotheksnotizen stehen, werden mit Personen "
+"verknüpft, die eine GND-Identität haben. Die Aufnahmen eines Sängers "
+"stehen auf einer Personenseite, egal welcher Katalog sie verzeichnet."
+
+#: catalogue/web/templates/start.html:68
+msgid "How it works"
+msgstr "Wie es funktioniert"
+
+#: catalogue/web/templates/start.html:69
+msgid ""
+"The raw data stays as harvested. Rules are code and differ by label, "
+"because Gramophone, Odeon and Pathé numbered their matrices differently. "
+"A rule goes in only when the data confirm it. In doubt, two entries stay "
+"apart: a missed link does less harm than a false one. Every link shows "
+"whether it is confirmed or a candidate."
+msgstr ""
+"Die Rohdaten bleiben, wie die Quellen sie liefern. Regeln sind Code und "
+"unterscheiden sich je Label, weil Gramophone, Odeon und Pathé ihre "
+"Matrizen verschieden nummeriert haben. Eine Regel kommt nur hinein, wenn "
+"die Daten sie bestätigen. Im Zweifel bleiben zwei Einträge getrennt: Ein "
+"verpasster Link schadet weniger als ein falscher. Jeder Link zeigt, ob er "
+"bestätigt oder ein Kandidat ist."
+
+#: catalogue/web/templates/start.html:72
+msgid "What AI does"
+msgstr "Was KI dabei tut"
+
+#: catalogue/web/templates/start.html:73
+msgid ""
+"An AI assistant helps write and test the rules. The rules then run as "
+"plain code, and a person reviews each one before it goes in."
+msgstr ""
+"Ein KI-Assistent hilft, die Regeln zu schreiben und zu testen. Danach "
+"laufen sie als gewöhnlicher Code, und ein Mensch prüft jede Regel, bevor "
+"sie hineinkommt."
+
+#: catalogue/web/templates/start.html:79
 msgid "What is in the catalogue"
 msgstr "Was der Katalog enthält"
 
-#: catalogue/web/templates/start.html:54
+#: catalogue/web/templates/start.html:80
 #, python-format
 msgid "%(num)s recording"
 msgid_plural "%(num)s recordings"
 msgstr[0] "%(num)s Aufnahme"
 msgstr[1] "%(num)s Aufnahmen"
 
-#: catalogue/web/templates/start.html:54
+#: catalogue/web/templates/start.html:80
 #, python-format
 msgid "%(num)s record"
 msgid_plural "%(num)s records"
 msgstr[0] "%(num)s Tonträger"
 msgstr[1] "%(num)s Tonträger"
 
-#: catalogue/web/templates/start.html:55
+#: catalogue/web/templates/start.html:81
 #, python-format
 msgid "%(num)s digitised copy, %(listen)s of them free to listen to online"
 msgid_plural "%(num)s digitised copies, %(listen)s of them free to listen to online"
 msgstr[0] "%(num)s Digitalisat, davon %(listen)s frei online anzuhören"
 msgstr[1] "%(num)s Digitalisate, davon %(listen)s frei online anzuhören"
 
-#: catalogue/web/templates/start.html:56
+#: catalogue/web/templates/start.html:82
 msgid ""
 "Libraries list the records they preserve. A discography documents what "
 "was released."
@@ -821,43 +901,43 @@ msgstr ""
 "Bibliotheken verzeichnen die Tonträger, die sie aufbewahren. Eine "
 "Diskografie dokumentiert, was erschienen ist."
 
-#: catalogue/web/templates/start.html:62 catalogue/web/templates/start.html:70
+#: catalogue/web/templates/start.html:88 catalogue/web/templates/start.html:96
 msgid "Sides described"
 msgstr "Beschriebene Seiten"
 
-#: catalogue/web/templates/start.html:63 catalogue/web/templates/start.html:71
+#: catalogue/web/templates/start.html:89 catalogue/web/templates/start.html:97
 msgid "Digitised copies"
 msgstr "Digitalisate"
 
-#: catalogue/web/templates/start.html:69
+#: catalogue/web/templates/start.html:95
 msgid "Library holdings"
 msgstr "Bibliotheksbestand"
 
-#: catalogue/web/templates/start.html:69
+#: catalogue/web/templates/start.html:95
 msgid "Discography"
 msgstr "Diskografie"
 
-#: catalogue/web/templates/start.html:71
+#: catalogue/web/templates/start.html:97
 msgid "none"
 msgstr "keine"
 
-#: catalogue/web/templates/start.html:80
+#: catalogue/web/templates/start.html:106
 msgid "Coming next"
 msgstr "Als Nächstes"
 
-#: catalogue/web/templates/start.html:81
+#: catalogue/web/templates/start.html:107
 msgid "In progress, not available yet:"
 msgstr "In Arbeit, noch nicht verfügbar:"
 
-#: catalogue/web/templates/start.html:83
+#: catalogue/web/templates/start.html:109
 msgid "Works: every recording of a piece, including arrangements and excerpts"
 msgstr "Werke: alle Aufnahmen eines Stücks, mit Bearbeitungen und Ausschnitten"
 
-#: catalogue/web/templates/start.html:84
+#: catalogue/web/templates/start.html:110
 msgid "Search by composer, on equal footing with performers"
 msgstr "Suche nach Komponisten, gleichrangig mit Interpreten"
 
-#: catalogue/web/templates/start.html:85
+#: catalogue/web/templates/start.html:111
 msgid ""
 "A chatbot that answers only from EERC data and shows the entries behind "
 "every answer"
@@ -865,7 +945,7 @@ msgstr ""
 "Ein Chatbot, der nur aus EERC-Daten antwortet und zu jeder Antwort die "
 "zugrunde liegenden Einträge zeigt"
 
-#: catalogue/web/templates/start.html:86
+#: catalogue/web/templates/start.html:112
 msgid "Dated data releases with a DOI, for citation"
 msgstr "Datierte Datenstände mit DOI, zum Zitieren"
 
