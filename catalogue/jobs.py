@@ -9,6 +9,7 @@
     python -m catalogue.jobs renormalize
     python -m catalogue.jobs rederive-credits <dnb|discogs> [...]
     python -m catalogue.jobs backfill-discs
+    python -m catalogue.jobs catalog-keys
 
 `import` downloads the named harvest folder from Blob Storage into a temporary
 folder first and imports only when every file arrived. All commands that write
@@ -108,6 +109,12 @@ def _backfill_discs(_args) -> None:
     discs.main([])
 
 
+def _catalog_keys(_args) -> None:
+    from catalogue import catalog_keys
+
+    catalog_keys.main([])
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m catalogue.jobs")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -130,6 +137,7 @@ def _parser() -> argparse.ArgumentParser:
     rederive.add_argument("sources", nargs="+", choices=["dnb", "discogs"])
     rederive.set_defaults(func=_rederive_credits)
     commands.add_parser("backfill-discs").set_defaults(func=_backfill_discs)
+    commands.add_parser("catalog-keys").set_defaults(func=_catalog_keys)
     return parser
 
 
