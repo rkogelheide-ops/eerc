@@ -59,7 +59,7 @@ The host name stays the same as long as staging is not recreated.
 
 ### A job that runs longer than the workflow
 
-GitHub ends a workflow after 6 hours; `run_job.sh` gives up after 5 h 45 min and ends red. The execution itself keeps running in Azure up to its own 6-hour limit. Check its status before starting another one:
+GitHub ends a workflow after 6 hours; `run_job.sh` gives up after 5 h 45 min and ends red. The execution itself keeps running in Azure up to its own 6-hour limit. `run_job.sh` asks for the status every 15 s for the first 5 minutes, then every 60 s, and retries a failed status request (Azure answers 429 "Too Many Requests" after about an hour of 15-second polls) four times with growing pauses before it gives up. Long steps (`rederive-credits`, `person-names`, name linking) log a progress line with an estimate of the time left about once a minute; read it in Log Analytics. Check the status before starting another job:
 
 ```
 az containerapp job execution list -n eerc-job-staging -g rg-eerc-staging -o table
