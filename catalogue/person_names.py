@@ -39,6 +39,7 @@ from pathlib import Path
 
 from catalogue import wikidata
 from catalogue.name_linking import link_by_name
+from catalogue.progress import Progress
 
 log = logging.getLogger(__name__)
 USER_AGENT = "eerc/0.1"
@@ -265,8 +266,10 @@ def fetch_names(gnds: list[str], cache: NameMap, fetch=None, pause: float = PAUS
     """
     fetch = fetch or _fetch_json
     names = {}
+    progress = Progress("lobid: GND IDs asked one by one", len(gnds))
     try:
         for n, gnd in enumerate(gnds, 1):
+            progress.advance()
             name, cached = cache.get(gnd)
             if not cached:
                 try:
@@ -302,6 +305,7 @@ def lobid_names(gnds: list[str], cache_dir: Path, search=None, fetch=None,
         elif name:
             names[gnd] = name
     single = []
+    progress = Progress("lobid: GND IDs searched", len(missing))
     try:
         for start in range(0, len(missing), batch_size):
             batch = missing[start:start + batch_size]
@@ -316,6 +320,7 @@ def lobid_names(gnds: list[str], cache_dir: Path, search=None, fetch=None,
                     names[gnd] = name
             cache.save()
             single += [gnd for gnd in batch if gnd not in found]
+            progress.advance(len(batch))
             if pause:
                 time.sleep(pause)
     finally:

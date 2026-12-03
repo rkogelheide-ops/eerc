@@ -12,6 +12,12 @@
 # or did not end within JOB_TIMEOUT seconds (default 20700 = 5 h 45 min, just
 # under the 6-hour limit of a GitHub-hosted job).
 #
+# Polling: every 15 s for the first 5 minutes (migrate ends in about a minute), then
+# every 60 s. Azure throttles status requests (HTTP 429 "Too Many Requests"; seen after
+# an hour of 15-second polls on 2026-12-02), so a failed status request is retried with
+# a growing pause (30, 60, 120, 240 s) instead of ending the run red while the
+# execution keeps running.
+#
 # Signing in again while waiting: the az sign-in of azure/login cannot be
 # refreshed after about 10 minutes, so the script signs in again every
 # 8 minutes with az_relogin.sh (does nothing outside GitHub Actions).
@@ -28,7 +34,9 @@ image="$3"
 shift 3
 
 timeout="${JOB_TIMEOUT:-20700}"
-interval=15
+fast_interval=15
+slow_interval=60
+fast_for=300
 relogin_every=480
 last_login=$SECONDS
 here="$(dirname "$0")"
@@ -36,6 +44,24 @@ here="$(dirname "$0")"
 relogin() {
   bash "$here/az_relogin.sh"
   last_login=$SECONDS
+}
+
+# The execution's status; retries a failed request (throttling, network) before giving up.
+execution_status() {
+  local pause
+  for pause in 30 60 120 240; do
+    if show_status; then
+      return 0
+    fi
+    echo "Status request failed; asking again in ${pause}s" >&2
+    sleep "$pause"
+  done
+  show_status
+}
+
+show_status() {
+  az containerapp job execution show --name "$job" --resource-group "$rg" \
+    --job-execution-name "$execution" --query properties.status --output tsv
 }
 
 relogin
@@ -61,8 +87,7 @@ while true; do
   if [ $((SECONDS - last_login)) -ge "$relogin_every" ]; then
     relogin
   fi
-  status="$(az containerapp job execution show --name "$job" --resource-group "$rg" \
-    --job-execution-name "$execution" --query properties.status --output tsv)"
+  status="$(execution_status)"
   case "$status" in
     Succeeded)
       echo "Execution ${execution} succeeded after ${SECONDS}s"
@@ -78,5 +103,5 @@ while true; do
     exit 1
   fi
   echo "Execution ${execution}: ${status} (${SECONDS}s)"
-  sleep "$interval"
+  if [ "$SECONDS" -lt "$fast_for" ]; then sleep "$fast_interval"; else sleep "$slow_interval"; fi
 done
