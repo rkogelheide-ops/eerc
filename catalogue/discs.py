@@ -22,22 +22,31 @@ from catalogue.progress import Progress
 
 log = logging.getLogger("catalogue.discs")
 
-# One statement per batch: draw a disc id per record, create the discs, attach them.
+# One statement per batch of the id range [lo, hi]: draw a disc id per record without one,
+# create the discs, attach them, and set the title (first mention per record read in one
+# range scan). The range keeps the planner on the primary key: a filter on
+# "disc_id is null" alone made it read every record without a disc for each batch.
 BATCH_SQL = """
-with batch as (
+with batch as materialized (
   select r.id, nextval('disc_id_seq') disc_id
   from (select id from source_record
-        where id > %(after)s and disc_id is null
+        where id between %(lo)s and %(hi)s and disc_id is null
         order by id limit %(n)s) r
 ), new_discs as (
   insert into disc (id) select disc_id from batch
+), first_title as (
+  select distinct on (m.source_record_id) m.source_record_id, m.title
+  from mention m
+  where m.source_record_id between %(lo)s and %(hi)s
+    and m.source_record_id in (select id from batch)
+  order by m.source_record_id, m.id
 )
 update source_record r
 set disc_id = b.disc_id,
     title = coalesce(r.title,
                      case when s.code = 'discogs' then nullif(r.payload->>'title', '') end,
-                     (select m.title from mention m where m.source_record_id = r.id order by m.id limit 1))
-from batch b, source s
+                     ft.title)
+from batch b left join first_title ft on ft.source_record_id = b.id, source s
 where r.id = b.id and s.id = r.source_id
 returning r.id
 """
@@ -48,17 +57,16 @@ def backfill(conn, batch_size: int = 10_000, limit: int | None = None) -> int:
     total = conn.execute("select count(*) n from source_record where disc_id is null").fetchone()["n"]
     if limit is not None:
         total = min(total, limit)
+    bounds = conn.execute("select min(id) lo, max(id) hi from source_record").fetchone()
     progress = Progress("discs", total)
-    done, after = 0, 0
-    while done < total:
-        n = min(batch_size, total - done)
-        ids = [r["id"] for r in conn.execute(BATCH_SQL, {"after": after, "n": n})]
+    done, lo = 0, bounds["lo"]
+    while done < total and lo is not None and lo <= bounds["hi"]:
+        hi = lo + batch_size - 1
+        rows = conn.execute(BATCH_SQL, {"lo": lo, "hi": hi, "n": total - done}).fetchall()
         conn.commit()
-        if not ids:
-            break
-        done += len(ids)
-        after = max(ids)
-        progress.advance(len(ids))
+        done += len(rows)
+        progress.advance(len(rows))
+        lo = hi + 1
     log.info("%s", progress.line())
     return done
 
