@@ -7,9 +7,17 @@ How the staging environment behaves, and what to do when something gets in the w
 - Before working with staging: run "Start staging" (`gh workflow run staging-up.yml`). It starts the database server (a few minutes) and deploys `main`'s newest commit if staging runs an older one.
 - At night "Stop staging" stops the server again. To stop earlier: `gh workflow run staging-down.yml`.
 - Imports: "Run catalogue job", one source after the other: `slub`, `dnb`, `bnf`, `discogs` (each with `complete=true` for a finished harvest), then `fetch-authorities`, `wikidata`, `person-names`. A job on a stopped environment starts the server first.
-- `fetch-authorities` is the only job that asks lobid and Wikidata. After an import it asks only the new persons' IDs (minutes). It saves to the authority store every 10 minutes; if it ends early (6-hour limit, error), start it again and it continues. Option `fetch_kinds` runs single steps (`gnd bnf isni discogs names labels`), `fetch_limit` caps the IDs per step for a runtime measurement. `wikidata` and `person-names` read the store and report IDs that are not in it yet.
+- `fetch-authorities` is the only job that asks lobid and Wikidata. After an import it asks only the new persons' IDs (minutes). It saves to the authority store every 10 minutes; if it ends early (6-hour limit, error), start it again and it continues. GND IDs that lobid keeps answering with errors (49 on 2026-12-03) are marked in `gnd-failures` and asked again only after 7 days, so they do not cost minutes of retries in every run; `person-names` reports them as not in the store. Option `fetch_kinds` runs single steps (`gnd bnf isni discogs names labels`), `fetch_limit` caps the IDs per step for a runtime measurement. `wikidata` and `person-names` read the store and report IDs that are not in it yet.
 - `person-names` always comes after `wikidata`: it sets the GND or Wikidata names and then re-evaluates the name links, whose decisions depend on the authority IDs `wikidata` adds (a surname-only author links only to a person with a GND or Wikidata ID). After a `persons` run on its own, run `person-names` again for the same reason.
 - The website turns a person's name into direct order ("Cleva, Fausto" -> "Fausto Cleva") only when `person.name_source` says it is a GND name. `person-names` sets that column; until it has run after migration 008, every name shows as stored.
+
+## One-time rollout: disc level (migration 009)
+
+For an existing full import. Migration 009 only adds tables, columns, an index and the trigger that gives every new record its own disc; it changes no rows.
+
+1. `migrate`: runs by itself with the deploy of `main`. Until step 2 has run, records imported before the migration have no disc: they are missing from search and person lists, and their old `/entry/...` URLs answer 404.
+2. `backfill-discs`, right after the deploy: one disc and the title per existing record, in batches of 10,000 with one commit each and a progress line. Resumable: if it stops, start it again; records that have a disc are skipped. At the end it refreshes the public figures (disc count on the start page). Until it has run, person pages of people credited only on old records answer 404 too. Runtime: see the disc level spec, "Risks and checks".
+3. Later (separate change, once every environment ran step 2): a migration sets `source_record.disc_id not null`.
 
 ## One-time rollout: person normalisation (migrations 007 and 008)
 
@@ -94,7 +102,7 @@ All Azure workflows (Start/Stop staging, Run catalogue job, `deploy-staging` in 
 
 So: start an Azure workflow only when no other one is waiting, and do not merge into `main` right after dispatching a job while something else still runs. Check with `gh run list -L 5` that nothing is "queued" or "pending".
 
-Inside the database the pipeline lock lets only one writer run (imports, `migrate`, `persons`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`); a second job started by hand in the portal fails at once with "another pipeline run ... is in progress".
+Inside the database the pipeline lock lets only one writer run (imports, `migrate`, `persons`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`, `backfill-discs`); a second job started by hand in the portal fails at once with "another pipeline run ... is in progress".
 
 ## Domains
 

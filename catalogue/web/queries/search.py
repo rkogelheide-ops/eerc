@@ -1,9 +1,9 @@
-"""Search over recordings, unlinked statements and persons."""
+"""Search over discs and persons. Hits are computed per mention and shown per disc."""
 
 import re
 
 from catalogue.matrix import FAMILIES, matrix_family
-from catalogue.web.model import ListRow, Page, PersonHit, SearchFilters, SearchResults
+from catalogue.web.model import DiscRow, Page, PersonHit, SearchFilters, SearchResults
 from catalogue.web.queries.common import (
     PUBLIC_SQL, credits_by_mention, like_pattern, performer_names,
 )
@@ -47,20 +47,26 @@ def _like_source(text: str) -> str | None:
 
 
 def _hit_branches(q: ParsedQuery) -> list[tuple[str, tuple]]:
-    """One SELECT (id, recording_id, rank, limited) per kind of match that applies to q."""
-    select = "select m.id, m.recording_id, {rank} rank, {limited} limited " + PUBLIC_MENTIONS
-    exact = select.format(rank=RANK_EXACT, limited="false")
-    fuzzy = select.format(rank="{rank}", limited="true")
+    """One SELECT (disc_id, recording_id, rank, kind, limited) per kind of match that applies to q.
+
+    kind: 'matrix' (exact matrix key), 'catalog' (exact catalogue number) or 'fuzzy'.
+    Records without a disc yet (before the backfill job ran) are left out.
+    """
+    select = ("select r.disc_id, m.recording_id, {rank} rank, '{kind}' kind, {limited} limited "
+              + PUBLIC_MENTIONS + " and r.disc_id is not null")
+    fuzzy = select.format(rank="{rank}", kind="fuzzy", limited="true")
     branches = []
     if q.matrix_keys:
         branches.append((
-            exact + " and m.recording_id in (select id from recording where matrix_key = any(%s))",
+            select.format(rank=RANK_EXACT, kind="matrix", limited="false")
+            + " and m.recording_id in (select id from recording where matrix_key = any(%s))",
             (sorted(q.matrix_keys),)))
     # The pre-filter is the longest letter/digit run of rest: it survives any change
     # of separators ("O-2181" and "O 2181" both contain "2181").
     catalog_run = _like_source(q.rest)
     if q.catalog_norm and catalog_run:
-        sql = (exact + " and m.catalog_no ilike %s"
+        sql = (select.format(rank=RANK_EXACT, kind="catalog", limited="false")
+               + " and m.catalog_no ilike %s"
                " and regexp_replace(lower(m.catalog_no), '[^0-9a-z]', '', 'g') = %s")
         params = (like_pattern(catalog_run), q.catalog_norm)
         if q.family:
@@ -85,23 +91,26 @@ def _hit_branches(q: ParsedQuery) -> list[tuple[str, tuple]]:
     return branches
 
 
-def _hits(conn, q: ParsedQuery) -> tuple[dict[int, int], dict[int, int], bool]:
-    """Best rank per matched recording and per matched unlinked mention; whether a limit was hit."""
+def _hits(conn, q: ParsedQuery) -> tuple[dict[int, int], set[int], set[int], bool]:
+    """Best rank per matched disc; discs matched by exact catalogue number; recordings
+    matched by exact matrix key; whether a limit was hit."""
     branches = _hit_branches(q)
     sql = " union all ".join(f"({branch})" for branch, _params in branches)
     params = tuple(p for _branch, branch_params in branches for p in branch_params)
-    recordings: dict[int, int] = {}
-    mentions: dict[int, int] = {}
+    discs: dict[int, int] = {}
+    catalog_discs: set[int] = set()
+    matrix_recordings: set[int] = set()
     per_rank: dict[int, int] = {}
     for row in conn.execute(sql, params):
         if row["limited"]:
             per_rank[row["rank"]] = per_rank.get(row["rank"], 0) + 1
-        if row["recording_id"] is not None:
-            target, key = recordings, row["recording_id"]
-        else:
-            target, key = mentions, row["id"]
-        target[key] = min(row["rank"], target.get(key, row["rank"]))
-    return recordings, mentions, any(n >= MAX_HITS for n in per_rank.values())
+        disc = row["disc_id"]
+        discs[disc] = min(row["rank"], discs.get(disc, row["rank"]))
+        if row["kind"] == "catalog":
+            catalog_discs.add(disc)
+        elif row["kind"] == "matrix":
+            matrix_recordings.add(row["recording_id"])
+    return discs, catalog_discs, matrix_recordings, any(n >= MAX_HITS for n in per_rank.values())
 
 
 def _in_period(row, filters: SearchFilters) -> bool:
@@ -112,82 +121,74 @@ def _in_period(row, filters: SearchFilters) -> bool:
     return True
 
 
-def _recording_rows(conn, ranks: dict[int, int], filters: SearchFilters) -> list[dict]:
-    """Matched recordings that pass the filters, in result order; the anchor over all
-    public statements of each recording."""
+def _disc_rows(conn, ranks: dict[int, int], filters: SearchFilters) -> list[dict]:
+    """Matched discs that pass the filters, in result order. Per disc over its public
+    mentions: year range, anchor (ANCHOR_ORDER), whether any copy is listenable."""
     if not ranks:
         return []
     rows = conn.execute(
-        "select m.recording_id, rec.family, rec.matrix_key, min(m.year_from) year_from,"
-        " max(coalesce(m.year_to, m.year_from)) year_to,"
+        "select r.disc_id, min(m.year_from) year_from, max(coalesce(m.year_to, m.year_from)) year_to,"
         f" (array_agg(m.id order by {ANCHOR_ORDER}))[1] anchor_id,"
+        f" (array_agg(m.label order by {ANCHOR_ORDER}))[1] label,"
+        f" (array_agg(m.matrix_raw order by {ANCHOR_ORDER}))[1] matrix_raw,"
+        f" (array_agg(r.id order by {ANCHOR_ORDER}))[1] record_id,"
         f" bool_or({LISTENABLE_COPY}) listenable"
         " from mention m join source_record r on r.id = m.source_record_id"
-        " join source s on s.id = r.source_id join recording rec on rec.id = m.recording_id"
-        f" where {PUBLIC_SQL} and m.recording_id = any(%s)"
-        " group by m.recording_id, rec.family, rec.matrix_key", (list(ranks),)).fetchall()
-    kept = [row for row in rows
-            if (filters.family is None or row["family"] == filters.family)
-            and (not filters.listenable or row["listenable"])
-            and _in_period(row, filters)]
-    kept.sort(key=lambda row: (ranks[row["recording_id"]], row["year_from"] is None, row["year_from"] or 0,
-                               row["matrix_key"], row["recording_id"]))
-    return kept
-
-
-def _entry_rows(conn, ranks: dict[int, int], filters: SearchFilters) -> list[dict]:
-    """Matched unlinked statements that pass the filters, in result order."""
-    if not ranks:
-        return []
-    rows = conn.execute(
-        "select m.id anchor_id, m.label, m.matrix_raw, r.external_id, m.year_from,"
-        f" coalesce(m.year_to, m.year_from) year_to, {LISTENABLE_COPY} listenable "
-        + PUBLIC_MENTIONS + " and m.id = any(%s) and m.recording_id is null", (list(ranks),)).fetchall()
+        " join source s on s.id = r.source_id"
+        f" where {PUBLIC_SQL} and r.disc_id = any(%s) group by r.disc_id", (list(ranks),)).fetchall()
     kept = [row for row in rows
             if (filters.family is None or matrix_family(row["label"]) == filters.family)
             and (not filters.listenable or row["listenable"])
             and _in_period(row, filters)]
-    kept.sort(key=lambda row: (ranks[row["anchor_id"]], row["year_from"] is None, row["year_from"] or 0,
-                               row["matrix_raw"], row["external_id"], row["anchor_id"]))
+    kept.sort(key=lambda row: (ranks[row["disc_id"]], row["year_from"] is None, row["year_from"] or 0,
+                               row["matrix_raw"], row["record_id"], row["disc_id"]))
     return kept
 
 
-def _list_rows(conn, rows: list[dict], linked: bool) -> tuple[ListRow, ...]:
-    """ListRows for one page; values of each row's anchor statement. The listen link is
-    the first listenable copy of the recording's public statements (anchor and
-    unrestricted copies first), or of the statement itself for unlinked rows."""
+def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | None = None) -> tuple[DiscRow, ...]:
+    """DiscRows for one page of rows with disc_id, anchor_id and year_from (anchor values;
+    title is the anchor record's title). The listen link is the first listenable copy of
+    the disc's public mentions, unrestricted copies and the anchor first. categories:
+    per disc, the role categories of a list's subject (person page)."""
     if not rows:
         return ()
     ids = [row["anchor_id"] for row in rows]
+    disc_ids = [row["disc_id"] for row in rows]
     details = {d["id"]: d for d in conn.execute(
-        "select m.id, s.code source_code, r.external_id, m.date_text, m.title, m.matrix_raw, m.matrix_uncertain,"
-        " m.catalog_no,"
-        " m.label, c.listen_url, c.access_note"
-        " from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
+        "select m.id, m.date_text, coalesce(r.title, m.title) title, m.catalog_no, m.label,"
+        " c.listen_url, c.access_note"
+        " from mention m join source_record r on r.id = m.source_record_id"
         " left join lateral (select c.listen_url, c.access_note from copy c"
         "   join mention m2 on m2.id = c.mention_id join source_record r2 on r2.id = m2.source_record_id"
         "   join source s2 on s2.id = r2.source_id"
         "   where s2.publishable and r2.withdrawn_at is null and c.listen_url is not null"
-        "   and (m2.id = m.id or m2.recording_id = m.recording_id)"
+        "   and r2.disc_id = r.disc_id"
         "   order by c.access_note is not null, m2.id <> m.id, c.id limit 1) c on true"
         " where m.id = any(%s)", (ids,))}
+    matrices: dict[int, list[tuple[str, bool]]] = {d: [] for d in disc_ids}
+    for side in conn.execute(
+            "select r.disc_id, m.matrix_raw, m.matrix_uncertain " + PUBLIC_MENTIONS
+            + f" and r.disc_id = any(%s) and m.matrix_raw <> '' order by r.disc_id, {ANCHOR_ORDER}",
+            (disc_ids,)):
+        reading = (side["matrix_raw"], side["matrix_uncertain"])
+        if all(raw != reading[0] for raw, _u in matrices[side["disc_id"]]):
+            matrices[side["disc_id"]].append(reading)
     credits = credits_by_mention(conn, ids)
     items = []
     for row in rows:
         d = details[row["anchor_id"]]
-        items.append(ListRow(
-            recording_id=row["recording_id"] if linked else None, source_code=d["source_code"],
-            external_id=d["external_id"], year_from=row["year_from"], date_text=d["date_text"],
-            title=d["title"], performers=performer_names(credits[d["id"]]), matrix_raw=d["matrix_raw"],
+        items.append(DiscRow(
+            disc_id=row["disc_id"], year_from=row["year_from"], date_text=d["date_text"], title=d["title"],
+            performers=performer_names(credits[d["id"]]), matrices=tuple(matrices[row["disc_id"]]),
             catalog_no=d["catalog_no"], label=d["label"], listen_url=d["listen_url"],
-            access_note=d["access_note"], matrix_uncertain=d["matrix_uncertain"], categories=()))
+            access_note=d["access_note"], categories=(categories or {}).get(row["disc_id"], ())))
     return tuple(items)
 
 
-def _page(conn, rows: list[dict], linked: bool, page: int, per_page: int) -> Page:
-    """One page of rows; a page past the end is empty (recordings and entries share the page number)."""
+def _page(conn, rows: list[dict], page: int, per_page: int) -> Page:
+    """One page of rows; a page past the end is empty."""
     visible = rows[(page - 1) * per_page:page * per_page]
-    return Page(items=_list_rows(conn, visible, linked), page=page, per_page=per_page, total=len(rows))
+    return Page(items=disc_rows(conn, visible), page=page, per_page=per_page, total=len(rows))
 
 
 def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
@@ -226,23 +227,25 @@ def search(conn, q: ParsedQuery, filters: SearchFilters, page: int = 1, per_page
 
     Exact matches (matrix key, normalised catalogue number) rank first, then matrix and
     catalogue substrings, then title words, then names as credited; within a rank by
-    year, then matrix. redirect_to is set when exactly one recording and no unlinked
-    statement matched exactly and no filter is set (filters are applied after matching).
+    year, then the anchor's matrix. Direct jump, only without filters (filters are
+    applied after matching): exact catalogue-number hits decide first (exactly one disc
+    -> that disc, several -> the list); otherwise exactly one recording by exact matrix
+    key -> that recording.
     """
     page = max(page, 1)
     if not q.text:
-        empty = Page(items=(), page=1, per_page=per_page, total=0)
-        return SearchResults(query=q, redirect_to=None, persons=(), recordings=empty, entries=empty)
+        return SearchResults(query=q, redirect=None, persons=(),
+                             discs=Page(items=(), page=1, per_page=per_page, total=0))
 
-    recording_ranks, mention_ranks, truncated = _hits(conn, q)
-    exact = [rid for rid, rank in recording_ranks.items() if rank == RANK_EXACT]
-    redirect_to = None
-    if (len(exact) == 1 and RANK_EXACT not in mention_ranks.values() and filters == SearchFilters()):
-        redirect_to = exact[0]
+    disc_ranks, catalog_discs, matrix_recordings, truncated = _hits(conn, q)
+    redirect = None
+    if filters == SearchFilters():
+        if catalog_discs:
+            if len(catalog_discs) == 1:
+                redirect = ("disc", next(iter(catalog_discs)))
+        elif len(matrix_recordings) == 1:
+            redirect = ("recording", next(iter(matrix_recordings)))
 
-    recordings = _recording_rows(conn, recording_ranks, filters)
-    entries = _entry_rows(conn, mention_ranks, filters)
-    return SearchResults(
-        query=q, redirect_to=redirect_to, persons=_persons(conn, q),
-        recordings=_page(conn, recordings, True, page, per_page),
-        entries=_page(conn, entries, False, page, per_page), truncated=truncated)
+    discs = _disc_rows(conn, disc_ranks, filters)
+    return SearchResults(query=q, redirect=redirect, persons=_persons(conn, q),
+                         discs=_page(conn, discs, page, per_page), truncated=truncated)

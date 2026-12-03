@@ -34,21 +34,21 @@ def test_links_and_note(client):
 
 
 def _row(**kw):
-    base = dict(recording_id=7, source_code="slub", external_id="e/1", year_from=1929, date_text=None,
-                title="T", performers=("P1", "P2"), matrix_raw="M1", catalog_no="C1", label="L",
-                listen_url="https://x.example/l", access_note=None, matrix_uncertain=False, categories=())
+    base = dict(disc_id=7, year_from=1929, date_text=None, title="T", performers=("P1", "P2"),
+                matrices=(("M1", False), ("M2", True)), catalog_no="C1", label="L",
+                listen_url="https://x.example/l", access_note=None, categories=())
     base.update(kw)
     return SimpleNamespace(**base)
 
 
-def test_row_list_linked_and_unlinked(client):
-    rows = [_row(), _row(recording_id=None, year_from=None, date_text="um 1930", listen_url=None,
-                         matrix_uncertain=True)]
+def test_row_list_links_discs(client):
+    rows = [_row(), _row(disc_id=8, year_from=None, date_text="um 1930", listen_url=None, matrices=())]
     html = _render(client, "{{ row_list(rows, 'title') }}", rows=rows)
     assert html.count("mx--uncertain") == 1 and "Status" not in html and "pill" not in html
     assert "1929" in html and "um 1930" in html and "P1; P2" in html and "C1" in html and "Listen" in html
-    assert 'href="/en/recording/7"' in html
-    assert 'href="/en/entry/slub/e/1"' in html
+    assert 'href="/en/disc/7"' in html and 'href="/en/disc/8"' in html
+    assert "M1" in html and "M2" in html
+    assert "/recording/" not in html and "/entry/" not in html
 
 
 def test_pager(client):

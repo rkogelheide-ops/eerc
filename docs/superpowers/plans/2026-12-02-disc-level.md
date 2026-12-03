@@ -18,7 +18,8 @@
 - Public visibility: `PUBLIC_SQL` (`s.publishable and r.withdrawn_at is null`). A disc is public if at least one of its records is.
 - No cross-record merging in v1: one disc per source record. `disc_redirect` exists but nothing writes to it yet.
 - No URL may break: `/recording/<id>`, `/person/<id>`, `/entry/<source>/<id>` (now 301 to the disc).
-- Run all tests with `docker compose run --rm test`; single files with `docker compose run --rm test pytest <path> -v`.
+- Run tests under the worktree's own Compose project (AGENTS.md, "Tests in parallel sessions"): all with `docker compose -p eerc-discs run --rm test`; single files with `docker compose -p eerc-discs run --rm test pytest <path> -v`. In the steps below, `docker compose run --rm test` stands for this.
+- Migrations change the schema only (AGENTS.md, revised 2026-12-03): the disc backfill is the job `backfill-discs` (Task 2b), not part of `009`. Web queries must not fail on `source_record.disc_id is null` (records not yet backfilled): they are left out of disc lists, and their entry URL answers 404.
 - Do not run anything against the local full database (`catalogue`) without the owner's OK; it is shared with other sessions. Tests use the separate test database.
 - No Azure action without the owner's OK.
 
@@ -64,36 +65,25 @@ from x join source s on s.id = x.source_id group by s.code;
 - Test: `tests/integration/catalogue/test_migrations.py`, `tests/integration/catalogue/test_import_flow.py`, `tests/unit/catalogue/test_discogs_importer.py` (+ dnb, bnf, slub)
 
 **Interfaces:**
-- Produces: tables `disc (id bigserial pk, created_at)`, `disc_redirect (old_id pk, new_id → disc, merged_at)`; columns `source_record.disc_id bigint not null references disc(id)` (index `source_record_disc`), `source_record.title text`, `public_figures.discs bigint not null default 0`. Trigger `source_record_disc_insert` (BEFORE INSERT): when `new.disc_id is null`, insert a disc and set it. Every importer module: `record_title(payload: dict) -> str | None`.
+- Produces: tables `disc (id bigserial pk, created_at)`, `disc_redirect (old_id pk, new_id → disc, merged_at)`; columns `source_record.disc_id bigint references disc(id)` (nullable until the backfill ran everywhere; index `source_record_disc`), `source_record.title text`, `public_figures.discs bigint not null default 0`. Trigger `source_record_disc_insert` (BEFORE INSERT): when `new.disc_id is null`, insert a disc and set it. Every importer module: `record_title(payload: dict) -> str | None`.
 
 - [ ] **Step 1: Write the failing migration test** `test_migration_009_discs(catalogue_db)`:
   - inserting a `source_record` without `disc_id` gives it a disc (`disc_id` not null, row in `disc`); two inserts give two different discs;
-  - `disc_redirect`, `source_record.title`, `public_figures.discs` exist;
-  - re-running the migration's backfill part (from `-- backfill` marker to the end, as `test_migration_007_columns` does) on rows that already have discs changes nothing.
+  - `disc_redirect`, `source_record.title`, `public_figures.discs` exist.
 
 - [ ] **Step 2: Run it, expect FAIL** — `docker compose run --rm test pytest tests/integration/catalogue/test_migrations.py -v -k 009`
 
-- [ ] **Step 3: Write `009_discs.sql`.** Order matters on ~1M existing rows (set-based, no per-row trigger during backfill):
+- [ ] **Step 3: Write `009_discs.sql`** — schema only, no `update` of existing rows:
 
 ```sql
 create table disc (id bigserial primary key, created_at timestamptz not null default now());
 create table disc_redirect (old_id bigint primary key, new_id bigint not null references disc(id),
                             merged_at timestamptz not null default now());
-alter table source_record add column disc_id bigint, add column title text;
+alter table source_record add column disc_id bigint references disc(id), add column title text;
 alter table public_figures add column discs bigint not null default 0;
--- backfill
-update source_record set disc_id = nextval('disc_id_seq') where disc_id is null;
-insert into disc (id) select disc_id from source_record on conflict do nothing;
-update source_record r set title = coalesce(
-  case when s.code = 'discogs' then r.payload->>'title' end,
-  (select m.title from mention m where m.source_record_id = r.id order by m.id limit 1))
-  from source s where s.id = r.source_id and r.title is null;
-alter table source_record add constraint source_record_disc_fk foreign key (disc_id) references disc(id),
-  alter column disc_id set not null;
 create index source_record_disc on source_record (disc_id);
 -- trigger function + trigger source_record_disc_insert (before insert, for each row)
 ```
-  The trigger is created after the backfill. Make the backfill statements idempotent (the `where … is null` guards) so the test in Step 1 can re-run them.
 
 - [ ] **Step 4: Run the migration test, expect PASS.**
 
@@ -109,7 +99,26 @@ create index source_record_disc on source_record (disc_id);
 
 - [ ] **Step 9: Run** `docker compose run --rm test pytest tests/integration/catalogue tests/unit/catalogue -v`, expect PASS (fixtures inserting `source_record` by hand keep working because of the trigger).
 
-- [ ] **Step 10: Commit** `Add disc table, record title and disc backfill (009)`.
+- [ ] **Step 10: Commit** `Add disc table and record title (009)`.
+
+---
+
+### Task 2b: Backfill job `backfill-discs`
+
+**Files:**
+- Create: `catalogue/discs.py` (`backfill(conn, batch_size=10_000, limit=None) -> int`, `main()`), `tests/integration/catalogue/test_disc_backfill.py`
+- Modify: `catalogue/jobs.py` (command `backfill-discs`), `.github/workflows/catalogue-job.yml` (option), `tests/integration/catalogue/test_jobs.py`, `docs/operations.md`
+
+**Interfaces:**
+- Consumes: Task 2 schema and `record_title` (titles are computed in SQL from the payload / first mention, so the job does not load importers).
+- Produces: `backfill(conn, batch_size, limit)` fills `disc_id` (new disc per record) and `title` for rows with `disc_id is null`, in batches ordered by `source_record.id`, one commit per batch; returns the number of records filled; logs with `Progress("discs", total)`. Rows that already have a disc are never touched, so a repeat run is cheap and an interrupted run resumes.
+
+- [ ] **Step 1: Write failing tests:** records inserted with the trigger disabled (`alter table source_record disable trigger source_record_disc_insert` in the test) have no disc; `backfill` gives each a distinct disc, Discogs title from `payload->>'title'`, others from their first mention's title; a second run returns 0 and changes nothing; `batch_size=1` gives the same result; `limit` stops after n records.
+- [ ] **Step 2: Run, expect FAIL.**
+- [ ] **Step 3: Implement** per batch: `with b as (select id from source_record where disc_id is null order by id limit %s for update skip locked), d as (insert into disc (id) select nextval('disc_id_seq') from b returning id) …` (or two statements: assign `nextval` to the batch, then `insert into disc … on conflict do nothing`), then the title update for the same ids. Wire `jobs.py` (under the pipeline lock, like `renormalize`) and the workflow option.
+- [ ] **Step 4: Run** backfill and job tests, expect PASS.
+- [ ] **Step 5: Runtime estimate, only with the owner's OK** (local `catalogue` DB; check `pg_stat_activity` first): migrate locally, run `python -m catalogue.discs --limit 10000`, extrapolate to all records, write the numbers into the spec ("Risks and checks"). Then the full local run only with the owner's OK.
+- [ ] **Step 6: Commit** `Add backfill-discs job`.
 
 ---
 
@@ -251,5 +260,5 @@ create index source_record_disc on source_record (disc_id);
 
 - [ ] **Step 1: Update e2e tests**; add `test_search_disc_recording_journey` (search a title → disc row → side chip → recording page → "Issued on" back to the disc).
 - [ ] **Step 2: Full run** `docker compose run --rm test`, expect all PASS; report the summary line.
-- [ ] **Step 3: Local rehearsal, only with the owner's OK** (DB shared with other sessions): `docker compose run --rm catalogue python -m catalogue.db.migrate` on the full import; record migration runtime; run `python -m catalogue.figures`; run `python -m catalogue.web.perfcheck`; all cases ok. Look at the two pages from the owner's screenshots (BnF cb45419521k → disc; recording 311304 → "Issued on").
+- [ ] **Step 3: Local rehearsal, only with the owner's OK** (DB shared with other sessions): `docker compose run --rm catalogue python -m catalogue.db.migrate` on the full import, then `python -m catalogue.discs` (backfill); record both runtimes; run `python -m catalogue.figures`; run `python -m catalogue.web.perfcheck`; all cases ok. Look at the two pages from the owner's screenshots (BnF cb45419521k → disc; recording 311304 → "Issued on").
 - [ ] **Step 4: Commit** `Document the disc level`; staging rollout is a separate step with the owner's OK.

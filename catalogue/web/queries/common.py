@@ -9,7 +9,7 @@ from catalogue.web.names import display_name
 # is still delivered. Aliases: m mention, r source_record, s source.
 PUBLIC_SQL = "s.publishable and r.withdrawn_at is null"
 
-REDIRECT_TABLES = ("recording_redirect", "person_redirect")
+REDIRECT_TABLES = ("recording_redirect", "person_redirect", "disc_redirect")
 MAX_HOPS = 10
 
 

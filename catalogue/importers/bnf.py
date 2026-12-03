@@ -67,9 +67,14 @@ def _copies(record: dict) -> list[CopyData]:
     return copies
 
 
+def record_title(payload: dict) -> str | None:
+    """The record's title (all 200 $a, joined); every mention carries it too."""
+    return " / ".join(v for f in marc_fields(payload, "200") for v in subfields(f, "a")) or None
+
+
 def derive(payload: dict) -> list[MentionData]:
     issue = next(iter(marc_fields(payload, "071", ind1="0")), None)
-    title = " / ".join(v for f in marc_fields(payload, "200") for v in subfields(f, "a")) or None
+    title = record_title(payload)
     date_text = _date(payload)
     year_from, year_to = parse_year_range(date_text)
     url = (payload.get("cf", {}).get("003") or "").replace("http://", "https://", 1) or None

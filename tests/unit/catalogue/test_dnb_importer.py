@@ -68,3 +68,8 @@ def test_read_deduplicates_idn(tmp_path):
     line = (FIXTURES / "dnb_records_full.jsonl").read_text(encoding="utf-8").splitlines()[0]
     (tmp_path / "dnb_records_full.jsonl").write_text(line + "\n" + line + "\n", encoding="utf-8")
     assert len(list(dnb.read(tmp_path))) == 1
+
+
+def test_record_title_is_the_mention_title():
+    payload = fixture("382109805")
+    assert dnb.record_title(payload) == dnb.derive(payload)[0].title is not None

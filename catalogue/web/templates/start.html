@@ -51,7 +51,7 @@
 
 <section aria-labelledby="h-contents">
   <h2 id="h-contents" class="start__h2">{{ _("What is in the catalogue") }}</h2>
-  <p class="totals">{{ ngettext("%(num)s recording", "%(num)s recordings", counts.recordings, num=counts.recordings | decimalformat) }}</p>
+  <p class="totals">{{ ngettext("%(num)s recording", "%(num)s recordings", counts.recordings, num=counts.recordings | decimalformat) }} · {{ ngettext("%(num)s disc", "%(num)s discs", counts.discs, num=counts.discs | decimalformat) }}</p>
   {% if counts.digitised %}<p class="totals__sub">{{ ngettext("%(num)s digitised copy, %(listen)s of them free to listen to online", "%(num)s digitised copies, %(listen)s of them free to listen to online", counts.digitised, num=counts.digitised | decimalformat, listen=counts.listenable | decimalformat) }}</p>{% endif %}
   <p>{{ _("Libraries list the discs they preserve. A discography documents what was released.") }}</p>
   <div class="rows">
