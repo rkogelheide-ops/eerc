@@ -6,7 +6,8 @@ How the staging environment behaves, and what to do when something gets in the w
 
 - Before working with staging: run "Start staging" (`gh workflow run staging-up.yml`). It starts the database server (a few minutes) and deploys `main`'s newest commit if staging runs an older one.
 - At night "Stop staging" stops the server again. To stop earlier: `gh workflow run staging-down.yml`.
-- Imports: "Run catalogue job", one source after the other: `slub`, `dnb`, `bnf`, `discogs` (each with `complete=true` for a finished harvest), then `wikidata`, then `person-names`. A job on a stopped environment starts the server first.
+- Imports: "Run catalogue job", one source after the other: `slub`, `dnb`, `bnf`, `discogs` (each with `complete=true` for a finished harvest), then `fetch-authorities`, `wikidata`, `person-names`. A job on a stopped environment starts the server first.
+- `fetch-authorities` is the only job that asks lobid and Wikidata. After an import it asks only the new persons' IDs (minutes). It saves to the authority store every 10 minutes; if it ends early (6-hour limit, error), start it again and it continues. Option `fetch_kinds` runs single steps (`gnd bnf isni discogs names labels`), `fetch_limit` caps the IDs per step for a runtime measurement. `wikidata` and `person-names` read the store and report IDs that are not in it yet.
 - `person-names` always comes after `wikidata`: it sets the GND or Wikidata names and then re-evaluates the name links, whose decisions depend on the authority IDs `wikidata` adds (a surname-only author links only to a person with a GND or Wikidata ID). After a `persons` run on its own, run `person-names` again for the same reason.
 - The website turns a person's name into direct order ("Cleva, Fausto" -> "Fausto Cleva") only when `person.name_source` says it is a GND name. `person-names` sets that column; until it has run after migration 008, every name shows as stored.
 
@@ -31,6 +32,20 @@ For an existing full import (staging now, production later). Runtimes from the l
    ```
    Staging imported other harvest dates than the local database, so small differences are expected; a large gap (or zero) is not.
 7. `VACUUM (ANALYZE) mention_person;` once (migration 007 and the re-derive rewrote most of the table), e.g. with `psql` from the Azure Cloud Shell or the portal's query editor.
+
+## One-time rollout: authority store
+
+Replaces the old caches (`gnd/ bnf/ isni/ discogs/ person-names/` in the `wikidata-cache` container, `D:\catalogue-data\wikidata_cache`, `.cache\person-names`) with the store under `authorities/` (design: `docs/superpowers/specs/2026-12-03-authority-store-design.md`). Until steps 2 and 3 have run, `wikidata` and `person-names` stop with "authority store ... is empty".
+
+1. Merge; the deploy brings the new image.
+2. On the laptop, with the owner's OK (writes to the shared container), signed in with `az login` and `HARVEST_ACCOUNT_URL` set: take the old caches over.
+   ```
+   .venv\Scripts\python -m catalogue.authorities takeover --container D:\catalogue-data\wikidata_cache .cache\person-names
+   ```
+   It prints the entries taken over per kind. "No item" answers cannot be taken over; the first fetch asks them again (mostly Discogs IDs: about 145,000).
+3. Measure before the big runs (AGENTS.md): `fetch-authorities` with `fetch_kinds=gnd`, `fetch_limit=2000`. Read the runtime from the job log (progress lines) and extrapolate per step with the counts of missing IDs. Then run one execution per step (`gnd`, `bnf`, `isni`, `discogs`, then `names labels`); start a step again if its execution ends before it is done.
+4. `wikidata`, then `person-names`. Their "not in the authority store yet" counts should be 0 or close to it.
+5. Later, once 2-4 went well: delete the old blobs `gnd/ bnf/ isni/ discogs/ person-names/` in the `wikidata-cache` container, and the local old caches.
 
 ## Stumbling blocks
 
