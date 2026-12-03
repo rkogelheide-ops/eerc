@@ -83,6 +83,7 @@ write access there), under a new prefix `authorities/`:
 | `authorities/wikidata-by-discogs.json` | Discogs artist ID | same |
 | `authorities/gnd-names.json` | GND ID | lobid preferred name, `null` if lobid does not know it |
 | `authorities/wikidata-labels.json` | QID | German label, else English, `null` if none |
+| `authorities/gnd-failures.json` | GND ID | the last lobid error; the ID is asked again after 7 days (added 2026-12-03 after the staging rollout) |
 
 Each entry: `{"v": <value>, "at": "YYYY-MM-DD"}` (date fetched). An item in the
 `wikidata-by-*` lists holds the item's raw values: QID, every value of each scalar ID
