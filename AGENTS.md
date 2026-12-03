@@ -13,6 +13,18 @@ EERC, a catalogue of early recordings (package `catalogue/`): importers for the 
 - Configuration comes from environment variables (`APP_ENV`, `CATALOGUE_DATABASE_URL`, `HOST`, `PORT`). Do not hard-code environment-specific values.
 - Branches: `main` is the trunk; work happens on feature branches merged into `main`. There is no `staging` branch; staging is an environment.
 
+## Data runs, external data and the database
+
+Lessons from the person normalisation (see `docs/retros/2026-12-03-person-normalisation.md`).
+
+- **Where data is processed.** Rules (parsers, linkers, normalisers) are code and are developed locally against samples and the hand-checked review sets. Full-data runs happen in the pipeline (staging, later prod), not on the laptop. Do not start a full run on the local `catalogue` database without the user's OK; say how long it will take first.
+- **Runtime before full runs.** Every data step gets a runtime estimate before it runs on all data: run it on a sample (about 10,000 rows), extrapolate, and put the numbers in the plan. A pipeline job must stay below half of the 6-hour limit; split it otherwise. Write only rows that changed, so a repeat run is cheap.
+- **Migrations change the schema only.** No mass `update`/backfill in a migration: migrations run in every deploy and lock tables. Backfills are separate, batched, resumable jobs. Keep migrations backward compatible (add first, remove later).
+- **Long steps report progress.** A step that can run longer than a few minutes logs progress with `catalogue.progress.Progress` (done/total, time left).
+- **External data is an input, not a live call.** Do not add per-run lookups against external services (lobid, Wikidata, ...) to a normalisation step. Fetch reference data in its own step into a cache or snapshot that every environment can read, and let normalisation read only that. Before redesigning around an assumption about the data (e.g. "the names are in the raw records"), count it with a query.
+- **One heavy database user at a time.** Before a long write or a heavy query on the local `catalogue` database, check `pg_stat_activity` for other long-running queries and ask the user if there are any. Exploratory queries from agents set `statement_timeout` (e.g. `set statement_timeout = '60s'`) and are cancelled when no longer needed.
+- **Tests in parallel sessions.** Several sessions share `db-test` under the Compose project `eerc` and break each other's runs. In a worktree or a parallel session, run the tests under an own project name: `docker compose -p eerc-<worktree> run --rm test` (the test service only needs `db-test`, so this never touches the `catalogue` database).
+
 ## Workflow: sync with GitHub
 
 The user works on this project from several devices. When the user says "sync", "save and upload", "hochladen", "speichern", "aktualisieren", "neuesten Stand holen", or similar, bring the current branch in line with GitHub in both directions:
