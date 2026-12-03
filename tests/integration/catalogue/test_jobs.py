@@ -146,3 +146,18 @@ def test_person_names_job_downloads_store_and_uploads_nothing(catalogue_db, fake
     assert jobs.main(["person-names"]) == 0
     assert seen["files"] == ["wikidata-labels.json"]
     assert fake_harvest.cache.uploaded == []
+
+
+def test_fetch_job_passes_kinds_and_limit(catalogue_db, fake_harvest, monkeypatch):
+    calls = []
+
+    def fake_run_fetch(client, folder, steps, limit, conn=None):
+        calls.append((client, list(steps), limit))
+        return {}
+
+    monkeypatch.setattr("catalogue.authorities.__main__.run_fetch", fake_run_fetch)
+    assert jobs.main(["fetch-authorities --kinds gnd names --limit 10"]) == 0
+    assert jobs.main(["fetch-authorities"]) == 0
+    assert [(c[1], c[2]) for c in calls] == [(["gnd", "names"], 10),
+                                             (["gnd", "bnf", "isni", "discogs", "names", "labels"], None)]
+    assert calls[0][0] is fake_harvest.cache
