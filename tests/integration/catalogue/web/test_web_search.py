@@ -355,3 +355,33 @@ def test_identified_persons_first_then_by_credits(catalogue_db):
                           recording_key=f"lindstrom|BE|{pid}0{i}|", credits=(("Hugo", None, pid),))
     hits = search(catalogue_db, parse_query("Hugo"), SearchFilters()).persons
     assert [h.id for h in hits] == [hoske, wolf, plain, frey]
+
+
+
+# --- Catalogue numbers by normalised keys (record_issue) ----------------------
+
+def test_catalogue_key_finds_other_spelling(catalogue_db):
+    add_statement(catalogue_db, external_id="hmv", label="His Master's Voice", catalog_no="E.G.1133")
+    assert _search(catalogue_db, "HMV EG 1133").redirect == ("disc", _disc(catalogue_db, "hmv"))
+    assert _search(catalogue_db, "E. G. 1133").redirect == ("disc", _disc(catalogue_db, "hmv"))
+
+
+def test_catalogue_key_respects_the_label(catalogue_db):
+    add_statement(catalogue_db, external_id="od", label="Odeon", catalog_no="O-2181")
+    add_statement(catalogue_db, external_id="pa", label="Parlophon", catalog_no="O-2181")
+    assert _search(catalogue_db, "Odeon O 2181").redirect == ("disc", _disc(catalogue_db, "od"))
+
+
+def test_number_on_unknown_labels_lists(catalogue_db):   # Review Focus 5
+    add_statement(catalogue_db, external_id="ty", label="Typic", catalog_no="1099")
+    add_statement(catalogue_db, external_id="do", label="Dounia", catalog_no="1099")
+    for text in ("Typic 1099", "1099"):
+        assert _search(catalogue_db, text).redirect is None, text
+    assert sorted(_disc_ids(_search(catalogue_db, "1099"))) == sorted(
+        [_disc(catalogue_db, "ty"), _disc(catalogue_db, "do")])
+
+
+def test_placeholder_label_is_never_the_jump_target(catalogue_db):
+    add_statement(catalogue_db, external_id="zz", label="ZZ [Label unbekannt] (LC 0758)", catalog_no="4711")
+    results = _search(catalogue_db, "4711")
+    assert results.redirect is None and _disc_ids(results) == [_disc(catalogue_db, "zz")]
