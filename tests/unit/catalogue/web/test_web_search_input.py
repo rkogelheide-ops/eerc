@@ -118,8 +118,8 @@ def test_no_substring_search_without_a_trigram():
 
 
 def test_unknown_label_prefix_gives_generic_key_and_context():
-    q = parse_query("Typic 1099")
-    assert q.catalog_keys == {"generic:typic||1099|"}
+    q = parse_query("Quorax 1099")
+    assert q.catalog_keys == {"generic:quorax||1099|"}
     assert q.catalog_context == {"|1099|"} and q.catalog_bodies == frozenset()
 
 
