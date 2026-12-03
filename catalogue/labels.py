@@ -40,7 +40,9 @@ LABELS_CSV = Path(__file__).parent / "data" / "labels.csv"
 # DNB writes its label code after the name: "Odeon (LC 0015)".
 DNB_CODE = re.compile(r"\(\s*(LC)\s*(\d+)\s*\)", re.IGNORECASE)
 # Discogs tells labels of the same name apart with a number: "Apollo (23)".
-DISCOGS_DISAMBIGUATOR = re.compile(r"\(\s*\d+\s*\)\s*$")
+# Such a name is a different label from the plain one, so it is matched by its Discogs
+# ID only, never by name ("Columbia (2)" is not "Columbia").
+DISCOGS_DISAMBIGUATOR = re.compile(r"\(\s*(\d+)\s*\)\s*$")
 # Words that say "this is a label/record" and are not part of its name, at the start
 # or end of the cleaned name. Longest first.
 GENERIC_WORDS = ("records inc", "schallplatte", "records", "record", "disque", "platte")
@@ -53,6 +55,12 @@ class CleanLabel:
     name: str              # cleaned spelling used for comparison
     dnb_code: str | None   # "LC 0015"
     placeholder: bool
+    disambiguator: str | None = None   # Discogs "(2)" -> "2"
+
+    @property
+    def scope_name(self) -> str:
+        """The name for a generic scope: the disambiguator keeps same-named labels apart."""
+        return f"{self.name} ({self.disambiguator})" if self.disambiguator else self.name
 
 
 @dataclass(frozen=True)
@@ -88,6 +96,8 @@ def clean_label(raw: str | None) -> CleanLabel:
     if found:
         code = f"LC {found.group(2)}"
         text = text[:found.start()] + " " + text[found.end():]
+    number = DISCOGS_DISAMBIGUATOR.search(text)
+    disambiguator = number.group(1) if number else None
     text = DISCOGS_DISAMBIGUATOR.sub(" ", text)
     text = _strip_accents(text).casefold()
     text = re.sub(r"['’`´]", "", text)                 # "master's" = "masters"
@@ -102,7 +112,7 @@ def clean_label(raw: str | None) -> CleanLabel:
             elif name.endswith(" " + word):
                 name, changed = name[:-len(word) - 1], True
     placeholder = not name or bool(PLACEHOLDER.search(name))
-    return CleanLabel(name, code, placeholder)
+    return CleanLabel(name, code, placeholder, disambiguator)
 
 
 @dataclass(frozen=True)
@@ -121,13 +131,15 @@ class Registry:
         clean = clean_label(raw)
         if clean.placeholder:
             return LabelMatch(None, None, None, None)
-        for found in (self.by_discogs.get(discogs_id) if discogs_id is not None else None,
-                      self.by_dnb_code.get(clean.dnb_code) if clean.dnb_code else None,
-                      self.by_name.get(clean.name)):
+        candidates = [self.by_discogs.get(discogs_id) if discogs_id is not None else None]
+        if not clean.disambiguator:
+            candidates += [self.by_dnb_code.get(clean.dnb_code) if clean.dnb_code else None,
+                           self.by_name.get(clean.name)]
+        for found in candidates:
             if found is not None:
                 return self._match(found)
         family = matrix_family(raw)
-        return LabelMatch(None, None if family == "generic" else family, None, f"generic:{clean.name}")
+        return LabelMatch(None, None if family == "generic" else family, None, f"generic:{clean.scope_name}")
 
 
 def _ints(text: str) -> tuple[int, ...]:
@@ -292,7 +304,7 @@ def propose(conn, registry: Registry, share: float = 0.9) -> list[Proposal]:
                 and _alnum(p.catalog_a) == _alnum(p.catalog_b):
             union(p.label_a, p.label_b, "ground_truth")
     for raw in raws:
-        union(by_name.setdefault(clean_label(raw).name, raw), raw, "name")
+        union(by_name.setdefault(clean_label(raw).scope_name, raw), raw, "name")
 
     groups: dict[str, list] = {}
     for s in spellings:

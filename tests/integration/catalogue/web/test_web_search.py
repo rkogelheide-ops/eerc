@@ -385,3 +385,32 @@ def test_placeholder_label_is_never_the_jump_target(catalogue_db):
     add_statement(catalogue_db, external_id="zz", label="ZZ [Label unbekannt] (LC 0758)", catalog_no="4711")
     results = _search(catalogue_db, "4711")
     assert results.redirect is None and _disc_ids(results) == [_disc(catalogue_db, "zz")]
+
+
+def test_unknown_label_lists_its_disc_and_others_with_the_number(catalogue_db):   # review, Important 1
+    add_statement(catalogue_db, external_id="ty", label="Typic", catalog_no="1099")
+    add_statement(catalogue_db, external_id="do", label="Dounia", catalog_no="1099")
+    results = _search(catalogue_db, "Typic 1099")
+    assert results.redirect is None
+    assert sorted(_disc_ids(results)) == sorted([_disc(catalogue_db, "ty"), _disc(catalogue_db, "do")])
+
+
+def test_unknown_label_alone_with_the_number_jumps(catalogue_db):
+    add_statement(catalogue_db, external_id="ty", label="Typic", catalog_no="1099")
+    assert _search(catalogue_db, "Typic 1099").redirect == ("disc", _disc(catalogue_db, "ty"))
+
+
+def test_word_before_a_number_never_jumps_to_another_label(catalogue_db):
+    add_statement(catalogue_db, external_id="do", label="Dounia", catalog_no="1099")
+    results = _search(catalogue_db, "Caruso 1099")
+    assert results.redirect is None and _disc_ids(results) == [_disc(catalogue_db, "do")]
+
+
+def test_registry_label_keeps_unknown_spellings_of_its_family(catalogue_db):   # review, Important 2
+    add_statement(catalogue_db, external_id="p1", label="Pathé", catalog_no="1234")
+    add_statement(catalogue_db, source="bnf", external_id="p2", label="Pathé Frères", catalog_no="1234")
+    add_statement(catalogue_db, source="bnf", external_id="o1", label="Odeon", catalog_no="1234")
+    results = _search(catalogue_db, "Pathé 1234")
+    assert results.redirect is None
+    found = _disc_ids(results)
+    assert _disc(catalogue_db, "p1") in found and _disc(catalogue_db, "p2", "bnf") in found

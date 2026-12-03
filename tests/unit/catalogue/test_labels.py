@@ -96,3 +96,12 @@ def test_registry_family_agrees_with_matrix_family():
     for label in default_registry().labels.values():
         if label.family:
             assert matrix_family(label.name) == label.family, label.name
+
+
+def test_discogs_disambiguated_label_is_not_merged_by_name(tmp_path):
+    # Discogs numbers labels of the same name because they are different labels.
+    reg = registry(tmp_path, "6,Columbia,columbia,,,777,,\n")
+    assert reg.resolve("Columbia (2)").scope == "generic:columbia (2)"
+    assert reg.resolve("Columbia (2)", discogs_id=777).label_id == 6
+    assert reg.resolve("Apollo (23)").scope != reg.resolve("Apollo (5)").scope
+    assert reg.resolve("Columbia").label_id == 6

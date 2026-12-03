@@ -115,3 +115,16 @@ def test_no_substring_search_without_a_trigram():
         assert all("ilike" not in sql for sql, _params in _hit_branches(q)), text
         assert _like_source(q.text) is None
     assert any("ilike" in sql for sql, _params in _hit_branches(parse_query("Tauber")))
+
+
+def test_unknown_label_prefix_gives_generic_key_and_context():
+    q = parse_query("Typic 1099")
+    assert q.catalog_keys == {"generic:typic||1099|"}
+    assert q.catalog_context == {"|1099|"} and q.catalog_bodies == frozenset()
+
+
+def test_registry_label_adds_family_context_for_unknown_spellings():
+    q = parse_query("Pathé 1234")
+    pathe = default_registry().resolve("Pathé").label_id
+    assert q.catalog_keys == {f"label:{pathe}||1234|"} and q.catalog_context == {"|1234|"}
+    assert q.family == "pathe"

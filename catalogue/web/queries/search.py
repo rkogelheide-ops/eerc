@@ -73,6 +73,16 @@ def _hit_branches(q: ParsedQuery) -> list[tuple[str, tuple]]:
         branches.append((
             select.format(rank=RANK_EXACT, kind="catalog", limited="false")
             + f" and m.source_record_id in ({' union '.join(parts)}) limit %s", params + (MAX_HITS,)))
+    if q.catalog_context:
+        # With a registry label: unknown spellings of its family only; otherwise any label.
+        sql = "select source_record_id from record_issue where catalog_body = any(%s)"
+        params = (sorted(q.catalog_context),)
+        if q.family:
+            sql += " and family = %s and label_id is null"
+            params += (q.family,)
+        branches.append((
+            select.format(rank=RANK_EXACT, kind="catalog_context", limited="false")
+            + f" and m.source_record_id in ({sql}) limit %s", params + (MAX_HITS,)))
     if q.number_like and _like_source(q.rest):
         pattern = like_pattern(q.rest)
         branches.append((
@@ -91,14 +101,15 @@ def _hit_branches(q: ParsedQuery) -> list[tuple[str, tuple]]:
     return branches
 
 
-def _hits(conn, q: ParsedQuery) -> tuple[dict[int, int], set[int], set[int], bool]:
-    """Best rank per matched disc; discs matched by exact catalogue number; recordings
-    matched by exact matrix key; whether a limit was hit."""
+def _hits(conn, q: ParsedQuery) -> tuple[dict[int, int], set[int], set[int], set[int], bool]:
+    """Best rank per matched disc; discs matched by exact catalogue number; discs matched by
+    catalogue context (no jump); recordings matched by exact matrix key; whether a limit was hit."""
     branches = _hit_branches(q)
     sql = " union all ".join(f"({branch})" for branch, _params in branches)
     params = tuple(p for _branch, branch_params in branches for p in branch_params)
     discs: dict[int, int] = {}
     catalog_discs: set[int] = set()
+    context_discs: set[int] = set()
     matrix_recordings: set[int] = set()
     per_rank: dict[int, int] = {}
     for row in conn.execute(sql, params):
@@ -108,9 +119,12 @@ def _hits(conn, q: ParsedQuery) -> tuple[dict[int, int], set[int], set[int], boo
         discs[disc] = min(row["rank"], discs.get(disc, row["rank"]))
         if row["kind"] == "catalog":
             catalog_discs.add(disc)
+        elif row["kind"] == "catalog_context":
+            context_discs.add(disc)
         elif row["kind"] == "matrix":
             matrix_recordings.add(row["recording_id"])
-    return discs, catalog_discs, matrix_recordings, any(n >= MAX_HITS for n in per_rank.values())
+    return (discs, catalog_discs, context_discs, matrix_recordings,
+            any(n >= MAX_HITS for n in per_rank.values()))
 
 
 def _in_period(row, filters: SearchFilters) -> bool:
@@ -229,7 +243,8 @@ def search(conn, q: ParsedQuery, filters: SearchFilters, page: int = 1, per_page
     catalogue substrings, then title words, then names as credited; within a rank by
     year, then the anchor's matrix. Direct jump, only without filters (filters are
     applied after matching): exact catalogue-number hits decide first (exactly one disc
-    -> that disc, several -> the list); otherwise exactly one recording by exact matrix
+    -> that disc, several -> the list; context hits only count towards "several");
+    otherwise exactly one recording by exact matrix
     key -> that recording.
     """
     page = max(page, 1)
@@ -237,11 +252,12 @@ def search(conn, q: ParsedQuery, filters: SearchFilters, page: int = 1, per_page
         return SearchResults(query=q, redirect=None, persons=(),
                              discs=Page(items=(), page=1, per_page=per_page, total=0))
 
-    disc_ranks, catalog_discs, matrix_recordings, truncated = _hits(conn, q)
+    disc_ranks, catalog_discs, context_discs, matrix_recordings, truncated = _hits(conn, q)
     redirect = None
     if filters == SearchFilters():
-        if catalog_discs:
-            if len(catalog_discs) == 1:
+        if catalog_discs or context_discs:
+            # Context hits never jump themselves, and a second disc among them means a list.
+            if catalog_discs and len(catalog_discs | context_discs) == 1:
                 redirect = ("disc", next(iter(catalog_discs)))
         elif len(matrix_recordings) == 1:
             redirect = ("recording", next(iter(matrix_recordings)))
