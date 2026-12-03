@@ -223,6 +223,20 @@ def _contributes(statement) -> list[str]:
     return parts
 
 
+def _listen_links(statements) -> list[tuple[str, str | None, int | None]]:
+    """(listen_url, access_note, disc_id) of every copy that can be listened to, once per URL.
+
+    The copies themselves are listed on the record page; the recording page only points there.
+    """
+    seen, links = set(), []
+    for s in statements:
+        for c in s.copies:
+            if c.listen_url and c.listen_url not in seen:
+                seen.add(c.listen_url)
+                links.append((c.listen_url, c.access_note, s.disc_id))
+    return links
+
+
 @bp.route("/<lang>/recording/<int:id>")
 def recording(id):
     conn = get_db()
@@ -273,6 +287,7 @@ def recording(id):
         authorities=authorities, citation=citation, json_ld=json_ld,
         see_also={ref.id: ref for ref in recording_refs(conn, page.see_also)},
         contributes={s.mention_id: _contributes(s) for s in page.statements},
+        listen_links=_listen_links(page.statements),
         title=(anchor.title or anchor.matrix_raw) if anchor else _("Recording"))
 
 
