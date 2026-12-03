@@ -72,12 +72,19 @@ def test_split_gives_see_also(catalogue_db):
     assert get_recording(catalogue_db, b).see_also == ()
 
 
-def test_coupling_from_same_record(catalogue_db):
-    a, _ = add_statement(catalogue_db, external_id="x", matrix_raw="Be 1", recording_key="lindstrom|BE|1|")
-    b, _ = add_statement(catalogue_db, external_id="x", matrix_raw="Be 2", recording_key="lindstrom|BE|2|")
-    couplings = get_recording(catalogue_db, a).couplings
-    assert [c.id for c in couplings] == [b]
-    assert (couplings[0].matrix_raw, couplings[0].label, couplings[0].title) == ("Be 2", "Odeon", "Vier Worte")
+def test_discs_with_other_sides(catalogue_db):
+    a, _ = add_statement(catalogue_db, external_id="x", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
+                         catalog_no="O-1")
+    b, _ = add_statement(catalogue_db, external_id="x", matrix_raw="Be 2", recording_key="lindstrom|BE|2|",
+                         catalog_no="O-1")
+    add_statement(catalogue_db, source="bnf", external_id="y", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
+                  label="Odéon", catalog_no="281559")
+    discs = get_recording(catalogue_db, a).discs
+    assert [(d.label, d.catalog_no, d.source_name) for d in discs] == [
+        ("Odeon", "O-1", "Deutsche Nationalbibliothek"), ("Odéon", "281559", "Bibliothèque nationale de France")]
+    assert [s.id for s in discs[0].other_sides] == [b] and discs[1].other_sides == ()
+    other = discs[0].other_sides[0]
+    assert (other.matrix_raw, other.label, other.title) == ("Be 2", "Odeon", "Vier Worte")
 
 
 def test_coupling_ignores_withdrawn_record(catalogue_db):
@@ -85,7 +92,7 @@ def test_coupling_ignores_withdrawn_record(catalogue_db):
                          withdrawn=True)
     add_statement(catalogue_db, external_id="x", matrix_raw="Be 2", recording_key="lindstrom|BE|2|",
                   withdrawn=True)
-    assert get_recording(catalogue_db, a).couplings == ()
+    assert get_recording(catalogue_db, a).discs == ()
 
 
 def test_redirect_chain_resolves_to_last(catalogue_db):

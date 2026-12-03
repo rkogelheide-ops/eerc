@@ -66,12 +66,13 @@
 </section>
 {% endif %}
 
-{% if page.couplings %}
-<section aria-labelledby="h-other">
-  <h2 id="h-other">{{ _("Other side") }}</h2>
+{% if page.discs %}
+<section aria-labelledby="h-issued">
+  <h2 id="h-issued">{{ _("Issued on") }}</h2>
   <ul class="credits">
-    {% for c in page.couplings %}
-    <li><a class="mx-link" href="{{ url_for('views.recording', id=c.id) }}">{{ matrix_chip(c.matrix_raw, c.label) }}</a> {% if c.title %}<span class="main">{{ c.title }}</span>{% endif %}</li>
+    {% for d in page.discs %}
+    <li><a href="{{ url_for('views.disc', id=d.id) }}">{{ [d.label, d.catalog_no] | select | join(" ") or _("Disc") }}</a> <span class="fact__source">{{ d.source_name }}</span>
+      {%- for c in d.other_sides %} <a class="mx-link" href="{{ url_for('views.recording', id=c.id) }}">{{ matrix_chip(c.matrix_raw) }}</a>{% if c.title %} <span class="main">{{ c.title }}</span>{% endif %}{% endfor %}</li>
     {% endfor %}
   </ul>
 </section>
@@ -110,7 +111,7 @@
     <tbody>
     {% for s in page.statements %}
       <tr>
-        <td><a href="{{ url_for('views.entry', source=s.source_code, external_id=s.external_id) }}">{{ s.source_name }}</a></td>
+        <td>{% if s.disc_id is not none %}<a href="{{ url_for('views.disc', id=s.disc_id) }}">{{ s.source_name }}</a>{% else %}{{ s.source_name }}{% endif %}</td>
         <td>{{ s.label or "" }}</td>
         <td>{{ matrix_chip(s.matrix_raw, uncertain=s.matrix_uncertain) }}{% for v in s.matrix_variants %} <span class="mx" lang="zxx">{{ v }}</span>{% endfor %}</td>
         <td>{{ contributes[s.mention_id] | join(", ") }}</td>

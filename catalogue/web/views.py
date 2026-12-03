@@ -15,8 +15,7 @@ from catalogue.web.language import DEFAULT, SUPPORTED, choose_language
 from catalogue.web.model import SearchFilters
 from catalogue.web.names import display_name
 from catalogue.web.queries.common import page_number, resolve_id
-from catalogue.web.queries.entries import get_entry
-from catalogue.web.queries.discs import get_disc
+from catalogue.web.queries.discs import disc_of_record, get_disc
 from catalogue.web.queries.persons import get_person
 from catalogue.web.queries.recordings import (
     get_recording, has_public_statement, person_authorities, recording_by_matrix, recording_refs,
@@ -394,19 +393,18 @@ def person(id):
 
 @bp.route("/entry/<source>/<path:external_id>")
 def entry_neutral(source, external_id):
-    """Language-neutral, citable URL; redirects to the visitor's language."""
+    """Old language-neutral entry URL; redirects to the visitor's language."""
     lang = _visitor_language()
     return redirect(url_for("views.entry", lang=lang, source=source, external_id=external_id), 302)
 
 
 @bp.route("/<lang>/entry/<source>/<path:external_id>")
 def entry(source, external_id):
-    page = get_entry(get_db(), source, external_id)
-    if page is None:
+    """Old entry URL of one source record: permanently moved to the record's disc."""
+    disc_id = disc_of_record(get_db(), source, external_id)
+    if disc_id is None:
         abort(404)
-    if page.withdrawn:
-        return render_template("entry.html", page=page, title=_("Entry withdrawn")), 410
-    return render_template("entry.html", page=page, title=f"{page.source_name} {page.external_id}")
+    return redirect(url_for("views.disc", id=disc_id), 301)
 
 
 @bp.route("/language/<lang>")
