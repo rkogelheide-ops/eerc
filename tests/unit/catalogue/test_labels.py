@@ -105,3 +105,40 @@ def test_discogs_disambiguated_label_is_not_merged_by_name(tmp_path):
     assert reg.resolve("Columbia (2)", discogs_id=777).label_id == 6
     assert reg.resolve("Apollo (23)").scope != reg.resolve("Apollo (5)").scope
     assert reg.resolve("Columbia").label_id == 6
+
+
+# --- propose(): shared recordings relate groups, they never chain them -----------
+
+def _propose_with(monkeypatch, tmp_path, spellings, pairs, discogs=None):
+    from catalogue import catalog_evidence
+    from catalogue.catalog_evidence import GroundTruthPair, LabelSpelling
+
+    inventory = [LabelSpelling(src, raw, n, 0.0) for src, raw, n in spellings]
+    gt = [GroundTruthPair(1, 2, "dnb", "discogs", a, b, num, num, None, None, "equal") for a, b, num in pairs]
+    monkeypatch.setattr(catalog_evidence, "label_inventory", lambda conn, share: inventory)
+    monkeypatch.setattr(catalog_evidence, "ground_truth_pairs", lambda conn: gt)
+    monkeypatch.setattr(labels, "_discogs_ids", lambda conn: discogs or {})
+    return labels.propose(None, registry(tmp_path, ""))
+
+
+def test_shared_recordings_do_not_chain_sister_labels(monkeypatch, tmp_path):
+    # The Gramophone Company used one number on HMV, Electrola and Grammophon: each pair
+    # shares recordings, but a different label is a different disc, so the owner decides.
+    proposals = _propose_with(monkeypatch, tmp_path, [
+        ("dnb", "His Master's Voice (LC 0002)", 30), ("discogs", "Electrola", 20),
+        ("dnb", "Grammophon (LC 0040)", 10), ("discogs", "His Master's Voice", 5)],
+        [("His Master's Voice (LC 0002)", "Electrola", "DB 1"), ("Electrola", "Grammophon (LC 0040)", "EG 2")])
+    by_name = {p.cleaned: p for p in proposals}
+    assert set(by_name) == {"his masters voice", "electrola", "grammophon"}
+    assert set(by_name["his masters voice"].raw_examples) == {"His Master's Voice (LC 0002)", "His Master's Voice"}
+    assert by_name["electrola"].related == [("grammophon", 1), ("his masters voice", 1)]
+    assert by_name["grammophon"].related == [("electrola", 1)]
+    assert by_name["electrola"].reason == "name"
+
+
+def test_placeholders_are_left_out_of_proposals(monkeypatch, tmp_path):
+    proposals = _propose_with(monkeypatch, tmp_path, [
+        ("dnb", "ZZ [Label unbekannt] (LC 0758)", 40), ("dnb", "Beka-Grand-Record", 9), ("discogs", "Odeon", 8)],
+        [("Beka-Grand-Record", "ZZ [Label unbekannt] (LC 0758)", "B 1"), ("Odeon", "ZZ [Label unbekannt] (LC 0758)", "O 2")])
+    assert {p.cleaned for p in proposals} == {"beka grand", "odeon"}
+    assert all(p.related == [] for p in proposals)
