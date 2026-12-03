@@ -119,10 +119,12 @@ create table disc (
   created_at  timestamptz not null default now()
 );
 
-alter table source_record add column disc_id bigint references disc(id);
--- backfill: one disc per existing source_record, then
-alter table source_record alter column disc_id set not null;
+alter table source_record add column disc_id bigint references disc(id),
+                          add column title text;
 create index source_record_disc on source_record (disc_id);
+-- trigger: a new source_record without disc_id gets a new disc (before insert)
+-- no backfill here: the job `backfill-discs` fills existing rows (see below);
+-- `disc_id set not null` follows in a later migration once every environment ran it
 
 -- Merged discs keep resolving: old id -> surviving id (HTTP 301). Unused in v1.
 create table disc_redirect (
@@ -143,15 +145,21 @@ create table disc_redirect (
   gives it). Importers get an optional `record_title(payload) -> str | None` in
   their contract (Discogs: `payload["title"]`; the others: the title they already
   put on every mention); `run_import` stores it on insert and on payload change.
-  Backfill in the migration: Discogs from `payload->>'title'`, the other sources
-  from the title of the record's first mention. The disc head, search rows and
+  Backfill by the `backfill-discs` job: Discogs from `payload->>'title'`, the other
+  sources from the title of the record's first mention. The disc head, search rows and
   person rows show the anchor record's `title`; side lines on the disc page show
   the side's own mention or recording title.
 - Disc IDs come from their own sequence; they are not source record IDs (that would
   invite exactly the coupling approach B has).
-- Backfill: the migration creates one disc per source record (~1M rows) in set-based
-  SQL, not row by row. Builder checks the runtime on the local full import before
-  staging.
+- Backfill (changed 2026-12-03 to follow the AGENTS.md rule "migrations change the
+  schema only"): a separate job `python -m catalogue.jobs backfill-discs` creates one
+  disc per source record without one and sets its title, in batches by record id
+  (set-based SQL per batch, one commit per batch), resumable (only rows with
+  `disc_id is null`), with `catalogue.progress.Progress`. Runtime is measured on a
+  sample of about 10,000 records and extrapolated before any full run. Until it has
+  run, records without a disc are left out of disc lists and their entry URL answers
+  404; the rollout runs it right after the migration. A later migration sets
+  `disc_id not null` once every environment has run the job.
 
 ### Import
 
@@ -259,13 +267,14 @@ Order agreed on 2026-12-02, because the goal is to identify identical discs acro
 catalogues and v1 only provides the structure for it:
 
 1. Disc level v1 (this design).
-2. Disc merging by shared matrices: records whose mentions link to the same
-   recordings with the same coupling are very likely the same disc (strongest
-   signal, already in the data). Own short design.
-3. Disc merging by normalised label + catalogue number, for records without a
-   matrix (most BnF cases), supported by title, performers and date; exact match plus
-   shared matrices → confirmed, catalogue number only → candidate. The owner starts
-   the concept for label and catalogue-number normalisation in parallel.
+2. ~~Disc merging by shared matrices~~ — dropped as its own step on 2026-12-03. The
+   owner decided that the levels stay apart: the same matrices (even the same
+   coupling) on a different label are the same recordings on a different disc. Shared
+   matrices are evidence inside step 3, never a merge rule on their own.
+3. Disc merging by normalised label + catalogue number
+   (`2026-12-02-label-catalog-normalization-design.md`): the same label and catalogue
+   key is required; shared matrices, title, performers and date support it. Equal key
+   plus support and nothing against → confirmed, otherwise candidate.
 4. Work level. The work-level plan on `feature/eerc-works`
 (written against recordings) must be revised afterwards: its migration number, and
 its search, person-page and recording-page tasks, which then build on disc rows.
