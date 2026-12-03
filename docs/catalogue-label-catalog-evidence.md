@@ -1221,3 +1221,24 @@ disc-candidates report before tightening anything.
   Grammophon + Electrola + Gramophone in one group; Odeon + Parlophon + Beka + the placeholder
   `ZZ [Label unbekannt] (LC 0758)`). Fix before the owner review: skip placeholders, and do not chain
   groups through Discogs IDs / DNB codes shared by different names without checking.
+- Fixed: the chaining came only from ground-truth pairs (sister labels of the Gramophone Company share
+  catalogue numbers); no Discogs ID or DNB code joined different names. Ground-truth pairs now only fill
+  the column `related` of a proposal, placeholders are left out. Rerun: 559 proposals in 2 min 21 s.
+
+## labels.csv v1 (owner review 2026-12-03, late)
+
+- 553 labels; all 664 spellings of the proposals resolve to the intended label.
+- Owner decisions: the Gramophone label designs (Concert Record, Monarch Record, Disque pour Gramophone,
+  Concert/Monarch Record "Gramophone") are aliases of Gramophone, Künstler-Schallplatte "Grammophon" of
+  Grammophon; HMV, Electrola, Grammophon and Zonophon have Gramophone as parent (same numbers give
+  candidates, never confirmed pairs); Disque "Gramophone" (LC 0008) is Gramophone; every other proposal is
+  one label, clear sub-labels with their parent (Columbia Masterworks, Victor Red Seal, Pathé Actuelle,
+  Beka-Grand-Record, Parlophone Odeon Series). Parlophon and Parlophone stay apart. Discogs-numbered labels
+  ("Bluebird (3)") match by Discogs ID only.
+- `catalog-keys` (all 909,772 records stale after the registry change): 16 min, free space on C: stayed
+  above 8 GB.
+- `disc-candidates`: 9 min 38 s (was 4 min); 216,649 pairs (was 192,148), 137,417 confirmed (was 120,169),
+  79,232 candidate, of them 21,761 parent/child. Report: `docs/catalogue-disc-candidates-report.md`.
+- Perfcheck (second, warm run): all searches within budget (`HMV DB 2747` 56 ms, `EG 1133` 52 ms,
+  `Typic 1099` 110 ms, `Caruso` 281 ms); `get_person` Caruso 125/164 ms misses 100 ms, as before this branch.
+- Open: "Deutsche Grammophon" and "Deutsche Grammophon Gesellschaft" are two labels (no rule joined them).
