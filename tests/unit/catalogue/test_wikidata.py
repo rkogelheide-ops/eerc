@@ -1,26 +1,12 @@
 # Wikidata authority lookup: query building, result parsing, cache (no network).
 
-from catalogue.wikidata import build_query, lookup, parse_bindings
+from catalogue.wikidata import lookup, parse_bindings, rows_from_items
 
 
 def b(item, **values):
     row = {"item": {"type": "uri", "value": f"http://www.wikidata.org/entity/{item}"}}
     row.update({k: {"type": "literal", "value": v} for k, v in values.items()})
     return row
-
-
-def test_build_query_uses_property():
-    q = build_query("gnd", ["118777149", "11861911X"])
-    assert "wdt:P227" in q and '"11861911X"' in q
-    for prop in ("P227", "P268", "P213", "P214", "P434", "P1953", "P569", "P570"):
-        assert f"wdt:{prop}" in q
-
-
-def test_build_query_sends_isni_unspaced_and_spaced():
-    # Checked 2026-11-30: Wikidata stores P213 without spaces (Q254: "0000000121269154");
-    # the spaced form is kept in case older statements still use it.
-    query = build_query("isni", ["0000000513352029"])
-    assert '"0000000513352029"' in query and '"0000 0005 1335 2029"' in query
 
 
 def test_parse_bindings_groups_isnis_and_flags_ambiguous():
@@ -64,48 +50,18 @@ def test_lookup_batches(tmp_path):
     assert len(calls) == 3
 
 
-def test_fetch_retries_after_a_read_timeout(monkeypatch):
-    # Real case: the BnF batch query timed out once during the full lookup.
-    import io
-
-    import catalogue.wikidata as wd
-
-    calls = []
-
-    def urlopen(request, timeout):
-        calls.append(1)
-        if len(calls) == 1:
-            raise TimeoutError("The read operation timed out")
-        return io.BytesIO(b'{"results": {"bindings": []}}')
-
-    monkeypatch.setattr(wd.urllib.request, "urlopen", urlopen)
-    monkeypatch.setattr(wd.time, "sleep", lambda s: None)
-    assert wd._fetch("select 1") == {"results": {"bindings": []}}
-    assert len(calls) == 2
+def item(qid, **values):
+    out = {"wikidata": qid, "gnd": [], "bnf": [], "viaf": [], "musicbrainz": [], "discogs": [], "isni": [],
+           "birth": [], "death": []}
+    out.update(values)
+    return out
 
 
-def test_fetch_retries_when_the_answer_breaks_off(monkeypatch):
-    # Real case (staging, 2026-12-01): Wikidata closed the connection in the
-    # middle of a chunked answer; json.load raised http.client.IncompleteRead
-    # and the whole lookup failed after almost an hour.
-    import http.client
-    import io
-
-    import catalogue.wikidata as wd
-
-    calls = []
-
-    class Broken(io.BytesIO):
-        def read(self, *args):
-            raise http.client.IncompleteRead(b"")
-
-    def urlopen(request, timeout):
-        calls.append(1)
-        if len(calls) == 1:
-            return Broken()
-        return io.BytesIO(b'{"results": {"bindings": []}}')
-
-    monkeypatch.setattr(wd.urllib.request, "urlopen", urlopen)
-    monkeypatch.setattr(wd.time, "sleep", lambda s: None)
-    assert wd._fetch("select 1") == {"results": {"bindings": []}}
-    assert len(calls) == 2
+def test_rows_from_items_drops_values_shared_across_items():
+    rows, ambiguous = rows_from_items([item("Q1", gnd=["1"], viaf=["9"]), item("Q2", gnd=["2"], viaf=["9"]),
+                                       item("Q1", gnd=["1"], viaf=["9"], birth=["1900"])])
+    by_qid = {r["wikidata"]: r for r in rows}
+    assert len(rows) == 2                                  # the same QID twice is one item, not ambiguous
+    assert by_qid["Q1"]["viaf"] is None and by_qid["Q2"]["viaf"] is None
+    assert (by_qid["Q1"]["gnd"], by_qid["Q1"]["birth"]) == ("1", "1900")
+    assert ambiguous == [("viaf", "9")]

@@ -23,41 +23,30 @@ Usage: python -m catalogue.person_names <cache_dir>   (uses CATALOGUE_DATABASE_U
   wikidata job adds. Run order: wikidata, then person-names.
 """
 
-import http.client
 import json
 import logging
 import os
-import re
 import sys
 import time
 import unicodedata
-import urllib.error
 import urllib.parse
-import urllib.request
 from collections import Counter, defaultdict
 from pathlib import Path
 
 from catalogue import wikidata
+from catalogue.authorities.clients import (LOBID_BATCH, NETWORK_ERRORS, PAUSE, SPARQL_BATCH, SPARQL_PAUSE,
+                                           build_label_query, gnd_preferred_name, lobid_record, lobid_search,
+                                           parse_label_bindings, parse_lobid_search)
 from catalogue.name_linking import link_by_name
 from catalogue.progress import Progress
 
 log = logging.getLogger(__name__)
-USER_AGENT = "eerc/0.1"
-URLS = {"gnd": "https://lobid.org/gnd/{}.json"}
-LOBID_SEARCH = "https://lobid.org/gnd/search"
-LOBID_BATCH = 100    # lobid answers HTTP 500 for size > 100 (checked 2026-12-02)
-SPARQL_BATCH = 200
-MAX_RETRIES = 5
-PAUSE = 0.25         # seconds between lobid requests: at most 4 per second
-SPARQL_PAUSE = 1.0   # seconds between Wikidata queries, as in catalogue.wikidata
 GND_MAP = "gnd-names.json"   # the cached lobid answers, see NameMap
-NETWORK_ERRORS = (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError)
 
 # The DNB records hold decomposed letters (e + U+0301), lobid composed ones (NFC).
 # The DNB marks the part of a name that is not sorted on (e.g. "von") with
 # U+0098 ... U+009C; the GND preferred name has the plain text.
 NON_SORTING = str.maketrans("", "", "\u0098\u009c")
-QID = re.compile(r"Q[1-9][0-9]*")
 
 # Person fields with a GND $0 and their name subfields, counted per spelling.
 # Extracted in the database, so only a few thousand rows travel.
@@ -110,65 +99,6 @@ def dnb_gnd_names(conn) -> dict[str, str]:
 
 
 # --- lobid -------------------------------------------------------------------
-
-def gnd_preferred_name(record: dict) -> str | None:
-    name = record.get("preferredName")
-    return name.strip() if isinstance(name, str) and name.strip() else None
-
-
-def _get_json(url: str, what: str) -> dict | None:
-    """GET url as JSON with retries; None if the server does not know it (404/410).
-
-    Any other HTTP error is raised: a client error at once (401/403/408 say nothing
-    about the ID and may pass), 429 and server errors after the retries. The callers
-    skip such an ID without caching it, so the next run asks again.
-    """
-    request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": USER_AGENT})
-    for attempt in range(MAX_RETRIES):
-        try:
-            with urllib.request.urlopen(request, timeout=60) as response:
-                return json.load(response)
-        except urllib.error.HTTPError as e:
-            if e.code in (404, 410):
-                return None
-            if e.code != 429 and e.code < 500:
-                log.warning("%s: HTTP %s", what, e.code)
-                raise
-            # A plain 500 for one ID usually repeats (lobid fails on some records): retry only once.
-            # ">=": a 500 after other errors (e.g. 503, 503, 500) must still end the retries.
-            if attempt >= (1 if e.code == 500 else MAX_RETRIES - 1):
-                raise
-            wait = e.headers.get("Retry-After")
-            time.sleep(int(wait) if wait and wait.isdigit() else 5 * 2 ** attempt)
-        except NETWORK_ERRORS:
-            if attempt == MAX_RETRIES - 1:
-                raise
-            time.sleep(5 * 2 ** attempt)
-    raise RuntimeError("unreachable")
-
-
-def _fetch_json(kind: str, ident: str) -> dict | None:
-    """One record as JSON; None if the authority does not know the ID (404/410)."""
-    if kind not in URLS:
-        raise ValueError(f"kind must be one of {tuple(URLS)}")
-    return _get_json(URLS[kind].format(urllib.parse.quote(ident)), f"{kind} {ident}")
-
-
-def _search_lobid(ids: list[str]) -> dict:
-    """One lobid search for up to LOBID_BATCH GND IDs."""
-    query = urllib.parse.urlencode({"q": "gndIdentifier:(" + " OR ".join(json.dumps(i) for i in ids) + ")",
-                                    "format": "json", "size": LOBID_BATCH})
-    return _get_json(f"{LOBID_SEARCH}?{query}", "lobid search") or {}
-
-
-def parse_lobid_search(result: dict) -> dict[str, str]:
-    names = {}
-    for record in result.get("member") or []:
-        name = gnd_preferred_name(record)
-        if name and record.get("gndIdentifier"):
-            names[record["gndIdentifier"]] = name
-    return names
-
 
 def _cache_path(cache_dir: Path, kind: str, ident: str) -> Path:
     return cache_dir / f"{kind}-{urllib.parse.quote(ident, safe='')}.json"
@@ -264,7 +194,7 @@ def fetch_names(gnds: list[str], cache: NameMap, fetch=None, pause: float = PAUS
     Every answer, also "unknown", goes into the cache. fetch(kind, id) returns the
     authority's record or None.
     """
-    fetch = fetch or _fetch_json
+    fetch = fetch or (lambda kind, ident: lobid_record(ident))
     names = {}
     progress = Progress("lobid: GND IDs asked one by one", len(gnds))
     try:
@@ -295,7 +225,7 @@ def fetch_names(gnds: list[str], cache: NameMap, fetch=None, pause: float = PAUS
 def lobid_names(gnds: list[str], cache_dir: Path, search=None, fetch=None,
                 batch_size: int = LOBID_BATCH, pause: float = PAUSE) -> dict[str, str]:
     """gnd -> preferred name from lobid: cached answers, then batch searches, then one by one."""
-    search = search or _search_lobid
+    search = search or lobid_search
     cache = NameMap(cache_dir, "gnd")
     names, missing = {}, []
     for gnd in gnds:
@@ -331,29 +261,6 @@ def lobid_names(gnds: list[str], cache_dir: Path, search=None, fetch=None,
 
 
 # --- Wikidata ----------------------------------------------------------------
-
-def build_label_query(qids: list[str]) -> str:
-    bad = [q for q in qids if not QID.fullmatch(q)]
-    if bad:
-        raise ValueError(f"not a Wikidata item ID: {bad[0]!r}")
-    return ("SELECT ?item ?de ?en WHERE {\n"
-            f"  VALUES ?item {{ {' '.join('wd:' + q for q in qids)} }}\n"
-            '  OPTIONAL { ?item rdfs:label ?de . FILTER(lang(?de) = "de") }\n'
-            '  OPTIONAL { ?item rdfs:label ?en . FILTER(lang(?en) = "en") }\n'
-            "}")
-
-
-def parse_label_bindings(result: dict) -> dict[str, str]:
-    """qid -> German label, else English label."""
-    labels: dict[str, dict[str, str]] = defaultdict(dict)
-    for binding in result.get("results", {}).get("bindings", []):
-        qid = binding["item"]["value"].rsplit("/", 1)[-1]
-        for lang in ("de", "en"):
-            value = (binding.get(lang) or {}).get("value", "").strip()
-            if value:
-                labels[qid].setdefault(lang, value)
-    return {qid: by_lang.get("de") or by_lang["en"] for qid, by_lang in labels.items()}
-
 
 def wikidata_labels(qids: list[str], cache_dir: Path, fetch=None, batch_size: int = SPARQL_BATCH,
                     pause: float = SPARQL_PAUSE) -> dict[str, str]:

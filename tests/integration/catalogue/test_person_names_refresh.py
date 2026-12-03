@@ -157,7 +157,7 @@ def test_broken_cache_file_is_a_miss_and_is_rewritten(catalogue_db, tmp_path):
 
 def test_other_client_error_skips_the_id_without_caching(catalogue_db, tmp_path, monkeypatch):
     """Only 404/410 mean "unknown"; 401/403/408 may pass, so the ID is asked again next run."""
-    from catalogue import person_names
+    from catalogue.authorities import clients
     pid = add(catalogue_db, "Breuer", gnd="120553686")
     for code in (401, 403, 408):
         def boom(request, timeout, code=code):
@@ -169,7 +169,7 @@ def test_other_client_error_skips_the_id_without_caching(catalogue_db, tmp_path,
         cached = tmp_path / "gnd-names.json"
         assert not cached.exists() or "120553686" not in cached.read_text(encoding="utf-8")
         with pytest.raises(urllib.error.HTTPError):
-            person_names._fetch_json("gnd", "120553686")
+            clients.lobid_record("120553686")
 
 
 def test_not_found_is_cached_as_unknown(catalogue_db, tmp_path, monkeypatch):
@@ -218,7 +218,7 @@ def test_main_always_relinks_names(catalogue_db, tmp_path, monkeypatch, capsys):
                          " values (%s, 0, 'Walter Goehr', 'conductor')", (mention,))
     catalogue_db.commit()
     auth = Authorities(lobid={"11670313X": "Goehr, Walter"})
-    monkeypatch.setattr(person_names, "_search_lobid", auth.search)
+    monkeypatch.setattr(person_names, "lobid_search", auth.search)
     relinked = []
     original = person_names.link_by_name
     monkeypatch.setattr(person_names, "link_by_name", lambda conn: relinked.append(1) or original(conn))

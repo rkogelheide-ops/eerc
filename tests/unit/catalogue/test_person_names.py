@@ -3,20 +3,7 @@ import urllib.error
 
 import pytest
 
-from catalogue.person_names import (_fetch_json, build_label_query, gnd_names_from_fields, gnd_preferred_name,
-                                    lobid_names, marc_person_name, parse_label_bindings, parse_lobid_search,
-                                    wikidata_labels)
-
-
-def test_gnd_preferred_name():
-    assert gnd_preferred_name({"preferredName": "Breuer, Franz Josef"}) == "Breuer, Franz Josef"
-    assert gnd_preferred_name({}) is None
-    assert gnd_preferred_name({"preferredName": "  "}) is None
-
-
-def test_fetch_json_rejects_unknown_kind():
-    with pytest.raises(ValueError):
-        _fetch_json("viaf", "1")
+from catalogue.person_names import gnd_names_from_fields, lobid_names, marc_person_name, wikidata_labels
 
 
 # --- GND names from the DNB records (MARC person fields) ---------------------
@@ -55,11 +42,6 @@ def test_gnd_names_from_fields_takes_the_most_frequent_spelling():
 
 
 # --- lobid: batch search, per-ID fallback, cache -----------------------------
-
-def test_parse_lobid_search():
-    result = {"totalItems": 2, "member": [{"gndIdentifier": "1", "preferredName": "One"},
-                                          {"gndIdentifier": "2", "preferredName": " "}]}
-    assert parse_lobid_search(result) == {"1": "One"}
 
 
 class Lobid:
@@ -133,25 +115,6 @@ def label_binding(qid, **labels):
     return row
 
 
-def test_build_label_query():
-    q = build_label_query(["Q1", "Q42"])
-    assert "VALUES ?item { wd:Q1 wd:Q42 }" in q
-    assert 'lang(?de) = "de"' in q and 'lang(?en) = "en"' in q
-
-
-def test_build_label_query_rejects_anything_but_qids():
-    with pytest.raises(ValueError):
-        build_label_query(["Q1 } DELETE {"])
-
-
-def test_parse_label_bindings_prefers_german_then_english():
-    result = {"results": {"bindings": [label_binding("Q1", de="Caruso", en="Caruso EN"),
-                                       label_binding("Q2", en="Enrico"),
-                                       label_binding("Q3"),
-                                       label_binding("Q4", de=" ")]}}
-    assert parse_label_bindings(result) == {"Q1": "Caruso", "Q2": "Enrico"}
-
-
 def test_wikidata_labels_batches_and_caches(tmp_path):
     queries = []
 
@@ -180,16 +143,3 @@ def test_wikidata_labels_reuses_the_old_per_id_cache(tmp_path):
     assert wikidata_labels(["Q1", "Q2", "Q3"], tmp_path, fetch=fetch, pause=0) == {"Q1": "Old Answer", "Q3": "Drei"}
     assert len(queries) == 1 and "wd:Q1" not in queries[0] and "wd:Q2" not in queries[0]
 
-
-def test_get_json_gives_up_with_the_http_error_when_a_500_follows_other_errors(monkeypatch):
-    # Seen on the full run 2026-12-02: 503 twice, then 500 on every retry fell through to "unreachable".
-    from catalogue import person_names
-    codes = iter([503, 503, 500, 500, 500])
-
-    def failing(request, timeout):
-        raise urllib.error.HTTPError(request.full_url, next(codes), "error", {}, None)
-
-    monkeypatch.setattr("urllib.request.urlopen", failing)
-    monkeypatch.setattr("time.sleep", lambda s: None)
-    with pytest.raises(urllib.error.HTTPError):
-        person_names._get_json("https://lobid.org/gnd/1.json", "gnd 1")
