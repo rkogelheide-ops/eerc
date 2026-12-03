@@ -1,147 +1,62 @@
-"""Wikidata batch lookup of authority IDs (data model design, section 9).
+"""Wikidata authority IDs and life dates for persons, from the authority store.
 
-One SPARQL query per batch of IDs of one type returns every other ID and the
-life dates of the matching items. Results are cached on disk, so a re-run
-does not query again. Standard library only.
+For the persons' GND, BnF, ISNI and Discogs IDs the store holds the Wikidata items
+carrying them (fetched by catalogue.authorities.fetch). This step merges their other
+IDs and life dates into person (data model design, section 9); it asks no service.
+IDs not in the store yet are counted and reported: run the fetch step first.
 
-Usage: python -m catalogue.wikidata <cache_dir>   (uses CATALOGUE_DATABASE_URL)
+Usage: python -m catalogue.wikidata [store_dir]   (uses CATALOGUE_DATABASE_URL;
+  store_dir defaults to .cache/authorities, filled by `python -m catalogue.authorities pull`)
 """
 
-import hashlib
-import http.client
-import json
 import sys
-import time
-import urllib.error
-import urllib.parse
-import urllib.request
 from collections import defaultdict
 from pathlib import Path
 
+from catalogue.authorities.clients import PROPERTIES, SCALAR, parse_items
+from catalogue.authorities.store import AuthorityStore
 from catalogue.persons import apply_authority_rows, normalise_isni
 
-ENDPOINT = "https://query.wikidata.org/sparql"
-USER_AGENT = "eerc/0.1"
-PROPERTIES = {"gnd": "P227", "bnf": "P268", "isni": "P213", "viaf": "P214",
-              "musicbrainz": "P434", "discogs": "P1953", "birth": "P569", "death": "P570"}
-LOOKUP_TYPES = ("gnd", "bnf", "isni", "discogs")
-SCALAR = ("gnd", "bnf", "viaf", "musicbrainz", "discogs")
-MAX_RETRIES = 5
+DEFAULT_STORE = Path(".cache/authorities")
+ITEM_KINDS = ("wikidata-by-gnd", "wikidata-by-bnf", "wikidata-by-isni", "wikidata-by-discogs")
 
 
-def _spaced_isni(value: str) -> str:
-    v = normalise_isni(value)
-    return " ".join(v[i:i + 4] for i in range(0, len(v), 4))
+def rows_from_items(items: list[dict]) -> tuple[list[dict], list[tuple[str, str]]]:
+    """Rows for apply_authority_rows from items as parse_items gives them.
 
-
-def build_query(id_type: str, ids: list[str]) -> str:
-    if id_type not in LOOKUP_TYPES:
-        raise ValueError(f"id_type must be one of {LOOKUP_TYPES}")
-    # Wikidata stores ISNI without spaces today; older statements may still be spaced.
-    values = ([v for i in ids for v in (normalise_isni(i), _spaced_isni(i))] if id_type == "isni"
-              else list(ids))
-    literals = " ".join(json.dumps(v) for v in values)
-    optional = "\n".join(f"  OPTIONAL {{ ?item wdt:{p} ?{name} . }}" for name, p in PROPERTIES.items())
-    return (f"SELECT ?item {' '.join('?' + n for n in PROPERTIES)} WHERE {{\n"
-            f"  VALUES ?key {{ {literals} }}\n"
-            f"  ?item wdt:{PROPERTIES[id_type]} ?key .\n{optional}\n}}")
-
-
-def _date(value: str) -> str:
-    v = value.lstrip("+")
-    return v[:10] if len(v) >= 10 and v[4] == "-" else v[:4]
-
-
-def parse_bindings(json_result: dict) -> tuple[list[dict], list[tuple[str, str]]]:
-    """One row per item; IDs that occur on two items are dropped and reported."""
-    items: dict[str, dict] = {}
-    for binding in json_result.get("results", {}).get("bindings", []):
-        qid = binding["item"]["value"].rsplit("/", 1)[-1]
-        item = items.setdefault(qid, defaultdict(set))
+    Items with the same QID are merged. A value of an ID property (GND, BnF, VIAF,
+    MusicBrainz, Discogs, ISNI) carried by two different items is dropped from both and
+    reported as ambiguous: it cannot say which person it belongs to.
+    """
+    merged: dict[str, dict] = {}
+    for item in items:
+        target = merged.setdefault(item["wikidata"], defaultdict(set))
         for name in PROPERTIES:
-            if name in binding:
-                value = binding[name]["value"]
-                if name == "isni":
-                    value = normalise_isni(value)
-                elif name in ("birth", "death"):
-                    value = _date(value)
-                item[name].add(value)
+            target[name].update(item.get(name, ()))
     owners = defaultdict(set)
-    for qid, item in items.items():
+    for qid, item in merged.items():
         for name in SCALAR + ("isni",):
-            for value in item.get(name, ()):
+            for value in item[name]:
                 owners[(name, value)].add(qid)
     ambiguous = sorted(k for k, qids in owners.items() if len(qids) > 1)
     dropped = set(ambiguous)
     rows = []
-    for qid, item in items.items():
+    for qid, item in merged.items():
         row = {"wikidata": qid}
         for name in SCALAR:
-            values = sorted(v for v in item.get(name, ()) if (name, v) not in dropped)
+            values = sorted(v for v in item[name] if (name, v) not in dropped)
             row[name] = values[0] if values else None
-        row["isni"] = sorted(v for v in item.get("isni", ()) if ("isni", v) not in dropped)
+        row["isni"] = sorted(v for v in item["isni"] if ("isni", v) not in dropped)
         for name in ("birth", "death"):
-            values = sorted(item.get(name, ()))
+            values = sorted(item[name])
             row[name] = values[0] if values else None
         rows.append(row)
     return rows, ambiguous
 
 
-def _fetch(query: str) -> dict:
-    data = urllib.parse.urlencode({"query": query}).encode()
-    request = urllib.request.Request(ENDPOINT, data=data, headers={
-        "Accept": "application/sparql-results+json", "User-Agent": USER_AGENT})
-    for attempt in range(MAX_RETRIES):
-        try:
-            with urllib.request.urlopen(request, timeout=120) as response:
-                return json.load(response)
-        except urllib.error.HTTPError as e:
-            if (e.code != 429 and e.code < 500) or attempt == MAX_RETRIES - 1:
-                raise
-            wait = e.headers.get("Retry-After")
-            time.sleep(int(wait) if wait and wait.isdigit() else 5 * 2 ** attempt)
-        # Read timeout, connection reset, or an answer that breaks off midway
-        # (http.client.IncompleteRead while json.load reads a chunked body).
-        except (TimeoutError, urllib.error.URLError, http.client.HTTPException, ConnectionError):
-            if attempt == MAX_RETRIES - 1:
-                raise
-            time.sleep(5 * 2 ** attempt)
-    raise RuntimeError("unreachable")
-
-
-def cached_batches(name: str, ids: list[str], build, cache_dir: Path, batch_size: int = 200,
-                   fetch=None, pause: float = 1.0):
-    """Yield the SPARQL result of build(batch) for every batch of ids.
-
-    Each result is cached as {name}-{sha1 of the batch}.json in cache_dir and reused.
-    """
-    fetch = fetch or _fetch
-    cache_dir = Path(cache_dir)
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    for start in range(0, len(ids), batch_size):
-        batch = ids[start:start + batch_size]
-        path = cache_dir / f"{name}-{hashlib.sha1(chr(10).join(batch).encode()).hexdigest()}.json"
-        if path.exists():
-            result = json.loads(path.read_text(encoding="utf-8"))
-        else:
-            result = fetch(build(batch))
-            path.write_text(json.dumps(result), encoding="utf-8")
-            if pause and start + batch_size < len(ids):
-                time.sleep(pause)
-        yield result
-
-
-def lookup(id_type: str, ids: list[str], cache_dir: Path, batch_size: int = 200, fetch=None,
-           pause: float = 1.0, ambiguous: list | None = None) -> list[dict]:
-    """Rows for all ids, batch by batch; each batch is cached and reused."""
-    rows = []
-    for result in cached_batches(id_type, ids, lambda batch: build_query(id_type, batch), cache_dir,
-                                 batch_size, fetch, pause):
-        batch_rows, batch_ambiguous = parse_bindings(result)
-        rows += batch_rows
-        if ambiguous is not None:
-            ambiguous += batch_ambiguous
-    return rows
+def parse_bindings(json_result: dict) -> tuple[list[dict], list[tuple[str, str]]]:
+    """One row per item of one SPARQL answer; IDs that occur on two items are dropped and reported."""
+    return rows_from_items(parse_items(json_result))
 
 
 def person_ids(conn) -> dict[str, list[str]]:
@@ -153,17 +68,53 @@ def person_ids(conn) -> dict[str, list[str]]:
     }
 
 
-def main(cache_dir: Path) -> None:
+def apply_from_store(conn, store: AuthorityStore) -> dict:
+    """Merge the stored Wikidata items of all persons' IDs into person, in one go.
+
+    Returns the rows applied, the IDs missing from the store per type, the ambiguous
+    values, and what apply_authority_rows did. Ambiguity is decided over all items read
+    here (rows_from_items), so it does not depend on how IDs fell into SPARQL batches.
+    """
+    items, missing = [], {}
+    for id_type, ids in person_ids(conn).items():
+        kind = f"wikidata-by-{id_type}"
+        missing[id_type] = 0
+        for ident in dict.fromkeys(normalise_isni(i) if id_type == "isni" else i for i in ids):
+            value, present = store.get(kind, ident)
+            if present:
+                items += value
+            else:
+                missing[id_type] += 1
+    rows, ambiguous = rows_from_items(items)
+    result = apply_authority_rows(conn, rows)
+    return {"rows": len(rows), "missing": missing, "ambiguous": ambiguous, **result}
+
+
+def open_store(store_dir: Path, kinds: tuple[str, ...]) -> AuthorityStore:
+    """The store in store_dir; stops when it is empty or holds none of the kinds the caller
+    reads (e.g. after a fetch of other steps only): nobody would find anything."""
+    store = AuthorityStore(store_dir)
+    hint = "run `python -m catalogue.authorities pull` or the fetch-authorities job"
+    if store.is_empty():
+        raise SystemExit(f"authority store {store_dir} is empty: {hint}")
+    if not any(store.entries(kind) for kind in kinds):
+        raise SystemExit(f"authority store {store_dir} has no {' or '.join(kinds)}: {hint}")
+    return store
+
+
+def main(store_dir: Path = DEFAULT_STORE) -> None:
     from catalogue.db import connect, pipeline_lock
+    store = open_store(store_dir, ITEM_KINDS)
     with connect() as conn, pipeline_lock(conn):
-        for id_type, ids in person_ids(conn).items():
-            ambiguous: list = []
-            rows = lookup(id_type, ids, cache_dir / id_type, ambiguous=ambiguous)
-            result = apply_authority_rows(conn, rows)
-            print(id_type, len(ids), "ids,", len(rows), "items,", result)
-            for name, value in ambiguous:
-                print("  ambiguous:", name, value)
+        result = apply_from_store(conn, store)
+        print(f"wikidata: {result['rows']} items applied, {result['updated']} persons updated, "
+              f"{result['merged']} merged, {result['conflicts']} conflicts")
+        not_in_store = {k: v for k, v in result["missing"].items() if v}
+        if not_in_store:
+            print("  not in the authority store yet (run fetch-authorities):", not_in_store)
+        for name, value in result["ambiguous"]:
+            print("  ambiguous:", name, value)
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    main(Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_STORE)
