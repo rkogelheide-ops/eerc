@@ -373,9 +373,9 @@ def test_catalogue_key_respects_the_label(catalogue_db):
 
 
 def test_number_on_unknown_labels_lists(catalogue_db):   # Review Focus 5
-    add_statement(catalogue_db, external_id="ty", label="Typic", catalog_no="1099")
+    add_statement(catalogue_db, external_id="ty", label="Quorax", catalog_no="1099")
     add_statement(catalogue_db, external_id="do", label="Dounia", catalog_no="1099")
-    for text in ("Typic 1099", "1099"):
+    for text in ("Quorax 1099", "1099"):
         assert _search(catalogue_db, text).redirect is None, text
     assert sorted(_disc_ids(_search(catalogue_db, "1099"))) == sorted(
         [_disc(catalogue_db, "ty"), _disc(catalogue_db, "do")])
@@ -388,16 +388,16 @@ def test_placeholder_label_is_never_the_jump_target(catalogue_db):
 
 
 def test_unknown_label_lists_its_disc_and_others_with_the_number(catalogue_db):   # review, Important 1
-    add_statement(catalogue_db, external_id="ty", label="Typic", catalog_no="1099")
+    add_statement(catalogue_db, external_id="ty", label="Quorax", catalog_no="1099")
     add_statement(catalogue_db, external_id="do", label="Dounia", catalog_no="1099")
-    results = _search(catalogue_db, "Typic 1099")
+    results = _search(catalogue_db, "Quorax 1099")
     assert results.redirect is None
     assert sorted(_disc_ids(results)) == sorted([_disc(catalogue_db, "ty"), _disc(catalogue_db, "do")])
 
 
 def test_unknown_label_alone_with_the_number_jumps(catalogue_db):
-    add_statement(catalogue_db, external_id="ty", label="Typic", catalog_no="1099")
-    assert _search(catalogue_db, "Typic 1099").redirect == ("disc", _disc(catalogue_db, "ty"))
+    add_statement(catalogue_db, external_id="ty", label="Quorax", catalog_no="1099")
+    assert _search(catalogue_db, "Quorax 1099").redirect == ("disc", _disc(catalogue_db, "ty"))
 
 
 def test_word_before_a_number_never_jumps_to_another_label(catalogue_db):
