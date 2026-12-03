@@ -1,8 +1,7 @@
 # EERC: disc level (v1)
 
 Status: approved by the owner on 2026-12-02; implemented on `feature/eerc-discs` (2026-12-03),
-backfill moved into the job `backfill-discs`. Not yet rehearsed on the local full import
-(runtime and perfcheck pending, see "Risks and checks").
+backfill moved into the job `backfill-discs`. Rehearsed on the local full import on 2026-12-03 (see "Risks and checks").
 
 ## Why
 
@@ -294,6 +293,43 @@ its search, person-page and recording-page tasks, which then build on disc rows.
   catalogues each side as its own record, v1 shows half-discs until iteration 2
   merges them. Builder checks per source on a small sample (e.g. records sharing
   label + catalogue number within one source) before starting, and reports.
+  **Checked on the local full import (2026-12-03)**, all public records with a
+  catalogue number, label and number compared as letters and digits only:
+
+  | Source | Records with cat. no. | Share label + number with another record of the same source |
+  |---|---|---|
+  | DNB | 323,392 | 271,201 (83.9 %), mostly in pairs (125,697 groups of 2) |
+  | Discogs | 481,014 | 128,584 (26.7 %) |
+  | BnF | 86,857 | 15,192 (17.5 %) |
+  | SLUB | 6,983 | 1,105 (15.8 %) |
+
+  What the pairs are, with real rows:
+  - **DNB catalogues each side as its own record.** Odeon O-11756 "Odeon-Parade":
+    record 382109791 is part I (Be 10109), record 382109805 part II (Be 10110).
+    146,458 of 183,848 DNB pairs link to disjoint recordings. v1 shows these as
+    half-discs.
+  - **BnF: the same disc catalogued twice** (two copies). Euro-cord C 14 "Rapsodie
+    slave", matrices PART 6170/6171, in ark:/12148/cb37876439r and cb45660707s.
+  - **Discogs: versions of one disc as separate releases.** Vogue V. 3137 "Flamingo /
+    Sleep", matrices King 9007/9018, as releases 372679 (1952), 20305162 (1954) and
+    31919992 (no year).
+
+  All three are cases for merging by label + catalogue number within one source
+  (step 3 of the order). **Owner's decision (2026-12-03): roll out v1 as it is**, with
+  half-discs for DNB; step 3 merges them, and `disc_redirect` keeps every disc URL
+  working.
+- **Migration and backfill runtime (local full import, 909,772 records):** migration
+  009 took 42 s (mostly the index). The first backfill version took 3 min per 10,000
+  records (planner read all records without a disc per batch); batching by id range
+  brought it to 7 s per 10,000.
+  Full backfill of 899,772 records plus the figures refresh: about 10 min.
+  Figures afterwards: 905,403 public discs, 684,824 recordings.
+- **Perfcheck after the backfill (local, 2026-12-03):** `get_disc` 8 ms; searches 32-277 ms
+  (Caruso and Tauber near the 300 ms budget, one run 419 ms); `get_person` Caruso 94-239 ms
+  against a 100 ms budget. `main` on the same database measured 82-195 ms for the same
+  case in alternating runs, so the person page misses on this machine anyway; the disc
+  version is about 20-40 ms slower on page 1 (more rows: discs instead of recordings).
+  Watch it on staging.
 - **Discogs releases that are album sets** become one "disc" with many sides in v1.
   Acceptable for v1; named on the disc page only if cheap.
 - **Search performance** with the extra join to `source_record.disc_id`; perfcheck
