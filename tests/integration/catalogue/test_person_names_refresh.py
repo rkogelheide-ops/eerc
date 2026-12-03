@@ -1,10 +1,14 @@
-import io
+"""person-names: display names from the DNB records and the authority store (no network)."""
+
 import json
-import urllib.error
+from datetime import date
 
 import pytest
 
+from catalogue.authorities.store import AuthorityStore
 from catalogue.person_names import refresh_person_names
+
+DAY = date(2026, 12, 3)
 
 
 def add(conn, name, gnd=None, wikidata=None):
@@ -14,6 +18,10 @@ def add(conn, name, gnd=None, wikidata=None):
 
 def name_of(conn, pid):
     return conn.execute("select name from person where id = %s", (pid,)).fetchone()["name"]
+
+
+def source_of(conn, pid):
+    return conn.execute("select name_source from person where id = %s", (pid,)).fetchone()["name_source"]
 
 
 def add_dnb_record(conn, idn, *fields):
@@ -29,36 +37,17 @@ def person_field(gnd, name, *extra):
             ["a", name], *extra, ["4", "cmp"]]
 
 
-class Authorities:
-    """Stands in for lobid (search and per-ID fetch) and the Wikidata query service."""
-
-    def __init__(self, lobid=None, labels=None, fail=()):
-        self.lobid, self.labels, self.fail = lobid or {}, labels or {}, set(fail)
-        self.searched, self.fetched, self.queried = [], [], []
-
-    def search(self, ids):
-        self.searched += ids
-        return {"member": [{"gndIdentifier": i, "preferredName": self.lobid[i]} for i in ids if i in self.lobid]}
-
-    def fetch(self, kind, ident):
-        self.fetched.append((kind, ident))
-        if ident in self.fail:
-            raise urllib.error.HTTPError("u", 500, "Internal Server Error", {}, None)
-        return None
-
-    def sparql(self, query):
-        qids = [part[3:] for part in query.split() if part.startswith("wd:Q")]
-        self.queried += qids
-        return {"results": {"bindings": [
-            {"item": {"value": f"http://www.wikidata.org/entity/{q}"}, "de": {"value": self.labels[q]}}
-            for q in qids if q in self.labels]}}
-
-    def refresh(self, conn, cache_dir, stats=None):
-        return refresh_person_names(conn, cache_dir, fetch=self.fetch, search=self.search, sparql=self.sparql,
-                                    pause=0, stats=stats)
+def store_with(folder, names=None, labels=None):
+    store = AuthorityStore(folder)
+    for gnd, name in (names or {}).items():
+        store.put("gnd-names", gnd, name, DAY)
+    for qid, label in (labels or {}).items():
+        store.put("wikidata-labels", qid, label, DAY)
+    store.save()
+    return store
 
 
-def test_names_come_from_dnb_records_then_lobid_then_wikidata(catalogue_db, tmp_path):
+def test_names_come_from_dnb_records_then_gnd_then_wikidata(catalogue_db, tmp_path):
     add_dnb_record(catalogue_db, "1", ("100", person_field("118584596", "Mozart, Wolfgang Amadeus")),
                    ("700", person_field("116983841", "Zeska, Philipp \u0098von\u009c")))
     add_dnb_record(catalogue_db, "2", ("700", [["0", "(DE-101)999"], ["a", "Not a GND field"]]))
@@ -69,10 +58,10 @@ def test_names_come_from_dnb_records_then_lobid_then_wikidata(catalogue_db, tmp_
     lost = add(catalogue_db, "Lost", gnd="777", wikidata="Q3")     # GND without a name: Wikidata label
     nobody = add(catalogue_db, "Nobody")
     other = add(catalogue_db, "Other", wikidata="Q999")             # Wikidata without a label: kept
-    auth = Authorities(lobid={"120553686": "Breuer, Franz Josef"},
-                       labels={"Q1": "Enrico Caruso", "Q2": "Franz Breuer", "Q3": "Lost Label", "Q254": "Mozart"})
+    store = store_with(tmp_path, names={"120553686": "Breuer, Franz Josef", "777": None},
+                       labels={"Q1": "Enrico Caruso", "Q2": "Franz Breuer", "Q3": "Lost Label", "Q999": None})
     stats = {}
-    assert auth.refresh(catalogue_db, tmp_path, stats) == 5
+    assert refresh_person_names(catalogue_db, store, stats) == 5
     assert name_of(catalogue_db, mozart) == "Mozart, Wolfgang Amadeus"
     assert name_of(catalogue_db, zeska) == "Zeska, Philipp von"
     assert name_of(catalogue_db, breuer) == "Breuer, Franz Josef"
@@ -80,14 +69,8 @@ def test_names_come_from_dnb_records_then_lobid_then_wikidata(catalogue_db, tmp_
     assert name_of(catalogue_db, lost) == "Lost Label"
     assert name_of(catalogue_db, nobody) == "Nobody"
     assert name_of(catalogue_db, other) == "Other"
-    assert sorted(auth.searched) == ["120553686", "777"]            # lobid only for IDs missing in the DNB records
-    assert auth.fetched == [("gnd", "777")]
-    assert sorted(auth.queried) == ["Q1", "Q3", "Q999"]             # no query for persons with a GND name
-    assert stats == {"dnb": 2, "lobid": 1, "wikidata": 2, "none": 1, "changed": 5, "unchanged": 0}
-
-
-def source_of(conn, pid):
-    return conn.execute("select name_source from person where id = %s", (pid,)).fetchone()["name_source"]
+    assert stats == {"dnb": 2, "lobid": 1, "wikidata": 2, "none": 1, "changed": 5, "unchanged": 0,
+                     "not_in_store": 0}
 
 
 def test_name_source_is_set_also_where_the_name_was_already_right(catalogue_db, tmp_path):
@@ -96,9 +79,10 @@ def test_name_source_is_set_also_where_the_name_was_already_right(catalogue_db, 
     breuer = add(catalogue_db, "Breuer", gnd="120553686")
     caruso = add(catalogue_db, "Caruso", wikidata="Q1")
     nobody = add(catalogue_db, "Nobody", wikidata="Q999")
-    auth = Authorities(lobid={"120553686": "Breuer, Franz Josef"}, labels={"Q1": "Enrico Caruso"})
+    store = store_with(tmp_path, names={"120553686": "Breuer, Franz Josef"},
+                       labels={"Q1": "Enrico Caruso", "Q999": None})
     stats = {}
-    assert auth.refresh(catalogue_db, tmp_path, stats) == 2           # names changed: Breuer and Caruso
+    assert refresh_person_names(catalogue_db, store, stats) == 2      # names changed: Breuer and Caruso
     assert (stats["changed"], stats["unchanged"]) == (2, 1)
     assert [source_of(catalogue_db, p) for p in (lincke, breuer, caruso, nobody)] == ["gnd", "gnd", "wikidata", None]
 
@@ -107,10 +91,8 @@ def test_withdrawn_dnb_records_give_no_names(catalogue_db, tmp_path):
     add_dnb_record(catalogue_db, "1", ("100", person_field("1", "Linke, Paul")))
     catalogue_db.execute("update source_record set withdrawn_at = now() where external_id = '1'")
     pid = add(catalogue_db, "Paul Lincke", gnd="1")
-    auth = Authorities(lobid={"1": "Lincke, Paul"})
-    assert auth.refresh(catalogue_db, tmp_path) == 1
+    assert refresh_person_names(catalogue_db, store_with(tmp_path, names={"1": "Lincke, Paul"})) == 1
     assert name_of(catalogue_db, pid) == "Lincke, Paul"
-    assert auth.searched == ["1"]
 
 
 def test_dnb_spelling_used_most_often_wins(catalogue_db, tmp_path):
@@ -118,92 +100,34 @@ def test_dnb_spelling_used_most_often_wins(catalogue_db, tmp_path):
         add_dnb_record(catalogue_db, idn, ("100", person_field("1", "Lincke, Paul")))
     add_dnb_record(catalogue_db, "3", ("700", person_field("1", "Linke, Paul")))
     pid = add(catalogue_db, "Paul Lincke", gnd="1")
-    assert Authorities().refresh(catalogue_db, tmp_path) == 1
+    assert refresh_person_names(catalogue_db, store_with(tmp_path, names={"x": None})) == 1
     assert name_of(catalogue_db, pid) == "Lincke, Paul"
 
 
-def test_second_run_asks_nobody_and_changes_nothing(catalogue_db, tmp_path):
+def test_second_run_changes_nothing(catalogue_db, tmp_path):
     add(catalogue_db, "Breuer", gnd="120553686")
     add(catalogue_db, "Caruso", wikidata="Q1")
-    auth = Authorities(lobid={"120553686": "Breuer, Franz Josef"}, labels={"Q1": "Enrico Caruso"})
-    assert auth.refresh(catalogue_db, tmp_path) == 2
+    store = store_with(tmp_path, names={"120553686": "Breuer, Franz Josef"}, labels={"Q1": "Enrico Caruso"})
+    assert refresh_person_names(catalogue_db, store) == 2
     stats = {}
-    assert auth.refresh(catalogue_db, tmp_path, stats) == 0
-    assert (auth.searched, auth.queried) == (["120553686"], ["Q1"])
+    assert refresh_person_names(catalogue_db, store, stats) == 0
     assert stats["unchanged"] == 2
-    catalogue_db.execute("update person set name = 'Breuer' where gnd is not null")
-    assert auth.refresh(catalogue_db, tmp_path) == 1
-    assert auth.searched == ["120553686"]
 
 
-def test_unknown_id_keeps_the_name_and_is_cached(catalogue_db, tmp_path):
+def test_unknown_id_keeps_the_name(catalogue_db, tmp_path):
     pid = add(catalogue_db, "Gone", gnd="999")
-    auth = Authorities()
-    assert auth.refresh(catalogue_db, tmp_path) == 0
-    assert auth.refresh(catalogue_db, tmp_path) == 0
+    assert refresh_person_names(catalogue_db, store_with(tmp_path, names={"999": None})) == 0
     assert name_of(catalogue_db, pid) == "Gone"
-    assert auth.fetched == [("gnd", "999")]
 
 
-def test_broken_cache_file_is_a_miss_and_is_rewritten(catalogue_db, tmp_path):
-    add(catalogue_db, "Breuer", gnd="120553686")
-    (tmp_path / "gnd-120553686.json").write_text('{"na', encoding="utf-8")
-    auth = Authorities(lobid={"120553686": "Breuer, Franz Josef"})
-    assert auth.refresh(catalogue_db, tmp_path) == 1
-    assert auth.searched == ["120553686"]
-    assert not list(tmp_path.glob("*.tmp"))
-    assert "Breuer, Franz Josef" in (tmp_path / "gnd-names.json").read_text(encoding="utf-8")
-
-
-def test_other_client_error_skips_the_id_without_caching(catalogue_db, tmp_path, monkeypatch):
-    """Only 404/410 mean "unknown"; 401/403/408 may pass, so the ID is asked again next run."""
-    from catalogue import person_names
-    pid = add(catalogue_db, "Breuer", gnd="120553686")
-    for code in (401, 403, 408):
-        def boom(request, timeout, code=code):
-            raise urllib.error.HTTPError(request.full_url, code, "error", {}, None)
-
-        monkeypatch.setattr("urllib.request.urlopen", boom)
-        assert refresh_person_names(catalogue_db, tmp_path, pause=0) == 0
-        assert name_of(catalogue_db, pid) == "Breuer"
-        cached = tmp_path / "gnd-names.json"
-        assert not cached.exists() or "120553686" not in cached.read_text(encoding="utf-8")
-        with pytest.raises(urllib.error.HTTPError):
-            person_names._fetch_json("gnd", "120553686")
-
-
-def test_not_found_is_cached_as_unknown(catalogue_db, tmp_path, monkeypatch):
-    add(catalogue_db, "Gone", gnd="999")
-
-    def gone(request, timeout):
-        if "search" in request.full_url:
-            return io.BytesIO(b'{"member": []}')
-        raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)
-
-    monkeypatch.setattr("urllib.request.urlopen", gone)
-    assert refresh_person_names(catalogue_db, tmp_path, pause=0) == 0
-    assert json.loads((tmp_path / "gnd-names.json").read_text(encoding="utf-8")) == {"999": None}
-
-
-def test_persistent_server_error_skips_the_id_without_caching(catalogue_db, tmp_path):
-    bad = add(catalogue_db, "Bad", gnd="500")
-    good = add(catalogue_db, "Good", gnd="1")
-    auth = Authorities(lobid={"1": "Fine, Name"}, fail={"500"})
-    assert auth.refresh(catalogue_db, tmp_path) == 1
-    assert name_of(catalogue_db, bad) == "Bad"
-    assert name_of(catalogue_db, good) == "Fine, Name"
-    assert '"500"' not in (tmp_path / "gnd-names.json").read_text(encoding="utf-8")
-
-
-def test_no_transaction_is_open_while_asking_the_authorities(catalogue_db, tmp_path):
-    from psycopg.pq import TransactionStatus
-    add(catalogue_db, "Breuer", gnd="120553686")
-    auth = Authorities(lobid={"120553686": "Breuer, Franz Josef"})
-    seen = []
-    search = auth.search
-    auth.search = lambda ids: seen.append(catalogue_db.info.transaction_status) or search(ids)
-    auth.refresh(catalogue_db, tmp_path)
-    assert seen == [TransactionStatus.IDLE]
+def test_ids_missing_from_store_are_counted(catalogue_db, tmp_path):
+    pid = add(catalogue_db, "Breuer", gnd="120553686", wikidata="Q2")
+    add(catalogue_db, "Caruso", wikidata="Q1")
+    store = store_with(tmp_path, labels={"Q2": "Franz Breuer"})
+    stats = {}
+    assert refresh_person_names(catalogue_db, store, stats) == 1
+    assert name_of(catalogue_db, pid) == "Franz Breuer"              # GND not in store yet: label meanwhile
+    assert stats["not_in_store"] == 2                                # GND 120553686 and Q1
 
 
 def test_main_always_relinks_names(catalogue_db, tmp_path, monkeypatch, capsys):
@@ -217,8 +141,7 @@ def test_main_always_relinks_names(catalogue_db, tmp_path, monkeypatch, capsys):
     catalogue_db.execute("insert into mention_person (mention_id, position, name_as_credited, role_category)"
                          " values (%s, 0, 'Walter Goehr', 'conductor')", (mention,))
     catalogue_db.commit()
-    auth = Authorities(lobid={"11670313X": "Goehr, Walter"})
-    monkeypatch.setattr(person_names, "_search_lobid", auth.search)
+    store_with(tmp_path, names={"11670313X": "Goehr, Walter"})
     relinked = []
     original = person_names.link_by_name
     monkeypatch.setattr(person_names, "link_by_name", lambda conn: relinked.append(1) or original(conn))
@@ -235,3 +158,46 @@ def test_main_always_relinks_names(catalogue_db, tmp_path, monkeypatch, capsys):
     catalogue_db.rollback()
     assert catalogue_db.execute("select person_id from mention_person").fetchone()["person_id"] == pid
     assert "linked by name" in capsys.readouterr().out
+
+
+def test_consumers_refuse_an_empty_store(catalogue_db, tmp_path):
+    from catalogue import person_names, wikidata
+    add(catalogue_db, "Breuer", gnd="1")
+    catalogue_db.commit()
+    for main in (person_names.main, wikidata.main):
+        with pytest.raises(SystemExit, match="authority store .* is empty"):
+            main(tmp_path / "missing")
+
+
+def test_consumers_open_no_connection(catalogue_db, tmp_path, monkeypatch):
+    from catalogue import person_names, wikidata
+
+    def no_network(*args, **kwargs):
+        raise AssertionError("no network access expected")
+
+    monkeypatch.setattr("urllib.request.urlopen", no_network)
+    add(catalogue_db, "Breuer", gnd="1", wikidata="Q1")
+    add(catalogue_db, "Caruso", wikidata="Q2")
+    catalogue_db.commit()
+    store = store_with(tmp_path, names={"1": "Breuer, Franz"})
+    store.put("wikidata-by-gnd", "1", [{"wikidata": "Q1", "gnd": ["1"], "bnf": [], "viaf": ["5"], "musicbrainz": [],
+                                        "discogs": [], "isni": [], "birth": ["1900"], "death": []}], DAY)
+    store.save()
+    wikidata.main(tmp_path)
+    person_names.main(tmp_path)
+
+
+def test_consumers_refuse_a_store_without_their_files(catalogue_db, tmp_path):
+    # Review finding: after a fetch of only some steps the store is not empty, but a
+    # consumer whose own files are missing would find nothing for anybody.
+    from catalogue import person_names, wikidata
+    add(catalogue_db, "Breuer", gnd="1")
+    catalogue_db.commit()
+    only_items = AuthorityStore(tmp_path / "items")
+    only_items.put("wikidata-by-discogs", "9", [], DAY)
+    only_items.save()
+    with pytest.raises(SystemExit, match="has no gnd-names or wikidata-labels"):
+        person_names.main(tmp_path / "items")
+    store_with(tmp_path / "names", names={"1": "Breuer, Franz"})
+    with pytest.raises(SystemExit, match="has no wikidata-by-"):
+        wikidata.main(tmp_path / "names")

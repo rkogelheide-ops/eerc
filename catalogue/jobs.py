@@ -3,6 +3,7 @@
     python -m catalogue.jobs migrate
     python -m catalogue.jobs import <source> <YYYY-MM-DD> [--complete]
     python -m catalogue.jobs persons
+    python -m catalogue.jobs fetch-authorities [--kinds K ...] [--limit N]
     python -m catalogue.jobs wikidata
     python -m catalogue.jobs person-names
     python -m catalogue.jobs renormalize
@@ -11,6 +12,8 @@
 `import` downloads the named harvest folder from Blob Storage into a temporary
 folder first and imports only when every file arrived. All commands that write
 hold the pipeline lock, so a second job fails at once instead of interleaving.
+`fetch-authorities` is the only command that asks lobid and Wikidata; it writes only
+the authority store in Blob Storage, which `wikidata` and `person-names` read.
 Exit code 0 on success, 1 on a known failure (harvest unusable, lock held).
 """
 
@@ -56,38 +59,34 @@ def _persons(_args) -> None:
     persons.main()
 
 
+def _store_client():
+    return harvest_store.container_client(os.environ.get("WIKIDATA_CACHE_CONTAINER", "wikidata-cache"))
+
+
+def _fetch_authorities(args) -> None:
+    from catalogue.authorities import __main__ as authorities
+
+    with tempfile.TemporaryDirectory(prefix="authorities-") as tmp:
+        authorities.run_fetch(_store_client(), Path(tmp), args.kinds, args.limit)
+
+
 def _wikidata(_args) -> None:
     from catalogue import wikidata
+    from catalogue.authorities import remote
 
-    client = harvest_store.container_client(os.environ.get("WIKIDATA_CACHE_CONTAINER", "wikidata-cache"))
-    with tempfile.TemporaryDirectory(prefix="wikidata-cache-") as tmp:
-        cache = Path(tmp)
-        log.info("cache files downloaded: %d", harvest_store.sync_down(client, cache, exclude_prefix="person-names/"))
-        try:
-            wikidata.main(cache)
-        finally:
-            # Keep what was fetched even if the run failed halfway; the cache only grows.
-            log.info("cache files uploaded: %d", harvest_store.sync_up(client, cache, exclude_prefix="person-names/"))
+    # Reads the authority store; asks no service and uploads nothing.
+    with tempfile.TemporaryDirectory(prefix="authorities-") as tmp:
+        remote.download(_store_client(), Path(tmp))
+        wikidata.main(Path(tmp))
 
 
 def _person_names(_args) -> None:
     from catalogue import person_names
+    from catalogue.authorities import remote
 
-    # Same Blob container as the Wikidata cache, in its own folder.
-    prefix = "person-names/"
-    name_map = prefix + person_names.GND_MAP
-    client = harvest_store.container_client(os.environ.get("WIKIDATA_CACHE_CONTAINER", "wikidata-cache"))
-    # Once the GND answers are in the map file, the per-ID files of the first version
-    # (gnd-<id>.json, about 17,000) are not needed any more: leave them in the container.
-    has_map = any(b.name == name_map for b in client.list_blobs(name_starts_with=name_map))
-    per_id = (lambda name: name.startswith(prefix + "gnd-") and name != name_map) if has_map else None
-    with tempfile.TemporaryDirectory(prefix="person-names-") as tmp:
-        log.info("cache files downloaded: %d", harvest_store.sync_down(client, Path(tmp), prefix, skip=per_id))
-        try:
-            person_names.main(Path(tmp) / "person-names")
-        finally:
-            log.info("cache files uploaded: %d",
-                     harvest_store.sync_up(client, Path(tmp), prefix, replace={name_map}))
+    with tempfile.TemporaryDirectory(prefix="authorities-") as tmp:
+        remote.download(_store_client(), Path(tmp))
+        person_names.main(Path(tmp))
 
 
 def _renormalize(_args) -> None:
@@ -112,6 +111,11 @@ def _parser() -> argparse.ArgumentParser:
     imp.add_argument("--complete", action="store_true", help="withdraw records missing from this harvest")
     imp.set_defaults(func=_import)
     commands.add_parser("persons").set_defaults(func=_persons)
+    from catalogue.authorities.fetch import STEPS
+    fetch = commands.add_parser("fetch-authorities")
+    fetch.add_argument("--kinds", nargs="+", choices=STEPS, default=list(STEPS))
+    fetch.add_argument("--limit", type=int)
+    fetch.set_defaults(func=_fetch_authorities)
     commands.add_parser("wikidata").set_defaults(func=_wikidata)
     commands.add_parser("person-names").set_defaults(func=_person_names)
     commands.add_parser("renormalize").set_defaults(func=_renormalize)

@@ -99,18 +99,6 @@ def test_persons_and_renormalize_jobs_run(catalogue_db, fake_harvest):
     assert jobs.main(["renormalize"]) == 0
 
 
-def test_wikidata_job_syncs_the_cache_both_ways(catalogue_db, fake_harvest, monkeypatch):
-    fake_harvest.cache.blobs["gnd/old.json"] = b"{}"
-    seen = {}
-
-    def fake_lookup(cache_dir):
-        seen["had_old"] = (cache_dir / "gnd" / "old.json").exists()
-        (cache_dir / "gnd" / "new.json").write_bytes(b"{}")
-
-    monkeypatch.setattr("catalogue.wikidata.main", fake_lookup)
-    assert jobs.main(["wikidata"]) == 0
-    assert seen["had_old"] is True
-    assert fake_harvest.cache.uploaded == ["gnd/new.json"]
 
 
 def test_azure_sdk_logs_only_warnings(catalogue_db):
@@ -131,51 +119,45 @@ def test_jobs_rederive_command_parses(catalogue_db, fake_harvest):
         jobs.main(["rederive-credits", "slub"])
 
 
-def test_person_names_job_syncs_only_its_folder(catalogue_db, fake_harvest, monkeypatch):
-    # Before the first run with the map file: the per-ID files are fetched, to be taken into the map.
-    fake_harvest.cache.blobs["person-names/gnd-1.json"] = b"{}"
-    fake_harvest.cache.blobs["gnd/other.json"] = b"{}"
+def test_wikidata_job_downloads_store_and_uploads_nothing(catalogue_db, fake_harvest, monkeypatch):
+    fake_harvest.cache.blobs["authorities/gnd-names.json"] = b'{"1": {"v": "One", "at": "2026-12-03"}}'
+    fake_harvest.cache.blobs["gnd/old.json"] = b"{}"
     seen = {}
 
-    def fake_main(cache_dir):
-        seen["had_old"] = (cache_dir / "gnd-1.json").exists()
-        seen["other"] = (cache_dir.parent / "gnd" / "other.json").exists()
-        (cache_dir / "gnd-names.json").write_bytes(b'{"1": null}')
-        (cache_dir / "labels-a.json").write_bytes(b"{}")
+    def fake_main(store_dir):
+        seen["files"] = sorted(p.name for p in store_dir.iterdir())
+        (store_dir / "gnd-names.json").write_bytes(b"{}")
 
-    monkeypatch.setattr("catalogue.person_names.main", fake_main)
-    assert jobs.main(["person-names"]) == 0
-    assert seen == {"had_old": True, "other": False}
-    assert fake_harvest.cache.uploaded == ["person-names/gnd-names.json", "person-names/labels-a.json"]
-
-
-def test_person_names_job_with_the_map_skips_per_id_files_and_replaces_the_map(catalogue_db, fake_harvest,
-                                                                              monkeypatch):
-    for name, data in (("gnd-1.json", b"{}"), ("gnd-names.json", b'{"1": null}'), ("labels-a.json", b"{}")):
-        fake_harvest.cache.blobs["person-names/" + name] = data
-    seen = {}
-
-    def fake_main(cache_dir):
-        seen["files"] = sorted(p.name for p in cache_dir.iterdir())
-        (cache_dir / "gnd-names.json").write_bytes(b'{"1": null, "2": "Two"}')
-
-    monkeypatch.setattr("catalogue.person_names.main", fake_main)
-    assert jobs.main(["person-names"]) == 0
-    assert seen["files"] == ["gnd-names.json", "labels-a.json"]
-    assert fake_harvest.cache.uploaded == ["person-names/gnd-names.json"]
-    assert fake_harvest.cache.blobs["person-names/gnd-names.json"] == b'{"1": null, "2": "Two"}'
-
-
-def test_wikidata_job_ignores_person_names_blobs(catalogue_db, fake_harvest, monkeypatch):
-    fake_harvest.cache.blobs["person-names/gnd-1.json"] = b"{}"
-    seen = {}
-
-    def fake_lookup(cache_dir):
-        seen["person_names"] = (cache_dir / "person-names").exists()
-        (cache_dir / "person-names").mkdir()
-        (cache_dir / "person-names" / "local.json").write_bytes(b"{}")
-
-    monkeypatch.setattr("catalogue.wikidata.main", fake_lookup)
+    monkeypatch.setattr("catalogue.wikidata.main", fake_main)
     assert jobs.main(["wikidata"]) == 0
-    assert seen["person_names"] is False
+    assert seen["files"] == ["gnd-names.json"]
     assert fake_harvest.cache.uploaded == []
+
+
+def test_person_names_job_downloads_store_and_uploads_nothing(catalogue_db, fake_harvest, monkeypatch):
+    fake_harvest.cache.blobs["authorities/wikidata-labels.json"] = b'{"Q1": {"v": "L", "at": "2026-12-03"}}'
+    fake_harvest.cache.blobs["person-names/gnd-names.json"] = b"{}"
+    seen = {}
+
+    def fake_main(store_dir):
+        seen["files"] = sorted(p.name for p in store_dir.iterdir())
+
+    monkeypatch.setattr("catalogue.person_names.main", fake_main)
+    assert jobs.main(["person-names"]) == 0
+    assert seen["files"] == ["wikidata-labels.json"]
+    assert fake_harvest.cache.uploaded == []
+
+
+def test_fetch_job_passes_kinds_and_limit(catalogue_db, fake_harvest, monkeypatch):
+    calls = []
+
+    def fake_run_fetch(client, folder, steps, limit, conn=None):
+        calls.append((client, list(steps), limit))
+        return {}
+
+    monkeypatch.setattr("catalogue.authorities.__main__.run_fetch", fake_run_fetch)
+    assert jobs.main(["fetch-authorities --kinds gnd names --limit 10"]) == 0
+    assert jobs.main(["fetch-authorities"]) == 0
+    assert [(c[1], c[2]) for c in calls] == [(["gnd", "names"], 10),
+                                             (["gnd", "bnf", "isni", "discogs", "names", "labels"], None)]
+    assert calls[0][0] is fake_harvest.cache

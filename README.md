@@ -108,17 +108,19 @@ $env:CATALOGUE_DATABASE_URL = "postgresql://eerc:dev-password@localhost:5432/cat
 .venv\Scripts\python -m catalogue.importers dnb D:/catalogue-data --complete
 .venv\Scripts\python -m catalogue.importers bnf D:/catalogue-data --complete
 .venv\Scripts\python -m catalogue.importers discogs D:/catalogue-data --complete
-.venv\Scripts\python -m catalogue.wikidata D:/catalogue-data/wikidata_cache
+.venv\Scripts\python -m catalogue.authorities pull
+.venv\Scripts\python -m catalogue.wikidata
 ```
 
 - `catalogue.db.migrate` creates the database if it is missing and applies the SQL files in `catalogue/db/migrations/` (only those not applied yet).
 - Each import reads one source from the data folder, matches matrix numbers and links the recordings. `--complete` means the harvest of that source has finished, so records missing from it are withdrawn; leave it out for a partial run.
 - After each import, the same command creates persons from new authority IDs, links the credits to them (re-imported records lose their links, so this is part of every import) and stores the figures shown on the start and sources pages (table `public_figures`). `python -m catalogue.persons` and `python -m catalogue.figures` run these steps on their own.
 - Only one pipeline command (import, `renormalize`, `rederive_credits`, `wikidata`, `person_names`, `persons`) can run at a time; a second one stops at once with "another pipeline run is in progress".
-- `catalogue.wikidata` adds authority IDs and life dates to the persons. It queries Wikidata and caches the answers in the given folder (any writable folder), so a re-run does not query again.
-- `python -m catalogue.person_names .cache/person-names` (job `person-names`, run after `wikidata`) sets `person.name` for persons with a GND or Wikidata ID, in this order: the GND name from our own DNB records (no request), the preferred GND name from lobid.org (100 IDs per search request), else the Wikidata label (200 items per SPARQL query); persons without such an ID keep their name. Only the public IDs are sent. Answers are cached in the given folder, so a re-run does not ask again: the lobid answers in one map file `gnd-names.json` (GND ID -> name or null; per-ID files `gnd-<id>.json` of the first version are taken into it once), the SPARQL batches as `labels-<sha1>.json` (in Azure in the `wikidata-cache` container under `person-names/`; once the map is there, the job no longer downloads the per-ID files). It also records where each name came from (`person.name_source`: `gnd` or `wikidata`; the website shows only GND names in direct order) and then re-evaluates all name links (`link_by_name`), which compare credits with `person.name` and depend on the IDs `wikidata` adds. On the full import it takes about 15 minutes.
+- External reference data (Wikidata items for the persons' GND, BnF, ISNI and Discogs IDs, GND names from lobid.org, Wikidata labels) lives in the **authority store**: six JSON map files, one entry per ID with the date it was fetched, in the `wikidata-cache` container under `authorities/` (design: `docs/superpowers/specs/2026-12-03-authority-store-design.md`). Only the job `fetch-authorities` asks lobid and Wikidata, and only for IDs the store lacks or that are older than 180 days; it uploads its answers every 10 minutes and at the end, so a stopped run continues where it stopped. Locally, `python -m catalogue.authorities pull` downloads the store to `.cache/authorities` (signed in with `az login`, `HARVEST_ACCOUNT_URL` set); a local `fetch` needs the owner's OK (AGENTS.md).
+- `catalogue.wikidata [store_dir]` adds authority IDs and life dates to the persons from the store; IDs not in the store yet are reported, not asked.
+- `python -m catalogue.person_names [store_dir]` (job `person-names`, run after `wikidata`) sets `person.name` for persons with a GND or Wikidata ID, in this order: the GND name from our own DNB records, the GND name from the store, else the Wikidata label from the store; persons without such an ID keep their name. It asks no service. It also records where each name came from (`person.name_source`: `gnd` or `wikidata`; the website shows only GND names in direct order) and then re-evaluates all name links (`link_by_name`), which compare credits with `person.name` and depend on the IDs `wikidata` adds.
 - After a change to the matrix normalisation, `python -m catalogue.renormalize` recomputes the matrix keys and links (and the stored figures).
-- Order after migrations `007_credit_normalization.sql` and `008_person_name_source.sql` on an existing full import: `catalogue.db.migrate`, `catalogue.wikidata` (if not run since the last import), `python -m catalogue.person_names .cache/person-names`, `python -m catalogue.rederive_credits dnb discogs` (both sources in one run, so persons, roles, name links and figures are done once). `python -m catalogue.check_credit_sample tests/fixtures/catalogue/dnb_credit_sample.jsonl` compares the links with the hand-labelled sample (exit code 1 on any wrong link). The run on the real data happens after the merge through the pipeline jobs on staging (with the owner's OK), and then on prod (owner decision 2026-12-02); the local run is the dress rehearsal (see `docs/catalogue-import-report.md`, "Person normalisation on the full import"; staging steps in `docs/operations.md`, "One-time rollout: person normalisation").
+- Order after migrations `007_credit_normalization.sql` and `008_person_name_source.sql` on an existing full import: `catalogue.db.migrate`, `catalogue.wikidata` (if not run since the last import), `python -m catalogue.person_names`, `python -m catalogue.rederive_credits dnb discogs` (both sources in one run, so persons, roles, name links and figures are done once). `python -m catalogue.check_credit_sample tests/fixtures/catalogue/dnb_credit_sample.jsonl` compares the links with the hand-labelled sample (exit code 1 on any wrong link). The run on the real data happens after the merge through the pipeline jobs on staging (with the owner's OK), and then on prod (owner decision 2026-12-02); the local run is the dress rehearsal (see `docs/catalogue-import-report.md`, "Person normalisation on the full import"; staging steps in `docs/operations.md`, "One-time rollout: person normalisation").
 - After a change to the credit parsing, `python -m catalogue.rederive_credits {dnb,discogs} [...]` derives the credits of the stored records again (only `mention_person` rows whose credits changed are replaced; IDs and unchanged links stay), then links persons and names and stores the figures, once for all named sources. Also available as job `rederive-credits <source> [...]`.
 - An existing database from before migration `005_public_figures.sql`: run `catalogue.db.migrate` and then `python -m catalogue.figures` once. Until figures are stored, the start page computes them live, which takes seconds to minutes on the full data.
 
@@ -191,11 +193,12 @@ The website asks for a Microsoft login; only accounts assigned to the app `eerc-
 | CI, job `deploy-staging` | every push to `main` after green tests | If staging runs: build `catalogue:<sha>`, run `migrate` with it, switch the website, wait for `/health`. If staging is stopped: a notice, nothing else. |
 | Start staging (`staging-up.yml`) | by hand | Starts the database server, applies `infra/environment` (creates staging the first time, later applies merged infrastructure changes), then migrates and deploys `main`'s newest commit if the website runs an older one. |
 | Stop staging (`staging-down.yml`) | nightly 21:00 UTC (retries 23:00, 03:00) and by hand | Stops the database server. Nothing is deleted. |
-| Run catalogue job (`catalogue-job.yml`) | by hand | Runs `migrate`, `import <source> <date> [--complete]`, `persons`, `wikidata` or `renormalize` in Azure with the website's image, waits for it, fails red if it fails. |
+| Run catalogue job (`catalogue-job.yml`) | by hand | Runs `migrate`, `import <source> <date> [--complete]`, `persons`, `fetch-authorities`, `wikidata`, `person-names`, `renormalize` or `rederive-credits` in Azure with the website's image, waits for it, fails red if it fails. |
 
 ```
 gh workflow run staging-up.yml
 gh workflow run catalogue-job.yml -f command=import -f source=dnb -f harvest_date=2026-11-30 -f complete=true
+gh workflow run catalogue-job.yml -f command=fetch-authorities
 gh workflow run catalogue-job.yml -f command=wikidata
 gh workflow run staging-down.yml
 ```
@@ -208,7 +211,6 @@ The importers in Azure read from Blob Storage, not from `D:`. Upload a finished 
 
 ```
 bash infra/scripts/upload_harvest.sh <storage account> D:/catalogue-data 2026-11-30
-bash infra/scripts/upload_harvest.sh <storage account> --wikidata-cache D:/catalogue-data/wikidata_cache
 ```
 
 `<storage account>` is the GitHub variable `TFSTATE_STORAGE_ACCOUNT`. A date folder is written once: the script refuses a date that already exists. Licence-restricted literature (GHT/Lotz) is never uploaded.
