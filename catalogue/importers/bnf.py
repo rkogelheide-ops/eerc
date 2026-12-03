@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from catalogue.importers.common import marc_fields, parse_year_range, read_jsonl, subfields
-from catalogue.importers.model import CopyData, MentionData, PersonCredit, SourceRecord
+from catalogue.importers.model import CopyData, IssueData, MentionData, PersonCredit, SourceRecord
 
 SOURCE_CODE = "bnf"
 PERSON_TAGS = ("700", "701", "702", "710", "711", "712")
@@ -70,6 +70,11 @@ def _copies(record: dict) -> list[CopyData]:
 def record_title(payload: dict) -> str | None:
     """The record's title (all 200 $a, joined); every mention carries it too."""
     return " / ".join(v for f in marc_fields(payload, "200") for v in subfields(f, "a")) or None
+
+
+def issues(payload: dict) -> list[IssueData]:
+    """Every 071 ind1=0 field (issue number: $b label, $a number)."""
+    return [IssueData(_first(f, "b"), _first(f, "a")) for f in marc_fields(payload, "071", ind1="0")]
 
 
 def derive(payload: dict) -> list[MentionData]:
