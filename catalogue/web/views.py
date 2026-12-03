@@ -414,9 +414,28 @@ def set_language(lang):
     return response
 
 
+def _error_language() -> str:
+    """Language of an error page: the path's language if enabled, else the site default."""
+    lang = request.path.lstrip("/").partition("/")[0]
+    if lang in enabled_languages():
+        return lang
+    return DEFAULT if DEFAULT in enabled_languages() else enabled_languages()[0]
+
+
 @bp.app_errorhandler(404)
 def not_found(_e):
     if _in_enabled_language(request.path):
         return _redirect_to_enabled_language()
-    g.setdefault("lang", DEFAULT if DEFAULT in enabled_languages() else enabled_languages()[0])
-    return render_template("error.html", title=_("Page not found")), 404
+    g.setdefault("lang", _error_language())
+    return render_template(
+        "error.html", title=_("Page not found"),
+        message=_("This address does not exist (any more). Try the search or go to the start page.")), 404
+
+
+@bp.app_errorhandler(500)
+def internal_error(_e):
+    """Rendered without the database: it may be the cause."""
+    g.setdefault("lang", _error_language())
+    return render_template(
+        "error.html", title=_("Something went wrong"),
+        message=_("The page could not be loaded. Please try again in a moment.")), 500

@@ -1,5 +1,5 @@
 {# Shared building blocks; import "with context" (pager reads the request).
-   row_list takes catalogue.web.model.DiscRow objects. #}
+   row_list takes catalogue.web.model.DiscRow objects (one row per record). #}
 
 {% macro matrix_chip(matrix_raw, label=None, size="normal", uncertain=False) -%}
 {#- uncertain: the matrix key comes from a label without a researched numbering rule. -#}
@@ -46,13 +46,13 @@
 
 {% macro row_list(rows, show="performer") -%}
 {#- rows are DiscRow objects; every row links to its disc page. The matrix chips name
-    the disc's sides and have no link of their own (the disc page links the recordings). -#}
+    the record's sides and have no link of their own (the record page links the recordings). -#}
 <div class="rows">
 <table class="row-list">
   <thead>
     <tr>
       <th scope="col">{{ _("Year") }}</th>
-      <th scope="col">{% if show == "title" %}{{ _("Title as on the disc") }}{% else %}{{ _("Performer(s)") }}{% endif %}</th>
+      <th scope="col">{% if show == "title" %}{{ _("Title as on the record") }}{% else %}{{ _("Performer(s)") }}{% endif %}</th>
       <th scope="col">{{ _("Matrix") }}</th>
       <th scope="col">{{ _("Cat. no.") }}</th>
       <th scope="col">{{ _("Label") }}</th>
@@ -68,10 +68,10 @@
       <td class="c-year">{% if row.year_from is not none %}{{ row.year_from }}{% else %}{{ row.date_text or "" }}{% endif %}</td>
       <td class="c-main">
         {% if show == "title" %}
-        <a class="main" href="{{ href }}">{{ row.title or first_matrix or row.catalog_no or _("Disc") }}</a>{% if performers %}<span class="sub">{{ performers }}</span>{% endif %}
+        <a class="main" href="{{ href }}">{{ row.title or first_matrix or row.catalog_no or _("Record") }}</a>{% if performers %}<span class="sub">{{ performers }}</span>{% endif %}
         {%- if row.categories %}<span class="sub">{% for c in row.categories %}{{ role_label(c) }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}
         {% else %}
-        <span class="main">{{ performers }}</span><a class="sub" href="{{ href }}">{{ row.title or first_matrix or row.catalog_no or _("Disc") }}</a>
+        <span class="main">{{ performers }}</span><a class="sub" href="{{ href }}">{{ row.title or first_matrix or row.catalog_no or _("Record") }}</a>
         {% endif %}
       </td>
       <td class="c-mx">{% for raw, uncertain in row.matrices %}{{ matrix_chip(raw, uncertain=uncertain) }}{% if not loop.last %} {% endif %}{% endfor %}</td>
