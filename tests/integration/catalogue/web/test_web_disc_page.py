@@ -1,0 +1,108 @@
+# Disc page: a published issue (one source record in v1) with its sides, credits, copies and sources.
+
+import re
+
+from tests.catalogue_web_data import add_statement, closed_source, disc_of, load_fixtures
+
+BNF_COPY = {"institution": "BnF", "rism_siglum": "F-Pn", "shelfmark": "SD 1", "digitised": True,
+            "listen_url": "https://gallica.example/1"}
+
+
+def _h1(html: str) -> str:
+    return re.search(r"<h1>(.*?)</h1>", html, re.S).group(1).strip()
+
+
+def test_disc_without_matrix(web, catalogue_db):
+    add_statement(catalogue_db, source="bnf", external_id="d1", recording_key=None, matrix_raw="",
+                  title="Canción / Polo", label="Pathé", catalog_no="X 3460", copy=BNF_COPY)
+    disc = disc_of(catalogue_db, "bnf", "d1")
+    r = web.get(f"/en/disc/{disc}")
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200
+    assert _h1(html) == "Canción / Polo"
+    assert "Pathé" in html and "X 3460" in html
+    assert "Matrix not given" in html
+    assert 'href="https://gallica.example/1"' in html
+    assert "Matrize nicht angegeben" in web.get(f"/de/disc/{disc}").get_data(as_text=True)
+
+
+def test_disc_sides_link_recordings(web, catalogue_db):
+    r1, _ = add_statement(catalogue_db, external_id="d2", matrix_raw="Be 7123", recording_key="lindstrom|BE|7123|")
+    r2, _ = add_statement(catalogue_db, external_id="d2", matrix_raw="Be 7124", recording_key="lindstrom|BE|7124|",
+                          title="Other side")
+    html = web.get(f"/en/disc/{disc_of(catalogue_db, 'dnb', 'd2')}").get_data(as_text=True)
+    assert f'href="/en/recording/{r1}"' in html and f'href="/en/recording/{r2}"' in html
+    assert "Be 7123" in html and "Be 7124" in html
+
+
+def test_unparsed_matrix_is_shown_without_link(web, catalogue_db):
+    add_statement(catalogue_db, external_id="d3", matrix_raw="??-1", recording_key=None)
+    html = web.get(f"/en/disc/{disc_of(catalogue_db, 'dnb', 'd3')}").get_data(as_text=True)
+    assert "??-1" in html and "/en/recording/" not in html and "Matrix not given" not in html
+
+
+def test_record_level_copy_listed_once(web, catalogue_db):
+    for raw, key in (("Be 7123", "lindstrom|BE|7123|"), ("Be 7124", "lindstrom|BE|7124|")):
+        add_statement(catalogue_db, source="bnf", external_id="d4", matrix_raw=raw, recording_key=key, copy=BNF_COPY)
+    html = web.get(f"/en/disc/{disc_of(catalogue_db, 'bnf', 'd4')}").get_data(as_text=True)
+    preserved = html.split('id="h-preserved"', 1)[1].split("</section>", 1)[0]
+    assert preserved.count("SD 1") == 1
+
+
+def test_discogs_disc_shows_release_title(web, catalogue_db):
+    load_fixtures(catalogue_db)
+    html = web.get(f"/en/disc/{disc_of(catalogue_db, 'discogs', '372679')}").get_data(as_text=True)
+    assert _h1(html) == "Flamingo / Sleep"
+    assert "Sleep = Sommeil" in html      # side B's own title in the side list
+
+
+def test_disc_sources_and_citation(web, catalogue_db):
+    add_statement(catalogue_db, source="bnf", external_id="ark:/12148/cbX", recording_key=None, matrix_raw="",
+                  title="Polo", label="Pathé", catalog_no="X 3460")
+    catalogue_db.execute("update mention set catalog_url = 'https://catalogue.example/x'")
+    catalogue_db.commit()
+    disc = disc_of(catalogue_db, "bnf", "ark:/12148/cbX")
+    html = web.get(f"/en/disc/{disc}").get_data(as_text=True)
+    sources = html.split('id="h-sources"', 1)[1].split("</section>", 1)[0]
+    assert "Bibliothèque nationale de France" in sources or "BnF" in sources
+    assert "ark:/12148/cbX" in sources and 'href="https://catalogue.example/x"' in sources
+    cite = html.split('id="citation-text"', 1)[1].split("</p>", 1)[0]
+    assert "Pathé X 3460" in cite and f"/disc/{disc}" in cite and "Mx." not in cite
+    assert '"@type": "MusicRelease"' in html
+
+
+def test_withdrawn_disc_is_410(web, catalogue_db):
+    add_statement(catalogue_db, external_id="gone", title="Secret Title", withdrawn=True)
+    disc = disc_of(catalogue_db, "dnb", "gone")
+    r = web.get(f"/en/disc/{disc}")
+    html = r.get_data(as_text=True)
+    assert r.status_code == 410
+    assert "The source no longer provides this record." in html and "Secret Title" not in html
+    assert "Die Quelle stellt diesen Eintrag nicht mehr bereit." in web.get(f"/de/disc/{disc}").get_data(as_text=True)
+
+
+def test_closed_source_disc_is_404(web, catalogue_db):
+    code = closed_source(catalogue_db)
+    add_statement(catalogue_db, source=code, external_id="x1", title="Hidden")
+    assert web.get(f"/en/disc/{disc_of(catalogue_db, code, 'x1')}").status_code == 404
+
+
+def test_unknown_disc_is_404(web, catalogue_db):
+    assert web.get("/en/disc/999999").status_code == 404
+
+
+def test_neutral_disc_url_redirects_to_language(web, catalogue_db):
+    add_statement(catalogue_db, external_id="d5")
+    disc = disc_of(catalogue_db, "dnb", "d5")
+    r = web.get(f"/disc/{disc}", headers={"Accept-Language": "de"})
+    assert r.status_code == 302 and r.headers["Location"].endswith(f"/de/disc/{disc}")
+
+
+def test_disc_redirect_is_followed(web, catalogue_db):
+    add_statement(catalogue_db, external_id="d6")
+    disc = disc_of(catalogue_db, "dnb", "d6")
+    old = catalogue_db.execute("insert into disc default values returning id").fetchone()["id"]
+    catalogue_db.execute("insert into disc_redirect (old_id, new_id) values (%s, %s)", (old, disc))
+    catalogue_db.commit()
+    r = web.get(f"/en/disc/{old}")
+    assert r.status_code == 301 and r.headers["Location"].endswith(f"/en/disc/{disc}")

@@ -52,3 +52,9 @@ def test_read_joins_index_and_persons(tmp_path):
     assert records["A"]["file"] == "a.mp3"
     assert records["B"]["persons"] == []
     assert set(records["B"]) == {"id", "label", "view", "persons", "file"}
+
+
+def test_record_title_is_the_mention_title():
+    payload = fixture("222OD35DLQ2OWKMV3XY3V7IATFPCHAVU")
+    assert slub.record_title(payload) == slub.derive(payload)[0].title
+    assert slub.record_title({**payload, "label": []}) is None

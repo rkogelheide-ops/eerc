@@ -1,6 +1,7 @@
 # EERC: label and catalogue-number normalisation
 
-Status: draft for the owner's review, 2026-12-02. Basis for a later implementation plan.
+Status: draft, open questions decided by the owner on 2026-12-03 (see "Decisions").
+Basis for a later implementation plan.
 Belongs to step 3 of the order agreed in the disc level design
 (`2026-12-02-disc-level-design.md`, "Order with the work level"): disc merging by
 normalised label + catalogue number. Not tied to a branch yet.
@@ -119,11 +120,14 @@ value; hand decisions survive re-imports.
 | Family knowledge | Gramophone letter `O` for size digit `0` and the meaning of leading zeros, Lindström and Gramophone series letters: hypotheses for catalogue-number rules, each to be checked with the evidence method (see Phase 0). |
 
 **The matrices as ground truth.** The most useful recycling is the data itself.
-Records whose mentions link to the same recordings with the same coupling are very
-likely the same disc (step 2 of the agreed order). Their label/number pairs give a
-labelled test set for free:
+Records whose mentions link to the same recordings with the same coupling carry the
+same recordings; when their label spellings also look alike they are very likely the
+same disc (not when the labels differ, see Decisions, 1). Their label/number pairs give
+a labelled test set for free:
 
-- same disc, different `label_id` → alias missing in the registry;
+- same coupling, label spellings that look alike but different `label_id` → alias
+  missing in the registry (checked by hand, since a different label is a different
+  disc);
 - same disc, different catalogue key → a normalisation rule is missing;
 - equal catalogue key, but the records link to different, non-overlapping recordings
   → the key merges what it should not (country issue, reissue, or a rule error).
@@ -278,8 +282,11 @@ A job builds candidate pairs of records from **different sources** with an equal
 | key uncertain, or label is `generic:` | needs two supports, as uncertain matrix keys need a second source |
 
 Status: `confirmed` with equal label and at least one support and nothing against;
-`candidate` otherwise; `rejected` only by hand. Pairs across labels of one family (or
-parent/child labels) are generated as `candidate` only, never confirmed automatically.
+`candidate` otherwise; `rejected` only by hand. Pairs of parent/child labels are
+generated as `candidate` only, never confirmed automatically. Pairs across different
+labels of one family (HMV / Gramophone / Electrola `DB 2747`) are **not** disc
+candidates: a different label is a different disc, even with the same matrices (see
+Decisions, 1).
 Decisions are stored like `link_decision`, keyed by the sources' IDs and the raw
 values. How confirmed pairs become merged discs is the disc-merge design's job.
 
@@ -327,12 +334,18 @@ normalised under each family, as matrices are today. Perfcheck budgets apply.
 - **Load**: backfill and candidate job touch about a million records; both run as
   jobs outside import runs and are measured locally first.
 
-## Open questions for the owner
+## Decisions (owner, 2026-12-03)
 
-1. **Label equality for a confirmed match**: exact label only (recommended for v1), or
-   also labels sharing a series (HMV / French Gramophone / Electrola `DB`)?
-2. **Sub-labels** (`Victor Red Seal`): own label with parent, matching only as
-   candidate (recommended), or treated as the same label?
-3. **Label list as a file in the repo** (recommended) or maintained in the database?
-4. **Public label pages**: should `label` IDs become public pages later (`/label/<id>`)?
-   This design keeps IDs stable so that it is possible, but does not build them.
+1. **Keep the levels apart.** A disc is identified by label + catalogue number. Two
+   records with the same matrices (same recording, even the same coupling) on different
+   labels are the same *recordings* on *different discs* (HMV `DB 2747` and French
+   Gramophone `DB 2747`). Shared matrices link at the recording level and count only as
+   evidence that two records with the same label and catalogue key are one disc; they
+   never merge discs on their own. Spelling variants of one label (`DECCA` / `Decca`)
+   are the same label via the registry.
+2. **Sub-labels** (`Victor Red Seal`) get their own `label` row with
+   `parent_label_id`; parent/child matches are candidates only.
+3. **Label list as a file in the repo** (`catalogue/data/labels.csv`), mirrored into
+   the database by a job.
+4. **Public label pages later**: `label` IDs stay stable so `/label/<id>` is possible;
+   not built now.

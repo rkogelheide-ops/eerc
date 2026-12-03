@@ -53,6 +53,17 @@ def test_start_page_is_german_and_has_one_search_form_id(web, catalogue_db):
     assert html.count('id="q"') <= 1
 
 
+def test_start_page_counts_discs(web, catalogue_db):
+    sources_queries.clear_cache()
+    add_statement(catalogue_db, external_id="two", matrix_raw="Be 1", recording_key="lindstrom|BE|1|")
+    add_statement(catalogue_db, external_id="two", matrix_raw="Be 2", recording_key="lindstrom|BE|2|")
+    add_statement(catalogue_db, source="bnf", external_id="loose", recording_key=None, matrix_raw="")
+    assert catalogue_counts(catalogue_db)["discs"] == 2
+    assert "2 discs" in web.get("/en/").get_data(as_text=True)
+    sources_queries.clear_cache()
+    assert "2 Platten" in web.get("/de/").get_data(as_text=True)
+
+
 def test_start_page_without_data_still_renders(web, catalogue_db):
     assert web.get("/en/").status_code == 200
 
@@ -96,7 +107,8 @@ def test_counts_exclude_withdrawn_and_closed(catalogue_db):
     catalogue_db.execute("update source_record set withdrawn_at = now() where external_id = 'w1'")
     add_statement(catalogue_db, source=closed_source(catalogue_db), external_id="c1", recording_key="lindstrom|BE|3|")
     catalogue_db.commit()
-    assert catalogue_counts(catalogue_db) == {"recordings": 1, "statements": 1, "copies": 1, "digitised": 1, "listenable": 1}
+    assert catalogue_counts(catalogue_db) == {"recordings": 1, "discs": 1, "statements": 1, "copies": 1,
+                                              "digitised": 1, "listenable": 1}
     dnb = next(i for i in list_sources(catalogue_db) if i.code == "dnb")
     assert (dnb.n_statements, dnb.n_digitised) == (1, 1)
 

@@ -18,11 +18,36 @@ def test_search_person_recording_journey(page, catalogue_url):
     rows = page.locator("table.row-list tbody tr")
     assert rows.count() >= 1
 
-    page.locator("table.row-list a.mx-link").first.click()
+    page.locator("table.row-list a.main").first.click()
+    expect(page).to_have_url(re.compile(r"/en/disc/\d+$"))
+
+    page.locator("a.mx-link").first.click()
     expect(page).to_have_url(re.compile(r"/en/recording/\d+$"))
     expect(page.locator(".card__head .mx").first).not_to_contain_text("Mx.")
     expect(page.locator("table.src-table")).to_be_visible()
     assert page.locator("table.src-table tbody tr").count() >= 1
+
+    page.locator("#h-issued + ul li > a:not(.mx-link)").first.click()
+    expect(page).to_have_url(re.compile(r"/en/disc/\d+$"))
+    expect(page.locator("#h-sides")).to_be_visible()
+
+
+def test_search_disc_recording_journey(page, catalogue_url, catalogue_db):
+    title = catalogue_db.execute(
+        "select coalesce(r.title, m.title) title from source_record r join source s on s.id = r.source_id"
+        " join mention m on m.source_record_id = r.id"
+        " where s.code = 'dnb' and r.external_id = '380749696' order by m.id limit 1").fetchone()["title"]
+    page.goto(f"{catalogue_url}/en/")
+    page.fill("input[name=q]", title)
+    page.keyboard.press("Enter")
+    expect(page.locator("#h-discs")).to_be_visible()
+    page.locator("table.row-list a.main").first.click()
+    expect(page).to_have_url(re.compile(r"/en/disc/\d+$"))
+    disc_path = urlparse(page.url).path
+
+    page.locator("#h-sides + ul a.mx-link").first.click()
+    expect(page).to_have_url(re.compile(r"/en/recording/\d+$"))
+    expect(page.locator(f'#h-issued + ul a[href="{disc_path}"]')).to_be_visible()
 
 
 def test_copy_button_copies_citation_and_announces(page, context, catalogue_url, catalogue_data):
@@ -78,6 +103,13 @@ def test_skip_link_is_first_tab_stop_and_moves_focus_to_main(page, catalogue_url
     expect(page.locator("a.skip-link")).to_be_focused()
     page.keyboard.press("Enter")
     assert page.evaluate("document.activeElement.id") == "main"
+
+
+def test_language_switch_keeps_the_disc(page, catalogue_url, catalogue_db):
+    disc = catalogue_db.execute("select disc_id from source_record where external_id = '380749696'").fetchone()["disc_id"]
+    page.goto(f"{catalogue_url}/en/disc/{disc}")
+    page.locator(".lang-switch a[lang=de]").click()
+    expect(page).to_have_url(f"{catalogue_url}/de/disc/{disc}")
 
 
 def test_language_switch_keeps_the_recording(page, catalogue_url, catalogue_data):

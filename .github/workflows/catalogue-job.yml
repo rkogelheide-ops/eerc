@@ -15,6 +15,8 @@
 #   renormalize                     recompute matrix keys and links
 #   rederive-credits <sources>      parse the credits of the stored records again
 #                                   (rederive_sources: dnb, discogs or "dnb discogs")
+#   backfill-discs                  give records from before migration 009 their
+#                                   disc and title (resumable)
 # A stopped database server is started first and left running; the nightly
 # "Stop staging" stops it again.
 #
@@ -40,7 +42,7 @@ on:
       command:
         description: Command
         type: choice
-        options: [migrate, import, persons, fetch-authorities, wikidata, person-names, renormalize, rederive-credits]
+        options: [migrate, import, persons, fetch-authorities, wikidata, person-names, renormalize, rederive-credits, backfill-discs]
         default: import
       source:
         description: Source (import only)

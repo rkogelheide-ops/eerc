@@ -1,6 +1,7 @@
 # EERC: disc level (v1)
 
-Status: approved by the owner on 2026-12-02. Branch: `feature/eerc-discs` (from `main` at 99bc629).
+Status: approved by the owner on 2026-12-02; implemented on `feature/eerc-discs` (2026-12-03),
+backfill moved into the job `backfill-discs`. Rehearsed on the local full import on 2026-12-03 (see "Risks and checks").
 
 ## Why
 
@@ -119,10 +120,12 @@ create table disc (
   created_at  timestamptz not null default now()
 );
 
-alter table source_record add column disc_id bigint references disc(id);
--- backfill: one disc per existing source_record, then
-alter table source_record alter column disc_id set not null;
+alter table source_record add column disc_id bigint references disc(id),
+                          add column title text;
 create index source_record_disc on source_record (disc_id);
+-- trigger: a new source_record without disc_id gets a new disc (before insert)
+-- no backfill here: the job `backfill-discs` fills existing rows (see below);
+-- `disc_id set not null` follows in a later migration once every environment ran it
 
 -- Merged discs keep resolving: old id -> surviving id (HTTP 301). Unused in v1.
 create table disc_redirect (
@@ -143,15 +146,21 @@ create table disc_redirect (
   gives it). Importers get an optional `record_title(payload) -> str | None` in
   their contract (Discogs: `payload["title"]`; the others: the title they already
   put on every mention); `run_import` stores it on insert and on payload change.
-  Backfill in the migration: Discogs from `payload->>'title'`, the other sources
-  from the title of the record's first mention. The disc head, search rows and
+  Backfill by the `backfill-discs` job: Discogs from `payload->>'title'`, the other
+  sources from the title of the record's first mention. The disc head, search rows and
   person rows show the anchor record's `title`; side lines on the disc page show
   the side's own mention or recording title.
 - Disc IDs come from their own sequence; they are not source record IDs (that would
   invite exactly the coupling approach B has).
-- Backfill: the migration creates one disc per source record (~1M rows) in set-based
-  SQL, not row by row. Builder checks the runtime on the local full import before
-  staging.
+- Backfill (changed 2026-12-03 to follow the AGENTS.md rule "migrations change the
+  schema only"): a separate job `python -m catalogue.jobs backfill-discs` creates one
+  disc per source record without one and sets its title, in batches by record id
+  (set-based SQL per batch, one commit per batch), resumable (only rows with
+  `disc_id is null`), with `catalogue.progress.Progress`. Runtime is measured on a
+  sample of about 10,000 records and extrapolated before any full run. Until it has
+  run, records without a disc are left out of disc lists and their entry URL answers
+  404; the rollout runs it right after the migration. A later migration sets
+  `disc_id not null` once every environment has run the job.
 
 ### Import
 
@@ -259,13 +268,14 @@ Order agreed on 2026-12-02, because the goal is to identify identical discs acro
 catalogues and v1 only provides the structure for it:
 
 1. Disc level v1 (this design).
-2. Disc merging by shared matrices: records whose mentions link to the same
-   recordings with the same coupling are very likely the same disc (strongest
-   signal, already in the data). Own short design.
-3. Disc merging by normalised label + catalogue number, for records without a
-   matrix (most BnF cases), supported by title, performers and date; exact match plus
-   shared matrices → confirmed, catalogue number only → candidate. The owner starts
-   the concept for label and catalogue-number normalisation in parallel.
+2. ~~Disc merging by shared matrices~~ — dropped as its own step on 2026-12-03. The
+   owner decided that the levels stay apart: the same matrices (even the same
+   coupling) on a different label are the same recordings on a different disc. Shared
+   matrices are evidence inside step 3, never a merge rule on their own.
+3. Disc merging by normalised label + catalogue number
+   (`2026-12-02-label-catalog-normalization-design.md`): the same label and catalogue
+   key is required; shared matrices, title, performers and date support it. Equal key
+   plus support and nothing against → confirmed, otherwise candidate.
 4. Work level. The work-level plan on `feature/eerc-works`
 (written against recordings) must be revised afterwards: its migration number, and
 its search, person-page and recording-page tasks, which then build on disc rows.
@@ -283,6 +293,43 @@ its search, person-page and recording-page tasks, which then build on disc rows.
   catalogues each side as its own record, v1 shows half-discs until iteration 2
   merges them. Builder checks per source on a small sample (e.g. records sharing
   label + catalogue number within one source) before starting, and reports.
+  **Checked on the local full import (2026-12-03)**, all public records with a
+  catalogue number, label and number compared as letters and digits only:
+
+  | Source | Records with cat. no. | Share label + number with another record of the same source |
+  |---|---|---|
+  | DNB | 323,392 | 271,201 (83.9 %), mostly in pairs (125,697 groups of 2) |
+  | Discogs | 481,014 | 128,584 (26.7 %) |
+  | BnF | 86,857 | 15,192 (17.5 %) |
+  | SLUB | 6,983 | 1,105 (15.8 %) |
+
+  What the pairs are, with real rows:
+  - **DNB catalogues each side as its own record.** Odeon O-11756 "Odeon-Parade":
+    record 382109791 is part I (Be 10109), record 382109805 part II (Be 10110).
+    146,458 of 183,848 DNB pairs link to disjoint recordings. v1 shows these as
+    half-discs.
+  - **BnF: the same disc catalogued twice** (two copies). Euro-cord C 14 "Rapsodie
+    slave", matrices PART 6170/6171, in ark:/12148/cb37876439r and cb45660707s.
+  - **Discogs: versions of one disc as separate releases.** Vogue V. 3137 "Flamingo /
+    Sleep", matrices King 9007/9018, as releases 372679 (1952), 20305162 (1954) and
+    31919992 (no year).
+
+  All three are cases for merging by label + catalogue number within one source
+  (step 3 of the order). **Owner's decision (2026-12-03): roll out v1 as it is**, with
+  half-discs for DNB; step 3 merges them, and `disc_redirect` keeps every disc URL
+  working.
+- **Migration and backfill runtime (local full import, 909,772 records):** migration
+  009 took 42 s (mostly the index). The first backfill version took 3 min per 10,000
+  records (planner read all records without a disc per batch); batching by id range
+  brought it to 7 s per 10,000.
+  Full backfill of 899,772 records plus the figures refresh: about 10 min.
+  Figures afterwards: 905,403 public discs, 684,824 recordings.
+- **Perfcheck after the backfill (local, 2026-12-03):** `get_disc` 8 ms; searches 32-277 ms
+  (Caruso and Tauber near the 300 ms budget, one run 419 ms); `get_person` Caruso 94-239 ms
+  against a 100 ms budget. `main` on the same database measured 82-195 ms for the same
+  case in alternating runs, so the person page misses on this machine anyway; the disc
+  version is about 20-40 ms slower on page 1 (more rows: discs instead of recordings).
+  Watch it on staging.
 - **Discogs releases that are album sets** become one "disc" with many sides in v1.
   Acceptable for v1; named on the disc page only if cheap.
 - **Search performance** with the extra join to `source_record.disc_id`; perfcheck

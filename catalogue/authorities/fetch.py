@@ -7,7 +7,8 @@ Steps, in this order (each can be run on its own with `steps`):
   labels                   Wikidata labels for items whose GND IDs have no name
 
 An ID is asked when it is missing from the store or its entry is older than max_age_days
-(at most refresh_cap old entries per step). The store is saved after every batch and
+(at most refresh_cap old entries per step). A GND ID that lobid kept answering with errors
+is marked in gnd-failures and asked again only after failure_retry_days. The store is saved after every batch and
 checkpoint() (the upload) runs every checkpoint_every seconds and at the end, so a run that
 is killed loses little and a new run continues where it stopped. The database is only read,
 before the first request, and never written.
@@ -15,7 +16,7 @@ before the first request, and never written.
 
 import logging
 import time
-from datetime import date
+from datetime import date, timedelta
 from typing import Callable, Sequence
 
 from catalogue.authorities import clients
@@ -57,7 +58,7 @@ def fetch_authorities(conn, store: AuthorityStore, *, today: date, steps: Sequen
                       max_age_days: int = 180, refresh_cap: int = 20000, limit: int | None = None,
                       sparql=None, search=None, record=None, pause: float | None = None,
                       checkpoint: Callable[[], None] | None = None, checkpoint_every: float = 600.0,
-                      clock=time.monotonic) -> dict[str, dict[str, int]]:
+                      clock=time.monotonic, failure_retry_days: int = 7) -> dict[str, dict[str, int]]:
     """Fetch what the store lacks; returns per step the IDs asked, stored and failed."""
     unknown = set(steps) - set(STEPS)
     if unknown:
@@ -87,7 +88,7 @@ def fetch_authorities(conn, store: AuthorityStore, *, today: date, steps: Sequen
         if step in ID_STEPS:
             stats[step] = _fetch_items(run, step, ids[step], sparql, sparql_pause)
         elif step == "names":
-            stats[step] = _fetch_names(run, pairs, dnb_names, search, record, lobid_pause)
+            stats[step] = _fetch_names(run, pairs, dnb_names, search, record, lobid_pause, failure_retry_days)
         else:
             stats[step] = _fetch_labels(run, pairs, dnb_names, sparql, sparql_pause)
         log.info("%s: %s", step, stats[step])
@@ -113,11 +114,15 @@ def _fetch_items(run: _Run, id_type: str, ids: list[str], sparql, pause: float) 
     return {"asked": len(due), "stored": len(due), "failed": 0}
 
 
-def _fetch_names(run: _Run, pairs, dnb_names: dict, search, record, pause: float) -> dict[str, int]:
+def _fetch_names(run: _Run, pairs, dnb_names: dict, search, record, pause: float,
+                 failure_retry_days: int) -> dict[str, int]:
     gnds = {gnd for gnd, _ in pairs if gnd}
     for item in _stored_items(run.store):
         gnds.update(item.get("gnd", ()))
-    due = run.due("gnd-names", sorted(gnds - dnb_names.keys()))
+    # IDs that failed less than failure_retry_days ago wait: lobid fails on some records every time.
+    retry_from = (run.today - timedelta(days=failure_retry_days)).isoformat()
+    waiting = {g for g, e in run.store.entries("gnd-failures").items() if e["at"] > retry_from}
+    due = run.due("gnd-names", sorted(gnds - dnb_names.keys() - waiting))
     progress = Progress("gnd-names: GND IDs asked", len(due))
     stored = failed = 0
     single = []
@@ -131,6 +136,7 @@ def _fetch_names(run: _Run, pairs, dnb_names: dict, search, record, pause: float
         for gnd in batch:
             if gnd in found:
                 run.store.put("gnd-names", gnd, found[gnd], run.today)
+                run.store.remove("gnd-failures", gnd)
                 stored += 1
             else:
                 single.append(gnd)
@@ -145,9 +151,11 @@ def _fetch_names(run: _Run, pairs, dnb_names: dict, search, record, pause: float
         except clients.NETWORK_ERRORS as e:
             # Not stored, so the next fetch asks again; one bad ID must not stop a long run.
             log.warning("gnd %s: skipped, %s", gnd, e)
+            run.store.put("gnd-failures", gnd, str(e), run.today)
             failed += 1
         else:
             run.store.put("gnd-names", gnd, clients.gnd_preferred_name(rec) if rec else None, run.today)
+            run.store.remove("gnd-failures", gnd)
             stored += 1
         if (stored + failed) % 50 == 0:
             run.batch_done()

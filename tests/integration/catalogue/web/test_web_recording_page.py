@@ -2,7 +2,7 @@
 
 import re
 
-from tests.catalogue_web_data import add_person, add_statement, load_fixtures, person_id, recording_of_dnb
+from tests.catalogue_web_data import add_person, add_statement, disc_of, load_fixtures, person_id, recording_of_dnb
 
 
 def test_recording_page_shows_sources_and_copy(web, catalogue_db):
@@ -105,8 +105,8 @@ def test_credit_names_link_to_person_pages(web, catalogue_db):
     assert f'href="/en/person/{pid}"' in html
     rid, mid = add_statement(catalogue_db, external_id="lnk", title="Lnk",
                              credits=(("Komp", "Komponist", pid),))
-    entry = web.get("/en/entry/dnb/lnk").get_data(as_text=True)
-    assert f'href="/en/person/{pid}"' in entry
+    disc = web.get(f"/en/disc/{disc_of(catalogue_db, 'dnb', 'lnk')}").get_data(as_text=True)
+    assert f'href="/en/person/{pid}"' in disc
 
 
 def test_citation_uses_neutral_url(web, catalogue_db):
@@ -140,15 +140,28 @@ def test_performers_deduplicated_with_authority_links(web, catalogue_db):
     assert "https://www.wikidata.org/wiki/Q77213" in html
 
 
-def test_couplings_and_see_also(web, catalogue_db):
-    a, _ = add_statement(catalogue_db, external_id="x", matrix_raw="Be 1", recording_key="lindstrom|BE|1|")
-    b, _ = add_statement(catalogue_db, external_id="x", matrix_raw="Be 2", recording_key="lindstrom|BE|2|")
+def test_issued_on_lists_discs(web, catalogue_db):
+    a, _ = add_statement(catalogue_db, external_id="x", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
+                         catalog_no="O-1234")
+    b, _ = add_statement(catalogue_db, external_id="x", matrix_raw="Be 2", recording_key="lindstrom|BE|2|",
+                         catalog_no="O-1234")
     c, _ = add_statement(catalogue_db, external_id="s", matrix_raw="Be 3", recording_key="lindstrom|BE|3|")
     catalogue_db.execute("insert into recording_split (from_id, to_id) values (%s, %s)", (a, c))
     catalogue_db.commit()
     html = web.get(f"/en/recording/{a}").get_data(as_text=True)
-    assert f"/en/recording/{b}" in html and f"/en/recording/{c}" in html
-    assert 'lang="zxx">Be 2' in html
+    issued = html.split('id="h-issued"', 1)[1].split("</section>", 1)[0]
+    assert "Issued on" in html and "Other side" not in html
+    assert f'href="/en/disc/{disc_of(catalogue_db, "dnb", "x")}"' in issued and "O-1234" in issued
+    assert f'href="/en/recording/{b}"' in issued and 'lang="zxx">Be 2' in issued
+    assert f"/en/recording/{c}" in html      # see also
+    assert "Erschienen auf" in web.get(f"/de/recording/{a}").get_data(as_text=True)
+
+
+def test_sources_link_to_disc(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, external_id="src")
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    sources = html.split('id="h-sources"', 1)[1].split("</section>", 1)[0]
+    assert f'href="/en/disc/{disc_of(catalogue_db, "dnb", "src")}"' in sources and "/entry/" not in html
 
 
 def test_matrix_key_and_json_ld_url(web, catalogue_db):
@@ -238,8 +251,8 @@ def test_inverted_person_names_shown_in_direct_order(web, catalogue_db):
     assert '"name": "Fausto Cleva"' in html
     # The citation keeps the composer's surname only.
     assert "Aida (Verdi)" in html and "Fausto Cleva, Aida" in html
-    entry = web.get("/en/entry/dnb/c").get_data(as_text=True)
-    assert ">Fausto Cleva</a>" in entry and "Cleva, Fausto" not in entry
+    disc = web.get(f"/en/disc/{disc_of(catalogue_db, 'dnb', 'c')}").get_data(as_text=True)
+    assert ">Fausto Cleva</a>" in disc and "Cleva, Fausto" not in disc
 
 
 def test_names_not_from_gnd_keep_their_comma(web, catalogue_db):

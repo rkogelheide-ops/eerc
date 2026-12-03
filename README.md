@@ -116,7 +116,7 @@ $env:CATALOGUE_DATABASE_URL = "postgresql://eerc:dev-password@localhost:5432/cat
 - Each import reads one source from the data folder, matches matrix numbers and links the recordings. `--complete` means the harvest of that source has finished, so records missing from it are withdrawn; leave it out for a partial run.
 - After each import, the same command creates persons from new authority IDs, links the credits to them (re-imported records lose their links, so this is part of every import) and stores the figures shown on the start and sources pages (table `public_figures`). `python -m catalogue.persons` and `python -m catalogue.figures` run these steps on their own.
 - Only one pipeline command (import, `renormalize`, `rederive_credits`, `wikidata`, `person_names`, `persons`) can run at a time; a second one stops at once with "another pipeline run is in progress".
-- External reference data (Wikidata items for the persons' GND, BnF, ISNI and Discogs IDs, GND names from lobid.org, Wikidata labels) lives in the **authority store**: six JSON map files, one entry per ID with the date it was fetched, in the `wikidata-cache` container under `authorities/` (design: `docs/superpowers/specs/2026-12-03-authority-store-design.md`). Only the job `fetch-authorities` asks lobid and Wikidata, and only for IDs the store lacks or that are older than 180 days; it uploads its answers every 10 minutes and at the end, so a stopped run continues where it stopped. Locally, `python -m catalogue.authorities pull` downloads the store to `.cache/authorities` (signed in with `az login`, `HARVEST_ACCOUNT_URL` set); a local `fetch` needs the owner's OK (AGENTS.md).
+- External reference data (Wikidata items for the persons' GND, BnF, ISNI and Discogs IDs, GND names from lobid.org, Wikidata labels) lives in the **authority store**: six JSON map files, one entry per ID with the date it was fetched, in the `wikidata-cache` container under `authorities/` (design: `docs/superpowers/specs/2026-12-03-authority-store-design.md`). Only the job `fetch-authorities` asks lobid and Wikidata, and only for IDs the store lacks or that are older than 180 days (GND IDs lobid keeps failing on wait 7 days, `gnd-failures`); it uploads its answers every 10 minutes and at the end, so a stopped run continues where it stopped. Locally, `python -m catalogue.authorities pull` downloads the store to `.cache/authorities` (signed in with `az login`, `HARVEST_ACCOUNT_URL` set); a local `fetch` needs the owner's OK (AGENTS.md).
 - `catalogue.wikidata [store_dir]` adds authority IDs and life dates to the persons from the store; IDs not in the store yet are reported, not asked.
 - `python -m catalogue.person_names [store_dir]` (job `person-names`, run after `wikidata`) sets `person.name` for persons with a GND or Wikidata ID, in this order: the GND name from our own DNB records, the GND name from the store, else the Wikidata label from the store; persons without such an ID keep their name. It asks no service. It also records where each name came from (`person.name_source`: `gnd` or `wikidata`; the website shows only GND names in direct order) and then re-evaluates all name links (`link_by_name`), which compare credits with `person.name` and depend on the IDs `wikidata` adds.
 - After a change to the matrix normalisation, `python -m catalogue.renormalize` recomputes the matrix keys and links (and the stored figures).
@@ -154,12 +154,13 @@ Paths are in English with a language prefix (`de` or `en`); both languages are i
 | `/` | Redirect to the language of the browser (cookie first) |
 | `/<lang>/` | Start page with search and source totals |
 | `/<lang>/search?q=...` | Search (optional `label`, `from`, `to`, `listen`, `confirmed`, `page`) |
-| `/<lang>/recording/<id>` | Recording: matrix, performers, sources, citation |
-| `/<lang>/person/<id>` | Person with their recordings |
-| `/<lang>/entry/<source>/<id>` | One source statement not linked to a recording |
+| `/<lang>/recording/<id>` | Recording: matrix, performers, the discs it was issued on, sources, citation |
+| `/<lang>/disc/<id>` | Disc (a published issue: label, catalogue number, sides): sides linking to recordings, performers, copies, sources, citation |
+| `/<lang>/person/<id>` | Person with the discs they are credited on |
+| `/<lang>/entry/<source>/<id>` | Old URL of one source record: 301 to its disc |
 | `/<lang>/sources` | Sources and licences |
 | `/<lang>/imprint`, `/privacy`, `/accessibility` | Legal pages |
-| `/recording/<id>`, `/person/<id>`, `/entry/<source>/<id>` | Language-neutral forms for citations; redirect to the language of the browser |
+| `/recording/<id>`, `/disc/<id>`, `/person/<id>`, `/entry/<source>/<id>` | Language-neutral forms for citations; redirect to the language of the browser |
 | `/matrix/<label>/<matrix>` | Shortcut, e.g. `/matrix/gt/2181h`: the recording, otherwise a search |
 | `/language/<lang>?next=...` | Sets the language cookie and returns to `next` |
 

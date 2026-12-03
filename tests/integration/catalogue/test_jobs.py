@@ -161,3 +161,16 @@ def test_fetch_job_passes_kinds_and_limit(catalogue_db, fake_harvest, monkeypatc
     assert [(c[1], c[2]) for c in calls] == [(["gnd", "names"], 10),
                                              (["gnd", "bnf", "isni", "discogs", "names", "labels"], None)]
     assert calls[0][0] is fake_harvest.cache
+
+
+def test_backfill_discs_job_runs(catalogue_db, fake_harvest):
+    assert jobs.main(["import", "dnb", "2026-11-30", "--complete"]) == 0
+    # State right after migration 009 on old data: no discs, snapshot column at its default 0.
+    catalogue_db.execute("update source_record set disc_id = null")
+    catalogue_db.execute("update public_figures set discs = 0")
+    catalogue_db.commit()
+    assert jobs.main(["backfill-discs"]) == 0
+    assert catalogue_db.execute("select count(*) n from source_record where disc_id is null").fetchone()["n"] == 0
+    from catalogue.figures import stored_figures
+    catalogue_db.rollback()   # see the job's commits
+    assert stored_figures(catalogue_db)[None]["discs"] > 0   # start page counts discs right away

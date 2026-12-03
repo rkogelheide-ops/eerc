@@ -55,3 +55,7 @@ def test_record_without_matrix_gives_one_empty_mention():
               "df": [["200", "1", " ", [["a", "T"]]]]}
     [m] = bnf.derive(record)
     assert (m.matrix_raw, m.label, m.catalog_no, m.copies) == ("", None, None, [])
+
+
+def test_record_title_is_the_mention_title():
+    assert bnf.record_title(fixture(ARK1)) == "Chanson inventée / Valse imaginaire"

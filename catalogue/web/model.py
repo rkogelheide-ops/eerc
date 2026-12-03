@@ -55,6 +55,8 @@ class Statement:
     matrix_uncertain: bool       # key from a label without a researched numbering rule
     credits: tuple[Credit, ...]
     copies: tuple[CopyInfo, ...]
+    disc_id: int | None = None           # disc of the statement's record (None before the backfill)
+    record_title: str | None = None      # the record's own title (Discogs: release title)
 
 
 @dataclass(frozen=True)
@@ -66,12 +68,23 @@ class RecordingRef:
 
 
 @dataclass(frozen=True)
+class DiscRef:
+    """A disc carrying a recording, as named by the statement on that disc."""
+
+    id: int
+    label: str | None
+    catalog_no: str | None
+    source_name: str
+    other_sides: tuple[RecordingRef, ...]   # other recordings on the disc's public records
+
+
+@dataclass(frozen=True)
 class RecordingPage:
     id: int
     matrix_key: str
     statements: tuple[Statement, ...]    # public statements, anchor first
     see_also: tuple[int, ...]            # recordings split off from this one
-    couplings: tuple[RecordingRef, ...]  # other sides of the same source records
+    discs: tuple[DiscRef, ...] = ()      # discs of the public statements, anchor order
 
     @property
     def anchor(self) -> Statement | None:
@@ -118,16 +131,59 @@ class RecordingPage:
 
 
 @dataclass(frozen=True)
-class EntryPage:
-    """One source record; statements are empty for a withdrawn record."""
+class DiscPage:
+    """A disc: the public statements of its records (one record per disc in v1).
 
-    source_code: str
-    source_name: str
-    source_kind: str
-    external_id: str
-    catalog_url: str | None
-    withdrawn: bool
-    statements: tuple[Statement, ...]
+    withdrawn: the disc has records of publishable sources, but none is public any more;
+    statements are empty then.
+    """
+
+    id: int
+    statements: tuple[Statement, ...]    # public statements, anchor first
+    withdrawn: bool = False
+
+    @property
+    def anchor(self) -> Statement | None:
+        return self.statements[0] if self.statements else None
+
+    @property
+    def title(self) -> str | None:
+        anchor = self.anchor
+        return (anchor.record_title or anchor.title) if anchor else None
+
+    @property
+    def year_from(self) -> int | None:
+        years = [s.year_from for s in self.statements if s.year_from is not None]
+        return min(years) if years else None
+
+    @property
+    def sides(self) -> tuple[Statement, ...]:
+        """One line per mention, in anchor order."""
+        return self.statements
+
+    @property
+    def copies(self) -> tuple[CopyInfo, ...]:
+        """Copies over all statements; DNB, BnF and SLUB repeat a record's copies on every
+        mention, so equal (institution, shelfmark, listen_url) are listed once."""
+        seen, result = set(), []
+        for s in self.statements:
+            for c in s.copies:
+                key = (c.institution, c.shelfmark, c.listen_url)
+                if key not in seen:
+                    seen.add(key)
+                    result.append(c)
+        return tuple(result)
+
+    @property
+    def records(self) -> tuple[Statement, ...]:
+        """The first statement of each source record."""
+        seen, result = set(), []
+        for s in self.statements:
+            key = (s.source_code, s.external_id)
+            if key not in seen:
+                seen.add(key)
+                result.append(s)
+        return tuple(result)
 
 
 @dataclass(frozen=True)
@@ -153,28 +209,25 @@ class Page:
 
 
 @dataclass(frozen=True)
-class ListRow:
-    """One row of a recording list: a linked recording or an unlinked statement.
+class DiscRow:
+    """One row of a disc list (search, person page); values of the disc's anchor statement.
 
-    Linked rows (recording_id set) carry the values of their anchor statement;
-    unlinked rows (recording_id None) link to their source entry page. matrix_uncertain
-    belongs to the row's (anchor) statement. In search results categories are empty.
+    title: the anchor record's title (Discogs: release title), else the mention title.
+    matrices: (matrix_raw, uncertain) of the disc's public sides, non-empty readings only.
+    categories: role categories of the list's subject on this disc (person page), else empty.
     """
 
-    recording_id: int | None
-    source_code: str
-    external_id: str
+    disc_id: int
     year_from: int | None
     date_text: str | None
     title: str | None
     performers: tuple[str, ...]
-    matrix_raw: str
+    matrices: tuple[tuple[str, bool], ...]
     catalog_no: str | None
     label: str | None
     listen_url: str | None
     access_note: str | None
-    matrix_uncertain: bool       # the row statement's key has no researched label rule
-    categories: tuple[str, ...]  # role categories of the list's subject in this row
+    categories: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -187,7 +240,7 @@ class PersonPage:
     ids: dict[str, str | list[str]]  # authority IDs by person column, e.g. {'gnd': '118620967'}
     credited_as: tuple[str, ...]     # distinct names as credited, most frequent first
     categories: tuple[str, ...]      # role categories over all public statements
-    counts: dict[str, int]           # recordings (linked), entries (unlinked)
+    counts: dict[str, int]           # {'discs': n}
     rows: Page
 
 
@@ -211,18 +264,17 @@ class PersonHit:
 
 @dataclass(frozen=True)
 class SearchResults:
-    """Results of one search; recordings and entries are Pages of ListRow.
+    """Results of one search; discs is a Page of DiscRow.
 
-    redirect_to is set when exactly one recording (and no unlinked statement) matched
-    exactly and no filter is set. truncated: a fuzzy kind of match hit its limit, so
-    counts cover only the first matches of each kind.
+    redirect: ("disc", id) or ("recording", id) for a direct jump (see queries.search.search),
+    else None. truncated: a fuzzy kind of match hit its limit, so counts cover only the
+    first matches of each kind.
     """
 
     query: ParsedQuery
-    redirect_to: int | None
+    redirect: tuple[str, int] | None
     persons: tuple[PersonHit, ...]
-    recordings: Page
-    entries: Page
+    discs: Page
     truncated: bool = False
 
 

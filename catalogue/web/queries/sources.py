@@ -59,11 +59,12 @@ def _list_sources(conn) -> list[SourceInfo]:
 
 
 def catalogue_counts(conn) -> dict[str, int]:
-    """Totals over public statements: recordings with at least one, statements, copies, digitised and listenable copies."""
+    """Totals over public statements: recordings and discs with at least one, statements, copies,
+    digitised and listenable copies."""
     return _cached("counts", lambda: _catalogue_counts(conn))
 
 
 def _catalogue_counts(conn) -> dict[str, int]:
     total = _figures(conn)[None]
-    return {"recordings": total["recordings"], "statements": total["statements"],
+    return {"recordings": total["recordings"], "discs": total["discs"], "statements": total["statements"],
             "copies": total["copies"], "digitised": total["digitised"], "listenable": total["listenable"]}

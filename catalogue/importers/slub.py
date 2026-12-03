@@ -50,6 +50,11 @@ def _person(entry: dict) -> PersonCredit:
     return PersonCredit(name, role, hints)
 
 
+def record_title(payload: dict) -> str | None:
+    """The object's title; every mention carries it too."""
+    return payload["label"][0] if payload["label"] else None
+
+
 def derive(payload: dict) -> list[MentionData]:
     view = payload["view"]
     url = ITEM_URL + payload["id"]
@@ -65,7 +70,7 @@ def derive(payload: dict) -> list[MentionData]:
         MentionData(
             matrix_raw=raw, label=labels[0] if labels else None,
             catalog_no=catalog[0] if catalog else None,
-            title=payload["label"][0] if payload["label"] else None,
+            title=record_title(payload),
             date_text=date_text, year_from=year_from, year_to=year_to, catalog_url=url,
             persons=list(persons), copies=[copy],
         )

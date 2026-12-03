@@ -158,3 +158,42 @@ def test_run_stats_recordings(catalogue_db):
     expected = {r["recording_id"] for r in catalogue_db.execute(
         "select recording_id from mention where recording_id is not null")}
     assert stats.recordings and stats.recordings == expected
+
+
+def record_row(conn, external_id):
+    return conn.execute("select * from source_record where external_id = %s", (external_id,)).fetchone()
+
+
+def test_new_record_gets_disc_and_title(catalogue_db):
+    records = list(discogs.read(FIXTURES))
+    run_import(catalogue_db, discogs, records, complete=True)
+    rec = next(r for r in records if r.external_id == "372679")
+    row = record_row(catalogue_db, "372679")
+    assert row["disc_id"] is not None
+    assert row["title"] == rec.payload["title"]
+
+
+def test_changed_payload_keeps_disc(catalogue_db):
+    records = list(discogs.read(FIXTURES))
+    run_import(catalogue_db, discogs, records, complete=True)
+    before = record_row(catalogue_db, "372679")
+    old_mentions = {m["id"] for m in mentions_of(catalogue_db, "372679")}
+    changed = []
+    for r in records:
+        payload = copy.deepcopy(r.payload)
+        if r.external_id == "372679":
+            payload["title"] = "Flamingo / Sleep (new title)"
+        changed.append(SourceRecord(r.external_id, payload))
+    stats = run_import(catalogue_db, discogs, changed, complete=True)
+    assert stats.n_changed == 1
+    after = record_row(catalogue_db, "372679")
+    assert after["disc_id"] == before["disc_id"]
+    assert after["title"] == "Flamingo / Sleep (new title)"
+    assert not old_mentions & {m["id"] for m in mentions_of(catalogue_db, "372679")}
+
+
+def test_importer_without_record_title_leaves_title_empty(catalogue_db):
+    run_import(catalogue_db, Synthetic, [SourceRecord("synthetic-t", {"mentions": [mention("")]})],
+               complete=False)
+    row = record_row(catalogue_db, "synthetic-t")
+    assert row["disc_id"] is not None and row["title"] is None

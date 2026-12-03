@@ -12,7 +12,9 @@ from pathlib import Path
 from typing import Iterable
 
 KINDS = ("wikidata-by-gnd", "wikidata-by-bnf", "wikidata-by-isni", "wikidata-by-discogs",
-         "gnd-names", "wikidata-labels")
+         "gnd-names", "wikidata-labels", "gnd-failures")
+# gnd-failures: GND IDs lobid kept answering with errors (value: the error), so the fetch
+# skips them until they are older than the retry interval instead of retrying every run.
 
 
 class StoreError(Exception):
@@ -59,6 +61,10 @@ class AuthorityStore:
     def put(self, kind: str, ident: str, value, at: date) -> None:
         self._maps[kind][ident] = {"v": value, "at": at.isoformat()}
         self._changed.add(kind)
+
+    def remove(self, kind: str, ident: str) -> None:
+        if self._maps[kind].pop(ident, None) is not None:
+            self._changed.add(kind)
 
     def entries(self, kind: str) -> dict[str, dict]:
         return self._maps[kind]
