@@ -11,6 +11,14 @@ How the staging environment behaves, and what to do when something gets in the w
 - `person-names` always comes after `wikidata`: it sets the GND or Wikidata names and then re-evaluates the name links, whose decisions depend on the authority IDs `wikidata` adds (a surname-only author links only to a person with a GND or Wikidata ID). After a `persons` run on its own, run `person-names` again for the same reason.
 - The website turns a person's name into direct order ("Cleva, Fausto" -> "Fausto Cleva") only when `person.name_source` says it is a GND name. `person-names` sets that column; until it has run after migration 008, every name shows as stored.
 
+## Label and catalogue-number keys (migration 010)
+
+Migration 010 adds the label registry tables (`label`, `label_alias`), `record_issue` and `source_record.issues_version`; it changes no rows.
+
+1. `migrate`: runs by itself with the deploy of `main`. New and changed records get their issue rows from every import from then on.
+2. `catalog-keys`, right after the deploy: mirrors `catalogue/data/labels.csv` into the label tables, then writes the issue rows of every record without current ones, in batches of 5,000 with one commit each and a progress line. Resumable: start it again if it stops.
+3. Run `catalog-keys` again after **every change of `catalogue/data/labels.csv`** (and of the catalogue rules): the version stored per record contains the file's digest, so every record becomes stale and is written again.
+
 ## One-time rollout: disc level (migration 009)
 
 For an existing full import. Migration 009 only adds tables, columns, an index and the trigger that gives every new record its own disc; it changes no rows.
@@ -102,7 +110,7 @@ All Azure workflows (Start/Stop staging, Run catalogue job, `deploy-staging` in 
 
 So: start an Azure workflow only when no other one is waiting, and do not merge into `main` right after dispatching a job while something else still runs. Check with `gh run list -L 5` that nothing is "queued" or "pending".
 
-Inside the database the pipeline lock lets only one writer run (imports, `migrate`, `persons`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`, `backfill-discs`); a second job started by hand in the portal fails at once with "another pipeline run ... is in progress".
+Inside the database the pipeline lock lets only one writer run (imports, `migrate`, `persons`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`, `backfill-discs`, `catalog-keys`); a second job started by hand in the portal fails at once with "another pipeline run ... is in progress".
 
 ## Domains
 
