@@ -91,7 +91,32 @@ jobs:
         if: always()
         run: docker compose -p eerc-ci --profile test down -v
 
-  # Second job: deploy the tested commit to staging in Azure.
+  # Check the pinned Python packages against the public list of known
+  # vulnerabilities (pip-audit reads the PyPI advisory database).
+  #
+  # Red here means: a package in requirements.txt has a known security
+  # problem; update it (Dependabot usually already opened a pull request).
+  # deploy-staging does NOT wait for this job: a newly published problem in
+  # some package must never stop an unrelated fix from shipping.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      # Same Python version as the Dockerfile (python:3.12-slim).
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Check dependencies for known vulnerabilities
+        run: |
+          python -m pip install --quiet pip-audit==2.10.1
+          pip-audit -r requirements.txt
+
+  # Third job: deploy the tested commit to staging in Azure.
   #
   # It only runs when the tests above passed ("needs: test"), on main (the
   # Azure sign-in only trusts main), for a push (not a pull request).
