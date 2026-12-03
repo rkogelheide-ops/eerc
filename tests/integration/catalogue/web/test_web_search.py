@@ -89,9 +89,9 @@ def test_hits_are_discs(web, catalogue_db):
     results = _search(catalogue_db, "Lose Blätter")
     assert sorted(_disc_ids(results)) == sorted([_disc(catalogue_db, "u1"), _disc(catalogue_db, "u2")])
     html = web.get("/en/search?q=Lose+Bl%C3%A4tter").get_data(as_text=True)
-    assert "Discs (2)" in html and "Single entries" not in html and "/entry/" not in html
+    assert "Records (2)" in html and "Single entries" not in html and "/entry/" not in html
     assert f'href="/en/disc/{_disc(catalogue_db, "u1")}"' in html
-    assert "Platten (2)" in web.get("/de/search?q=Lose+Bl%C3%A4tter").get_data(as_text=True)
+    assert "Tonträger (2)" in web.get("/de/search?q=Lose+Bl%C3%A4tter").get_data(as_text=True)
 
 
 def test_one_disc_per_record_even_with_two_matching_sides(catalogue_db):
@@ -292,7 +292,7 @@ def test_truncation_note_states_the_limit(web, catalogue_db, monkeypatch):
                       recording_key=f"lindstrom|BE|{i + 1}|", title="Lied")
     html = web.get("/en/search?q=Lied").get_data(as_text=True)
     assert "Only the first 2 matches of each kind are counted" in html
-    assert "Es werden nur die ersten 2 Treffer" in web.get("/de/search?q=Lied").get_data(as_text=True)
+    assert "Gezählt werden nur die ersten 2 Treffer" in web.get("/de/search?q=Lied").get_data(as_text=True)
 
 
 def test_page_past_the_end_links_back_to_the_last_page(web, catalogue_db):
@@ -356,6 +356,16 @@ def test_identified_persons_first_then_by_credits(catalogue_db):
     hits = search(catalogue_db, parse_query("Hugo"), SearchFilters()).persons
     assert [h.id for h in hits] == [hoske, wolf, plain, frey]
 
+
+def test_row_list_header_title_as_on_the_record(web, catalogue_db):
+    add_statement(catalogue_db, external_id="h1", title="Lose Blätter")
+    assert "Title as on the record" in web.get("/en/search?q=Lose+Bl%C3%A4tter").get_data(as_text=True)
+    assert "Titel wie auf dem Tonträger" in web.get("/de/search?q=Lose+Bl%C3%A4tter").get_data(as_text=True)
+
+
+def test_search_form_names_catalogue_numbers(web, catalogue_db):
+    html = web.get("/en/search").get_data(as_text=True)
+    assert 'placeholder="Title, performer, matrix or cat. no."' in html
 
 
 # --- Catalogue numbers by normalised keys (record_issue) ----------------------
