@@ -3,7 +3,7 @@
 from collections import defaultdict
 
 from catalogue.matrix import normalize_matrix
-from catalogue.web.model import CopyInfo, Credit, RecordingPage, RecordingRef, Statement
+from catalogue.web.model import CopyInfo, Credit, DiscRef, RecordingPage, RecordingRef, Statement
 from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention, resolve_id
 
 # Anchor rule of catalogue.linking.choose_anchor: hand-confirmed first, then
@@ -59,22 +59,31 @@ def get_recording(conn, recording_id: int) -> RecordingPage | None:
     statements = load_statements(conn, "m.recording_id = %s", (recording_id,))
     see_also = tuple(r["to_id"] for r in conn.execute(
         "select to_id from recording_split where from_id = %s order by to_id", (recording_id,)))
-    couplings = ()
+    discs = []
     if statements:
-        # Other recordings on the same public source records; one representative
-        # statement per recording, by the anchor rule.
-        rows = conn.execute(
-            "select distinct on (m.recording_id) m.recording_id id, m.matrix_raw, m.label, m.title"
-            " from mention m join source_record r on r.id = m.source_record_id"
-            " join source s on s.id = r.source_id"
-            f" where {PUBLIC_SQL} and m.recording_id is not null and m.recording_id <> %s"
-            " and m.source_record_id in (select source_record_id from mention where id = any(%s))"
-            f" order by m.recording_id, {ANCHOR_ORDER}",
-            (recording_id, [s.mention_id for s in statements])).fetchall()
-        couplings = tuple(RecordingRef(id=r["id"], matrix_raw=r["matrix_raw"], label=r["label"],
-                                       title=r["title"]) for r in rows)
+        # Other recordings on the public records of each disc; one representative
+        # statement per (disc, recording), by the anchor rule.
+        disc_ids = list(dict.fromkeys(s.disc_id for s in statements if s.disc_id is not None))
+        others = defaultdict(list)
+        for r in conn.execute(
+                "select distinct on (r.disc_id, m.recording_id) r.disc_id, m.recording_id id,"
+                " m.matrix_raw, m.label, m.title"
+                " from mention m join source_record r on r.id = m.source_record_id"
+                " join source s on s.id = r.source_id"
+                f" where {PUBLIC_SQL} and m.recording_id is not null and m.recording_id <> %s"
+                " and r.disc_id = any(%s)"
+                f" order by r.disc_id, m.recording_id, {ANCHOR_ORDER}", (recording_id, disc_ids)):
+            others[r["disc_id"]].append(RecordingRef(id=r["id"], matrix_raw=r["matrix_raw"],
+                                                     label=r["label"], title=r["title"]))
+        seen = set()
+        for s in statements:
+            if s.disc_id is None or s.disc_id in seen:
+                continue
+            seen.add(s.disc_id)
+            discs.append(DiscRef(id=s.disc_id, label=s.label, catalog_no=s.catalog_no,
+                                 source_name=s.source_name, other_sides=tuple(others[s.disc_id])))
     return RecordingPage(id=rec["id"], matrix_key=rec["matrix_key"], statements=tuple(statements),
-                         see_also=see_also, couplings=couplings)
+                         see_also=see_also, discs=tuple(discs))
 
 
 def recording_refs(conn, ids) -> list[RecordingRef]:

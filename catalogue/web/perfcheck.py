@@ -12,7 +12,7 @@ import time
 
 from catalogue.db import connect
 from catalogue.web.model import SearchFilters
-from catalogue.web.queries.entries import get_entry
+from catalogue.web.queries.discs import get_disc
 from catalogue.web.queries.persons import get_person
 from catalogue.web.queries.recordings import get_recording
 from catalogue.web.queries.search import search
@@ -51,8 +51,8 @@ def _cases(conn) -> list[tuple[str, float, object]]:
         " group by recording_id order by count(*) desc, recording_id limit 1").fetchone()
     caruso = conn.execute("select id from person where gnd = %s", (CARUSO_GND,)).fetchone()
     dnb = conn.execute(
-        "select r.external_id from source_record r join source s on s.id = r.source_id"
-        " where s.code = 'dnb' and r.withdrawn_at is null"
+        "select r.external_id, r.disc_id from source_record r join source s on s.id = r.source_id"
+        " where s.code = 'dnb' and r.withdrawn_at is null and r.disc_id is not null"
         " and exists (select 1 from mention m where m.source_record_id = r.id)"
         " order by r.id limit 1").fetchone()
 
@@ -72,8 +72,8 @@ def _cases(conn) -> list[tuple[str, float, object]]:
         cases.append((f"search {text!r}", target,
                       lambda query=query: search(conn, query, SearchFilters())))
     if dnb:
-        cases.append((f"get_entry dnb {dnb['external_id']}", 50,
-                      lambda: get_entry(conn, "dnb", dnb["external_id"])))
+        cases.append((f"get_disc {dnb['disc_id']} (dnb {dnb['external_id']})", 50,
+                      lambda: get_disc(conn, dnb["disc_id"])))
     cases.append(("list_sources (uncached)", 2000, lambda: _uncached(list_sources)(conn)))
     cases.append(("catalogue_counts (uncached)", 2000, lambda: _uncached(catalogue_counts)(conn)))
     return cases

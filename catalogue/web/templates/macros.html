@@ -84,43 +84,6 @@
 </div>
 {%- endmacro %}
 
-{% macro statement_block(s) -%}
-{#- One source statement: matrix chip, title, label, catalogue no., date, credits, copies. -#}
-<article class="card statement">
-  {% if s.matrix_raw %}<p>{{ matrix_chip(s.matrix_raw, s.label, uncertain=s.matrix_uncertain) }}{% for v in s.matrix_variants %} <span class="mx" lang="zxx">{{ v }}</span>{% endfor %}</p>{% endif %}
-  {% if s.title %}<h2>{{ s.title }}</h2>{% endif %}
-  <ul class="facts">
-    {% if s.label %}<li><span class="fact__label">{{ _("Label") }}</span> {{ s.label }}</li>{% endif %}
-    {% if s.catalog_no %}<li><span class="fact__label">{{ _("Cat. no.") }}</span> {{ s.catalog_no }}</li>{% endif %}
-    {% if s.date_text or s.year_from is not none %}<li><span class="fact__label">{{ _("Date") }}</span> {{ s.date_text or s.year_from }}</li>{% endif %}
-  </ul>
-  {% if s.credits %}
-  <ul class="credits">
-    {% for c in s.credits %}
-    <li><span class="main">{% if c.person_id %}<a href="{{ url_for('views.person', id=c.person_id) }}">{{ c.person_name | display_name(c.person_name_source) or c.name }}</a>{% else %}{{ c.person_name | display_name(c.person_name_source) or c.name }}{% endif %}</span>{% if c.role_raw %} <span class="fact__source">{{ c.role_raw }}</span>{% endif %}</li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-  {% if s.copies %}
-  <ul class="credits">
-    {% for c in s.copies %}
-    <li><span class="main">{{ c.institution }}</span>
-      {% if c.rism_siglum %}<span class="mx" lang="zxx">{{ c.rism_siglum }}</span>{% endif %}
-      {% if c.shelfmark %}<span class="fact__source">{{ c.shelfmark }}</span>{% endif %}
-      {% if c.listen_url %}{{ listen_link(c.listen_url, c.access_note) }}{% endif %}</li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-  <p>
-  {% if s.recording_id is not none %}
-    <a href="{{ url_for('views.recording', id=s.recording_id) }}">{{ _("Recording page") }}</a>
-  {% else %}
-    <span class="fact__source">{{ _("not linked to a recording") }}</span>
-  {% endif %}
-  </p>
-</article>
-{%- endmacro %}
-
 {% macro operator_value(value) -%}
 {#- Imprint data comes from the configuration; while unset, a visible placeholder stands in. -#}
 {%- if value -%}{{ caller(value) if caller else value }}{%- else -%}

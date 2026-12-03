@@ -68,12 +68,23 @@ class RecordingRef:
 
 
 @dataclass(frozen=True)
+class DiscRef:
+    """A disc carrying a recording, as named by the statement on that disc."""
+
+    id: int
+    label: str | None
+    catalog_no: str | None
+    source_name: str
+    other_sides: tuple[RecordingRef, ...]   # other recordings on the disc's public records
+
+
+@dataclass(frozen=True)
 class RecordingPage:
     id: int
     matrix_key: str
     statements: tuple[Statement, ...]    # public statements, anchor first
     see_also: tuple[int, ...]            # recordings split off from this one
-    couplings: tuple[RecordingRef, ...]  # other sides of the same source records
+    discs: tuple[DiscRef, ...] = ()      # discs of the public statements, anchor order
 
     @property
     def anchor(self) -> Statement | None:
@@ -173,19 +184,6 @@ class DiscPage:
                 seen.add(key)
                 result.append(s)
         return tuple(result)
-
-
-@dataclass(frozen=True)
-class EntryPage:
-    """One source record; statements are empty for a withdrawn record."""
-
-    source_code: str
-    source_name: str
-    source_kind: str
-    external_id: str
-    catalog_url: str | None
-    withdrawn: bool
-    statements: tuple[Statement, ...]
 
 
 @dataclass(frozen=True)
