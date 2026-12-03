@@ -176,8 +176,9 @@ from:
   first person-names version (`person-names/gnd-<id>.json`, about 17,000) and
   `person-names/wikidata-<qid>.json`, and the label batches `person-names/labels-*.json`;
 - the local caches (`D:\catalogue-data\wikidata_cache\{gnd,bnf,isni,discogs}`, about
-  2,000 batch files, and the local person-names cache folder), uploaded first to a folder
-  `takeover/` in the container, so the takeover can run as a job or on the laptop alike.
+  2,000 batch files, and the local person-names cache folder). The takeover runs on the
+  laptop (`takeover --container <folders>`), where the owner can read the container and the
+  local folders alike; no upload folder is needed (changed in the implementation plan).
 
 What can be taken over:
 

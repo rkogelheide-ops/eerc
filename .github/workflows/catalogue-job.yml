@@ -6,9 +6,12 @@
 #   import <source> <harvest_date>  import a harvest folder from Blob Storage
 #                                   (complete = withdraw records missing from it)
 #   persons                         create persons, link credits
-#   wikidata                        add authority IDs and life dates
-#   person-names                    names from GND/Wikidata, then link credits by
-#                                   name (run after wikidata)
+#   fetch-authorities               ask lobid and Wikidata for what the authority
+#                                   store lacks (fetch_kinds: steps, empty = all;
+#                                   fetch_limit: at most N IDs per step)
+#   wikidata                        add authority IDs and life dates (from the store)
+#   person-names                    names from GND/Wikidata (from the store), then
+#                                   link credits by name (run after wikidata)
 #   renormalize                     recompute matrix keys and links
 #   rederive-credits <sources>      parse the credits of the stored records again
 #                                   (rederive_sources: dnb, discogs or "dnb discogs")
@@ -37,7 +40,7 @@ on:
       command:
         description: Command
         type: choice
-        options: [migrate, import, persons, wikidata, person-names, renormalize, rederive-credits]
+        options: [migrate, import, persons, fetch-authorities, wikidata, person-names, renormalize, rederive-credits]
         default: import
       source:
         description: Source (import only)
@@ -56,6 +59,14 @@ on:
         description: Sources, "dnb", "discogs" or "dnb discogs" (rederive-credits only)
         type: string
         default: dnb discogs
+      fetch_kinds:
+        description: Steps, e.g. "gnd" or "discogs names labels"; empty = all (fetch-authorities only)
+        type: string
+        default: ""
+      fetch_limit:
+        description: At most N IDs per step, for a runtime measurement; empty = no limit (fetch-authorities only)
+        type: string
+        default: ""
 
 permissions:
   id-token: write   # OIDC sign-in to Azure
@@ -82,6 +93,8 @@ jobs:
       HARVEST_DATE: ${{ inputs.harvest_date }}
       COMPLETE: ${{ inputs.complete }}
       REDERIVE_SOURCES: ${{ inputs.rederive_sources }}
+      FETCH_KINDS: ${{ inputs.fetch_kinds }}
+      FETCH_LIMIT: ${{ inputs.fetch_limit }}
 
     steps:
       - name: Check out the code
@@ -109,6 +122,23 @@ jobs:
               exit 1
             fi
             args="rederive-credits ${REDERIVE_SOURCES}"
+          fi
+          if [ "$COMMAND" = "fetch-authorities" ]; then
+            step="(gnd|bnf|isni|discogs|names|labels)"
+            if [ -n "$FETCH_KINDS" ]; then
+              if ! [[ "$FETCH_KINDS" =~ ^${step}( ${step})*$ ]]; then
+                echo "::error::fetch_kinds must be steps out of gnd bnf isni discogs names labels, got '${FETCH_KINDS}'"
+                exit 1
+              fi
+              args="${args} --kinds ${FETCH_KINDS}"
+            fi
+            if [ -n "$FETCH_LIMIT" ]; then
+              if ! [[ "$FETCH_LIMIT" =~ ^[1-9][0-9]*$ ]]; then
+                echo "::error::fetch_limit must be a positive number, got '${FETCH_LIMIT}'"
+                exit 1
+              fi
+              args="${args} --limit ${FETCH_LIMIT}"
+            fi
           fi
           echo "Job arguments: ${args}"
           echo "args=${args}" >> "$GITHUB_OUTPUT"
