@@ -223,8 +223,8 @@ def _contributes(statement) -> list[str]:
     return parts
 
 
-def _listen_links(statements) -> list[tuple[str, str | None, int | None]]:
-    """(listen_url, access_note, disc_id) of every copy that can be listened to, once per URL.
+def _listen_links(statements) -> list[tuple[str, str | None, int | None, str]]:
+    """(listen_url, access_note, disc_id, "label cat. no.") of every copy that can be listened to, once per URL.
 
     The copies themselves are listed on the record page; the recording page only points there.
     """
@@ -233,7 +233,8 @@ def _listen_links(statements) -> list[tuple[str, str | None, int | None]]:
         for c in s.copies:
             if c.listen_url and c.listen_url not in seen:
                 seen.add(c.listen_url)
-                links.append((c.listen_url, c.access_note, s.disc_id))
+                record = " ".join(p for p in (s.label, s.catalog_no) if p)
+                links.append((c.listen_url, c.access_note, s.disc_id, record))
     return links
 
 

@@ -51,6 +51,8 @@ def _identity(entry: dict) -> tuple:
 
 def _split(per_side: list[list[dict]]) -> tuple[list[dict], list[list[dict]]]:
     """(entries every side has, with the sources of all sides; each side's remaining entries)."""
+    if not per_side:
+        return [], []           # a record whose entries name no side (e.g. DNB reproduction records)
     if len(per_side) == 1:
         return per_side[0], [[]]
     common = set.intersection(*({_identity(e) for e in entries} for entries in per_side))
