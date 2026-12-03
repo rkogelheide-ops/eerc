@@ -73,3 +73,13 @@ def test_read_deduplicates_idn(tmp_path):
 def test_record_title_is_the_mention_title():
     payload = fixture("382109805")
     assert dnb.record_title(payload) == dnb.derive(payload)[0].title is not None
+
+
+def test_issues_are_every_028_ind1_3():
+    from catalogue.importers.model import IssueData
+    assert dnb.issues(fixture("380831171")) == [IssueData("Parlophon (LC 0020)", "R 20143"),
+                                                IssueData("Parlophone", None)]
+
+
+def test_reproduction_states_no_issue():
+    assert dnb.issues(fixture("1123240140")) == []

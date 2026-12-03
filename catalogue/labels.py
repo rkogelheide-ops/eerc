@@ -168,6 +168,51 @@ def default_registry() -> Registry:
     return load_registry(LABELS_CSV)
 
 
+# --- Mirror into the database ---------------------------------------------------
+
+def sync_labels(conn, registry: Registry) -> int:
+    """Mirror the registry into label / label_alias; return the number of changed rows.
+
+    Labels are upserted by id and never deleted (their ids stay valid for issue rows and
+    later /label/<id> pages); label_alias is made equal to the registry. Does not commit.
+    """
+    rows = [(l.id, l.name, l.family, l.dnb_label_code, list(l.discogs_ids), l.wikidata)
+            for l in registry.labels.values()]
+    changed = 0
+    with conn.cursor() as cur:
+        for row in rows:
+            cur.execute(
+                "insert into label (id, name, family, dnb_label_code, discogs_ids, wikidata)"
+                " values (%s, %s, %s, %s, %s, %s) on conflict (id) do update set name = excluded.name,"
+                " family = excluded.family, dnb_label_code = excluded.dnb_label_code,"
+                " discogs_ids = excluded.discogs_ids, wikidata = excluded.wikidata"
+                " where (label.name, label.family, label.dnb_label_code, label.discogs_ids, label.wikidata)"
+                " is distinct from (excluded.name, excluded.family, excluded.dnb_label_code,"
+                " excluded.discogs_ids, excluded.wikidata)", row)
+            changed += cur.rowcount
+        # Parents after all rows exist, so a child may come before its parent in the file.
+        for l in registry.labels.values():
+            cur.execute("update label set parent_label_id = %s where id = %s"
+                        " and parent_label_id is distinct from %s", (l.parent_id, l.id, l.parent_id))
+            changed += cur.rowcount
+    wanted = {}
+    for l in registry.labels.values():
+        wanted.setdefault(clean_label(l.name).name, (l.id, "rule"))
+        for alias in l.aliases:
+            wanted.setdefault(clean_label(alias).name, (l.id, "hand"))
+    wanted.pop("", None)
+    current = {r["alias_norm"]: (r["label_id"], r["origin"])
+               for r in conn.execute("select alias_norm, label_id, origin from label_alias")}
+    gone = [a for a, v in current.items() if wanted.get(a) != v]
+    new = [(a, i, o) for a, (i, o) in wanted.items() if current.get(a) != (i, o)]
+    if gone:
+        conn.execute("delete from label_alias where alias_norm = any(%s)", (gone,))
+    if new:
+        with conn.cursor() as cur:
+            cur.executemany("insert into label_alias (alias_norm, label_id, origin) values (%s, %s, %s)", new)
+    return changed + len(gone) + len(new)
+
+
 # --- Proposals for the registry (owner review) --------------------------------
 
 # Why spellings ended up in one proposal, strongest first.
