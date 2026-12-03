@@ -154,12 +154,13 @@ Paths are in English with a language prefix (`de` or `en`); both languages are i
 | `/` | Redirect to the language of the browser (cookie first) |
 | `/<lang>/` | Start page with search and source totals |
 | `/<lang>/search?q=...` | Search (optional `label`, `from`, `to`, `listen`, `confirmed`, `page`) |
-| `/<lang>/recording/<id>` | Recording: matrix, performers, sources, citation |
-| `/<lang>/person/<id>` | Person with their recordings |
-| `/<lang>/entry/<source>/<id>` | One source statement not linked to a recording |
+| `/<lang>/recording/<id>` | Recording: matrix, performers, the discs it was issued on, sources, citation |
+| `/<lang>/disc/<id>` | Disc (a published issue: label, catalogue number, sides): sides linking to recordings, performers, copies, sources, citation |
+| `/<lang>/person/<id>` | Person with the discs they are credited on |
+| `/<lang>/entry/<source>/<id>` | Old URL of one source record: 301 to its disc |
 | `/<lang>/sources` | Sources and licences |
 | `/<lang>/imprint`, `/privacy`, `/accessibility` | Legal pages |
-| `/recording/<id>`, `/person/<id>`, `/entry/<source>/<id>` | Language-neutral forms for citations; redirect to the language of the browser |
+| `/recording/<id>`, `/disc/<id>`, `/person/<id>`, `/entry/<source>/<id>` | Language-neutral forms for citations; redirect to the language of the browser |
 | `/matrix/<label>/<matrix>` | Shortcut, e.g. `/matrix/gt/2181h`: the recording, otherwise a search |
 | `/language/<lang>?next=...` | Sets the language cookie and returns to `next` |
 
