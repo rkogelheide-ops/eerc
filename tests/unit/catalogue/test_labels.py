@@ -50,8 +50,8 @@ def test_spellings_of_one_label_resolve_alike():
 
 
 def test_unknown_label_gets_generic_scope():
-    m = default_registry().resolve("Typic")
-    assert (m.label_id, m.scope) == (None, "generic:typic")
+    m = default_registry().resolve("Quorax")
+    assert (m.label_id, m.scope) == (None, "generic:quorax")
 
 
 def test_placeholder_label_gets_no_scope():
@@ -87,8 +87,10 @@ def test_registry_file_is_valid():
     names = [clean_label(a).name for label in reg.labels.values() for a in (label.name, *label.aliases)]
     owners = {}
     for label in reg.labels.values():
-        for a in {clean_label(x).name for x in (label.name, *label.aliases)}:
+        # A name with a Discogs number ("Kristall (2)") is matched by Discogs ID only.
+        for a in {c.name for x in (label.name, *label.aliases) if not (c := clean_label(x)).disambiguator}:
             assert owners.setdefault(a, label.id) == label.id, f"{a!r} on two labels"
+        assert not clean_label(label.name).disambiguator or label.discogs_ids, label.name
     assert len(names) >= len(reg.labels)
 
 

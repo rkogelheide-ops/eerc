@@ -190,25 +190,27 @@ def sync_labels(conn, registry: Registry) -> int:
     Labels are upserted by id and never deleted (their ids stay valid for issue rows and
     later /label/<id> pages); label_alias is made equal to the registry. Does not commit.
     """
-    rows = [(l.id, l.name, l.family, l.dnb_label_code, list(l.discogs_ids), l.wikidata)
-            for l in registry.labels.values()]
-    changed = 0
+    # Read the table once and write only what differs: run once per import run and in
+    # tests per inserted record, so the unchanged case must stay one query.
+    current = {r["id"]: (r["id"], r["name"], r["family"], r["dnb_label_code"], list(r["discogs_ids"] or []),
+                         r["wikidata"], r["parent_label_id"])
+               for r in conn.execute("select id, name, family, dnb_label_code, discogs_ids, wikidata,"
+                                     " parent_label_id from label")}
+    wanted_rows = [(l.id, l.name, l.family, l.dnb_label_code, list(l.discogs_ids), l.wikidata, l.parent_id)
+                   for l in registry.labels.values()]
+    rows = [r[:6] for r in wanted_rows if current.get(r[0], (None,) * 7)[:6] != r[:6]]
+    parents = [(r[6], r[0]) for r in wanted_rows if current.get(r[0], (None,) * 7)[6] != r[6]]
     with conn.cursor() as cur:
-        for row in rows:
-            cur.execute(
+        if rows:
+            cur.executemany(
                 "insert into label (id, name, family, dnb_label_code, discogs_ids, wikidata)"
                 " values (%s, %s, %s, %s, %s, %s) on conflict (id) do update set name = excluded.name,"
                 " family = excluded.family, dnb_label_code = excluded.dnb_label_code,"
-                " discogs_ids = excluded.discogs_ids, wikidata = excluded.wikidata"
-                " where (label.name, label.family, label.dnb_label_code, label.discogs_ids, label.wikidata)"
-                " is distinct from (excluded.name, excluded.family, excluded.dnb_label_code,"
-                " excluded.discogs_ids, excluded.wikidata)", row)
-            changed += cur.rowcount
+                " discogs_ids = excluded.discogs_ids, wikidata = excluded.wikidata", rows)
         # Parents after all rows exist, so a child may come before its parent in the file.
-        for l in registry.labels.values():
-            cur.execute("update label set parent_label_id = %s where id = %s"
-                        " and parent_label_id is distinct from %s", (l.parent_id, l.id, l.parent_id))
-            changed += cur.rowcount
+        if parents:
+            cur.executemany("update label set parent_label_id = %s where id = %s", parents)
+    changed = len(rows) + len(parents)
     wanted = {}
     for l in registry.labels.values():
         for spelling, origin in ((l.name, "rule"), *((a, "hand") for a in l.aliases)):
