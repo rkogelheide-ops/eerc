@@ -309,11 +309,24 @@ def test_listen_line_without_disc_keeps_link(web, catalogue_db):
 
 def test_recording_level_line(web, catalogue_db):
     rid, _ = add_statement(catalogue_db, external_id="lv")
-    assert "A recording: one take" in web.get(f"/en/recording/{rid}").get_data(as_text=True)
-    assert "Eine Aufnahme: ein Take" in web.get(f"/de/recording/{rid}").get_data(as_text=True)
+    en = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    assert "A recording: one matrix number with all its takes." in en and "one take" not in en
+    assert "Eine Aufnahme: eine Matrizennummer mit allen ihren Takes." in web.get(
+        f"/de/recording/{rid}").get_data(as_text=True)
 
 
 def test_source_comparison_heading(web, catalogue_db):
     rid, _ = add_statement(catalogue_db, external_id="sc")
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
     assert '<h2 id="h-sources">What each source says</h2>' in html
+
+
+def test_listen_lines_name_their_record(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, source="bnf", external_id="l1", label="Odeon", catalog_no="O-1",
+                           copy=GALLICA)
+    add_statement(catalogue_db, source="bnf", external_id="l2", label="Parlophon", catalog_no="P-2",
+                  copy={**GALLICA, "shelfmark": "SD 2", "listen_url": "https://gallica.example/2"})
+    listen = web.get(f"/en/recording/{rid}").get_data(as_text=True).split('id="h-listen"', 1)[1].split("</section>", 1)[0]
+    assert "on Odeon O-1" in listen and "on Parlophon P-2" in listen
+    de = web.get(f"/de/recording/{rid}").get_data(as_text=True).split('id="h-listen"', 1)[1].split("</section>", 1)[0]
+    assert "auf Odeon O-1" in de

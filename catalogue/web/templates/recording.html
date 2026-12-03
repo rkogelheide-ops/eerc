@@ -27,7 +27,7 @@
   <div class="card__head">
     <p>{{ matrix_chip(anchor.matrix_raw, anchor.label, "large", uncertain=anchor.matrix_uncertain) }}</p>
     <h1>{{ anchor.title or anchor.matrix_raw }}</h1>
-    <p class="level">{{ _("A recording: one take, identified by its matrix number. It can appear on several records.") }}</p>
+    <p class="level">{{ _("A recording: one matrix number with all its takes. It can appear on several records.") }}</p>
     <ul class="facts">
       {% if anchor.take is not none %}<li><span class="fact__label">{{ _("Take") }}</span> {{ anchor.take }}</li>{% endif %}
       {% if anchor.label %}<li><span class="fact__label">{{ _("Label") }}</span> {{ anchor.label }}</li>{% endif %}
@@ -80,8 +80,8 @@
 <section aria-labelledby="h-listen">
   <h2 id="h-listen">{{ _("Listen") }}</h2>
   <ul class="credits">
-    {% for url, access_note, disc_id in listen_links %}
-    <li>{{ listen_link(url, access_note) }}{% if disc_id is not none %} <span class="fact__source">{{ _("on") }} <a href="{{ url_for('views.disc', id=disc_id) }}">{{ _("this record") }}</a></span>{% endif %}</li>
+    {% for url, access_note, disc_id, record in listen_links %}
+    <li>{{ listen_link(url, access_note) }}{% if disc_id is not none %} <span class="fact__source"><a href="{{ url_for('views.disc', id=disc_id) }}">{{ _("on %(record)s", record=record or _("this record")) }}</a></span>{% endif %}</li>
     {% endfor %}
   </ul>
 </section>

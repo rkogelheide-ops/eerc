@@ -160,3 +160,14 @@ def test_disc_redirect_is_followed(web, catalogue_db):
     catalogue_db.commit()
     r = web.get(f"/en/disc/{old}")
     assert r.status_code == 301 and r.headers["Location"].endswith(f"/en/disc/{disc}")
+
+
+def test_record_without_mentions_is_200_with_notice(web, catalogue_db):
+    # DNB reproduction records derive no mention but still get their own disc.
+    source_id = catalogue_db.execute("select id from source where code = 'dnb'").fetchone()["id"]
+    disc = catalogue_db.execute(
+        "insert into source_record (source_id, external_id, payload, payload_hash)"
+        " values (%s, 'repro', '{}', 'test') returning disc_id", (source_id,)).fetchone()["disc_id"]
+    catalogue_db.commit()
+    r = web.get(f"/en/disc/{disc}")
+    assert r.status_code == 200 and "The source names no side of this record." in r.get_data(as_text=True)

@@ -125,3 +125,8 @@ def test_side_date_is_first_given_date_or_year():
     ])
     assert [s.date for s in layout.sides] == ["1907-03-02", None]
     assert record_layout([statement(year_from=1907)]).sides[0].date == "1907"
+
+
+def test_record_without_statements_has_empty_layout():
+    layout = record_layout([])
+    assert (layout.performers, layout.composers, layout.sides) == ([], [], [])
