@@ -9,7 +9,7 @@ def test_recording_page_shows_sources_and_copy(web, catalogue_db):
     load_fixtures(catalogue_db)
     rid = recording_of_dnb(catalogue_db, "380749696")
     html = web.get(f"/de/recording/{rid}").get_data(as_text=True)
-    assert "Tauber, Richard" in html and "D-Dl" in html and "Titelabgleich" in html
+    assert "Tauber, Richard" in html and "Titelabgleich" in html
     assert 'class="listen"' in html and '"@type": "MusicRecording"' in html
 
 
@@ -121,11 +121,11 @@ def test_markup_in_title_is_escaped(web, catalogue_db):
     assert "<script>alert(1)" not in html and "</script><script>" not in html
 
 
-def test_no_copy_note_for_discogs_only(web, catalogue_db):
+def test_no_copy_note_for_discogs_only_is_on_the_record(web, catalogue_db):
     rid, _ = add_statement(catalogue_db, source="discogs", external_id="d", link_status="candidate")
-    assert "no copy in a public collection found" in web.get(f"/en/recording/{rid}").get_data(as_text=True)
-    assert "kein Exemplar in einer öffentlichen Sammlung gefunden" in web.get(
-        f"/de/recording/{rid}").get_data(as_text=True)
+    assert 'id="h-listen"' not in web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    disc = disc_of(catalogue_db, "discogs", "d")
+    assert "no copy in a public collection found" in web.get(f"/en/disc/{disc}").get_data(as_text=True)
 
 
 def test_performers_deduplicated_with_authority_links(web, catalogue_db):
@@ -270,3 +270,50 @@ def test_names_not_from_gnd_keep_their_comma(web, catalogue_db):
         assert f">{name}</a>" in performers
     assert '"name": "Joe Mares, Jr."' in html and "Joe Mares, Jr., Song" in html
     assert "Jr. Joe Mares" not in html and "Berlin Orchester" not in html
+
+
+GALLICA = {"institution": "BnF", "rism_siglum": "F-Pn", "shelfmark": "SD 1", "digitised": True,
+           "listen_url": "https://gallica.example/1"}
+
+
+def test_recording_header_has_no_catalogue_numbers(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, external_id="h", catalog_no="O-1234")
+    catalogue_db.execute("update mention set take = 2"); catalogue_db.commit()
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    head = html.split('class="card__head"', 1)[1].split("</div>", 1)[0]
+    assert "Cat. no." not in head and "O-1234" not in head and "Take" in head
+
+
+def test_catalogue_numbers_in_issued_on(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, external_id="i", catalog_no="O-1234")
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    issued = html.split('id="h-issued"', 1)[1].split("</section>", 1)[0]
+    assert "O-1234" in issued and f'href="/en/disc/{disc_of(catalogue_db, "dnb", "i")}"' in issued
+
+
+def test_no_preserved_section_but_listen_line(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, source="bnf", external_id="l", copy=GALLICA)
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    assert 'id="h-preserved"' not in html
+    listen = html.split('id="h-listen"', 1)[1].split("</section>", 1)[0]
+    assert 'href="https://gallica.example/1"' in listen
+    assert f'href="/en/disc/{disc_of(catalogue_db, "bnf", "l")}"' in listen
+
+
+def test_listen_line_without_disc_keeps_link(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, source="bnf", external_id="n", copy=GALLICA)
+    catalogue_db.execute("update source_record set disc_id = null"); catalogue_db.commit()
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    assert 'href="https://gallica.example/1"' in html.split('id="h-listen"', 1)[1].split("</section>", 1)[0]
+
+
+def test_recording_level_line(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, external_id="lv")
+    assert "A recording: one take" in web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    assert "Eine Aufnahme: ein Take" in web.get(f"/de/recording/{rid}").get_data(as_text=True)
+
+
+def test_source_comparison_heading(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, external_id="sc")
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    assert '<h2 id="h-sources">What each source says</h2>' in html
