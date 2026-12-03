@@ -15,7 +15,9 @@ How the staging environment behaves, and what to do when something gets in the w
 
 Migration 010 adds the label registry tables (`label`, `label_alias`), `record_issue` and `source_record.issues_version`; migration 011 adds `disc_candidate` and `disc_match_decision`. Neither changes rows.
 
-1. `migrate`: runs by itself with the deploy of `main`. New and changed records get their issue rows from every import from then on.
+Order after the deploy: `migrate` (010, 011) -> `catalog-keys` -> `disc-candidates`.
+
+1. `migrate`: runs by itself with the deploy of `main`. New and changed records get their issue rows from every import from then on. The search finds catalogue numbers only through these rows: until step 2 has run, searching a catalogue number gives no exact hits (fuzzy hits on the raw number still work).
 2. `catalog-keys`, right after the deploy: mirrors `catalogue/data/labels.csv` into the label tables, then writes the issue rows of every record without current ones, in batches of 5,000 with one commit each and a progress line. Resumable: start it again if it stops.
 3. `disc-candidates` (migration 011) after `catalog-keys`: rebuilds `disc_candidate`, the scored record pairs of different sources with an equal label + catalogue key, applies the hand decisions (`disc_match_decision`) and logs a report (pairs per source pair and status, conflict examples). Nothing on the website changes; the pairs are input for the disc-merge design.
 4. Run `catalog-keys` again after **every change of `catalogue/data/labels.csv`** (and of the catalogue rules): the version stored per record contains the file's digest, so every record becomes stale and is written again. Then `disc-candidates` again.
