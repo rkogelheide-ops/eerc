@@ -14,7 +14,9 @@ from itertools import islice
 
 from psycopg.types.json import Jsonb
 
-from catalogue.importers.model import MentionData, SourceRecord
+from catalogue.catalog import catalog_normalizer_version, normalize_catalog
+from catalogue.importers.model import IssueData, MentionData, SourceRecord
+from catalogue.labels import Registry, default_registry, sync_labels
 from catalogue.linking import LinkInput, evaluate_recording
 from catalogue.matrix import NORMALIZER_VERSION, MatrixKey, normalize_matrix
 from catalogue.roles import role_category, role_term
@@ -95,6 +97,55 @@ def derive_pending(importer, record_id: int, external_id: str, payload: dict) ->
     """The mentions of one record as the import would insert them."""
     return _merge_equal_keys([_Pending(record_id, external_id, d, normalize_matrix(d.label, d.matrix_raw))
                               for d in importer.derive(payload)])
+
+
+def issues_of(importer, payload: dict) -> list[IssueData]:
+    """The label/catalogue-number pairs a record states: the importer's issues() if it has
+    one, else the distinct (label, catalog_no) pairs of its mentions."""
+    if hasattr(importer, "issues"):
+        return importer.issues(payload)
+    out, seen = [], set()
+    for m in importer.derive(payload):
+        pair = (m.label, m.catalog_no)
+        if pair not in seen and pair != (None, None):
+            seen.add(pair)
+            out.append(IssueData(m.label, m.catalog_no))
+    return out
+
+
+def issue_rows(registry: Registry, record_id: int, issues: list[IssueData]) -> list[tuple]:
+    """record_issue rows of one record: one per key, one without key if there is none."""
+    version = catalog_normalizer_version(registry)
+    rows, position = [], 0
+    for issue in issues:
+        match = registry.resolve(issue.label_raw, issue.discogs_label_id)
+        keys = normalize_catalog(match, issue.catalog_raw)
+        for k in keys or [None]:
+            rows.append((
+                record_id, position, issue.label_raw, issue.catalog_raw, match.label_id, match.parent_id,
+                match.family, k.key if k else None, k.body if k else None,
+                k.kind if k else issue.kind, (k.qualifier or None) if k else None,
+                k.uncertain if k else False, version))
+            position += 1
+    return rows
+
+
+def write_issues(conn, registry: Registry, rows: list[tuple[int, list[IssueData]]]) -> None:
+    """Replace the record_issue rows of these records and mark them with the current version.
+    The label rows must exist (sync_labels). Does not commit."""
+    if not rows:
+        return
+    ids = [rid for rid, _ in rows]
+    conn.execute("delete from record_issue where source_record_id = any(%s)", (ids,))
+    params = [row for rid, issues in rows for row in issue_rows(registry, rid, issues)]
+    if params:
+        with conn.cursor() as cur:
+            cur.executemany(
+                "insert into record_issue (source_record_id, position, label_raw, catalog_raw, label_id,"
+                " parent_label_id, family, catalog_key, catalog_body, kind, qualifier, uncertain,"
+                " normalizer_version) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)", params)
+    conn.execute("update source_record set issues_version = %s where id = any(%s)",
+                 (catalog_normalizer_version(registry), ids))
 
 
 def _get_recordings(conn, keys: dict[str, MatrixKey]) -> dict[str, int]:
@@ -221,6 +272,9 @@ def run_import(conn, importer, records: Iterable[SourceRecord], complete: bool,
     source_id = _source_id(conn, importer.SOURCE_CODE)
     run_id = conn.execute("insert into import_run (source_id) values (%s) returning id",
                           (source_id,)).fetchone()["id"]
+    # The issue rows reference label ids from labels.csv: mirror the file first.
+    registry = default_registry()
+    sync_labels(conn, registry)
     conn.commit()
     stats = RunStats(run_id)
     try:
@@ -232,7 +286,8 @@ def run_import(conn, importer, records: Iterable[SourceRecord], complete: bool,
         for batch in _batches(records, batch_size):
             # Link in the batch's own transaction, so a later failure leaves
             # every committed batch fully linked.
-            batch_recordings = _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats)
+            batch_recordings = _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats,
+                                             registry)
             stats.recordings |= batch_recordings
             relink_recordings(conn, batch_recordings)
             conn.commit()
@@ -258,7 +313,7 @@ def run_import(conn, importer, records: Iterable[SourceRecord], complete: bool,
     return stats
 
 
-def _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats) -> set[int]:
+def _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats, registry: Registry) -> set[int]:
     affected: set[int] = set()
     to_derive: list[tuple[int, SourceRecord]] = []
     unchanged, revived, changed, new = [], [], [], []
@@ -321,5 +376,6 @@ def _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats) 
         mention_ids = _insert_mentions(conn, pending, recordings)
         insert_details(conn, pending, mention_ids)
         affected |= set(recordings.values())
+    write_issues(conn, registry, [(rid, issues_of(importer, rec.payload)) for rid, rec in to_derive])
     affected |= apply_decisions(conn, source_id, [rec.external_id for _, rec in to_derive])
     return affected

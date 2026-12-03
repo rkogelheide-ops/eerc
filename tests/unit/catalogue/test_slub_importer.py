@@ -58,3 +58,9 @@ def test_record_title_is_the_mention_title():
     payload = fixture("222OD35DLQ2OWKMV3XY3V7IATFPCHAVU")
     assert slub.record_title(payload) == slub.derive(payload)[0].title
     assert slub.record_title({**payload, "label": []}) is None
+
+
+def test_issues_pair_label_and_number_by_position():
+    from catalogue.importers.model import IssueData
+    assert slub.issues(pick(slub, "222OD35DLQ2OWKMV3XY3V7IATFPCHAVU")) == [IssueData("Zonophone Record", "X-22685")]
+    assert slub.issues(pick(slub, "EJW2JRJ6S4CGJJDYTW7DPKC6CEID6LD4")) == [IssueData("Odeon", None)]

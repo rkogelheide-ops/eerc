@@ -174,3 +174,20 @@ def test_backfill_discs_job_runs(catalogue_db, fake_harvest):
     from catalogue.figures import stored_figures
     catalogue_db.rollback()   # see the job's commits
     assert stored_figures(catalogue_db)[None]["discs"] > 0   # start page counts discs right away
+
+
+def test_catalog_keys_job_runs(catalogue_db, fake_harvest):
+    assert jobs.main(["import", "dnb", "2026-11-30", "--complete"]) == 0
+    catalogue_db.execute("delete from record_issue")
+    catalogue_db.execute("update source_record set issues_version = null")
+    catalogue_db.commit()
+    assert jobs.main(["catalog-keys"]) == 0
+    catalogue_db.rollback()   # see the job's commits
+    assert catalogue_db.execute("select count(*) n from source_record where issues_version is null").fetchone()["n"] == 0
+    assert catalogue_db.execute("select count(*) n from record_issue").fetchone()["n"] > 0
+
+
+def test_disc_candidates_job_runs(catalogue_db, fake_harvest, capsys):
+    assert jobs.main(["import", "dnb", "2026-11-30", "--complete"]) == 0
+    assert jobs.main(["disc-candidates"]) == 0
+    assert "# Disc candidates" in capsys.readouterr().out
