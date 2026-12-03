@@ -97,7 +97,7 @@
 {%- endmacro %}
 
 {% macro credit_list(entries, authorities) -%}
-{#- Credits merged per person (views._credit_entries), with role labels, sources and authority links. -#}
+{#- Credits merged per person (credits.credit_entries), with role labels, sources and authority links. -#}
 <ul class="credits">
   {% for e in entries %}
   <li><span class="main">{% if e.person_id %}<a href="{{ url_for('views.person', id=e.person_id) }}">{{ e.name }}</a>{% else %}{{ e.name }}{% endif %}</span> <span class="fact__source"><span{% if e.raw %} title="{{ e.raw | join(' · ') }}"{% endif %}>{{ e.labels | join(", ") }}</span> · {{ e.sources | join(", ") }}</span>{% if e.person_id in authorities %} <span class="ids">{% for label, url in authorities[e.person_id] %}<a href="{{ url }}" rel="noopener">{{ label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</span>{% endif %}</li>
