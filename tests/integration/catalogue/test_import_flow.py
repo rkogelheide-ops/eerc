@@ -197,3 +197,49 @@ def test_importer_without_record_title_leaves_title_empty(catalogue_db):
                complete=False)
     row = record_row(catalogue_db, "synthetic-t")
     assert row["disc_id"] is not None and row["title"] is None
+
+
+# --- Issue rows (label + catalogue-number keys) ------------------------------
+
+def _issues(conn, external_id):
+    return [dict(r) for r in conn.execute(
+        "select i.position, i.label_raw, i.catalog_raw, i.label_id, i.catalog_key, i.catalog_body, i.kind,"
+        " i.uncertain, i.normalizer_version, r.issues_version from record_issue i"
+        " join source_record r on r.id = i.source_record_id where r.external_id = %s order by i.position",
+        (external_id,))]
+
+
+def test_import_writes_issue_rows(catalogue_db):
+    from catalogue.catalog import catalog_normalizer_version
+    from catalogue.labels import default_registry
+    run_import(catalogue_db, dnb, dnb.read(FIXTURES), complete=True)
+    version = catalog_normalizer_version(default_registry())
+    rows = _issues(catalogue_db, "380831171")
+    assert [(r["label_raw"], r["catalog_raw"]) for r in rows] == [("Parlophon (LC 0020)", "R 20143"),
+                                                                  ("Parlophone", None)]
+    assert rows[0]["label_id"] == 4 and rows[0]["catalog_key"] == "label:4|R|20143|"
+    assert rows[0]["catalog_body"] == "R|20143|"
+    assert rows[1]["catalog_key"] is None
+    assert {r["normalizer_version"] for r in rows} == {version}
+    missing = catalogue_db.execute("select count(*) n from source_record where issues_version is distinct from %s",
+                                   (version,)).fetchone()["n"]
+    assert missing == 0
+
+
+def test_placeholder_label_row_has_no_key(catalogue_db):
+    rec = SourceRecord("ph-1", {"mentions": [dict(mention("Be 1"), label="ZZ [Label unbekannt] (LC 0758)",
+                                                  catalog_no="1234")]})
+    run_import(catalogue_db, Synthetic, [rec], complete=False)
+    rows = _issues(catalogue_db, "ph-1")
+    assert [(r["label_raw"], r["catalog_raw"], r["catalog_key"]) for r in rows] == [
+        ("ZZ [Label unbekannt] (LC 0758)", "1234", None)]
+
+
+def test_reimport_with_changed_payload_replaces_issue_rows(catalogue_db):
+    rec = SourceRecord("re-1", {"mentions": [dict(mention("Be 1"), catalog_no="O-100"),
+                                             dict(mention("Be 2"), catalog_no="O-100")]})
+    run_import(catalogue_db, Synthetic, [rec], complete=False)
+    assert [r["catalog_key"] for r in _issues(catalogue_db, "re-1")] == ["label:3|O|100|"]
+    changed = SourceRecord("re-1", {"mentions": [dict(mention("Be 1"), catalog_no="O-101")]})
+    run_import(catalogue_db, Synthetic, [changed], complete=False)
+    assert [r["catalog_key"] for r in _issues(catalogue_db, "re-1")] == ["label:3|O|101|"]
