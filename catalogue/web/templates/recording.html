@@ -1,17 +1,9 @@
 {% extends "base.html" %}
-{% from "macros.html" import matrix_chip, listen_link, catalogue_link with context %}
+{% from "macros.html" import matrix_chip, listen_link, catalogue_link, credit_list with context %}
 {% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
 {% block head_extra %}
 {% if json_ld %}<script type="application/ld+json">{{ json_ld | tojson }}</script>{% endif %}
 {% endblock %}
-{% macro person_name(name, person_id) -%}
-{%- if person_id %}<a href="{{ url_for('views.person', id=person_id) }}">{{ name }}</a>{% else %}{{ name }}{% endif -%}
-{%- endmacro %}
-{% macro authority_links(person_id) -%}
-{%- if person_id in authorities -%}
-<span class="ids">{% for label, url in authorities[person_id] %}<a href="{{ url }}" rel="noopener">{{ label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</span>
-{%- endif -%}
-{%- endmacro %}
 {% macro see_also_section() -%}
 {%- if page.see_also -%}
 <section aria-labelledby="h-see">
@@ -51,23 +43,14 @@
 
 <section id="performers" aria-labelledby="h-performers">
   <h2 id="h-performers">{{ _("Performers") }}</h2>
-  {% if performers %}
-  <ul class="credits">
-    {% for e in performers %}
-    <li><span class="main">{{ person_name(e.name, e.person_id) }}</span> <span class="fact__source"><span{% if e.raw %} title="{{ e.raw | join(' · ') }}"{% endif %}>{{ e.labels | join(", ") }}</span> · {{ e.sources | join(", ") }}</span> {{ authority_links(e.person_id) }}</li>
-    {% endfor %}
-  </ul>
+  {% if performers %}{{ credit_list(performers, authorities) }}
   {% else %}<p class="who">{{ _("No performers recorded.") }}</p>{% endif %}
 </section>
 
 {% if composers %}
 <section aria-labelledby="h-composer">
   <h2 id="h-composer">{{ _("Composer / text") }}</h2>
-  <ul class="credits">
-    {% for e in composers %}
-    <li><span class="main">{{ person_name(e.name, e.person_id) }}</span> <span class="fact__source"><span{% if e.raw %} title="{{ e.raw | join(' · ') }}"{% endif %}>{{ e.labels | join(", ") }}</span> · {{ e.sources | join(", ") }}</span> {{ authority_links(e.person_id) }}</li>
-    {% endfor %}
-  </ul>
+  {{ credit_list(composers, authorities) }}
 </section>
 {% endif %}
 

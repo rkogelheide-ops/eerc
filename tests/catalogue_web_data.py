@@ -102,3 +102,10 @@ def person_id(conn, **ids) -> int:
     """Id of the person with the given ID columns, e.g. person_id(conn, gnd='118620967')."""
     where = " and ".join(f"{column} = %s" for column in ids)
     return conn.execute(f"select id from person where {where}", tuple(ids.values())).fetchone()["id"]
+
+
+def disc_of(conn, source: str, external_id: str) -> int:
+    """Disc id of a source record."""
+    return conn.execute(
+        "select r.disc_id from source_record r join source s on s.id = r.source_id"
+        " where s.code = %s and r.external_id = %s", (source, external_id)).fetchone()["disc_id"]

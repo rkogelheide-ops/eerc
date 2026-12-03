@@ -16,7 +16,8 @@ def load_statements(conn, where_sql: str, params: tuple) -> list[Statement]:
     rows = conn.execute(
         "select m.id, s.code, s.name source_name, s.kind, r.external_id, m.label, m.matrix_raw,"
         " m.matrix_variants, m.side, m.catalog_no, m.take, m.title, m.date_text, m.year_from,"
-        " m.year_to, m.catalog_url, m.recording_id, m.link_status, m.link_method, m.matrix_uncertain"
+        " m.year_to, m.catalog_url, m.recording_id, m.link_status, m.link_method, m.matrix_uncertain,"
+        " r.disc_id, r.title record_title"
         " from mention m join source_record r on r.id = m.source_record_id"
         " join source s on s.id = r.source_id"
         f" where {PUBLIC_SQL} and ({where_sql}) order by {ANCHOR_ORDER}", params).fetchall()
@@ -45,7 +46,8 @@ def load_statements(conn, where_sql: str, params: tuple) -> list[Statement]:
         catalog_no=row["catalog_no"], take=row["take"], title=row["title"], date_text=row["date_text"],
         year_from=row["year_from"], year_to=row["year_to"], catalog_url=row["catalog_url"],
         recording_id=row["recording_id"], link_status=row["link_status"], link_method=row["link_method"],
-        matrix_uncertain=row["matrix_uncertain"], credits=tuple(credits.get(row["id"], ())), copies=tuple(copies[row["id"]]))
+        matrix_uncertain=row["matrix_uncertain"], credits=tuple(credits.get(row["id"], ())), copies=tuple(copies[row["id"]]),
+        disc_id=row["disc_id"], record_title=row["record_title"])
         for row in rows]
 
 
