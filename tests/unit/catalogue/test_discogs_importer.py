@@ -94,3 +94,11 @@ def test_record_title_is_the_release_title():
     payload = fixture("372679")
     assert discogs.record_title(payload) == payload["title"]
     assert discogs.record_title(payload) != discogs.derive(payload)[0].title   # first track
+
+
+def test_issues_are_all_labels_with_their_ids():
+    from catalogue.importers.model import IssueData
+    payload = dict(fixture("372679"))
+    payload["labels"] = payload["labels"] + [{"id": "1", "name": "Co-Label", "catno": "CL 1"}]
+    assert discogs.issues(payload) == [IssueData("Vogue Productions", "V. 3137", discogs_label_id=33633),
+                                       IssueData("Co-Label", "CL 1", discogs_label_id=1)]

@@ -1,7 +1,9 @@
 # EERC: label and catalogue-number normalisation
 
-Status: draft, open questions decided by the owner on 2026-12-03 (see "Decisions").
-Basis for a later implementation plan.
+Status: open questions decided by the owner on 2026-12-03 (see "Decisions"); code implemented
+on `feature/eerc-catalog-keys` (2026-12-03), see `docs/superpowers/plans/2026-12-03-label-catalog-normalization.md`.
+The evidence runs on the full import, label list v1 and family rules (plan Tasks 1, 3, 5, 7, 8, 9
+on the database) are pending the owner's OK and review.
 Belongs to step 3 of the order agreed in the disc level design
 (`2026-12-02-disc-level-design.md`, "Order with the work level"): disc merging by
 normalised label + catalogue number. Not tied to a branch yet.
