@@ -20,8 +20,8 @@
   </div>
 </article>
 
-<section aria-labelledby="h-recordings">
-  <h2 id="h-recordings">{{ _("Recordings") }} <span class="count">{{ page.rows.total | decimalformat }}</span></h2>
+<section aria-labelledby="h-discs">
+  <h2 id="h-discs">{{ _("Discs") }} <span class="count">{{ page.rows.total | decimalformat }}</span></h2>
   {% if page.rows.items %}
   {{ row_list(page.rows.items, show="title") }}
   {% elif page.rows.total == 0 %}

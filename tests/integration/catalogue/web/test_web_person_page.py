@@ -3,7 +3,7 @@
 import pytest
 
 from catalogue.web.queries.persons import get_person
-from tests.catalogue_web_data import add_person, add_statement, closed_source, load_fixtures, person_id
+from tests.catalogue_web_data import add_person, add_statement, closed_source, disc_of, load_fixtures, person_id
 
 
 def test_tauber_page_lists_fixture_recordings(web, catalogue_db):
@@ -24,53 +24,67 @@ def _sixty_recordings_and_one_entry(conn) -> int:
     return pid
 
 
-def test_pagination_and_counts(catalogue_db):
+def test_person_page_pagination_counts_discs(catalogue_db):
     pid = _sixty_recordings_and_one_entry(catalogue_db)
     p1 = get_person(catalogue_db, pid)
     p2 = get_person(catalogue_db, pid, page=2)
     assert p1.rows.total == 61 and len(p1.rows.items) == 50 and len(p2.rows.items) == 11
-    assert p1.counts == {"recordings": 60, "entries": 1}
-    assert p1.rows.items[0].year_from == 1900 and p2.rows.items[-1].recording_id is None
+    assert p1.counts == {"discs": 61}
+    assert p1.rows.items[0].year_from == 1900
+    assert p2.rows.items[-1].disc_id == disc_of(catalogue_db, "dnb", "u")    # no year: last
 
 
 def test_rows_are_ordered_by_year_then_matrix(catalogue_db):
     pid = _sixty_recordings_and_one_entry(catalogue_db)
     items = get_person(catalogue_db, pid, per_page=100).rows.items
-    linked = [r for r in items if r.recording_id is not None]
-    assert [r.year_from for r in linked] == sorted(r.year_from for r in linked)
-    # Same year 1900: Be 1 and Be 31, matrix key order ("lindstrom|BE|1|" < "lindstrom|BE|31|").
-    assert [r.matrix_raw for r in linked[:2]] == ["Be 1", "Be 31"]
+    dated = [r for r in items if r.year_from is not None]
+    assert [r.year_from for r in dated] == sorted(r.year_from for r in dated)
+    # Same year 1900: Be 1 and Be 31, matrix order.
+    assert [r.matrices[0][0] for r in dated[:2]] == ["Be 1", "Be 31"]
+
+
+def test_person_rows_are_discs(web, catalogue_db):
+    pid = add_person(catalogue_db, "Singer, A", name_source="gnd")
+    add_statement(catalogue_db, external_id="linked", credits=(("A", "Tenor", pid),))
+    add_statement(catalogue_db, source="bnf", external_id="loose", recording_key=None, matrix_raw="",
+                  credits=(("A", "Tenor", pid),))
+    page = get_person(catalogue_db, pid)
+    assert sorted(r.disc_id for r in page.rows.items) == sorted(
+        [disc_of(catalogue_db, "dnb", "linked"), disc_of(catalogue_db, "bnf", "loose")])
+    html = web.get(f"/en/person/{pid}").get_data(as_text=True)
+    assert "Discs" in html and "/en/recording/" not in html
+    assert f'href="/en/disc/{disc_of(catalogue_db, "bnf", "loose")}"' in html
+    assert "Platten" in web.get(f"/de/person/{pid}").get_data(as_text=True)
+
+
+def test_person_credited_on_both_sides_counts_one_disc(catalogue_db):
+    pid = add_person(catalogue_db, "Singer, A")
+    for raw, key in (("Be 1", "lindstrom|BE|1|"), ("Be 2", "lindstrom|BE|2|")):
+        add_statement(catalogue_db, external_id="both", matrix_raw=raw, recording_key=key,
+                      credits=(("A", "Tenor", pid),))
+    page = get_person(catalogue_db, pid)
+    assert page.counts == {"discs": 1} and page.rows.total == 1
+    assert page.rows.items[0].matrices == (("Be 1", False), ("Be 2", False))
 
 
 def test_row_values_come_from_the_anchor(catalogue_db):
     pid = add_person(catalogue_db, "Singer, A", name_source="gnd")
     other = add_person(catalogue_db, "Player, B", name_source="gnd")
-    rid, _ = add_statement(catalogue_db, source="discogs", external_id="d1", title="Discogs title",
-                           year_from=1912, credits=(("A", "Vocals", pid),))
     add_statement(catalogue_db, source="slub", external_id="s1", title="Holding title", catalog_no="O-1",
                   year_from=1910, link_status="candidate", link_method="matrix_uncertain", matrix_uncertain=True,
                   credits=(("Singer, A", "Interpret, Tenor", pid), ("Player, B", "Interpret, Klavier", other),
                            ("Komp, C", "Komponist", None)),
                   copy={"institution": "SLUB", "listen_url": "https://example.org/a"})
+    add_statement(catalogue_db, source="slub", external_id="s1", matrix_raw="Be 7124",
+                  recording_key="lindstrom|BE|7124|", title="Other side", year_from=1911,
+                  credits=(("Player, B", "Interpret, Klavier", other),))
     page = get_person(catalogue_db, pid)
     (row,) = page.rows.items
-    assert row.recording_id == rid and row.title == "Holding title" and row.source_code == "slub"
+    assert row.disc_id == disc_of(catalogue_db, "slub", "s1") and row.title == "Holding title"
     assert row.year_from == 1910 and row.catalog_no == "O-1" and row.listen_url == "https://example.org/a"
     assert row.performers == ("A Singer", "B Player")
-    assert row.matrix_uncertain is True and row.categories == ("vocal",)
-    assert set(page.categories) == {"vocal"} and set(page.credited_as) == {"A", "Singer, A"}
-
-
-def test_candidates_are_counted_and_listed(catalogue_db):
-    pid = add_person(catalogue_db, "Test, Person")
-    add_statement(catalogue_db, external_id="c1", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
-                  credits=(("Test", None, pid),))
-    add_statement(catalogue_db, external_id="c2", matrix_raw="Be 2", recording_key="lindstrom|BE|2|",
-                  link_status="candidate", link_method="matrix_uncertain", credits=(("Test", None, pid),))
-    add_statement(catalogue_db, external_id="u", recording_key=None, credits=(("Test", None, pid),))
-    page = get_person(catalogue_db, pid)
-    assert page.counts == {"recordings": 2, "entries": 1} and page.rows.total == 3
-    assert [r.matrix_raw for r in page.rows.items if r.recording_id is not None] == ["Be 1", "Be 2"]
+    assert row.matrices == (("Be 7123", True), ("Be 7124", False)) and row.categories == ("vocal",)
+    assert set(page.categories) == {"vocal"} and set(page.credited_as) == {"Singer, A"}
 
 
 def test_person_page_hides_unpublished(catalogue_db):
@@ -84,8 +98,18 @@ def test_person_page_hides_unpublished(catalogue_db):
     add_statement(catalogue_db, source=closed_source(catalogue_db), external_id="y", recording_key=None,
                   credits=(("Hidden name", None, pid),))
     page = get_person(catalogue_db, pid)
-    assert page.counts == {"recordings": 1, "entries": 0}
-    assert [r.matrix_raw for r in page.rows.items] == ["Be 1"] and page.credited_as == ("Test",)
+    assert page.counts == {"discs": 1}
+    assert [r.matrices for r in page.rows.items] == [(("Be 1", False),)] and page.credited_as == ("Test",)
+
+
+def test_records_without_disc_are_left_out(catalogue_db):
+    pid = add_person(catalogue_db, "Test, Person")
+    add_statement(catalogue_db, external_id="new", credits=(("Test", None, pid),))
+    add_statement(catalogue_db, external_id="old", matrix_raw="Be 2", recording_key="lindstrom|BE|2|",
+                  credits=(("Test", None, pid),))
+    catalogue_db.execute("update source_record set disc_id = null where external_id = 'old'")
+    catalogue_db.commit()
+    assert get_person(catalogue_db, pid).counts == {"discs": 1}
 
 
 def test_unknown_person_is_none(catalogue_db):
@@ -155,7 +179,7 @@ def test_old_confirmed_parameter_is_ignored(web, catalogue_db):   # Review Focus
     add_statement(catalogue_db, external_id="cand", link_status="candidate", link_method="matrix_uncertain",
                   credits=(("Test", None, pid),))
     html = web.get(f"/en/person/{pid}?confirmed=1").get_data(as_text=True)
-    assert "/en/recording/" in html and "No published source statements" not in html
+    assert "/en/disc/" in html and "No published source statements" not in html
 
 
 def test_inverted_person_name_shown_in_direct_order(web, catalogue_db):
