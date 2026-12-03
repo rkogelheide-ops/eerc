@@ -166,3 +166,140 @@ def load_registry(path: Path = LABELS_CSV) -> Registry:
 def default_registry() -> Registry:
     """The registry of the repo file, read once per process."""
     return load_registry(LABELS_CSV)
+
+
+# --- Proposals for the registry (owner review) --------------------------------
+
+# Why spellings ended up in one proposal, strongest first.
+REASONS = ("dnb_code", "discogs_id", "ground_truth", "name")
+
+
+@dataclass
+class Proposal:
+    cleaned: str                         # cleaned name of the most frequent spelling
+    raw_examples: list[str]              # spellings as written, most mentions first
+    mentions_by_source: dict[str, int]
+    dnb_codes: list[str]
+    discogs_ids: list[int]
+    suggested_label_id: int | None       # an existing label one of the spellings resolves to
+    reason: str                          # strongest link that joined the spellings (REASONS)
+
+
+def _discogs_ids(conn) -> dict[str, set[int]]:
+    """Discogs label IDs per spelling, from the release payloads (public records)."""
+    rows = conn.execute(
+        "select l->>'name' name, (l->>'id')::bigint id from source_record r join source s on s.id = r.source_id,"
+        " jsonb_array_elements(coalesce(r.payload->'labels', '[]'::jsonb)) l"
+        " where s.code = 'discogs' and s.publishable and r.withdrawn_at is null and l->>'id' ~ '^[0-9]+$'"
+        " group by 1, 2")
+    out: dict[str, set[int]] = {}
+    for r in rows:
+        out.setdefault(r["name"], set()).add(r["id"])
+    return out
+
+
+def propose(conn, registry: Registry, share: float = 0.9) -> list[Proposal]:
+    """Group the spellings that cover `share` of each source's mentions into proposed labels.
+
+    Spellings are joined by DNB label code, then Discogs label ID, then ground-truth pairs
+    (same recordings, same number as letters and digits, but differently cleaned labels:
+    suggested as alias), then equal cleaned name. Only the owner turns a proposal into
+    rows of labels.csv: a different label is a different disc.
+    """
+    from catalogue.catalog_evidence import _alnum, ground_truth_pairs, label_inventory
+
+    spellings = label_inventory(conn, share)
+    ids = _discogs_ids(conn)
+    parent: dict[str, str] = {}
+    link: dict[str, str] = {}            # root -> strongest reason seen
+
+    def find(x: str) -> str:
+        while parent.setdefault(x, x) != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a: str, b: str, reason: str) -> None:
+        ra, rb = find(a), find(b)
+        reasons = [r for r in (link.get(ra), link.get(rb), reason) if r]
+        best = min(reasons, key=REASONS.index)
+        if ra != rb:
+            parent[rb] = ra
+        link[ra] = best
+
+    raws = sorted({s.raw for s in spellings})
+    for raw in raws:
+        find(raw)
+    by_code: dict[str, str] = {}
+    by_discogs: dict[int, str] = {}
+    by_name: dict[str, str] = {}
+    for raw in raws:
+        clean = clean_label(raw)
+        if clean.dnb_code:
+            union(by_code.setdefault(clean.dnb_code, raw), raw, "dnb_code")
+        for d in ids.get(raw, ()):
+            union(by_discogs.setdefault(d, raw), raw, "discogs_id")
+    known = set(raws)
+    for p in ground_truth_pairs(conn):
+        if p.relation != "equal" or p.label_a not in known or p.label_b not in known:
+            continue
+        if clean_label(p.label_a).name != clean_label(p.label_b).name and _alnum(p.catalog_a) \
+                and _alnum(p.catalog_a) == _alnum(p.catalog_b):
+            union(p.label_a, p.label_b, "ground_truth")
+    for raw in raws:
+        union(by_name.setdefault(clean_label(raw).name, raw), raw, "name")
+
+    groups: dict[str, list] = {}
+    for s in spellings:
+        groups.setdefault(find(s.raw), []).append(s)
+    out = []
+    for root, members in groups.items():
+        by_raw: dict[str, int] = {}
+        per_source: dict[str, int] = {}
+        for s in members:
+            by_raw[s.raw] = by_raw.get(s.raw, 0) + s.mentions
+            per_source[s.source] = per_source.get(s.source, 0) + s.mentions
+        ordered = sorted(by_raw, key=lambda r: (-by_raw[r], r))
+        suggested = next((m.label_id for m in (registry.resolve(r) for r in ordered) if m.label_id), None)
+        out.append(Proposal(
+            cleaned=clean_label(ordered[0]).name, raw_examples=ordered, mentions_by_source=per_source,
+            dnb_codes=sorted({c for r in ordered if (c := clean_label(r).dnb_code)}),
+            discogs_ids=sorted({d for r in ordered for d in ids.get(r, ())}),
+            suggested_label_id=suggested, reason=link.get(root, "name")))
+    out.sort(key=lambda p: (-sum(p.mentions_by_source.values()), p.cleaned))
+    return out
+
+
+def write_proposals(conn, out: Path) -> int:
+    """Write propose() for the repo registry as CSV for review; returns the number of rows."""
+    proposals = propose(conn, default_registry())
+    with open(out, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["group", "suggested_label_id", "reason", "cleaned", "raw_examples", "mentions_by_source",
+                    "dnb_codes", "discogs_ids"])
+        for n, p in enumerate(proposals, 1):
+            w.writerow([n, p.suggested_label_id or "", p.reason, p.cleaned, " | ".join(p.raw_examples),
+                        " ".join(f"{k}={v}" for k, v in sorted(p.mentions_by_source.items())),
+                        "|".join(p.dnb_codes), "|".join(map(str, p.discogs_ids))])
+    return len(proposals)
+
+
+def main(argv: list[str] | None = None) -> None:
+    import argparse
+
+    from catalogue.db import connect
+
+    parser = argparse.ArgumentParser(prog="python -m catalogue.labels")
+    sub = parser.add_subparsers(dest="command", required=True)
+    prop = sub.add_parser("propose", help="write label proposals for review (read-only; not labels.csv)")
+    prop.add_argument("--out", type=Path, required=True)
+    prop.add_argument("--timeout-minutes", type=int, default=60, help="statement timeout")
+    args = parser.parse_args(argv)
+    with connect(options=f"-c statement_timeout={args.timeout_minutes * 60_000}") as conn:
+        n = write_proposals(conn, args.out)
+        conn.rollback()     # only a temp table was written
+    print(f"wrote {n} proposals to {args.out}")
+
+
+if __name__ == "__main__":
+    main()
