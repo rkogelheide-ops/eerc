@@ -166,7 +166,9 @@ def parse_registry(data: bytes) -> Registry:
     by_name: dict[str, int] = {}
     for label in labels.values():
         for spelling in (label.name, *label.aliases):
-            by_name.setdefault(clean_label(spelling).name, label.id)
+            clean = clean_label(spelling)
+            if not clean.disambiguator:      # "Bluebird (3)" is found by its Discogs ID only
+                by_name.setdefault(clean.name, label.id)
     return Registry(labels, hashlib.sha256(data).hexdigest(), by_discogs, by_dnb, by_name)
 
 
@@ -209,9 +211,10 @@ def sync_labels(conn, registry: Registry) -> int:
             changed += cur.rowcount
     wanted = {}
     for l in registry.labels.values():
-        wanted.setdefault(clean_label(l.name).name, (l.id, "rule"))
-        for alias in l.aliases:
-            wanted.setdefault(clean_label(alias).name, (l.id, "hand"))
+        for spelling, origin in ((l.name, "rule"), *((a, "hand") for a in l.aliases)):
+            clean = clean_label(spelling)
+            if not clean.disambiguator:      # as in parse_registry: Discogs ID only
+                wanted.setdefault(clean.name, (l.id, origin))
     wanted.pop("", None)
     current = {r["alias_norm"]: (r["label_id"], r["origin"])
                for r in conn.execute("select alias_norm, label_id, origin from label_alias")}
