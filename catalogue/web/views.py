@@ -26,6 +26,7 @@ from catalogue.web.queries.sources import catalogue_counts, list_sources
 from catalogue.roles import AUTHORING, PERFORMING
 from catalogue.web.credits import authoring, credit_entries, performing
 from catalogue.web.roles import category_label
+from catalogue.web.sides import record_layout
 from catalogue.web.search_input import LABEL_ALIASES, parse_query
 
 FAMILY_NAMES = tuple(name for name, _words in FAMILIES)
@@ -297,10 +298,10 @@ def disc(id):
         return render_template("disc.html", page=page, anchor=None, title=_("Entry withdrawn")), 410
 
     anchor = page.anchor
-    performers = credit_entries(page.statements, performing)
-    composers = credit_entries(page.statements, authoring)
-    authorities = person_authorities(
-        conn, [e["person_id"] for e in performers + composers if e["person_id"]])
+    layout = record_layout(page.statements)
+    entries = layout.performers + layout.composers + [
+        e for side in layout.sides for e in side.performers + side.composers]
+    authorities = person_authorities(conn, [e["person_id"] for e in entries if e["person_id"]])
     neutral_url = url_for("views.disc_neutral", id=id, _external=True)
 
     citation = json_ld = None
@@ -325,9 +326,9 @@ def disc(id):
             "url": neutral_url,
         }
     return render_template(
-        "disc.html", page=page, anchor=anchor, performers=performers, composers=composers,
+        "disc.html", page=page, anchor=anchor, layout=layout,
         authorities=authorities, citation=citation, json_ld=json_ld,
-        title=page.title or " ".join(p for p in (anchor.label, anchor.catalog_no) if p) if anchor else _("Disc"))
+        title=page.title or " ".join(p for p in (anchor.label, anchor.catalog_no) if p) if anchor else _("Record"))
 
 
 @bp.app_template_global()

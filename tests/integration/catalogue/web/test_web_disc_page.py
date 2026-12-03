@@ -12,6 +12,60 @@ def _h1(html: str) -> str:
     return re.search(r"<h1>(.*?)</h1>", html, re.S).group(1).strip()
 
 
+def _visible_text(html: str) -> str:
+    """The page text a reader sees: no tags, attributes or script contents."""
+    html = re.sub(r"<script\b.*?</script>", " ", html, flags=re.S)
+    return re.sub(r"<[^>]+>", " ", html)
+
+
+def _section(html: str, heading_id: str) -> str:
+    return html.split(f'id="{heading_id}"', 1)[1].split("</section>", 1)[0]
+
+
+CARUSO = ("Enrico Caruso", "Tenor", None, "vocal", "tenor")
+
+
+def _two_sides(conn, source="discogs", external_id="rel1", a_credits=(CARUSO,), b_credits=(CARUSO,)):
+    add_statement(conn, source=source, external_id=external_id, matrix_raw="Be 7123",
+                  recording_key="lindstrom|BE|7123|", title="Celeste Aida", credits=a_credits)
+    add_statement(conn, source=source, external_id=external_id, matrix_raw="Be 7124",
+                  recording_key="lindstrom|BE|7124|", title="Una furtiva lagrima", credits=b_credits)
+    return disc_of(conn, source, external_id)
+
+
+def test_discogs_release_credits_shown_once(web, catalogue_db):
+    disc = _two_sides(catalogue_db)
+    html = web.get(f"/en/disc/{disc}").get_data(as_text=True)
+    before_citation = html.split('id="h-cite"', 1)[0]   # the citation names the performer again
+    assert _visible_text(before_citation).count("Enrico Caruso") == 1
+    assert "Enrico Caruso" in _section(html, "h-performers")
+
+
+def test_side_shows_only_its_own_composer(web, catalogue_db):
+    verdi = ("Giuseppe Verdi", "Komponist", None, "composer")
+    donizetti = ("Gaetano Donizetti", "Komponist", None, "composer")
+    disc = _two_sides(catalogue_db, a_credits=(CARUSO, verdi), b_credits=(CARUSO, donizetti))
+    html = web.get(f"/en/disc/{disc}").get_data(as_text=True)
+    sides = _section(html, "h-sides")
+    assert "Giuseppe Verdi" in sides and "Gaetano Donizetti" in sides and "Enrico Caruso" not in sides
+    assert 'id="h-composer"' not in html
+
+
+def test_record_page_level_line_and_terms(web, catalogue_db):
+    disc = _two_sides(catalogue_db)
+    en = _visible_text(web.get(f"/en/disc/{disc}").get_data(as_text=True))
+    assert "A record: one disc or cylinder" in en
+    assert not re.search(r"\bdiscs?\b", re.sub(r"https?://\S+", "", en.replace("one disc or cylinder", "")), re.I)
+    de = _visible_text(web.get(f"/de/disc/{disc}").get_data(as_text=True))
+    assert "Ein Tonträger:" in de and "Platte" not in de.replace("eine Platte oder Walze", "")
+
+
+def test_record_page_has_no_dates_section(web, catalogue_db):
+    add_statement(catalogue_db, external_id="dated", date_text="1907-03-02", year_from=1907)
+    html = web.get(f"/en/disc/{disc_of(catalogue_db, 'dnb', 'dated')}").get_data(as_text=True)
+    assert 'id="h-dates"' not in html and "1907" in _section(html, "h-sides") + html.split("</article>", 1)[0]
+
+
 def test_disc_without_matrix(web, catalogue_db):
     add_statement(catalogue_db, source="bnf", external_id="d1", recording_key=None, matrix_raw="",
                   title="Canción / Polo", label="Pathé", catalog_no="X 3460", copy=BNF_COPY)
@@ -77,7 +131,7 @@ def test_withdrawn_disc_is_410(web, catalogue_db):
     r = web.get(f"/en/disc/{disc}")
     html = r.get_data(as_text=True)
     assert r.status_code == 410
-    assert "The source no longer provides this record." in html and "Secret Title" not in html
+    assert "The source no longer provides this entry." in html and "Secret Title" not in html
     assert "Die Quelle stellt diesen Eintrag nicht mehr bereit." in web.get(f"/de/disc/{disc}").get_data(as_text=True)
 
 

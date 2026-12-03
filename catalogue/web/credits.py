@@ -35,14 +35,16 @@ def credit_entries(statements: Iterable[Statement], wanted: Callable[[Credit], b
     labels: the role terms in first-seen order; credits without a term contribute
     their category label, except generic ones when the entry has a term label.
     raw: the roles and source lines as the sources wrote them, for the tooltip.
+    key: credit_key of the person or name the entry stands for.
     """
     entries: dict = {}
     for statement in statements:
         for credit in statement.credits:
             if not wanted(credit):
                 continue
-            entry = entries.setdefault(credit_key(credit), {
-                "name": display_name(credit.person_name, credit.person_name_source) or credit.name, "person_id": credit.person_id,
+            key = credit_key(credit)
+            entry = entries.setdefault(key, {
+                "key": key, "name": display_name(credit.person_name, credit.person_name_source) or credit.name, "person_id": credit.person_id,
                 "labels": [], "sources": [], "raw": [], "_terms": [], "_categories": [],
             })
             terms, categories = entry["_terms"], entry["_categories"]
