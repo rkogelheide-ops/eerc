@@ -1,4 +1,4 @@
-"""Public figures (statements, recordings, copies per source and in total).
+"""Public figures (statements, recordings, discs, copies per source and in total).
 
 They need one pass over every mention and source record, which takes seconds to
 minutes on the full data. The pipeline therefore stores a snapshot in public_figures
@@ -12,6 +12,7 @@ Usage: python -m catalogue.figures   (uses CATALOGUE_DATABASE_URL)
 # Copies are counted per mention first so that a statement counts once.
 FIGURES_SQL = (
     "select r.source_id, count(*) statements, count(distinct m.recording_id) recordings,"
+    " count(distinct r.disc_id) discs,"
     " coalesce(sum(c.copies), 0) copies, coalesce(sum(c.digitised), 0) digitised,"
     " coalesce(sum(c.listenable), 0) listenable"
     " from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
@@ -21,7 +22,7 @@ FIGURES_SQL = (
     " where s.publishable and r.withdrawn_at is null group by grouping sets ((r.source_id), ())"
 )
 
-COLUMNS = ("statements", "recordings", "copies", "digitised", "listenable")
+COLUMNS = ("statements", "recordings", "discs", "copies", "digitised", "listenable")
 EMPTY = dict.fromkeys(COLUMNS, 0)
 
 
@@ -48,7 +49,8 @@ def refresh_figures(conn) -> dict[int | None, dict]:
     conn.execute("delete from public_figures")
     with conn.cursor() as cur:
         cur.executemany(
-            f"insert into public_figures (source_id, {', '.join(COLUMNS)}) values (%s, %s, %s, %s, %s, %s)",
+            f"insert into public_figures (source_id, {', '.join(COLUMNS)})"
+            f" values (%s, {', '.join(['%s'] * len(COLUMNS))})",
             [(source_id, *(values[c] for c in COLUMNS)) for source_id, values in figures.items()])
     conn.commit()
     return figures

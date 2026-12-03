@@ -54,6 +54,16 @@ def test_stored_figures_replace_previous_snapshot(catalogue_db):
     assert stored_figures(catalogue_db) == second
 
 
+def test_figures_count_discs_with_a_public_statement(catalogue_db):
+    run_import(catalogue_db, dnb, dnb.read(FIXTURES), complete=False)
+    public = catalogue_db.execute(
+        "select count(distinct r.disc_id) n from source_record r join mention m on m.source_record_id = r.id"
+        " where r.withdrawn_at is null").fetchone()["n"]
+    figures = refresh_figures(catalogue_db)
+    assert figures[None]["discs"] == public > 0
+    assert stored_figures(catalogue_db)[None]["discs"] == public
+
+
 def test_empty_database_has_no_snapshot_but_zero_totals(catalogue_db):
     assert stored_figures(catalogue_db) is None
     assert compute_figures(catalogue_db)[None]["statements"] == 0

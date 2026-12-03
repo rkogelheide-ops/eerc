@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-03 09:28+0000\n"
+"POT-Creation-Date: 2026-12-03 09:35+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -416,8 +416,9 @@ msgid "Credited as"
 msgstr "Genannt als"
 
 #: catalogue/web/templates/person.html:24
-msgid "Recordings"
-msgstr "Aufnahmen"
+#: catalogue/web/templates/search.html:66
+msgid "Discs"
+msgstr "Platten"
 
 #: catalogue/web/templates/person.html:28
 msgid "No published source statements credit this person."
@@ -547,10 +548,6 @@ msgid "%(num)s credit"
 msgid_plural "%(num)s credits"
 msgstr[0] "%(num)s Nennung"
 msgstr[1] "%(num)s Nennungen"
-
-#: catalogue/web/templates/search.html:66
-msgid "Discs"
-msgstr "Platten"
 
 #: catalogue/web/templates/search.html:74
 #, python-format
@@ -735,6 +732,13 @@ msgid "%(num)s recording"
 msgid_plural "%(num)s recordings"
 msgstr[0] "%(num)s Aufnahme"
 msgstr[1] "%(num)s Aufnahmen"
+
+#: catalogue/web/templates/start.html:54
+#, python-format
+msgid "%(num)s disc"
+msgid_plural "%(num)s discs"
+msgstr[0] "%(num)s Platte"
+msgstr[1] "%(num)s Platten"
 
 #: catalogue/web/templates/start.html:55
 #, python-format
