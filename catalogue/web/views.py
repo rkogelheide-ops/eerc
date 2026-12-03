@@ -38,12 +38,35 @@ FAMILY_LABELS = {
 bp = Blueprint("views", __name__)
 
 
+def enabled_languages() -> tuple[str, ...]:
+    """The site languages switched on by CATALOGUE_LANGUAGES (all supported ones by default)."""
+    return current_app.config["LANGUAGES"]
+
+
+def _in_enabled_language(path: str) -> str | None:
+    """path with a disabled language prefix swapped for the first enabled one; None otherwise."""
+    lang, sep, rest = path.lstrip("/").partition("/")
+    if lang in SUPPORTED and lang not in enabled_languages():
+        return f"/{enabled_languages()[0]}/{rest}" if sep else f"/{enabled_languages()[0]}/"
+    return None
+
+
+def _redirect_to_enabled_language():
+    """302 from a disabled language's URL to the same URL in the first enabled language."""
+    target = _in_enabled_language(request.path)
+    if request.query_string:
+        target += "?" + request.query_string.decode("latin-1")
+    return redirect(target, 302)
+
+
 @bp.url_value_preprocessor
 def _take_language(endpoint, values):
     """Validate the <lang> path segment and remember it for this request."""
     if values and "lang" in values and endpoint != "views.set_language":
         if values["lang"] not in SUPPORTED:
             abort(404)
+        if values["lang"] not in enabled_languages():
+            abort(_redirect_to_enabled_language())
         g.lang = values.pop("lang")
 
 
@@ -82,14 +105,15 @@ def alternate_urls() -> dict[str, str]:
     args.update(request.view_args or {})  # path arguments win over query arguments
     args.pop("lang", None)  # still present when the language was rejected
     urls = {}
-    for lang in SUPPORTED:
+    for lang in enabled_languages():
         urls[lang] = url_for(request.endpoint, lang=lang, **args)
     return urls
 
 
 def _visitor_language() -> str:
     """Language for redirects without a language in the path: cookie, then browser."""
-    return choose_language(request.cookies.get("lang"), request.headers.get("Accept-Language"))
+    return choose_language(request.cookies.get("lang"), request.headers.get("Accept-Language"),
+                           enabled_languages())
 
 
 @bp.route("/health")
@@ -413,6 +437,10 @@ def set_language(lang):
     if lang not in SUPPORTED:
         abort(404)
     target = request.args.get("next", "")
+    if lang not in enabled_languages():
+        # The switch is hidden then; an old link still lands on the page, in an enabled language.
+        safe_target = target if target.startswith("/") and not target.startswith("//") and "\\" not in target else "/"
+        return redirect(_in_enabled_language(urlsplit(safe_target).path) or url_for("views.root"), 302)
     parts = urlsplit(target)
     safe = (
         target.startswith("/")
@@ -429,5 +457,7 @@ def set_language(lang):
 
 @bp.app_errorhandler(404)
 def not_found(_e):
-    g.setdefault("lang", DEFAULT)
+    if _in_enabled_language(request.path):
+        return _redirect_to_enabled_language()
+    g.setdefault("lang", DEFAULT if DEFAULT in enabled_languages() else enabled_languages()[0])
     return render_template("error.html", title=_("Page not found")), 404
