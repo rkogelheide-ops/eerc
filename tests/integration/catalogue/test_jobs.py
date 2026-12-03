@@ -185,3 +185,9 @@ def test_catalog_keys_job_runs(catalogue_db, fake_harvest):
     catalogue_db.rollback()   # see the job's commits
     assert catalogue_db.execute("select count(*) n from source_record where issues_version is null").fetchone()["n"] == 0
     assert catalogue_db.execute("select count(*) n from record_issue").fetchone()["n"] > 0
+
+
+def test_disc_candidates_job_runs(catalogue_db, fake_harvest, capsys):
+    assert jobs.main(["import", "dnb", "2026-11-30", "--complete"]) == 0
+    assert jobs.main(["disc-candidates"]) == 0
+    assert "# Disc candidates" in capsys.readouterr().out

@@ -20,6 +20,8 @@
 #   catalog-keys                    write label + catalogue-number keys of records
 #                                   without current ones (after migration 010 and
 #                                   every labels.csv change; resumable)
+#   disc-candidates                 rebuild the scored pairs of records that may be
+#                                   the same disc (after catalog-keys) and log a report
 # A stopped database server is started first and left running; the nightly
 # "Stop staging" stops it again.
 #
@@ -45,7 +47,7 @@ on:
       command:
         description: Command
         type: choice
-        options: [migrate, import, persons, fetch-authorities, wikidata, person-names, renormalize, rederive-credits, backfill-discs, catalog-keys]
+        options: [migrate, import, persons, fetch-authorities, wikidata, person-names, renormalize, rederive-credits, backfill-discs, catalog-keys, disc-candidates]
         default: import
       source:
         description: Source (import only)
