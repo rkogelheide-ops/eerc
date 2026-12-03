@@ -7,7 +7,8 @@ interrupted run resumes where it stopped and a repeat run is cheap.
 
 Title: Discogs from the release title in the payload, the other sources from the title
 of the record's first mention (DNB, BnF and SLUB put the record title on every mention).
-A title that is already set is kept.
+A title that is already set is kept. The public figures are refreshed at the end, so the
+start page counts the new discs.
 
 Usage: python -m catalogue.discs [--limit N] [--batch-size N]   (uses CATALOGUE_DATABASE_URL)
 """
@@ -16,6 +17,7 @@ import argparse
 import logging
 
 from catalogue.db import connect, pipeline_lock
+from catalogue.figures import refresh_figures
 from catalogue.progress import Progress
 
 log = logging.getLogger("catalogue.discs")
@@ -69,6 +71,8 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     with connect() as conn, pipeline_lock(conn):
         filled = backfill(conn, args.batch_size, args.limit)
+        if filled:
+            refresh_figures(conn)   # the start page counts discs from the stored snapshot
     print({"filled": filled})
 
 
