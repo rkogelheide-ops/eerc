@@ -58,4 +58,14 @@ def test_save_writes_only_changed_files(tmp_path):
     store.put("wikidata-labels", "Q1", "L", date(2026, 12, 3))
     assert store.save() == {"wikidata-labels.json"}
     assert set(KINDS) == {"wikidata-by-gnd", "wikidata-by-bnf", "wikidata-by-isni", "wikidata-by-discogs",
-                          "gnd-names", "wikidata-labels"}
+                          "gnd-names", "wikidata-labels", "gnd-failures"}
+
+
+def test_remove_drops_an_entry(tmp_path):
+    store = AuthorityStore(tmp_path)
+    store.put("gnd-failures", "1", "HTTP 500", date(2026, 12, 3))
+    store.save()
+    store.remove("gnd-failures", "1")
+    store.remove("gnd-failures", "2")                                # absent: nothing happens
+    assert store.save() == {"gnd-failures.json"}
+    assert AuthorityStore(tmp_path).get("gnd-failures", "1") == (None, False)

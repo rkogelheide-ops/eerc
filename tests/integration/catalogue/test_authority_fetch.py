@@ -218,3 +218,22 @@ def test_label_asked_when_the_persons_own_gnd_has_no_name(catalogue_db, tmp_path
     services = Services(labels={"Q1": "Eins"})
     services.fetch(catalogue_db, store, steps=["labels"])
     assert services.asked["labels"] == ["Q1"]
+
+
+def test_failed_lobid_id_is_retried_only_after_retry_days(catalogue_db, tmp_path):
+    # Seen on staging 2026-12-03: 49 GND IDs that lobid always answers with errors cost
+    # about 18 minutes of retries in every names fetch.
+    from datetime import timedelta
+    add(catalogue_db, gnd="500")
+    store = AuthorityStore(tmp_path)
+    services = Services(fail_lobid={"500"})
+    services.fetch(catalogue_db, store, steps=["names"])
+    assert store.get("gnd-failures", "500")[1] and store.get("gnd-names", "500") == (None, False)
+    services.fetch(catalogue_db, store, steps=["names"], today=TODAY + timedelta(days=6))
+    assert services.asked["record"] == ["500"]                      # not asked again within 7 days
+    services.records["500"] = "Fünfhundert, Name"
+    services.fail_lobid.clear()
+    services.fetch(catalogue_db, store, steps=["names"], today=TODAY + timedelta(days=7))
+    assert services.asked["record"] == ["500", "500"]
+    assert store.get("gnd-names", "500") == ("Fünfhundert, Name", True)
+    assert store.get("gnd-failures", "500") == (None, False)        # the mark is gone after a success
