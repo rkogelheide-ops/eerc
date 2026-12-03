@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-03 21:35+0000\n"
+"POT-Creation-Date: 2026-12-03 21:42+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -621,11 +621,11 @@ msgstr ""
 msgid ""
 "%(platform)s brings together library holdings and a discography. Every "
 "statement on this site comes from one of the sources below and links back"
-" to its record there."
+" to its entry there."
 msgstr ""
 "%(platform)s führt Bibliotheksbestände und eine Diskografie zusammen. "
 "Jede Angabe auf dieser Website stammt aus einer der Quellen unten und "
-"verlinkt auf ihren Datensatz dort."
+"verlinkt auf ihren Eintrag dort."
 
 #: catalogue/web/templates/sources.html:8
 msgid "Sources"
@@ -673,15 +673,15 @@ msgstr "Was die Plattform ergänzt"
 
 #: catalogue/web/templates/sources.html:30
 msgid ""
-"The sources stay as they are: their records are stored unchanged. On top "
+"The sources stay as they are: their entries are stored unchanged. On top "
 "of them the platform compiles normalised matrix keys, links between the "
-"sources and person records. Each link shows its status: confirmed, "
+"sources and person identities. Each link shows its status: confirmed, "
 "candidate or hand decision."
 msgstr ""
-"Die Quellen bleiben, wie sie sind: Ihre Datensätze werden unverändert "
+"Die Quellen bleiben, wie sie sind: Ihre Einträge werden unverändert "
 "gespeichert. Darauf aufbauend erstellt die Plattform normalisierte "
 "Matrizenschlüssel, Verknüpfungen zwischen den Quellen und "
-"Personendatensätze. Jede Verknüpfung zeigt ihren Status: bestätigt, "
+"Personenidentitäten. Jede Verknüpfung zeigt ihren Status: bestätigt, "
 "Kandidat oder Handentscheidung."
 
 #: catalogue/web/templates/sources.html:31
@@ -800,10 +800,10 @@ msgstr[1] "%(num)s Aufnahmen"
 
 #: catalogue/web/templates/start.html:54
 #, python-format
-msgid "%(num)s disc"
-msgid_plural "%(num)s discs"
-msgstr[0] "%(num)s Platte"
-msgstr[1] "%(num)s Platten"
+msgid "%(num)s record"
+msgid_plural "%(num)s records"
+msgstr[0] "%(num)s Tonträger"
+msgstr[1] "%(num)s Tonträger"
 
 #: catalogue/web/templates/start.html:55
 #, python-format
@@ -814,15 +814,15 @@ msgstr[1] "%(num)s Digitalisate, davon %(listen)s frei online anzuhören"
 
 #: catalogue/web/templates/start.html:56
 msgid ""
-"Libraries list the discs they preserve. A discography documents what was "
-"released."
+"Libraries list the records they preserve. A discography documents what "
+"was released."
 msgstr ""
-"Bibliotheken verzeichnen die Platten, die sie aufbewahren. Eine "
+"Bibliotheken verzeichnen die Tonträger, die sie aufbewahren. Eine "
 "Diskografie dokumentiert, was erschienen ist."
 
 #: catalogue/web/templates/start.html:62 catalogue/web/templates/start.html:70
-msgid "Statements"
-msgstr "Angaben"
+msgid "Sides described"
+msgstr "Beschriebene Seiten"
 
 #: catalogue/web/templates/start.html:63 catalogue/web/templates/start.html:71
 msgid "Digitised copies"
@@ -858,11 +858,11 @@ msgstr "Suche nach Komponisten, gleichrangig mit Interpreten"
 
 #: catalogue/web/templates/start.html:85
 msgid ""
-"A chatbot that answers only from EERC data and shows the records behind "
+"A chatbot that answers only from EERC data and shows the entries behind "
 "every answer"
 msgstr ""
 "Ein Chatbot, der nur aus EERC-Daten antwortet und zu jeder Antwort die "
-"Datensätze zeigt"
+"zugrunde liegenden Einträge zeigt"
 
 #: catalogue/web/templates/start.html:86
 msgid "Dated data releases with a DOI, for citation"
@@ -921,13 +921,13 @@ msgstr "Bekannte Lücken"
 
 #: catalogue/web/templates/legal/accessibility.html:18
 msgid ""
-"Titles, names and notes are shown as on the source record, in the "
-"language of the source; they are not translated and may lack a language "
+"Titles, names and notes are shown as in the source entry, in the language"
+" of the source; they are not translated and may lack a language "
 "attribute."
 msgstr ""
-"Titel, Namen und Anmerkungen werden wie im Quellendatensatz in der "
-"Sprache der Quelle angezeigt; sie werden nicht übersetzt und haben "
-"möglicherweise kein Sprachattribut."
+"Titel, Namen und Anmerkungen werden wie im Eintrag der Quelle in deren "
+"Sprache angezeigt; sie werden nicht übersetzt und haben möglicherweise "
+"kein Sprachattribut."
 
 #: catalogue/web/templates/legal/accessibility.html:19
 msgid ""
@@ -1000,11 +1000,11 @@ msgstr ""
 
 #: catalogue/web/templates/legal/imprint.html:19
 msgid ""
-"Links to digitised copies and source records lead to other institutions' "
+"Links to digitised copies and source entries lead to other institutions' "
 "sites. They are responsible for their content."
 msgstr ""
-"Links zu Digitalisaten und Quelldatensätzen führen auf Websites anderer "
-"Einrichtungen. Für deren Inhalte sind diese verantwortlich."
+"Links zu Digitalisaten und Einträgen der Quellen führen auf Websites "
+"anderer Einrichtungen. Für deren Inhalte sind diese verantwortlich."
 
 #: catalogue/web/templates/legal/privacy.html:7
 msgid ""
