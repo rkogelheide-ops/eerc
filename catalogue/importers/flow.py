@@ -262,6 +262,8 @@ def _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats) 
     affected: set[int] = set()
     to_derive: list[tuple[int, SourceRecord]] = []
     unchanged, revived, changed, new = [], [], [], []
+    # record_title is optional in the importer contract; without it the title stays empty.
+    title_of = getattr(importer, "record_title", lambda payload: None)
     for rec in batch:
         if rec.external_id in seen:
             continue
@@ -287,16 +289,20 @@ def _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats) 
         affected |= _recordings_of(conn, ids)
         conn.execute("delete from mention where source_record_id = any(%s)", (ids,))
         with conn.cursor() as cur:
-            cur.executemany("update source_record set payload = %s, payload_hash = %s, last_seen_at = now(),"
-                            " last_run_id = %s, withdrawn_at = null where id = %s",
-                            [(Jsonb(rec.payload), h, run_id, cid) for cid, rec, h in changed])
+            # The record keeps its id and therefore its disc; only the title follows the payload.
+            cur.executemany("update source_record set payload = %s, payload_hash = %s, title = %s,"
+                            " last_seen_at = now(), last_run_id = %s, withdrawn_at = null where id = %s",
+                            [(Jsonb(rec.payload), h, title_of(rec.payload), run_id, cid)
+                             for cid, rec, h in changed])
         to_derive += [(cid, rec) for cid, rec, _ in changed]
         stats.n_changed += len(changed)
     if new:
         with conn.cursor() as cur:
+            # disc_id is set by the trigger source_record_disc_insert (one new disc per record).
             cur.executemany("insert into source_record (source_id, external_id, payload, payload_hash,"
-                            " last_run_id) values (%s, %s, %s, %s, %s) returning id",
-                            [(source_id, rec.external_id, Jsonb(rec.payload), h, run_id) for rec, h in new],
+                            " title, last_run_id) values (%s, %s, %s, %s, %s, %s) returning id",
+                            [(source_id, rec.external_id, Jsonb(rec.payload), h, title_of(rec.payload), run_id)
+                             for rec, h in new],
                             returning=True)
             for rec, h in new:
                 rid = cur.fetchone()["id"]

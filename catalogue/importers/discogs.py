@@ -93,6 +93,11 @@ def _side_tracks(release: dict, side: str | None) -> list[dict]:
     return [t for t in release.get("tracks") or [] if _on_side(t.get("position") or "", side)]
 
 
+def record_title(payload: dict) -> str | None:
+    """The release title; mentions carry the title of their side's first track."""
+    return payload.get("title") or None
+
+
 def derive(payload: dict) -> list[MentionData]:
     labels = payload.get("labels") or []
     label = labels[0].get("name") if labels else None

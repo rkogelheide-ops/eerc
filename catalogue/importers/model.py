@@ -4,6 +4,7 @@ Importer module contract (slub.py, dnb.py, bnf.py, discogs.py):
     SOURCE_CODE: str
     read(data_dir: Path) -> Iterator[SourceRecord]
     derive(payload: dict) -> list[MentionData]
+    record_title(payload: dict) -> str | None   # record-level title, shown for the disc
 take, matrix_uncertain and normalizer_version are filled by the flow.
 """
 
