@@ -16,7 +16,7 @@ How the staging environment behaves, and what to do when something gets in the w
 For an existing full import. Migration 009 only adds tables, columns, an index and the trigger that gives every new record its own disc; it changes no rows.
 
 1. `migrate`: runs by itself with the deploy of `main`. Until step 2 has run, records imported before the migration have no disc: they are missing from search and person lists, and their old `/entry/...` URLs answer 404.
-2. `backfill-discs`, right after the deploy: one disc and the title per existing record, in batches of 10,000 with one commit each and a progress line. Resumable: if it stops, start it again; records that have a disc are skipped. Runtime: see the disc level spec, "Risks and checks".
+2. `backfill-discs`, right after the deploy: one disc and the title per existing record, in batches of 10,000 with one commit each and a progress line. Resumable: if it stops, start it again; records that have a disc are skipped. At the end it refreshes the public figures (disc count on the start page). Until it has run, person pages of people credited only on old records answer 404 too. Runtime: see the disc level spec, "Risks and checks".
 3. Later (separate change, once every environment ran step 2): a migration sets `source_record.disc_id not null`.
 
 ## One-time rollout: person normalisation (migrations 007 and 008)
