@@ -1,0 +1,98 @@
+# Label cleaning and the label registry (catalogue/data/labels.csv).
+
+from catalogue import labels
+from catalogue.labels import LabelMatch, clean_label, default_registry, load_registry
+from catalogue.matrix import KNOWN_FAMILIES, matrix_family
+
+HEADER = "id,name,family,parent_id,dnb_label_code,discogs_ids,wikidata,aliases\n"
+
+
+def registry(tmp_path, rows: str):
+    path = tmp_path / "labels.csv"
+    path.write_text(HEADER + rows, encoding="utf-8")
+    return load_registry(path)
+
+
+def test_dnb_label_code_is_taken_out():
+    c = clean_label("Odeon (LC 0015)")
+    assert (c.name, c.dnb_code, c.placeholder) == ("odeon", "LC 0015", False)
+
+
+def test_discogs_disambiguator_is_dropped():
+    assert clean_label("Apollo (23)").name == "apollo"
+
+
+def test_quotes_and_generic_words_are_dropped():
+    assert clean_label('Schallplatte "Grammophon"').name == "grammophon"
+    assert clean_label("Disque Pathé").name == "pathe"
+    assert clean_label("Capitol Records").name == "capitol"
+    assert clean_label("Zonophone Record").name == "zonophone"
+
+
+def test_case_accents_and_spacing_are_noise():
+    assert clean_label("  DECCA ").name == clean_label("Decca").name == "decca"
+    assert clean_label("Odéon").name == "odeon"
+    assert clean_label("Ducretet-Thomson").name == clean_label("DUCRETET THOMSON").name
+
+
+def test_placeholders():
+    assert clean_label("ZZ [Label unbekannt] (LC 0758)").placeholder
+    assert clean_label("").placeholder
+    assert clean_label(None).placeholder
+    assert clean_label("Not On Label").placeholder
+    assert not clean_label("Odeon").placeholder
+
+
+def test_spellings_of_one_label_resolve_alike():
+    reg = default_registry()
+    assert reg.resolve("DECCA") == reg.resolve("Decca")
+    assert reg.resolve("Decca").scope.startswith("label:")
+
+
+def test_unknown_label_gets_generic_scope():
+    m = default_registry().resolve("Typic")
+    assert (m.label_id, m.scope) == (None, "generic:typic")
+
+
+def test_placeholder_label_gets_no_scope():
+    assert default_registry().resolve("ZZ [Label unbekannt] (LC 0758)").scope is None
+    assert default_registry().resolve(None).scope is None
+
+
+def test_discogs_id_wins_over_a_differing_spelling(tmp_path):
+    reg = registry(tmp_path, "1,Victor,,,,,,\n2,Victor Red Seal,,1,,123|456,,rca victor red seal\n")
+    assert reg.resolve("Victor", discogs_id=456) == LabelMatch(2, None, 1, "label:2")
+    assert reg.resolve("Victor").label_id == 1
+
+
+def test_lookup_by_dnb_code_then_alias(tmp_path):
+    reg = registry(tmp_path, "5,Odeon,lindstrom,,LC 0015,,,odeon records|odeon international\n")
+    assert reg.resolve("Irgendwas (LC 0015)").label_id == 5
+    assert reg.resolve("Odeon International").label_id == 5
+    assert reg.resolve("Odéon").scope == "label:5"
+
+
+def test_digest_follows_the_file(tmp_path):
+    a = registry(tmp_path, "1,Victor,,,,,,\n")
+    b = registry(tmp_path, "1,Victor,,,,,,victor records\n")
+    assert a.digest != b.digest and len(a.digest) == 64
+
+
+def test_registry_file_is_valid():
+    reg = load_registry(labels.LABELS_CSV)
+    assert reg.labels and all(i > 0 for i in reg.labels)
+    for label in reg.labels.values():
+        assert label.parent_id is None or label.parent_id in reg.labels
+        assert label.family is None or label.family in KNOWN_FAMILIES
+    names = [clean_label(a).name for label in reg.labels.values() for a in (label.name, *label.aliases)]
+    owners = {}
+    for label in reg.labels.values():
+        for a in {clean_label(x).name for x in (label.name, *label.aliases)}:
+            assert owners.setdefault(a, label.id) == label.id, f"{a!r} on two labels"
+    assert len(names) >= len(reg.labels)
+
+
+def test_registry_family_agrees_with_matrix_family():
+    for label in default_registry().labels.values():
+        if label.family:
+            assert matrix_family(label.name) == label.family, label.name
