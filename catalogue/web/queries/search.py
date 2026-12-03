@@ -2,7 +2,7 @@
 
 import re
 
-from catalogue.matrix import FAMILIES, matrix_family
+from catalogue.matrix import matrix_family
 from catalogue.web.model import DiscRow, Page, PersonHit, SearchFilters, SearchResults
 from catalogue.web.queries.common import (
     PUBLIC_SQL, credits_by_mention, like_pattern, performer_names,
@@ -33,12 +33,6 @@ LISTENABLE_COPY = "exists (select 1 from copy c where c.mention_id = m.id" \
                   " and c.listen_url is not null and c.access_note is null)"
 
 
-def _family_patterns(family: str) -> list[str]:
-    """ILIKE patterns for label names of a family (the words of catalogue.matrix.FAMILIES)."""
-    words = dict(FAMILIES).get(family, [])
-    return [like_pattern(word) for word in words]
-
-
 def _like_source(text: str) -> str | None:
     """The longest run of letters and digits in text if an ILIKE on it can use a trigram
     index (at least MIN_LIKE_LENGTH characters), else None."""
@@ -61,18 +55,24 @@ def _hit_branches(q: ParsedQuery) -> list[tuple[str, tuple]]:
             select.format(rank=RANK_EXACT, kind="matrix", limited="false")
             + " and m.recording_id in (select id from recording where matrix_key = any(%s))",
             (sorted(q.matrix_keys),)))
-    # The pre-filter is the longest letter/digit run of rest: it survives any change
-    # of separators ("O-2181" and "O 2181" both contain "2181").
-    catalog_run = _like_source(q.rest)
-    if q.catalog_norm and catalog_run:
-        sql = (select.format(rank=RANK_EXACT, kind="catalog", limited="false")
-               + " and m.catalog_no ilike %s"
-               " and regexp_replace(lower(m.catalog_no), '[^0-9a-z]', '', 'g') = %s")
-        params = (like_pattern(catalog_run), q.catalog_norm)
-        if q.family:
-            sql += " and m.label ilike any(%s)"
-            params += (_family_patterns(q.family),)
-        branches.append((sql + " limit %s", params + (MAX_HITS,)))
+    # Exact catalogue number: the normalised keys of record_issue (indexed). With a label
+    # from the registry the whole key (label + number); otherwise the number part, within
+    # the typed label's matrix family if there is one.
+    if q.catalog_keys or q.catalog_bodies:
+        parts, params = [], ()
+        if q.catalog_keys:
+            parts.append("select source_record_id from record_issue where catalog_key = any(%s)")
+            params += (sorted(q.catalog_keys),)
+        if q.catalog_bodies:
+            body = "select source_record_id from record_issue where catalog_body = any(%s)"
+            params += (sorted(q.catalog_bodies),)
+            if q.family:
+                body += " and family = %s"
+                params += (q.family,)
+            parts.append(body)
+        branches.append((
+            select.format(rank=RANK_EXACT, kind="catalog", limited="false")
+            + f" and m.source_record_id in ({' union '.join(parts)}) limit %s", params + (MAX_HITS,)))
     if q.number_like and _like_source(q.rest):
         pattern = like_pattern(q.rest)
         branches.append((
