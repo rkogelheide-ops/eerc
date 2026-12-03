@@ -185,3 +185,19 @@ def test_consumers_open_no_connection(catalogue_db, tmp_path, monkeypatch):
     store.save()
     wikidata.main(tmp_path)
     person_names.main(tmp_path)
+
+
+def test_consumers_refuse_a_store_without_their_files(catalogue_db, tmp_path):
+    # Review finding: after a fetch of only some steps the store is not empty, but a
+    # consumer whose own files are missing would find nothing for anybody.
+    from catalogue import person_names, wikidata
+    add(catalogue_db, "Breuer", gnd="1")
+    catalogue_db.commit()
+    only_items = AuthorityStore(tmp_path / "items")
+    only_items.put("wikidata-by-discogs", "9", [], DAY)
+    only_items.save()
+    with pytest.raises(SystemExit, match="has no gnd-names or wikidata-labels"):
+        person_names.main(tmp_path / "items")
+    store_with(tmp_path / "names", names={"1": "Breuer, Franz"})
+    with pytest.raises(SystemExit, match="has no wikidata-by-"):
+        wikidata.main(tmp_path / "names")

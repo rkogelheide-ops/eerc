@@ -205,3 +205,16 @@ def test_database_unchanged(catalogue_db, tmp_path):
     Services(items={"Q1": {"gnd": ["1"], "discogs": ["1"]}}, names={"1": "New"}, labels={"Q1": "L"}).fetch(
         catalogue_db, AuthorityStore(tmp_path))
     assert catalogue_db.execute("select * from person order by id").fetchall() == before
+
+
+def test_label_asked_when_the_persons_own_gnd_has_no_name(catalogue_db, tmp_path):
+    # Review finding: the item Q1 also carries G2, which has a name; person-names still needs
+    # Q1's label, because it looks only at the person's own GND (G1, unknown to lobid).
+    add(catalogue_db, gnd="G1", wikidata="Q1")
+    store = AuthorityStore(tmp_path)
+    store.put("gnd-names", "G1", None, TODAY)
+    store.put("gnd-names", "G2", "Zwei", TODAY)
+    store.put("wikidata-by-gnd", "G1", [{"wikidata": "Q1", "gnd": ["G1", "G2"]}], TODAY)
+    services = Services(labels={"Q1": "Eins"})
+    services.fetch(catalogue_db, store, steps=["labels"])
+    assert services.asked["labels"] == ["Q1"]

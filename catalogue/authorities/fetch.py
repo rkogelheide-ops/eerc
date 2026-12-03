@@ -159,17 +159,20 @@ def _fetch_names(run: _Run, pairs, dnb_names: dict, search, record, pause: float
 
 
 def _fetch_labels(run: _Run, pairs, dnb_names: dict, sparql, pause: float) -> dict[str, int]:
-    gnds_of: dict[str, set[str]] = {}
-    for gnd, qid in pairs:
-        if qid:
-            gnds_of.setdefault(qid, set()).update([gnd] if gnd else [])
-    for item in _stored_items(run.store):
-        gnds_of.setdefault(item["wikidata"], set()).update(item.get("gnd", ()))
-
     def has_gnd_name(gnd):
         return gnd in dnb_names or run.store.get("gnd-names", gnd)[0] is not None
 
-    qids = sorted(q for q, gnds in gnds_of.items() if clients.QID.fullmatch(q) and not any(map(has_gnd_name, gnds)))
+    # A person needs its item's label when its own GND has no name: the same rule
+    # person-names applies (catalogue.person_names.refresh_person_names).
+    person_qids = {qid for _, qid in pairs if qid}
+    needed = {qid for gnd, qid in pairs if qid and not (gnd and has_gnd_name(gnd))}
+    # Items not on any person yet (the wikidata step adds them later): label unless one of
+    # the item's GND IDs has a name.
+    for item in _stored_items(run.store):
+        qid = item["wikidata"]
+        if qid not in person_qids and not any(map(has_gnd_name, item.get("gnd", ()))):
+            needed.add(qid)
+    qids = sorted(q for q in needed if clients.QID.fullmatch(q))
     due = run.due("wikidata-labels", qids)
     progress = Progress("wikidata-labels: QIDs asked", len(due))
     for start in range(0, len(due), clients.SPARQL_BATCH):
