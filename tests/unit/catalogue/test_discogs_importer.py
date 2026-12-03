@@ -88,3 +88,9 @@ def test_free_text_authors_split():
     # Not an authoring role: never split.
     perf = discogs._credits([{"name": "Glazer - Alstone", "role": "Vocals"}])
     assert len(perf) == 1
+
+
+def test_record_title_is_the_release_title():
+    payload = fixture("372679")
+    assert discogs.record_title(payload) == payload["title"]
+    assert discogs.record_title(payload) != discogs.derive(payload)[0].title   # first track

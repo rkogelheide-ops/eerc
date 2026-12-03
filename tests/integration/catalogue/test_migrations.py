@@ -91,3 +91,41 @@ def test_migration_008_person_name_source(catalogue_db):
     catalogue_db.execute("update person set name_source = 'wikidata' where id = %s", (pid,))
     with pytest.raises(Exception):
         catalogue_db.execute("update person set name_source = 'discogs' where id = %s", (pid,))
+
+
+def _insert_record(conn, external_id: str) -> dict:
+    return conn.execute(
+        "insert into source_record (source_id, external_id, payload, payload_hash)"
+        " select id, %s, '{}', 'h' from source where code = 'dnb'"
+        " returning id, disc_id, title", (external_id,)).fetchone()
+
+
+def test_migration_009_new_record_gets_its_own_disc(catalogue_db):
+    a = _insert_record(catalogue_db, "disc-a")
+    b = _insert_record(catalogue_db, "disc-b")
+    assert a["disc_id"] is not None and b["disc_id"] is not None
+    assert a["disc_id"] != b["disc_id"]
+    discs = {r["id"] for r in catalogue_db.execute("select id from disc")}
+    assert {a["disc_id"], b["disc_id"]} <= discs
+    assert a["title"] is None
+
+
+def test_migration_009_given_disc_is_kept(catalogue_db):
+    disc = catalogue_db.execute("insert into disc default values returning id").fetchone()["id"]
+    row = catalogue_db.execute(
+        "insert into source_record (source_id, external_id, payload, payload_hash, disc_id)"
+        " select id, 'disc-c', '{}', 'h', %s from source where code = 'dnb' returning disc_id",
+        (disc,)).fetchone()
+    assert row["disc_id"] == disc
+
+
+def test_migration_009_tables_and_columns(catalogue_db):
+    names = {r["tablename"] for r in catalogue_db.execute(
+        "select tablename from pg_tables where schemaname = 'public'")}
+    assert {"disc", "disc_redirect"} <= names
+    cols = {(r["table_name"], r["column_name"]) for r in catalogue_db.execute(
+        "select table_name, column_name from information_schema.columns"
+        " where table_schema = 'public'")}
+    assert {("source_record", "disc_id"), ("source_record", "title"),
+            ("public_figures", "discs"), ("disc_redirect", "old_id"),
+            ("disc_redirect", "new_id")} <= cols

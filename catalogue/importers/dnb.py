@@ -89,6 +89,11 @@ def _persons(record: dict) -> list[PersonCredit]:
     return credits
 
 
+def record_title(payload: dict) -> str | None:
+    """The record's title; every mention carries it too."""
+    return _title(payload)
+
+
 def derive(payload: dict) -> list[MentionData]:
     if is_reproduction(payload):
         return []
