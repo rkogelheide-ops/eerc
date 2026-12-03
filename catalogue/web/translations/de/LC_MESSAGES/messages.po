@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-03 21:30+0000\n"
+"POT-Creation-Date: 2026-12-03 21:35+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -196,9 +196,9 @@ msgid "Arranger"
 msgstr "Bearbeitung"
 
 #: catalogue/web/templates/base.html:21 catalogue/web/templates/base.html:23
-#: catalogue/web/templates/search.html:5 catalogue/web/templates/search.html:36
-#: catalogue/web/templates/start.html:11 catalogue/web/templates/start.html:13
-#: catalogue/web/views.py:168
+#: catalogue/web/templates/error.html:6 catalogue/web/templates/search.html:5
+#: catalogue/web/templates/search.html:36 catalogue/web/templates/start.html:11
+#: catalogue/web/templates/start.html:13 catalogue/web/views.py:168
 msgid "Search"
 msgstr "Suche"
 
@@ -250,22 +250,41 @@ msgstr "Aufnahme"
 msgid "Entry withdrawn"
 msgstr "Eintrag zurückgezogen"
 
-#: catalogue/web/templates/disc.html:12
+#: catalogue/web/templates/disc.html:12 catalogue/web/templates/macros.html:71
+#: catalogue/web/templates/macros.html:74
 #: catalogue/web/templates/recording.html:72 catalogue/web/views.py:346
 msgid "Record"
 msgstr "Tonträger"
 
-#: catalogue/web/views.py:422
+#: catalogue/web/views.py:431
 msgid "Page not found"
 msgstr "Seite nicht gefunden"
+
+#: catalogue/web/views.py:432
+msgid ""
+"This address does not exist (any more). Try the search or go to the start"
+" page."
+msgstr ""
+"Diese Adresse gibt es nicht (mehr). Versuch es mit der Suche oder geh zur"
+" Startseite."
+
+#: catalogue/web/views.py:440
+msgid "Something went wrong"
+msgstr "Etwas ist schiefgelaufen"
+
+#: catalogue/web/views.py:441
+msgid "The page could not be loaded. Please try again in a moment."
+msgstr ""
+"Die Seite konnte nicht geladen werden. Bitte versuch es gleich noch "
+"einmal."
 
 #: catalogue/web/templates/base.html:15
 msgid "Skip to content"
 msgstr "Zum Inhalt springen"
 
-#: catalogue/web/templates/base.html:22 catalogue/web/templates/start.html:12
-msgid "Title, performer or matrix"
-msgstr "Titel, Interpret oder Matrize"
+#: catalogue/web/templates/base.html:22
+msgid "Title, performer, matrix or cat. no."
+msgstr "Titel, Interpret, Matrize oder Kat.-Nr."
 
 #: catalogue/web/templates/base.html:27
 msgid "Language"
@@ -356,6 +375,10 @@ msgstr "Kopiert"
 msgid "Copy citation"
 msgstr "Zitat kopieren"
 
+#: catalogue/web/templates/error.html:6
+msgid "Start page"
+msgstr "Startseite"
+
 #: catalogue/web/templates/macros.html:6
 msgid "Reading not based on a researched label scheme"
 msgstr "Lesart nicht nach recherchiertem Labelschema"
@@ -385,8 +408,8 @@ msgid "Next"
 msgstr "Weiter"
 
 #: catalogue/web/templates/macros.html:55
-msgid "Title as on the disc"
-msgstr "Titel wie auf der Platte"
+msgid "Title as on the record"
+msgstr "Titel wie auf dem Tonträger"
 
 #: catalogue/web/templates/macros.html:55
 msgid "Performer(s)"
@@ -396,11 +419,6 @@ msgstr "Interpret(en)"
 msgid "Matrix"
 msgstr "Matrize"
 
-#: catalogue/web/templates/macros.html:71
-#: catalogue/web/templates/macros.html:74
-msgid "Disc"
-msgstr "Platte"
-
 #: catalogue/web/templates/macros.html:91
 msgid "[to be filled before going live]"
 msgstr "[vor der Veröffentlichung auszufüllen]"
@@ -409,18 +427,22 @@ msgstr "[vor der Veröffentlichung auszufüllen]"
 msgid "draft, legal review pending"
 msgstr "Entwurf, rechtliche Prüfung ausstehend"
 
-#: catalogue/web/templates/person.html:18
+#: catalogue/web/templates/person.html:8
+msgid "Records on which the sources credit this person."
+msgstr "Tonträger, auf denen die Quellen diese Person nennen."
+
+#: catalogue/web/templates/person.html:19
 msgid "Credited as"
 msgstr "Genannt als"
 
-#: catalogue/web/templates/person.html:24
+#: catalogue/web/templates/person.html:25
 #: catalogue/web/templates/search.html:66
-msgid "Discs"
-msgstr "Platten"
+msgid "Records"
+msgstr "Tonträger"
 
-#: catalogue/web/templates/person.html:28
-msgid "No published source statements credit this person."
-msgstr "Keine veröffentlichte Quellenangabe nennt diese Person."
+#: catalogue/web/templates/person.html:29
+msgid "No published catalogue entry credits this person."
+msgstr "Kein veröffentlichter Katalogeintrag nennt diese Person."
 
 #: catalogue/web/templates/recording.html:10
 msgid "See also"
@@ -437,8 +459,8 @@ msgid ""
 "A recording: one take, identified by its matrix number. It can appear on "
 "several records."
 msgstr ""
-"Eine Aufnahme: ein Take, erkennbar an seiner Matrixnummer. Sie kann auf "
-"mehreren Tonträgern erschienen sein."
+"Eine Aufnahme: ein Take, erkennbar an seiner Matrizennummer. Sie kann auf"
+" mehreren Tonträgern erschienen sein."
 
 #: catalogue/web/templates/recording.html:32
 msgid "Take"
@@ -530,11 +552,11 @@ msgstr "Nur anhörbare"
 
 #: catalogue/web/templates/search.html:40
 msgid ""
-"Enter a title, a performer, a matrix number (e.g. xPh 1855, G&T 2181h) or"
-" a catalogue number."
+"Search by title, performer, matrix number (e.g. xPh 1855, G&T 2181h) or "
+"catalogue number (e.g. Odeon O-2181)."
 msgstr ""
-"Geben Sie einen Titel, einen Interpreten, eine Matrizennummer (z. B. xPh "
-"1855, G&T 2181h) oder eine Katalognummer ein."
+"Such nach Titel, Interpret, Matrizennummer (z. B. xPh 1855, G&T 2181h) "
+"oder Katalognummer (z. B. Odeon O-2181)."
 
 #: catalogue/web/templates/search.html:43
 msgid "No results"
@@ -542,27 +564,28 @@ msgstr "Keine Treffer"
 
 #: catalogue/web/templates/search.html:45
 msgid "Try the matrix number without the label."
-msgstr "Versuchen Sie die Matrizennummer ohne Label."
+msgstr "Versuch es mit der Matrizennummer ohne Label."
 
 #: catalogue/web/templates/search.html:46
 msgid ""
 "Try the matrix number without the take (e.g. Cc 12009 instead of Cc 12009"
 " I)."
 msgstr ""
-"Versuchen Sie die Matrizennummer ohne Take (z. B. Cc 12009 statt Cc 12009"
-" I)."
+"Versuch es mit der Matrizennummer ohne Take (z. B. Cc 12009 statt Cc "
+"12009 I)."
 
 #: catalogue/web/templates/search.html:47
 msgid "Try fewer words or another spelling."
-msgstr "Versuchen Sie weniger Wörter oder eine andere Schreibweise."
+msgstr "Versuch es mit weniger Wörtern oder einer anderen Schreibweise."
 
 #: catalogue/web/templates/search.html:49
 msgid ""
-"The catalogue contains what its sources record (library holdings and "
-"discographies), not everything that was recorded."
+"The catalogue holds what its sources document: library holdings and a "
+"discography. A recording missing here may still exist."
 msgstr ""
-"Der Katalog enthält, was seine Quellen verzeichnen (Bibliotheksbestände "
-"und Diskografien), nicht alles, was aufgenommen wurde."
+"Der Katalog enthält, was seine Quellen verzeichnen: Bibliotheksbestände "
+"und eine Diskografie. Fehlt hier eine Aufnahme, kann es sie trotzdem "
+"geben."
 
 #: catalogue/web/templates/search.html:54
 msgid "Persons"
@@ -578,20 +601,20 @@ msgstr[1] "%(num)s Nennungen"
 #: catalogue/web/templates/search.html:74
 #, python-format
 msgid ""
-"Only the first %(num)s matches of each kind are counted; add words or a "
-"label to narrow the search."
+"Only the first %(num)s matches of each kind are counted. Add a word or "
+"pick a label to narrow the search."
 msgstr ""
-"Es werden nur die ersten %(num)s Treffer je Trefferart gezählt; mit "
-"weiteren Wörtern oder einem Label lässt sich die Suche eingrenzen."
+"Gezählt werden nur die ersten %(num)s Treffer je Art. Mit einem weiteren "
+"Wort oder einem Label grenzt du die Suche ein."
 
 #: catalogue/web/templates/search.html:76
-#: catalogue/web/templates/sources.html:44
 msgid ""
-"Based on what the sources record (library holdings and discographies), "
-"not on everything that was recorded."
+"Results come from what the sources document (library holdings and a "
+"discography), not from everything that was ever recorded."
 msgstr ""
-"Beruht auf dem, was die Quellen verzeichnen (Bibliotheksbestände und "
-"Diskografien), nicht auf allem, was aufgenommen wurde."
+"Die Treffer beruhen auf dem, was die Quellen verzeichnen "
+"(Bibliotheksbestände und eine Diskografie), nicht auf allem, was je "
+"aufgenommen wurde."
 
 #: catalogue/web/templates/sources.html:6
 #, python-format
@@ -713,6 +736,14 @@ msgstr ""
 msgid "imprint"
 msgstr "Impressum"
 
+#: catalogue/web/templates/sources.html:44
+msgid ""
+"Based on what the sources record (library holdings and discographies), "
+"not on everything that was recorded."
+msgstr ""
+"Beruht auf dem, was die Quellen verzeichnen (Bibliotheksbestände und "
+"Diskografien), nicht auf allem, was aufgenommen wurde."
+
 #: catalogue/web/templates/start.html:9
 msgid ""
 "Early European music recordings from library holdings and discographies, "
@@ -721,6 +752,10 @@ msgstr ""
 "Early European music recordings aus Bibliotheksbeständen und "
 "Diskografien, cross-referenced über die Matrizennummer. Jede Angabe führt"
 " zu ihrer Quelle."
+
+#: catalogue/web/templates/start.html:12
+msgid "Title, performer or matrix"
+msgstr "Titel, Interpret oder Matrize"
 
 #: catalogue/web/templates/start.html:16
 msgid "For example:"

@@ -107,3 +107,30 @@ def test_english_only_language_route_goes_to_english(client_en):
     r = client_en.get("/language/de?next=/de/imprint")
     assert r.status_code == 302 and r.headers["Location"] == "/en/imprint"
     assert "lang=de" not in r.headers.get("Set-Cookie", "")
+
+
+def test_404_page_offers_search_and_start(client):
+    r = client.get("/en/nonexistent")
+    html = r.get_data(as_text=True)
+    assert r.status_code == 404 and "Page not found" in html
+    assert "Try the search or go to the start page." in html
+    assert '<a href="/en/">' in html
+
+
+def test_500_page_needs_no_database():
+    app = create_app({"DATABASE_URL": "postgresql://x/none_test", "PROPAGATE_EXCEPTIONS": False})
+
+    def boom():
+        raise RuntimeError("boom")
+
+    app.add_url_rule("/en/boom", "boom", boom)
+    r = app.test_client().get("/en/boom")
+    html = r.get_data(as_text=True)
+    assert r.status_code == 500 and "Something went wrong" in html
+    assert "The page could not be loaded. Please try again in a moment." in html
+
+
+def test_500_page_in_german():
+    app = create_app({"DATABASE_URL": "postgresql://x/none_test", "PROPAGATE_EXCEPTIONS": False})
+    app.add_url_rule("/de/boom", "boom", lambda: 1 / 0)
+    assert "Etwas ist schiefgelaufen" in app.test_client().get("/de/boom").get_data(as_text=True)

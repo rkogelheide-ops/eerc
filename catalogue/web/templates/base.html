@@ -19,7 +19,7 @@
       {% block header_search %}
       <form class="search" role="search" method="get" action="{{ url_for('views.search') }}">
         <label class="visually-hidden" for="q">{{ _("Search") }}</label>
-        <input id="q" name="q" type="search" value="{{ request.args.get('q', '') }}" placeholder="{{ _('Title, performer or matrix') }}">
+        <input id="q" name="q" type="search" value="{{ request.args.get('q', '') }}" placeholder="{{ _('Title, performer, matrix or cat. no.') }}">
         <button type="submit">{{ _("Search") }}</button>
       </form>
       {% endblock %}
