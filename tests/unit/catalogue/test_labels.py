@@ -107,6 +107,15 @@ def test_discogs_disambiguated_label_is_not_merged_by_name(tmp_path):
     assert reg.resolve("Columbia").label_id == 6
 
 
+def test_registry_label_named_with_disambiguator_matches_by_discogs_id_only(tmp_path):
+    # "Bluebird (3)" in labels.csv is that Discogs label, not every "Bluebird".
+    reg = registry(tmp_path, "20,Bluebird (3),,,,4242,,\n21,Vogue,,,,,,Disques Vogue (2)\n")
+    assert reg.resolve("Bluebird (3)", discogs_id=4242).label_id == 20
+    assert reg.resolve("Bluebird").label_id is None
+    assert reg.resolve("Disques Vogue").label_id is None
+    assert reg.resolve("Vogue").label_id == 21
+
+
 # --- propose(): shared recordings relate groups, they never chain them -----------
 
 def _propose_with(monkeypatch, tmp_path, spellings, pairs, discogs=None):
