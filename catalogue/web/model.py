@@ -234,6 +234,28 @@ class ListRow:
 
 
 @dataclass(frozen=True)
+class DiscRow:
+    """One row of a disc list (search, person page); values of the disc's anchor statement.
+
+    title: the anchor record's title (Discogs: release title), else the mention title.
+    matrices: (matrix_raw, uncertain) of the disc's public sides, non-empty readings only.
+    categories: role categories of the list's subject on this disc (person page), else empty.
+    """
+
+    disc_id: int
+    year_from: int | None
+    date_text: str | None
+    title: str | None
+    performers: tuple[str, ...]
+    matrices: tuple[tuple[str, bool], ...]
+    catalog_no: str | None
+    label: str | None
+    listen_url: str | None
+    access_note: str | None
+    categories: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class PersonPage:
     id: int
     name: str
@@ -267,18 +289,17 @@ class PersonHit:
 
 @dataclass(frozen=True)
 class SearchResults:
-    """Results of one search; recordings and entries are Pages of ListRow.
+    """Results of one search; discs is a Page of DiscRow.
 
-    redirect_to is set when exactly one recording (and no unlinked statement) matched
-    exactly and no filter is set. truncated: a fuzzy kind of match hit its limit, so
-    counts cover only the first matches of each kind.
+    redirect: ("disc", id) or ("recording", id) for a direct jump (see queries.search.search),
+    else None. truncated: a fuzzy kind of match hit its limit, so counts cover only the
+    first matches of each kind.
     """
 
     query: ParsedQuery
-    redirect_to: int | None
+    redirect: tuple[str, int] | None
     persons: tuple[PersonHit, ...]
-    recordings: Page
-    entries: Page
+    discs: Page
     truncated: bool = False
 
 

@@ -38,7 +38,7 @@
 
 {% if results is none %}
 <p class="who">{{ _("Enter a title, a performer, a matrix number (e.g. xPh 1855, G&T 2181h) or a catalogue number.") }}</p>
-{% elif not results.persons and not results.recordings.total and not results.entries.total %}
+{% elif not results.persons and not results.discs.total %}
 <section aria-labelledby="h-none">
   <h2 id="h-none">{{ _("No results") }}</h2>
   <ul class="hints">
@@ -62,25 +62,17 @@
 </section>
 {% endif %}
 
-<section aria-labelledby="h-recordings">
-  <h2 id="h-recordings">{{ _("Recordings") }} ({{ (results.recordings.total) | decimalformat }})</h2>
-  {% if results.recordings.items %}
-  {{ row_list(results.recordings.items, show="title") }}
+<section aria-labelledby="h-discs">
+  <h2 id="h-discs">{{ _("Discs") }} ({{ (results.discs.total) | decimalformat }})</h2>
+  {% if results.discs.items %}
+  {{ row_list(results.discs.items, show="title") }}
   {% endif %}
-  {{ pager(results.recordings) }}
-</section>
-
-<section aria-labelledby="h-entries">
-  <h2 id="h-entries">{{ _("Single entries") }} ({{ (results.entries.total) | decimalformat }})</h2>
-  {% if results.entries.items %}
-  {{ row_list(results.entries.items, show="title") }}
-  {% endif %}
-  {{ pager(results.entries) }}
+  {{ pager(results.discs) }}
 </section>
 
 {% if results.truncated %}
 {{ source_note(_("Only the first %(num)s matches of each kind are counted; add words or a label to narrow the search.", num=max_hits)) }}
 {% endif %}
-{{ source_note(_("Based on what the sources record (library holdings and discographies), not on everything that was recorded. Single entries are source statements not linked to a recording.")) }}
+{{ source_note(_("Based on what the sources record (library holdings and discographies), not on everything that was recorded.")) }}
 {% endif %}
 {% endblock %}

@@ -133,8 +133,9 @@ def search():
     results = None
     if query.text:
         results = run_search(get_db(), query, filters, page=page_number(request.args.get("page")))
-        if results.redirect_to is not None:
-            return redirect(url_for("views.recording", id=results.redirect_to), 302)
+        if results.redirect is not None:
+            kind, target = results.redirect
+            return redirect(url_for(f"views.{kind}", id=target), 302)
     return render_template(
         "search.html", query=query, filters=filters, results=results,
         max_persons=search_queries.MAX_PERSONS, max_hits=format_decimal(search_queries.MAX_HITS),
