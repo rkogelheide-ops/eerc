@@ -141,6 +141,7 @@ The site is then at http://localhost:5001 (it redirects `/` to the language of y
 | `APP_ENV` | `development` | `development`, `staging` or `production`. Debug mode is only on in `development`; in `production` the platform name and the imprint data below are required and the app refuses to start without them. |
 | `PLATFORM_NAME` | `EERC` in `development`, otherwise none | Name of the platform: page titles, citation, attribution. |
 | `IMPRINT_NAME`, `IMPRINT_ADDRESS`, `IMPRINT_EMAIL` | none | Operator data for the imprint page. While unset, the page shows a visible placeholder. |
+| `CATALOGUE_LANGUAGES` | none (German and English) | Site languages, comma-separated. `en` runs the site in English only: the language switch is hidden and `/de/...` links redirect to `/en/...`. Set to `en` in `compose.yaml` and on staging. |
 | `STATEMENT_TIMEOUT_MS` | `10000` | A database query of the website that runs longer is cancelled (error page instead of a blocked worker). `0` disables the limit. |
 | `HOST` | `127.0.0.1` | Interface the server listens on (`0.0.0.0` in the container). |
 | `PORT` | `5001` (dev server), `5000` (image) | Port the server listens on. |

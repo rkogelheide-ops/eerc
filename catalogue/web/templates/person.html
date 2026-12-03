@@ -5,6 +5,7 @@
 <article class="card">
   <div class="card__head">
     <h1>{{ page.name | display_name(page.name_source) }}</h1>
+    <p class="level">{{ _("Records on which the sources credit this person.") }}</p>
     {% if page.birth_text or page.death_text %}
     <p class="who">{{ page.birth_text or "?" }} – {{ page.death_text or "" }}</p>
     {% endif %}
@@ -21,11 +22,11 @@
 </article>
 
 <section aria-labelledby="h-discs">
-  <h2 id="h-discs">{{ _("Discs") }} <span class="count">{{ page.rows.total | decimalformat }}</span></h2>
+  <h2 id="h-discs">{{ _("Records") }} <span class="count">{{ page.rows.total | decimalformat }}</span></h2>
   {% if page.rows.items %}
   {{ row_list(page.rows.items, show="title") }}
   {% elif page.rows.total == 0 %}
-  <p class="who">{{ _("No published source statements credit this person.") }}</p>
+  <p class="who">{{ _("No published catalogue entry credits this person.") }}</p>
   {% endif %}
   {{ pager(page.rows) }}
 </section>

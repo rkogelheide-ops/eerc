@@ -62,6 +62,7 @@ services:
       target: runtime
     environment:
       APP_ENV: development
+      CATALOGUE_LANGUAGES: en
       HOST: 0.0.0.0
       PORT: "5001"
       CATALOGUE_DATABASE_URL: postgresql://eerc:dev-password@db:5432/catalogue
