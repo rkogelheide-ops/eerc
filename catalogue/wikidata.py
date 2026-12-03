@@ -18,6 +18,7 @@ from catalogue.authorities.store import AuthorityStore
 from catalogue.persons import apply_authority_rows, normalise_isni
 
 DEFAULT_STORE = Path(".cache/authorities")
+ITEM_KINDS = ("wikidata-by-gnd", "wikidata-by-bnf", "wikidata-by-isni", "wikidata-by-discogs")
 
 
 def rows_from_items(items: list[dict]) -> tuple[list[dict], list[tuple[str, str]]]:
@@ -89,18 +90,21 @@ def apply_from_store(conn, store: AuthorityStore) -> dict:
     return {"rows": len(rows), "missing": missing, "ambiguous": ambiguous, **result}
 
 
-def open_store(store_dir: Path) -> AuthorityStore:
-    """The store in store_dir; stops when it is empty (nothing pulled or fetched yet)."""
+def open_store(store_dir: Path, kinds: tuple[str, ...]) -> AuthorityStore:
+    """The store in store_dir; stops when it is empty or holds none of the kinds the caller
+    reads (e.g. after a fetch of other steps only): nobody would find anything."""
     store = AuthorityStore(store_dir)
+    hint = "run `python -m catalogue.authorities pull` or the fetch-authorities job"
     if store.is_empty():
-        raise SystemExit(f"authority store {store_dir} is empty: run `python -m catalogue.authorities pull`"
-                         " or the fetch-authorities job")
+        raise SystemExit(f"authority store {store_dir} is empty: {hint}")
+    if not any(store.entries(kind) for kind in kinds):
+        raise SystemExit(f"authority store {store_dir} has no {' or '.join(kinds)}: {hint}")
     return store
 
 
 def main(store_dir: Path = DEFAULT_STORE) -> None:
     from catalogue.db import connect, pipeline_lock
-    store = open_store(store_dir)
+    store = open_store(store_dir, ITEM_KINDS)
     with connect() as conn, pipeline_lock(conn):
         result = apply_from_store(conn, store)
         print(f"wikidata: {result['rows']} items applied, {result['updated']} persons updated, "

@@ -53,12 +53,15 @@ def upload(client, folder: Path, etags: dict[str, str | None], names: Iterable[s
         path = folder / name
         for _attempt in range(max_conflicts):
             etag = etags.get(name)
+            # BlobClient.upload_blob returns the new properties (with the ETag);
+            # ContainerClient.upload_blob would return only a client of the blob.
+            blob = client.get_blob_client(PREFIX + name)
             try:
                 if etag is None:
-                    result = client.upload_blob(PREFIX + name, path.read_bytes(), overwrite=False)
+                    result = blob.upload_blob(path.read_bytes(), overwrite=False)
                 else:
-                    result = client.upload_blob(PREFIX + name, path.read_bytes(), overwrite=True, etag=etag,
-                                                match_condition=MatchConditions.IfNotModified)
+                    result = blob.upload_blob(path.read_bytes(), overwrite=True, etag=etag,
+                                              match_condition=MatchConditions.IfNotModified)
                 etags[name] = result["etag"]
                 break
             except (ResourceModifiedError, ResourceExistsError):

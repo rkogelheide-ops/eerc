@@ -78,8 +78,16 @@ class FakeClient:
         self.downloaded.append(name)
         return FakeDownload(self.blobs[name], self.etag(name))
 
+    def get_blob_client(self, name: str) -> "FakeBlobClient":
+        return FakeBlobClient(self, name)
+
     def upload_blob(self, name: str, data, overwrite: bool = False, etag: str | None = None,
-                    match_condition=None):
+                    match_condition=None) -> "FakeBlobClient":
+        """Like ContainerClient.upload_blob: returns a client of the new blob, not its properties."""
+        self._upload(name, data, overwrite, etag, match_condition)
+        return FakeBlobClient(self, name)
+
+    def _upload(self, name: str, data, overwrite: bool, etag: str | None, match_condition) -> dict:
         if name in self._touch_always and name in self.blobs:
             self._write(name, self.blobs[name])
         if name in self.blobs and not overwrite:
@@ -90,3 +98,13 @@ class FakeClient:
         self._write(name, data.read() if hasattr(data, "read") else data)
         self.uploaded.append(name)
         return {"etag": self._etags[name]}
+
+
+class FakeBlobClient:
+    """Like BlobClient: its upload_blob returns the new properties (etag, last_modified)."""
+
+    def __init__(self, container: FakeClient, name: str):
+        self.container, self.blob_name = container, name
+
+    def upload_blob(self, data, overwrite: bool = False, etag: str | None = None, match_condition=None) -> dict:
+        return self.container._upload(self.blob_name, data, overwrite, etag, match_condition)

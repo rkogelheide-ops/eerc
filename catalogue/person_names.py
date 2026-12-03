@@ -135,7 +135,7 @@ def refresh_person_names(conn, store: AuthorityStore, stats: dict | None = None)
 
 def main(store_dir: Path = DEFAULT_STORE) -> None:
     from catalogue.db import connect, pipeline_lock
-    store = open_store(store_dir)
+    store = open_store(store_dir, ("gnd-names", "wikidata-labels"))
     started = time.monotonic()
     stats: dict = {}
     with connect() as conn, pipeline_lock(conn):
