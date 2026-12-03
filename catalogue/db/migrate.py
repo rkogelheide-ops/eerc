@@ -11,6 +11,7 @@ import psycopg
 from psycopg import sql
 
 from catalogue.db import connect, database_url
+from catalogue.db.web_role import ensure_web_role_from_env
 
 MIGRATIONS = Path(__file__).parent / "migrations"
 NAME = re.compile(r"^\d{3}_.+\.sql$")
@@ -58,6 +59,9 @@ def main() -> None:
     with connect(url) as conn:
         for name in apply_migrations(conn):
             print(name)
+        # Only where the website has its own role (Azure, see infra/environment).
+        if ensure_web_role_from_env(conn):
+            print("web role ok")
 
 
 if __name__ == "__main__":
