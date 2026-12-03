@@ -29,7 +29,7 @@ import hashlib
 import io
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
@@ -228,7 +228,7 @@ def sync_labels(conn, registry: Registry) -> int:
 # --- Proposals for the registry (owner review) --------------------------------
 
 # Why spellings ended up in one proposal, strongest first.
-REASONS = ("dnb_code", "discogs_id", "ground_truth", "name")
+REASONS = ("dnb_code", "discogs_id", "name")
 
 
 @dataclass
@@ -240,6 +240,9 @@ class Proposal:
     discogs_ids: list[int]
     suggested_label_id: int | None       # an existing label one of the spellings resolves to
     reason: str                          # strongest link that joined the spellings (REASONS)
+    # Other proposals whose records share recordings and number with this one:
+    # (cleaned name, pairs), most pairs first. Alias, sub-label or sister label? The owner decides.
+    related: list[tuple[str, int]] = field(default_factory=list)
 
 
 def _discogs_ids(conn) -> dict[str, set[int]]:
@@ -258,14 +261,17 @@ def _discogs_ids(conn) -> dict[str, set[int]]:
 def propose(conn, registry: Registry, share: float = 0.9) -> list[Proposal]:
     """Group the spellings that cover `share` of each source's mentions into proposed labels.
 
-    Spellings are joined by DNB label code, then Discogs label ID, then ground-truth pairs
-    (same recordings, same number as letters and digits, but differently cleaned labels:
-    suggested as alias), then equal cleaned name. Only the owner turns a proposal into
-    rows of labels.csv: a different label is a different disc.
+    Spellings are joined by DNB label code, then Discogs label ID, then equal cleaned name.
+    Ground-truth pairs (same recordings, same number as letters and digits) only list the
+    other proposal under `related`: the Gramophone Company used one number on HMV,
+    Electrola and Grammophon, so joining by them chained a whole family into one group.
+    Placeholders ("ZZ [Label unbekannt]") are left out. Only the owner turns a proposal
+    into rows of labels.csv: a different label is a different disc.
     """
-    from catalogue.catalog_evidence import _alnum, ground_truth_pairs, label_inventory
+    from catalogue import catalog_evidence
+    from catalogue.catalog_evidence import _alnum
 
-    spellings = label_inventory(conn, share)
+    spellings = [s for s in catalog_evidence.label_inventory(conn, share) if not clean_label(s.raw).placeholder]
     ids = _discogs_ids(conn)
     parent: dict[str, str] = {}
     link: dict[str, str] = {}            # root -> strongest reason seen
@@ -296,19 +302,27 @@ def propose(conn, registry: Registry, share: float = 0.9) -> list[Proposal]:
             union(by_code.setdefault(clean.dnb_code, raw), raw, "dnb_code")
         for d in ids.get(raw, ()):
             union(by_discogs.setdefault(d, raw), raw, "discogs_id")
-    known = set(raws)
-    for p in ground_truth_pairs(conn):
-        if p.relation != "equal" or p.label_a not in known or p.label_b not in known:
-            continue
-        if clean_label(p.label_a).name != clean_label(p.label_b).name and _alnum(p.catalog_a) \
-                and _alnum(p.catalog_a) == _alnum(p.catalog_b):
-            union(p.label_a, p.label_b, "ground_truth")
     for raw in raws:
         union(by_name.setdefault(clean_label(raw).scope_name, raw), raw, "name")
+    known = set(raws)
+    related: dict[str, dict[str, int]] = {}      # root -> other root -> pairs
+    for p in catalog_evidence.ground_truth_pairs(conn):
+        if p.relation != "equal" or p.label_a not in known or p.label_b not in known:
+            continue
+        ra, rb = find(p.label_a), find(p.label_b)
+        if ra != rb and _alnum(p.catalog_a) and _alnum(p.catalog_a) == _alnum(p.catalog_b):
+            for x, y in ((ra, rb), (rb, ra)):
+                related.setdefault(x, {})[y] = related.get(x, {}).get(y, 0) + 1
 
     groups: dict[str, list] = {}
     for s in spellings:
         groups.setdefault(find(s.raw), []).append(s)
+    top: dict[str, str] = {}                      # root -> cleaned name of its most frequent spelling
+    for root, members in groups.items():
+        counts: dict[str, int] = {}
+        for s in members:
+            counts[s.raw] = counts.get(s.raw, 0) + s.mentions
+        top[root] = clean_label(min(counts, key=lambda r: (-counts[r], r))).name
     out = []
     for root, members in groups.items():
         by_raw: dict[str, int] = {}
@@ -322,7 +336,8 @@ def propose(conn, registry: Registry, share: float = 0.9) -> list[Proposal]:
             cleaned=clean_label(ordered[0]).name, raw_examples=ordered, mentions_by_source=per_source,
             dnb_codes=sorted({c for r in ordered if (c := clean_label(r).dnb_code)}),
             discogs_ids=sorted({d for r in ordered for d in ids.get(r, ())}),
-            suggested_label_id=suggested, reason=link.get(root, "name")))
+            suggested_label_id=suggested, reason=link.get(root, "name"),
+            related=sorted(((top[r], n) for r, n in related.get(root, {}).items()), key=lambda x: (-x[1], x[0]))))
     out.sort(key=lambda p: (-sum(p.mentions_by_source.values()), p.cleaned))
     return out
 
@@ -333,11 +348,12 @@ def write_proposals(conn, out: Path) -> int:
     with open(out, "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         w.writerow(["group", "suggested_label_id", "reason", "cleaned", "raw_examples", "mentions_by_source",
-                    "dnb_codes", "discogs_ids"])
+                    "dnb_codes", "discogs_ids", "related"])
         for n, p in enumerate(proposals, 1):
             w.writerow([n, p.suggested_label_id or "", p.reason, p.cleaned, " | ".join(p.raw_examples),
                         " ".join(f"{k}={v}" for k, v in sorted(p.mentions_by_source.items())),
-                        "|".join(p.dnb_codes), "|".join(map(str, p.discogs_ids))])
+                        "|".join(p.dnb_codes), "|".join(map(str, p.discogs_ids)),
+                        " | ".join(f"{name} ({n})" for name, n in p.related)])
     return len(proposals)
 
 
