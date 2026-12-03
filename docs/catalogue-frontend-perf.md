@@ -21,7 +21,7 @@ and `catalogue_counts` are measured with the in-process cache cleared before eve
 | `search` "La donna è mobile" | < 300 | 1638 | 115 |
 | `search` "Caruso" | < 300 | 1244 | 195 |
 | `search` "Tauber" | < 300 | 1184 | 151 |
-| `get_entry` dnb 382109805 | < 50 | 4 | 6 |
+| `get_entry` dnb 382109805 (replaced by `get_disc` with the disc level; not measured yet) | < 50 | 4 | 6 |
 | `list_sources` uncached | < 2000 | ~168 000 (first start page) | 12 000 |
 | `catalogue_counts` uncached | < 2000 | (included above) | 8 900 |
 

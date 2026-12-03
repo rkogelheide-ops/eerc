@@ -1,6 +1,8 @@
 # EERC: disc level (v1)
 
-Status: approved by the owner on 2026-12-02. Branch: `feature/eerc-discs` (from `main` at 99bc629).
+Status: approved by the owner on 2026-12-02; implemented on `feature/eerc-discs` (2026-12-03),
+backfill moved into the job `backfill-discs`. Not yet rehearsed on the local full import
+(runtime and perfcheck pending, see "Risks and checks").
 
 ## Why
 
