@@ -23,9 +23,9 @@ from catalogue.web.queries.recordings import (
 from catalogue.web.queries import search as search_queries
 from catalogue.web.queries.search import search as run_search
 from catalogue.web.queries.sources import catalogue_counts, list_sources
-from catalogue.name_linking import name_key
 from catalogue.roles import AUTHORING, PERFORMING
-from catalogue.web.roles import category_label, term_label
+from catalogue.web.credits import authoring, credit_entries, performing
+from catalogue.web.roles import category_label
 from catalogue.web.search_input import LABEL_ALIASES, parse_query
 
 FAMILY_NAMES = tuple(name for name, _words in FAMILIES)
@@ -207,63 +207,6 @@ def recording_neutral(id):
     return redirect(url_for("views.recording", lang=lang, id=id), 302)
 
 
-def _performers(page) -> list[dict]:
-    """Performing credits of all statements, one entry per person or credited name."""
-    return _credit_entries(page, lambda c: c.category in PERFORMING)
-
-
-# Category labels too generic to show next to a specific term ("Tenor", not "Vocal, Tenor").
-GENERIC_CATEGORIES = ("performer", "vocal")
-
-
-def _credit_key(credit) -> tuple:
-    """Linked credits merge per person, unlinked ones per comparable name."""
-    if credit.person_id:
-        return ("p", credit.person_id)
-    key = name_key(credit.name)
-    return ("n", key) if key.surname else ("n", credit.name.casefold())
-
-
-def _credit_entries(page, wanted) -> list[dict]:
-    """One entry per person (or comparable unlinked name) over all statements.
-
-    labels: the role terms in first-seen order; credits without a term contribute
-    their category label, except generic ones when the entry has a term label.
-    raw: the roles and source lines as the sources wrote them, for the tooltip.
-    """
-    entries: dict = {}
-    for statement in page.statements:
-        for credit in statement.credits:
-            if not wanted(credit):
-                continue
-            entry = entries.setdefault(_credit_key(credit), {
-                "name": display_name(credit.person_name, credit.person_name_source) or credit.name, "person_id": credit.person_id,
-                "labels": [], "sources": [], "raw": [], "_terms": [], "_categories": [],
-            })
-            terms, categories = entry["_terms"], entry["_categories"]
-            if credit.role_term:
-                if credit.role_term not in terms:
-                    terms.append(credit.role_term)
-            elif credit.category not in categories:
-                categories.append(credit.category)
-            for raw in (credit.role_raw, credit.source_text):
-                if raw and raw not in entry["raw"]:
-                    entry["raw"].append(raw)
-            if statement.source_code not in entry["sources"]:
-                entry["sources"].append(statement.source_code)
-    for entry in entries.values():
-        terms, categories = entry.pop("_terms"), entry.pop("_categories")
-        labels = [str(term_label(t)) for t in terms]
-        for category in categories:
-            if terms and category in GENERIC_CATEGORIES:
-                continue
-            label = str(category_label(category))
-            if label not in labels:
-                labels.append(label)
-        entry["labels"] = labels
-    return list(entries.values())
-
-
 def _contributes(statement) -> list[str]:
     parts = []
     if statement.title:
@@ -292,8 +235,8 @@ def recording(id):
         abort(404)
 
     anchor = page.anchor
-    performers = _performers(page)
-    composers = _credit_entries(page, lambda c: c.category in AUTHORING)
+    performers = credit_entries(page.statements, performing)
+    composers = credit_entries(page.statements, authoring)
     authorities = person_authorities(
         conn, [e["person_id"] for e in performers + composers if e["person_id"]])
     neutral_url = url_for("views.recording_neutral", id=id, _external=True)
@@ -354,8 +297,8 @@ def disc(id):
         return render_template("disc.html", page=page, anchor=None, title=_("Entry withdrawn")), 410
 
     anchor = page.anchor
-    performers = _performers(page)
-    composers = _credit_entries(page, lambda c: c.category in AUTHORING)
+    performers = credit_entries(page.statements, performing)
+    composers = credit_entries(page.statements, authoring)
     authorities = person_authorities(
         conn, [e["person_id"] for e in performers + composers if e["person_id"]])
     neutral_url = url_for("views.disc_neutral", id=id, _external=True)
