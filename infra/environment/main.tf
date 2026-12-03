@@ -83,6 +83,14 @@ resource "random_password" "postgres_admin" {
   special = false
 }
 
+# Password of "eerc_web", the website's read-only database role. The role
+# itself is created by the migrate job (catalogue/db/web_role.py), which gets
+# this password as CATALOGUE_WEB_DB_PASSWORD. Same rules as above.
+resource "random_password" "web_db" {
+  length  = 32
+  special = false
+}
+
 
 # ---------------------------------------------------------------------------
 # Resource group, logging
@@ -235,6 +243,32 @@ resource "azurerm_key_vault_secret" "catalogue_database_url" {
     "postgresql://%s:%s@%s:5432/%s?sslmode=require",
     azurerm_postgresql_flexible_server.env.administrator_login,
     random_password.postgres_admin.result,
+    azurerm_postgresql_flexible_server.env.fqdn,
+    azurerm_postgresql_flexible_server_database.catalogue.name,
+  )
+
+  depends_on = [time_sleep.kv_rbac_propagation]
+}
+
+# The read-only role's password, for the migrate job that creates the role.
+resource "azurerm_key_vault_secret" "web_db_password" {
+  name         = "web-db-password"
+  value        = random_password.web_db.result
+  key_vault_id = azurerm_key_vault.env.id
+
+  depends_on = [time_sleep.kv_rbac_propagation]
+}
+
+# Connection string of the read-only role, for the website. The website
+# only switches to it once the migrate job has created the role (see
+# docs/operations.md, "Database roles").
+resource "azurerm_key_vault_secret" "web_database_url" {
+  name         = "web-database-url"
+  key_vault_id = azurerm_key_vault.env.id
+  value = format(
+    "postgresql://%s:%s@%s:5432/%s?sslmode=require",
+    "eerc_web",
+    random_password.web_db.result,
     azurerm_postgresql_flexible_server.env.fqdn,
     azurerm_postgresql_flexible_server_database.catalogue.name,
   )
