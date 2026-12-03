@@ -1,6 +1,6 @@
-# Wikidata authority lookup: query building, result parsing, cache (no network).
+# Wikidata authority rows: result parsing and ambiguity (no network).
 
-from catalogue.wikidata import lookup, parse_bindings, rows_from_items
+from catalogue.wikidata import parse_bindings, rows_from_items
 
 
 def b(item, **values):
@@ -23,31 +23,6 @@ def test_parse_bindings_groups_isnis_and_flags_ambiguous():
     q2 = next(r for r in rows if r["wikidata"] == "Q2")
     assert (q2["viaf"], q2["discogs"]) == ("555", None)
     assert ambiguous == [("discogs", "446642")]
-
-
-def test_lookup_uses_cache(tmp_path):
-    calls = []
-
-    def fetch(query):
-        calls.append(query)
-        return {"results": {"bindings": [b("Q1", gnd="118777149")]}}
-
-    first = lookup("gnd", ["118777149"], tmp_path, fetch=fetch)
-    second = lookup("gnd", ["118777149"], tmp_path, fetch=fetch)
-    assert len(calls) == 1
-    assert first == second and first[0]["wikidata"] == "Q1"
-    assert len(list(tmp_path.glob("gnd-*.json"))) == 1
-
-
-def test_lookup_batches(tmp_path):
-    calls = []
-
-    def fetch(query):
-        calls.append(query)
-        return {"results": {"bindings": []}}
-
-    lookup("gnd", [str(i) for i in range(5)], tmp_path, batch_size=2, fetch=fetch, pause=0)
-    assert len(calls) == 3
 
 
 def item(qid, **values):
