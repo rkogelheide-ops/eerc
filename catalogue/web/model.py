@@ -55,6 +55,8 @@ class Statement:
     matrix_uncertain: bool       # key from a label without a researched numbering rule
     credits: tuple[Credit, ...]
     copies: tuple[CopyInfo, ...]
+    disc_id: int | None = None           # disc of the statement's record (None before the backfill)
+    record_title: str | None = None      # the record's own title (Discogs: release title)
 
 
 @dataclass(frozen=True)
@@ -115,6 +117,62 @@ class RecordingPage:
     @property
     def documented(self) -> tuple[Statement, ...]:
         return tuple(s for s in self.statements if s.source_kind == "discography")
+
+
+@dataclass(frozen=True)
+class DiscPage:
+    """A disc: the public statements of its records (one record per disc in v1).
+
+    withdrawn: the disc has records of publishable sources, but none is public any more;
+    statements are empty then.
+    """
+
+    id: int
+    statements: tuple[Statement, ...]    # public statements, anchor first
+    withdrawn: bool = False
+
+    @property
+    def anchor(self) -> Statement | None:
+        return self.statements[0] if self.statements else None
+
+    @property
+    def title(self) -> str | None:
+        anchor = self.anchor
+        return (anchor.record_title or anchor.title) if anchor else None
+
+    @property
+    def year_from(self) -> int | None:
+        years = [s.year_from for s in self.statements if s.year_from is not None]
+        return min(years) if years else None
+
+    @property
+    def sides(self) -> tuple[Statement, ...]:
+        """One line per mention, in anchor order."""
+        return self.statements
+
+    @property
+    def copies(self) -> tuple[CopyInfo, ...]:
+        """Copies over all statements; DNB, BnF and SLUB repeat a record's copies on every
+        mention, so equal (institution, shelfmark, listen_url) are listed once."""
+        seen, result = set(), []
+        for s in self.statements:
+            for c in s.copies:
+                key = (c.institution, c.shelfmark, c.listen_url)
+                if key not in seen:
+                    seen.add(key)
+                    result.append(c)
+        return tuple(result)
+
+    @property
+    def records(self) -> tuple[Statement, ...]:
+        """The first statement of each source record."""
+        seen, result = set(), []
+        for s in self.statements:
+            key = (s.source_code, s.external_id)
+            if key not in seen:
+                seen.add(key)
+                result.append(s)
+        return tuple(result)
 
 
 @dataclass(frozen=True)

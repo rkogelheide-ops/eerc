@@ -16,6 +16,7 @@ from catalogue.web.model import SearchFilters
 from catalogue.web.names import display_name
 from catalogue.web.queries.common import page_number, resolve_id
 from catalogue.web.queries.entries import get_entry
+from catalogue.web.queries.discs import get_disc
 from catalogue.web.queries.persons import get_person
 from catalogue.web.queries.recordings import (
     get_recording, has_public_statement, person_authorities, recording_by_matrix, recording_refs,
@@ -305,6 +306,61 @@ def recording(id):
         see_also={ref.id: ref for ref in recording_refs(conn, page.see_also)},
         contributes={s.mention_id: _contributes(s) for s in page.statements},
         title=(anchor.title or anchor.matrix_raw) if anchor else _("Recording"))
+
+
+@bp.route("/disc/<int:id>")
+def disc_neutral(id):
+    """Language-neutral, citable URL; redirects to the visitor's language."""
+    lang = _visitor_language()
+    return redirect(url_for("views.disc", lang=lang, id=id), 302)
+
+
+@bp.route("/<lang>/disc/<int:id>")
+def disc(id):
+    conn = get_db()
+    final = resolve_id(conn, "disc_redirect", id)
+    if final is None:
+        abort(404)
+    if final != id:
+        return redirect(url_for("views.disc", id=final), 301)
+    page = get_disc(conn, id)
+    if page is None:
+        abort(404)
+    if page.withdrawn:
+        return render_template("disc.html", page=page, anchor=None, title=_("Entry withdrawn")), 410
+
+    anchor = page.anchor
+    performers = _performers(page)
+    composers = _credit_entries(page, lambda c: c.category in AUTHORING)
+    authorities = person_authorities(
+        conn, [e["person_id"] for e in performers + composers if e["person_id"]])
+    neutral_url = url_for("views.disc_neutral", id=id, _external=True)
+
+    citation = json_ld = None
+    if anchor is not None:
+        first_performer = next((c for c in anchor.credits if c.category in PERFORMING), None)
+        first_composer = next((c for c in anchor.credits if c.category == "composer"), None)
+        citation = format_citation(
+            g.lang,
+            performer=(display_name(first_performer.person_name, first_performer.person_name_source)
+                       or first_performer.name) if first_performer else None,
+            title=page.title,
+            composer=composer_short(first_composer.person_name or first_composer.name)
+            if first_composer else None,
+            label=anchor.label, catalog_no=anchor.catalog_no, matrix=None,
+            platform=current_app.config["PLATFORM_NAME"] or "EERC", url=neutral_url, accessed=date.today())
+        json_ld = {
+            "@context": "https://schema.org",
+            "@type": "MusicRelease",
+            "name": page.title or " ".join(p for p in (anchor.label, anchor.catalog_no) if p),
+            **({"catalogNumber": anchor.catalog_no} if anchor.catalog_no else {}),
+            **({"recordLabel": {"@type": "Organization", "name": anchor.label}} if anchor.label else {}),
+            "url": neutral_url,
+        }
+    return render_template(
+        "disc.html", page=page, anchor=anchor, performers=performers, composers=composers,
+        authorities=authorities, citation=citation, json_ld=json_ld,
+        title=page.title or " ".join(p for p in (anchor.label, anchor.catalog_no) if p) if anchor else _("Disc"))
 
 
 @bp.app_template_global()
