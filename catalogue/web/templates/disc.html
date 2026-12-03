@@ -7,16 +7,17 @@
 {% block content %}
 {% if page.withdrawn %}
 <h1>{{ _("Entry withdrawn") }}</h1>
-<p class="note">{{ _("The source no longer provides this record.") }}</p>
+<p class="note">{{ _("The source no longer provides this entry.") }}</p>
 {% elif not anchor %}
-<h1>{{ _("Disc") }}</h1>
-<p class="note">{{ _("The source names no side of this disc.") }}</p>
+<h1>{{ _("Record") }}</h1>
+<p class="note">{{ _("The source names no side of this record.") }}</p>
 {% else %}
 <article class="card">
   <div class="card__head">
     {% set issue = [anchor.label, anchor.catalog_no] | select | join(" · ") %}
     {% if issue %}<p><span class="mx mx--large">{{ issue }}</span></p>{% endif %}
     <h1>{{ page.title or issue }}</h1>
+    <p class="level">{{ _("A record: one disc or cylinder, issued under one label and catalogue number. Each side holds one recording.") }}</p>
     <ul class="facts">
       {% if anchor.label %}<li><span class="fact__label">{{ _("Label") }}</span> {{ anchor.label }}</li>{% endif %}
       {% for no in page.statements | map(attribute="catalog_no") | select | unique %}
@@ -27,11 +28,26 @@
   </div>
 </article>
 
+{% if layout.performers %}
+<section id="performers" aria-labelledby="h-performers">
+  <h2 id="h-performers">{{ _("Performers") }}</h2>
+  {{ credit_list(layout.performers, authorities) }}
+</section>
+{% endif %}
+
+{% if layout.composers %}
+<section aria-labelledby="h-composer">
+  <h2 id="h-composer">{{ _("Composer / text") }}</h2>
+  {{ credit_list(layout.composers, authorities) }}
+</section>
+{% endif %}
+
 <section aria-labelledby="h-sides">
   <h2 id="h-sides">{{ _("Sides") }}</h2>
-  <ul class="credits">
-    {% for s in page.sides %}
-    <li>{% if s.side %}<span class="fact__label">{{ s.side }}</span> {% endif %}
+  <ul class="sides">
+    {% for s in layout.sides %}
+    <li class="side">
+      <p class="side__head">{% if s.side %}<span class="fact__label">{{ s.side }}</span> {% endif %}
       {%- if s.recording_id is not none -%}
       <a class="mx-link" href="{{ url_for('views.recording', id=s.recording_id) }}">{{ matrix_chip(s.matrix_raw, uncertain=s.matrix_uncertain) }}</a>
       {%- elif s.matrix_raw -%}
@@ -39,35 +55,13 @@
       {%- else -%}
       <span class="fact__source">{{ _("Matrix not given (no source names it)") }}</span>
       {%- endif %}
-      {% if s.title %} <span class="main">{{ s.title }}</span>{% endif %}</li>
+      {% if s.title %} <span class="main">{{ s.title }}</span>{% endif %}
+      {%- if s.date %} <span class="fact__source">{{ s.date }}</span>{% endif %}</p>
+      {% if s.performers or s.composers %}{{ credit_list(s.performers + s.composers, authorities) }}{% endif %}
+    </li>
     {% endfor %}
   </ul>
 </section>
-
-<section id="performers" aria-labelledby="h-performers">
-  <h2 id="h-performers">{{ _("Performers") }}</h2>
-  {% if performers %}{{ credit_list(performers, authorities) }}
-  {% else %}<p class="who">{{ _("No performers recorded.") }}</p>{% endif %}
-</section>
-
-{% if composers %}
-<section aria-labelledby="h-composer">
-  <h2 id="h-composer">{{ _("Composer / text") }}</h2>
-  {{ credit_list(composers, authorities) }}
-</section>
-{% endif %}
-
-{% set dated = page.records | selectattr("date_text") | list + page.records | rejectattr("date_text") | selectattr("year_from", "ne", none) | list %}
-{% if dated %}
-<section aria-labelledby="h-dates">
-  <h2 id="h-dates">{{ _("Dates") }}</h2>
-  <ul class="credits">
-    {% for s in dated %}
-    <li><span class="main">{{ s.date_text or s.year_from }}</span> <span class="fact__source">{{ s.source_code }}</span></li>
-    {% endfor %}
-  </ul>
-</section>
-{% endif %}
 
 <section aria-labelledby="h-preserved">
   <h2 id="h-preserved">{{ _("Preserved in") }}</h2>
@@ -86,13 +80,13 @@
 </section>
 
 <section aria-labelledby="h-sources">
-  <h2 id="h-sources">{{ _("Sources") }}</h2>
+  <h2 id="h-sources">{{ _("Catalogue entries") }}</h2>
   <div class="rows">
   <table class="src-table">
     <thead>
       <tr>
         <th scope="col">{{ _("Source") }}</th>
-        <th scope="col">{{ _("Record ID") }}</th>
+        <th scope="col">{{ _("Entry ID") }}</th>
         <th scope="col">{{ _("Catalogue") }}</th>
       </tr>
     </thead>
@@ -110,7 +104,7 @@
 </section>
 
 <section aria-labelledby="h-cite">
-  <h2 id="h-cite">{{ _("Cite this disc") }}</h2>
+  <h2 id="h-cite">{{ _("Cite this record") }}</h2>
   <div class="card cite">
     <p id="citation-text" class="cite__text">{{ citation }}</p>
     <button type="button" class="copy-btn" hidden data-copy-target="citation-text" data-copied="{{ _('Copied') }}">{{ _("Copy citation") }}</button>
