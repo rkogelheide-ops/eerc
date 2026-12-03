@@ -3,7 +3,9 @@
 import json
 
 from catalogue.importers import bnf, discogs, dnb, slub
-from catalogue.importers.flow import run_import
+from catalogue.importers.flow import run_import, write_issues
+from catalogue.importers.model import IssueData
+from catalogue.labels import default_registry, sync_labels
 from catalogue.matrix import NORMALIZER_VERSION
 from catalogue.persons import create_persons_from_hints, resolve_credits
 from tests.catalogue_helpers import FIXTURES
@@ -78,8 +80,19 @@ def add_statement(conn, *, source: str = "dnb", external_id: str, matrix_raw: st
         columns = ["mention_id", *copy]
         conn.execute(f"insert into copy ({', '.join(columns)}) values ({', '.join(['%s'] * len(columns))})",
                      (mention_id, *copy.values()))
+    _write_issues(conn, record["id"])
     conn.commit()
     return recording_id, mention_id
+
+
+def _write_issues(conn, record_id: int) -> None:
+    """The record's issue rows as the import writes them: its distinct (label, number) pairs."""
+    registry = default_registry()
+    sync_labels(conn, registry)
+    pairs = conn.execute("select label, catalog_no from mention where source_record_id = %s"
+                         " group by label, catalog_no order by min(id)", (record_id,)).fetchall()
+    write_issues(conn, registry, [(record_id, [IssueData(p["label"], p["catalog_no"]) for p in pairs
+                                               if (p["label"], p["catalog_no"]) != (None, None)])])
 
 
 def closed_source(conn) -> str:
