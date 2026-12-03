@@ -51,15 +51,15 @@
 
 <section aria-labelledby="h-contents">
   <h2 id="h-contents" class="start__h2">{{ _("What is in the catalogue") }}</h2>
-  <p class="totals">{{ ngettext("%(num)s recording", "%(num)s recordings", counts.recordings, num=counts.recordings | decimalformat) }} · {{ ngettext("%(num)s disc", "%(num)s discs", counts.discs, num=counts.discs | decimalformat) }}</p>
+  <p class="totals">{{ ngettext("%(num)s recording", "%(num)s recordings", counts.recordings, num=counts.recordings | decimalformat) }} · {{ ngettext("%(num)s record", "%(num)s records", counts.discs, num=counts.discs | decimalformat) }}</p>
   {% if counts.digitised %}<p class="totals__sub">{{ ngettext("%(num)s digitised copy, %(listen)s of them free to listen to online", "%(num)s digitised copies, %(listen)s of them free to listen to online", counts.digitised, num=counts.digitised | decimalformat, listen=counts.listenable | decimalformat) }}</p>{% endif %}
-  <p>{{ _("Libraries list the discs they preserve. A discography documents what was released.") }}</p>
+  <p>{{ _("Libraries list the records they preserve. A discography documents what was released.") }}</p>
   <div class="rows">
     <table class="src-table src-table--start">
       <thead>
         <tr>
           <th scope="col">{{ _("Source") }}</th>
-          <th scope="col" class="num">{{ _("Statements") }}</th>
+          <th scope="col" class="num">{{ _("Sides described") }}</th>
           <th scope="col" class="num">{{ _("Digitised copies") }}</th>
         </tr>
       </thead>
@@ -67,7 +67,7 @@
         {% for s in sources %}
         <tr>
           <th scope="row">{{ s.name }} <span class="src-kind">{% if s.kind == "holding" %}{{ _("Library holdings") }}{% else %}{{ _("Discography") }}{% endif %}</span></th>
-          <td class="num" data-label="{{ _('Statements') }}">{{ s.n_statements | decimalformat }}</td>
+          <td class="num" data-label="{{ _('Sides described') }}">{{ s.n_statements | decimalformat }}</td>
           <td class="num" data-label="{{ _('Digitised copies') }}">{% if s.n_digitised %}{{ s.n_digitised | decimalformat }}{% else %}<span aria-hidden="true">–</span><span class="visually-hidden">{{ _("none") }}</span>{% endif %}</td>
         </tr>
         {% endfor %}
@@ -82,7 +82,7 @@
   <ul>
     <li>{{ _("Works: every recording of a piece, including arrangements and excerpts") }}</li>
     <li>{{ _("Search by composer, on equal footing with performers") }}</li>
-    <li>{{ _("A chatbot that answers only from EERC data and shows the records behind every answer") }}</li>
+    <li>{{ _("A chatbot that answers only from EERC data and shows the entries behind every answer") }}</li>
     <li>{{ _("Dated data releases with a DOI, for citation") }}</li>
   </ul>
 </section>

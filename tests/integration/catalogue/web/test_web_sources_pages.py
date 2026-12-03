@@ -1,7 +1,10 @@
 # Start page, sources page and legal pages; source counts and their cache.
 
 import os
+import re
 from datetime import date
+
+import pytest
 
 from babel.dates import format_date
 
@@ -59,9 +62,9 @@ def test_start_page_counts_discs(web, catalogue_db):
     add_statement(catalogue_db, external_id="two", matrix_raw="Be 2", recording_key="lindstrom|BE|2|")
     add_statement(catalogue_db, source="bnf", external_id="loose", recording_key=None, matrix_raw="")
     assert catalogue_counts(catalogue_db)["discs"] == 2
-    assert "2 discs" in web.get("/en/").get_data(as_text=True)
+    assert "2 records" in web.get("/en/").get_data(as_text=True)
     sources_queries.clear_cache()
-    assert "2 Platten" in web.get("/de/").get_data(as_text=True)
+    assert "2 Tonträger" in web.get("/de/").get_data(as_text=True)
 
 
 def test_start_page_without_data_still_renders(web, catalogue_db):
@@ -173,3 +176,22 @@ def test_web_connection_has_statement_timeout(web):
     app = create_app({"DATABASE_URL": os.environ["CATALOGUE_DATABASE_URL"], "STATEMENT_TIMEOUT_MS": "1234"})
     with app.app_context():
         assert get_db().execute("show statement_timeout").fetchone()["statement_timeout"] == "1234ms"
+
+
+def _visible_words(html: str) -> str:
+    html = re.sub(r"<script\b.*?</script>", " ", html, flags=re.S)
+    return re.sub(r"https?://\S+", " ", re.sub(r"<[^>]+>", " ", html))
+
+
+@pytest.mark.parametrize("path", ["/en/", "/en/sources", "/en/imprint", "/en/accessibility", "/en/privacy"])
+def test_site_pages_use_record_terminology(web, catalogue_db, path):
+    load_fixtures(catalogue_db)
+    text = _visible_words(web.get(path).get_data(as_text=True))
+    assert not re.search(r"\bdiscs?\b", text, re.I)
+    assert not re.search(r"\b(source|person) records?\b(?! (?:them|it)\b)|\brecords? there\b|records behind", text, re.I)
+
+
+def test_start_page_counts_sides_described(web, catalogue_db):
+    load_fixtures(catalogue_db)
+    assert "Sides described" in web.get("/en/").get_data(as_text=True)
+    assert "Beschriebene Seiten" in web.get("/de/").get_data(as_text=True)
