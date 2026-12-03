@@ -319,8 +319,23 @@ Changes for the staging database (B1ms, 1 vCore, 2 GB RAM, jobs end after 6 h):
 
 The person-names run now also re-evaluates the name links, after every run (the
 `wikidata` job changes which persons have an ID, which the decisions depend on).
-Runtimes of these steps on the full database are pending: by the owner's decision the
-check runs on staging, not on the local full import.
+Measured locally on the full import on 2026-12-02 (evening), with the optimised code, on a
+database that had already been normalised (a repeat run, so almost nothing is written):
+
+| Step | Runtime |
+|---|---:|
+| `person_names`, fetching names with an empty cache (lobid and Wikidata asked again; 28 GND IDs skipped after lobid answered HTTP 500) | 2,652 s |
+| `person_names`, `link_by_name(None)` (0 links changed) | 293 s |
+| `rederive_credits dnb discogs`: DNB re-derived, 327,766 records, 0 replaced | 546 s |
+| same run: Discogs re-derived, 14,860 records, 127 replaced | 197 s |
+| same run: create persons and link by authority 119 s, backfill roles 2 s, `link_by_name(None)` 411 s, figures 7 s | 1,282 s in total |
+
+The lobid requests depend on the network: with an empty cache they took 851 s in the
+morning and 2,652 s in the evening. Projection for the first run on staging (1 vCore,
+writes almost all DNB credits again, backfills about 3 million roles): `person-names`
+30-60 min (10-15 min if the `gnd-names.json` map is already in the cache container),
+`rederive-credits dnb discogs` 1.5-2.5 h. Each job stays well below the 6-hour limit; the
+factor between local and staging has not been measured for these steps yet.
 
 ### Credits and links (DNB)
 
