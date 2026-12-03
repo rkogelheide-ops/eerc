@@ -19,6 +19,7 @@ Usage: python -m catalogue.rederive_credits {dnb,discogs} [...]   (uses CATALOGU
 """
 
 import argparse
+import logging
 import time
 
 from catalogue.db import connect, pipeline_lock
@@ -26,6 +27,7 @@ from catalogue.figures import refresh_figures
 from catalogue.importers import discogs, dnb
 from catalogue.importers.flow import derive_pending, insert_persons, person_rows
 from catalogue.name_linking import NAME_METHODS, link_by_name
+from catalogue.progress import Progress
 from catalogue.persons import backfill_roles, create_persons_from_hints, resolve_credits
 from catalogue.roles import AUTHORING, role_category
 
@@ -68,6 +70,9 @@ def rederive_credits(conn, source_code: str, report: dict | None = None) -> int:
     source_id = conn.execute("select id from source where code = %s", (source_code,)).fetchone()["id"]
     processed = unmatched = unchanged = replaced = 0
     last = 0
+    total = conn.execute("select count(*) n from source_record where source_id = %s and withdrawn_at is null",
+                         (source_id,)).fetchone()["n"]
+    progress = Progress(f"{source_code}: records re-derived", total)
     while True:
         records = conn.execute(
             "select id, external_id, payload from source_record where source_id = %s and withdrawn_at is null"
@@ -102,6 +107,7 @@ def rederive_credits(conn, source_code: str, report: dict | None = None) -> int:
             conn.execute("delete from mention_person where mention_id = any(%s)", ([mid for _, mid in changed],))
             insert_persons(conn, [p for p, _ in changed], [mid for _, mid in changed])
         conn.commit()
+        progress.advance(len(records))
     if report is not None:
         report.update(unmatched=unmatched, unchanged=unchanged, replaced=replaced)
     return processed
@@ -133,6 +139,7 @@ def run(sources: str | list[str]) -> None:
 
 
 def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     parser = argparse.ArgumentParser(prog="python -m catalogue.rederive_credits")
     parser.add_argument("sources", nargs="+", choices=sorted(IMPORTERS))
     run(parser.parse_args().sources)

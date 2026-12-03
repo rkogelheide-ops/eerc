@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import NamedTuple
 
+from catalogue.progress import Progress
 from catalogue.roles import AUTHORING, PERFORMING
 
 PARTICLES = frozenset({"van", "von", "de", "di", "da", "dal", "del", "della", "dei", "du", "des", "la", "le"})
@@ -401,6 +402,7 @@ def link_by_name(conn, recording_ids: set[int] | None = None,
 
     index = _load_index(conn)
     total = conn.execute("select count(*) n from _nl_credit").fetchone()["n"]
+    progress = Progress("link by name: credits decided", total)
     for start in range(1, total + 1, CHUNK):
         rows = conn.execute("select * from _nl_credit where n between %s and %s",
                             (start, start + CHUNK - 1)).fetchall()
@@ -413,6 +415,7 @@ def link_by_name(conn, recording_ids: set[int] | None = None,
         with conn.cursor().copy("copy _nl_link from stdin") as copy:
             for link in links:
                 copy.write_row(link)
+        progress.advance(len(rows))
 
     # 2. Write the links that are new or differ, 3. clear name links in scope that no longer hold.
     changed = conn.execute(
