@@ -210,13 +210,26 @@ class MatrixKey:
     uncertain: bool = False
 
     @property
+    def compact_raw(self) -> str:
+        """The raw value without whitespace and dots ("T. M 52462" -> "TM52462"), case kept."""
+        return "".join(unicodedata.normalize("NFC", self.raw).replace(".", " ").split())
+
+    @property
     def key(self) -> str:
         """The string used to find equal recordings."""
         if not self.number:
-            # Not parseable: fall back to the cleaned raw text. It only
-            # matches an identical spelling, which is safe.
-            return f"{self.scope}|raw:{' '.join(self.raw.split())}"
+            # Not parseable: fall back to the compact raw text within the label
+            # scope. It joins only values written alike apart from spaces and dots
+            # ("T. M 52462" = "T.M.52462"); a later rule that parses the value
+            # moves its mentions to the parsed key (renormalize).
+            return f"{self.scope}|raw:{self.compact_raw}"
         return f"{self.scope}|{self.prefix}|{self.number}|{self.suffix}"
+
+    @property
+    def linkable(self) -> bool:
+        """Whether the value gets a recording: parsed, or an unparsed value with a digit
+        ("", "-" or a title-like "A / B" are no matrix numbers)."""
+        return bool(self.number) or any(c.isdigit() for c in self.compact_raw)
 
 
 def matrix_family(label: str | None) -> str:
