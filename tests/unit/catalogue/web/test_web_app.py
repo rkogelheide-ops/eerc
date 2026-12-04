@@ -67,6 +67,51 @@ def test_external_urls_follow_forwarded_proto():
     assert body == "https://eerc.example/health"
 
 
+def _production_client(monkeypatch):
+    for name in ("PLATFORM_NAME", "IMPRINT_NAME", "IMPRINT_ADDRESS", "IMPRINT_EMAIL"):
+        monkeypatch.setenv(name, "x")
+    return create_app({"APP_ENV": "production", "DATABASE_URL": "postgresql://x/none_test"}).test_client()
+
+
+def test_robots_txt(client):
+    r = client.get("/robots.txt")
+    assert r.status_code == 200 and r.mimetype == "text/plain"
+    body = r.get_data(as_text=True)
+    assert "User-agent: *" in body
+    for path in ("/de/search", "/en/search", "/language/"):
+        assert f"Disallow: {path}" in body
+
+
+def test_robots_txt_is_never_rate_limited():
+    app = create_app({"DATABASE_URL": "postgresql://x/none_test", "RATE_LIMIT_DEFAULT": "1 per minute"})
+    client = app.test_client()
+    assert client.get("/en/imprint").status_code == 200
+    assert client.get("/en/imprint").status_code == 429  # the limit is really on
+    assert {client.get("/robots.txt").status_code for _ in range(5)} == {200}
+
+
+def test_hsts_in_production(monkeypatch):
+    h = _production_client(monkeypatch).get("/en/imprint").headers
+    assert h["Strict-Transport-Security"] == "max-age=31536000"
+
+
+def test_no_hsts_outside_production(client):
+    # Staging runs on a generated azurecontainerapps.io host; no HSTS there.
+    staging = create_app({"APP_ENV": "staging", "DATABASE_URL": "postgresql://x/none_test"}).test_client()
+    assert "Strict-Transport-Security" not in client.get("/en/imprint").headers
+    assert "Strict-Transport-Security" not in staging.get("/en/imprint").headers
+
+
+def test_language_cookie_secure_in_production(monkeypatch):
+    r = _production_client(monkeypatch).get("/language/en?next=/en/")
+    assert "Secure" in r.headers["Set-Cookie"]
+
+
+def test_language_cookie_not_secure_locally(client):
+    # Locally the site runs on plain http://localhost; a Secure cookie would be dropped.
+    assert "Secure" not in client.get("/language/en?next=/en/").headers["Set-Cookie"]
+
+
 @pytest.fixture
 def client_en():
     """The website with only English enabled (CATALOGUE_LANGUAGES=en)."""

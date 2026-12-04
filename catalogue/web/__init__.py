@@ -2,8 +2,10 @@
 
 import os
 
-from flask import Flask, g
-from flask_babel import Babel
+from flask import Flask, current_app, g, render_template, request
+from flask_babel import Babel, gettext as _
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from catalogue import db
@@ -16,6 +18,29 @@ CSP = (
     "default-src 'self'; img-src 'self' data:; style-src 'self'; "
     "script-src 'self'; frame-ancestors 'none'"
 )
+
+# Requests per client IP. The IP is request.remote_addr, which ProxyFix (in
+# create_app) takes from the last X-Forwarded-For entry: the one the
+# Container Apps ingress appends, so a client cannot fake it.
+# The counters live in memory, one set per gunicorn worker (2 workers, one
+# replica), so a client may get up to twice the limit. Good enough against a
+# crawler, and no extra service (Redis) to run. views.py adds the stricter
+# search limit with @limiter.limit.
+limiter = Limiter(
+    get_remote_address,
+    default_limits=[lambda: current_app.config["RATE_LIMIT_DEFAULT"]],
+    storage_uri="memory://",
+    headers_enabled=True,  # sends Retry-After with every 429
+)
+
+# Never limited: the deploy and readiness checks, CSS/JS/fonts (one page
+# loads several), and robots.txt.
+UNLIMITED_ENDPOINTS = {"static", "views.health", "views.robots_txt"}
+
+
+@limiter.request_filter
+def _unlimited() -> bool:
+    return request.endpoint in UNLIMITED_ENDPOINTS
 
 
 def get_db():
@@ -52,6 +77,12 @@ def create_app(config: dict | None = None) -> Flask:
         # A query running longer than this is cancelled, so one slow search cannot
         # block a worker indefinitely. 0 disables the limit.
         STATEMENT_TIMEOUT_MS=env.get("STATEMENT_TIMEOUT_MS", "10000"),
+        # Per client IP, in the syntax of the "limits" library.
+        RATE_LIMIT_DEFAULT=env.get("RATE_LIMIT_DEFAULT", "120 per minute"),
+        RATE_LIMIT_SEARCH=env.get("RATE_LIMIT_SEARCH", "20 per minute"),
+        # Always set per app: the limiter is one shared object, and without
+        # an explicit value it would keep the setting of the previous app.
+        RATELIMIT_ENABLED=True,
         PLATFORM_NAME=env.get("PLATFORM_NAME"),
         IMPRINT_NAME=env.get("IMPRINT_NAME"),
         IMPRINT_ADDRESS=env.get("IMPRINT_ADDRESS"),
@@ -79,12 +110,24 @@ def create_app(config: dict | None = None) -> Flask:
     app.json.compact = False  # readable JSON-LD, e.g. "@type": "MusicRecording"
     Babel(app, locale_selector=_select_locale)
     app.teardown_appcontext(_close_db)
+    limiter.init_app(app)
+
+    @app.errorhandler(429)
+    def too_many_requests(_e):
+        g.setdefault("lang", DEFAULT)
+        return render_template("error.html", title=_("Too many requests. Please wait a minute and try again.")), 429
 
     @app.after_request
     def security_headers(response):
         response.headers["Content-Security-Policy"] = CSP
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
+        if app.config["APP_ENV"] == "production":
+            # Browsers then use https only for this host for a year, even when
+            # someone types http://. Production only: locally the site runs on
+            # http://localhost. No includeSubDomains or preload: there are no
+            # subdomains yet, and the browsers' preload list is hard to leave.
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
 
     from catalogue.web import views

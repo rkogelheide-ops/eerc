@@ -9,7 +9,7 @@ from flask import (
 from flask_babel import format_decimal, gettext as _
 
 from catalogue.matrix import FAMILIES
-from catalogue.web import get_db
+from catalogue.web import get_db, limiter
 from catalogue.web.citation import composer_short, format_citation
 from catalogue.web.language import DEFAULT, SUPPORTED, choose_language
 from catalogue.web.model import SearchFilters
@@ -127,6 +127,21 @@ def health():
     return {"status": "ok", "env": current_app.config["APP_ENV"]}
 
 
+@bp.route("/robots.txt")
+def robots_txt():
+    """Keep polite crawlers out of search and the language switch.
+
+    Search result pages are endless combinations of the same records and the
+    most expensive queries; every record is reachable through its own page.
+    Everything else may be crawled. Crawlers that ignore this file meet the
+    rate limit (catalogue/web/__init__.py).
+    """
+    lines = ["User-agent: *"]
+    lines += [f"Disallow: /{lang}/search" for lang in SUPPORTED]
+    lines.append("Disallow: /language/")
+    return current_app.response_class("\n".join(lines) + "\n", mimetype="text/plain")
+
+
 @bp.route("/")
 def root():
     lang = _visitor_language()
@@ -148,6 +163,7 @@ def _year(value: str | None) -> int | None:
 
 
 @bp.route("/<lang>/search")
+@limiter.limit(lambda: current_app.config["RATE_LIMIT_SEARCH"])  # searches are the expensive queries
 def search():
     query = parse_query(request.args.get("q"))
     family = request.args.get("label") or None
@@ -410,7 +426,9 @@ def set_language(lang):
     )
     response = redirect(target if safe else url_for("views.start", lang=lang), 302)
     response.set_cookie(
-        "lang", lang, max_age=365 * 24 * 3600, samesite="Lax", httponly=True
+        "lang", lang, max_age=365 * 24 * 3600, samesite="Lax", httponly=True,
+        # Sent over https only; not locally, where the site runs on plain http.
+        secure=current_app.config["APP_ENV"] == "production",
     )
     return response
 
