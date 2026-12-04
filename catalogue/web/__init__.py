@@ -117,6 +117,12 @@ def create_app(config: dict | None = None) -> Flask:
         response.headers["Content-Security-Policy"] = CSP
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
+        if app.config["APP_ENV"] == "production":
+            # Browsers then use https only for this host for a year, even when
+            # someone types http://. Production only: locally the site runs on
+            # http://localhost. No includeSubDomains or preload: there are no
+            # subdomains yet, and the browsers' preload list is hard to leave.
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
 
     from catalogue.web import views
