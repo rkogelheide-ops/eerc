@@ -87,10 +87,23 @@ def test_split_keeps_id_with_anchor_group(catalogue_db):
     assert str(new) in note
 
 
-def test_orphaned_recording_is_kept(catalogue_db):
+def test_value_no_longer_parsed_keeps_recording_under_raw_key(catalogue_db):
+    # A value that stops parsing still has a matrix number: its recording keeps the ID
+    # and takes the raw key.
     run_import(catalogue_db, Holding, [rec("a", "Be 100")], complete=True)
     old = recording_of(catalogue_db, "a")
     renormalize(catalogue_db, normalize=fake({"Be 100": None}), version="next")
+    assert recording_of(catalogue_db, "a") == old
+    assert catalogue_db.execute("select matrix_key from recording where id = %s",
+                                (old,)).fetchone()["matrix_key"] == "lindstrom|raw:Be100"
+
+
+def test_orphaned_recording_is_kept(catalogue_db):
+    # A value that stops being a matrix number at all (no digit) leaves the recording.
+    run_import(catalogue_db, Holding, [rec("a", "Be 100")], complete=True)
+    old = recording_of(catalogue_db, "a")
+    no_number = lambda label, raw: MatrixKey(family="lindstrom", raw="-", scope="lindstrom", uncertain=True)
+    renormalize(catalogue_db, normalize=no_number, version="next")
     assert recording_of(catalogue_db, "a") is None
     assert catalogue_db.execute("select count(*) n from recording where id = %s", (old,)).fetchone()["n"] == 1
 
@@ -140,3 +153,19 @@ def test_hand_link_to_other_key_does_not_move_recording(catalogue_db):
     assert catalogue_db.execute("select id, matrix_key from recording order by id").fetchall() == before
     assert (recording_of(catalogue_db, "a"), recording_of(catalogue_db, "b"), recording_of(catalogue_db, "c")) \
         == (ra, rb, ra)
+
+
+def test_raw_recording_moves_to_parsed_key_and_keeps_resolving(catalogue_db):
+    # A later rule parses a value that had a raw-key recording: the recording takes
+    # the parsed key (same ID) or merges into the existing one with a redirect.
+    run_import(catalogue_db, Holding, [rec("a", "T. M 52462"), rec("b", "Be 100")], complete=True)
+    raw_id, parsed_id = recording_of(catalogue_db, "a"), recording_of(catalogue_db, "b")
+    assert raw_id is not None
+    assert "|raw:" in catalogue_db.execute("select matrix_key from recording where id = %s",
+                                           (raw_id,)).fetchone()["matrix_key"]
+    renormalize(catalogue_db, normalize=fake({"T. M 52462": "100"}), version="next")
+    survivor = recording_of(catalogue_db, "a")
+    assert survivor == recording_of(catalogue_db, "b") and survivor in (raw_id, parsed_id)
+    if survivor != raw_id:
+        assert catalogue_db.execute("select new_id from recording_redirect where old_id = %s",
+                                    (raw_id,)).fetchone()["new_id"] == survivor
