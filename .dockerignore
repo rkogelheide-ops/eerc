@@ -17,6 +17,17 @@ __pycache__/
 # Secrets and local data must never be baked into an image.
 .env
 *.db
+*.tfvars
+*.tfstate
+*.tfstate.*
+
+# Terraform's provider downloads (several hundred MB) and local working data:
+# the authority store and run logs in .cache/ (jobs in Azure read it from blob
+# storage; locally the compose mount .:/app provides it), agent scratch folders.
+**/.terraform/
+.cache/
+.superpowers/
+discovery/
 
 # Editor and tool settings.
 .vscode/
