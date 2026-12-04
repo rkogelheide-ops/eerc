@@ -208,8 +208,9 @@ def _page(conn, rows: list[dict], page: int, per_page: int) -> Page:
 def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
     """Persons whose name is similar to or contains the input, with public credits only.
 
-    Order: identified persons (life dates or GND/Wikidata) first, then by number of
-    public credits, then by name similarity.
+    Order: names that contain every typed word as a whole word (accents and case
+    ignored) first, then identified persons (life dates or GND/Wikidata), then by number
+    of public credits, then by name similarity.
     """
     if not re.search(r"[^\W_]", q.text):
         return ()  # no letter or digit: nothing to compare
@@ -224,14 +225,20 @@ def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
     if _like_source(q.text):
         matching += f" union {columns} where name ilike %s"
         params += (q.text, like_pattern(q.text))
+    # Whole-word patterns (\m, \M: word start and end) of the typed words; letters and
+    # digits only, so nothing in them needs regex escaping.
+    words = re.findall(r"[^\W_]+", q.text)
     rows = conn.execute(
         f"with candidates as (select * from ({matching}) matched order by sim desc, id limit %s)"
         " select c.id, c.name, c.name_source, c.birth_text, c.death_text, n.n_credits from candidates c"
         " cross join lateral (select count(distinct mp.mention_id) n_credits from mention_person mp"
         "   join mention m on m.id = mp.mention_id join source_record r on r.id = m.source_record_id"
         f"   join source s on s.id = r.source_id where mp.person_id = c.id and {PUBLIC_SQL}) n"
-        " where n.n_credits > 0 order by c.identified desc, n.n_credits desc, c.sim desc, c.name, c.id limit %s",
-        params + (PERSON_CANDIDATES, MAX_PERSONS)).fetchall()
+        " where n.n_credits > 0"
+        " order by catalogue_unaccent(c.name) ~* all(select '\\m' || catalogue_unaccent(w) || '\\M'"
+        "   from unnest(%s::text[]) w) desc,"
+        " c.identified desc, n.n_credits desc, c.sim desc, c.name, c.id limit %s",
+        params + (PERSON_CANDIDATES, words, MAX_PERSONS)).fetchall()
     return tuple(PersonHit(id=r["id"], name=r["name"], name_source=r["name_source"], birth_text=r["birth_text"],
                            death_text=r["death_text"], n_credits=r["n_credits"]) for r in rows)
 
