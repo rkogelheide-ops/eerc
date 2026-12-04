@@ -9,7 +9,7 @@ from flask_limiter.util import get_remote_address
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from catalogue import db
-from catalogue.web.language import DEFAULT
+from catalogue.web.language import DEFAULT, parse_languages
 from catalogue.web.names import display_name
 
 IDENTITY_VARS = ("PLATFORM_NAME", "IMPRINT_NAME", "IMPRINT_ADDRESS", "IMPRINT_EMAIL")
@@ -87,6 +87,8 @@ def create_app(config: dict | None = None) -> Flask:
         IMPRINT_NAME=env.get("IMPRINT_NAME"),
         IMPRINT_ADDRESS=env.get("IMPRINT_ADDRESS"),
         IMPRINT_EMAIL=env.get("IMPRINT_EMAIL"),
+        # Site languages; "en" runs the site in English only (German links redirect).
+        LANGUAGES=parse_languages(env.get("CATALOGUE_LANGUAGES")),
         BABEL_DEFAULT_LOCALE=DEFAULT,
         BABEL_TRANSLATION_DIRECTORIES="translations",
     )

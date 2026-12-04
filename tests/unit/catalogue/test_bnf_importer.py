@@ -59,3 +59,8 @@ def test_record_without_matrix_gives_one_empty_mention():
 
 def test_record_title_is_the_mention_title():
     assert bnf.record_title(fixture(ARK1)) == "Chanson inventée / Valse imaginaire"
+
+
+def test_issues_are_every_071_ind1_0():
+    from catalogue.importers.model import IssueData
+    assert bnf.issues(fixture(ARK1)) == [IssueData("Odéon", "166.901")]

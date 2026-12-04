@@ -10,7 +10,7 @@ from pathlib import Path
 
 from catalogue.importers.common import marc_fields, parse_year_range, read_jsonl, subfields
 from catalogue.importers.credit_text import parse_note, parse_responsibility
-from catalogue.importers.model import CopyData, MentionData, PersonCredit, SourceRecord
+from catalogue.importers.model import CopyData, IssueData, MentionData, PersonCredit, SourceRecord
 
 SOURCE_CODE = "dnb"
 RECORD_URL = "https://d-nb.info/"
@@ -92,6 +92,14 @@ def _persons(record: dict) -> list[PersonCredit]:
 def record_title(payload: dict) -> str | None:
     """The record's title; every mention carries it too."""
     return _title(payload)
+
+
+def issues(payload: dict) -> list[IssueData]:
+    """Every 028 ind1=3 field (publisher number: $b label, $a number); none for reproductions."""
+    if is_reproduction(payload):
+        return []
+    return [IssueData((subfields(f, "b") or [None])[0], (subfields(f, "a") or [None])[0])
+            for f in marc_fields(payload, "028", ind1="3")]
 
 
 def derive(payload: dict) -> list[MentionData]:

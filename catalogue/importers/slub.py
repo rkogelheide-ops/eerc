@@ -6,10 +6,11 @@ Input: slub_index.json (DDB item view) joined with slub_persons.jsonl (GND credi
 import json
 import re
 from collections.abc import Iterator
+from itertools import zip_longest
 from pathlib import Path
 
 from catalogue.importers.common import parse_year_range, read_jsonl
-from catalogue.importers.model import CopyData, MentionData, PersonCredit, SourceRecord
+from catalogue.importers.model import CopyData, IssueData, MentionData, PersonCredit, SourceRecord
 
 SOURCE_CODE = "slub"
 ITEM_URL = "https://www.deutsche-digitale-bibliothek.de/item/"
@@ -53,6 +54,14 @@ def _person(entry: dict) -> PersonCredit:
 def record_title(payload: dict) -> str | None:
     """The object's title; every mention carries it too."""
     return payload["label"][0] if payload["label"] else None
+
+
+def issues(payload: dict) -> list[IssueData]:
+    """The "(Label)" and "(Katalognummer)" values, paired by position. A number without
+    a label stays without a key (a number without a label never matches)."""
+    view = payload["view"]
+    labels, numbers = _suffixed(view, "Label"), _suffixed(view, "Katalognummer")
+    return [IssueData(label, number) for label, number in zip_longest(labels, numbers)]
 
 
 def derive(payload: dict) -> list[MentionData]:

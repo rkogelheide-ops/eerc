@@ -129,3 +129,35 @@ def test_migration_009_tables_and_columns(catalogue_db):
     assert {("source_record", "disc_id"), ("source_record", "title"),
             ("public_figures", "discs"), ("disc_redirect", "old_id"),
             ("disc_redirect", "new_id")} <= cols
+
+
+def test_migration_010_catalog_keys(catalogue_db):
+    names = {r["tablename"] for r in catalogue_db.execute(
+        "select tablename from pg_tables where schemaname = 'public'")}
+    assert {"label", "label_alias", "record_issue"} <= names
+    cols = {(r["table_name"], r["column_name"]) for r in catalogue_db.execute(
+        "select table_name, column_name from information_schema.columns where table_schema = 'public'")}
+    assert {("label", "parent_label_id"), ("label", "dnb_label_code"), ("label", "discogs_ids"),
+            ("label_alias", "alias_norm"), ("record_issue", "catalog_key"), ("record_issue", "catalog_body"),
+            ("record_issue", "parent_label_id"), ("record_issue", "normalizer_version"),
+            ("source_record", "issues_version")} <= cols
+    indexes = {r["indexname"] for r in catalogue_db.execute(
+        "select indexname from pg_indexes where schemaname = 'public'")}
+    assert {"record_issue_key", "record_issue_body", "record_issue_record"} <= indexes
+
+
+def test_migration_010_label_id_is_given_not_drawn(catalogue_db):
+    # Label IDs come from catalogue/data/labels.csv; the table draws none of its own.
+    with pytest.raises(Exception):
+        catalogue_db.execute("insert into label (name) values ('Odeon')")
+
+
+def test_migration_010_issue_rows(catalogue_db):
+    rec = _insert_record(catalogue_db, "issue-a")
+    catalogue_db.execute(
+        "insert into record_issue (source_record_id, position, label_raw, catalog_raw, normalizer_version)"
+        " values (%s, 0, 'ZZ [Label unbekannt]', '1', '1.x')", (rec["id"],))
+    with pytest.raises(Exception):
+        catalogue_db.execute(
+            "insert into record_issue (source_record_id, position, kind, normalizer_version)"
+            " values (%s, 1, 'album', '1.x')", (rec["id"],))

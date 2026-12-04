@@ -27,12 +27,10 @@
   <div class="card__head">
     <p>{{ matrix_chip(anchor.matrix_raw, anchor.label, "large", uncertain=anchor.matrix_uncertain) }}</p>
     <h1>{{ anchor.title or anchor.matrix_raw }}</h1>
+    <p class="level">{{ _("A recording: one matrix number with all its takes. It can appear on several records.") }}</p>
     <ul class="facts">
       {% if anchor.take is not none %}<li><span class="fact__label">{{ _("Take") }}</span> {{ anchor.take }}</li>{% endif %}
       {% if anchor.label %}<li><span class="fact__label">{{ _("Label") }}</span> {{ anchor.label }}</li>{% endif %}
-      {% for no in page.statements | map(attribute="catalog_no") | select | unique %}
-      <li><span class="fact__label">{{ _("Cat. no.") }}</span> {{ no }}</li>
-      {% endfor %}
       {% if page.year_from is not none %}<li><span class="fact__label">{{ _("Year") }}</span> {{ page.year_from }}</li>{% endif %}
     </ul>
     {% if page.spellings %}
@@ -71,31 +69,26 @@
   <h2 id="h-issued">{{ _("Issued on") }}</h2>
   <ul class="credits">
     {% for d in page.discs %}
-    <li><a href="{{ url_for('views.disc', id=d.id) }}">{{ [d.label, d.catalog_no] | select | join(" ") or _("Disc") }}</a> <span class="fact__source">{{ d.source_name }}</span>
+    <li><a href="{{ url_for('views.disc', id=d.id) }}">{{ [d.label, d.catalog_no] | select | join(" ") or _("Record") }}</a> <span class="fact__source">{{ d.source_name }}</span>
       {%- for c in d.other_sides %} <a class="mx-link" href="{{ url_for('views.recording', id=c.id) }}">{{ matrix_chip(c.matrix_raw) }}</a>{% if c.title %} <span class="main">{{ c.title }}</span>{% endif %}{% endfor %}</li>
     {% endfor %}
   </ul>
 </section>
 {% endif %}
 
-<section aria-labelledby="h-preserved">
-  <h2 id="h-preserved">{{ _("Preserved in") }}</h2>
-  {% if page.statements | map(attribute="copies") | select | list %}
+{% if listen_links %}
+<section aria-labelledby="h-listen">
+  <h2 id="h-listen">{{ _("Listen") }}</h2>
   <ul class="credits">
-    {% for s in page.statements %}{% for c in s.copies %}
-    <li><span class="main">{{ c.institution }}</span>
-      {% if c.rism_siglum %}<span class="mx" lang="zxx">{{ c.rism_siglum }}</span>{% endif %}
-      {% if c.shelfmark %}<span class="fact__source">{{ c.shelfmark }}</span>{% endif %}
-      {% if c.listen_url %}{{ listen_link(c.listen_url, c.access_note) }}{% endif %}</li>
-    {% endfor %}{% endfor %}
+    {% for url, access_note, disc_id, record in listen_links %}
+    <li>{{ listen_link(url, access_note) }}{% if disc_id is not none %} <span class="fact__source"><a href="{{ url_for('views.disc', id=disc_id) }}">{{ _("on %(record)s", record=record or _("this record")) }}</a></span>{% endif %}</li>
+    {% endfor %}
   </ul>
-  {% else %}
-  <p class="who">{{ _("known, no copy in a public collection found") }}</p>
-  {% endif %}
 </section>
+{% endif %}
 
 <section aria-labelledby="h-sources">
-  <h2 id="h-sources">{{ _("Sources") }}</h2>
+  <h2 id="h-sources">{{ _("What each source says") }}</h2>
   <div class="rows">
   <table class="src-table">
     <thead>

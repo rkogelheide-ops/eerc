@@ -89,9 +89,9 @@ def test_hits_are_discs(web, catalogue_db):
     results = _search(catalogue_db, "Lose Blätter")
     assert sorted(_disc_ids(results)) == sorted([_disc(catalogue_db, "u1"), _disc(catalogue_db, "u2")])
     html = web.get("/en/search?q=Lose+Bl%C3%A4tter").get_data(as_text=True)
-    assert "Discs (2)" in html and "Single entries" not in html and "/entry/" not in html
+    assert "Records (2)" in html and "Single entries" not in html and "/entry/" not in html
     assert f'href="/en/disc/{_disc(catalogue_db, "u1")}"' in html
-    assert "Platten (2)" in web.get("/de/search?q=Lose+Bl%C3%A4tter").get_data(as_text=True)
+    assert "Tonträger (2)" in web.get("/de/search?q=Lose+Bl%C3%A4tter").get_data(as_text=True)
 
 
 def test_one_disc_per_record_even_with_two_matching_sides(catalogue_db):
@@ -292,7 +292,7 @@ def test_truncation_note_states_the_limit(web, catalogue_db, monkeypatch):
                       recording_key=f"lindstrom|BE|{i + 1}|", title="Lied")
     html = web.get("/en/search?q=Lied").get_data(as_text=True)
     assert "Only the first 2 matches of each kind are counted" in html
-    assert "Es werden nur die ersten 2 Treffer" in web.get("/de/search?q=Lied").get_data(as_text=True)
+    assert "Gezählt werden nur die ersten 2 Treffer" in web.get("/de/search?q=Lied").get_data(as_text=True)
 
 
 def test_page_past_the_end_links_back_to_the_last_page(web, catalogue_db):
@@ -355,3 +355,72 @@ def test_identified_persons_first_then_by_credits(catalogue_db):
                           recording_key=f"lindstrom|BE|{pid}0{i}|", credits=(("Hugo", None, pid),))
     hits = search(catalogue_db, parse_query("Hugo"), SearchFilters()).persons
     assert [h.id for h in hits] == [hoske, wolf, plain, frey]
+
+
+def test_row_list_header_title_as_on_the_record(web, catalogue_db):
+    add_statement(catalogue_db, external_id="h1", title="Lose Blätter")
+    assert "Title as on the record" in web.get("/en/search?q=Lose+Bl%C3%A4tter").get_data(as_text=True)
+    assert "Titel wie auf dem Tonträger" in web.get("/de/search?q=Lose+Bl%C3%A4tter").get_data(as_text=True)
+
+
+def test_search_form_names_catalogue_numbers(web, catalogue_db):
+    html = web.get("/en/search").get_data(as_text=True)
+    assert 'placeholder="Title, performer, matrix or cat. no."' in html
+
+
+# --- Catalogue numbers by normalised keys (record_issue) ----------------------
+
+def test_catalogue_key_finds_other_spelling(catalogue_db):
+    add_statement(catalogue_db, external_id="hmv", label="His Master's Voice", catalog_no="E.G.1133")
+    assert _search(catalogue_db, "HMV EG 1133").redirect == ("disc", _disc(catalogue_db, "hmv"))
+    assert _search(catalogue_db, "E. G. 1133").redirect == ("disc", _disc(catalogue_db, "hmv"))
+
+
+def test_catalogue_key_respects_the_label(catalogue_db):
+    add_statement(catalogue_db, external_id="od", label="Odeon", catalog_no="O-2181")
+    add_statement(catalogue_db, external_id="pa", label="Parlophon", catalog_no="O-2181")
+    assert _search(catalogue_db, "Odeon O 2181").redirect == ("disc", _disc(catalogue_db, "od"))
+
+
+def test_number_on_unknown_labels_lists(catalogue_db):   # Review Focus 5
+    add_statement(catalogue_db, external_id="ty", label="Quorax", catalog_no="1099")
+    add_statement(catalogue_db, external_id="do", label="Dounia", catalog_no="1099")
+    for text in ("Quorax 1099", "1099"):
+        assert _search(catalogue_db, text).redirect is None, text
+    assert sorted(_disc_ids(_search(catalogue_db, "1099"))) == sorted(
+        [_disc(catalogue_db, "ty"), _disc(catalogue_db, "do")])
+
+
+def test_placeholder_label_is_never_the_jump_target(catalogue_db):
+    add_statement(catalogue_db, external_id="zz", label="ZZ [Label unbekannt] (LC 0758)", catalog_no="4711")
+    results = _search(catalogue_db, "4711")
+    assert results.redirect is None and _disc_ids(results) == [_disc(catalogue_db, "zz")]
+
+
+def test_unknown_label_lists_its_disc_and_others_with_the_number(catalogue_db):   # review, Important 1
+    add_statement(catalogue_db, external_id="ty", label="Quorax", catalog_no="1099")
+    add_statement(catalogue_db, external_id="do", label="Dounia", catalog_no="1099")
+    results = _search(catalogue_db, "Quorax 1099")
+    assert results.redirect is None
+    assert sorted(_disc_ids(results)) == sorted([_disc(catalogue_db, "ty"), _disc(catalogue_db, "do")])
+
+
+def test_unknown_label_alone_with_the_number_jumps(catalogue_db):
+    add_statement(catalogue_db, external_id="ty", label="Quorax", catalog_no="1099")
+    assert _search(catalogue_db, "Quorax 1099").redirect == ("disc", _disc(catalogue_db, "ty"))
+
+
+def test_word_before_a_number_never_jumps_to_another_label(catalogue_db):
+    add_statement(catalogue_db, external_id="do", label="Dounia", catalog_no="1099")
+    results = _search(catalogue_db, "Caruso 1099")
+    assert results.redirect is None and _disc_ids(results) == [_disc(catalogue_db, "do")]
+
+
+def test_registry_label_keeps_unknown_spellings_of_its_family(catalogue_db):   # review, Important 2
+    add_statement(catalogue_db, external_id="p1", label="Pathé", catalog_no="1234")
+    add_statement(catalogue_db, source="bnf", external_id="p2", label="Pathé Frères", catalog_no="1234")
+    add_statement(catalogue_db, source="bnf", external_id="o1", label="Odeon", catalog_no="1234")
+    results = _search(catalogue_db, "Pathé 1234")
+    assert results.redirect is None
+    found = _disc_ids(results)
+    assert _disc(catalogue_db, "p1") in found and _disc(catalogue_db, "p2", "bnf") in found
