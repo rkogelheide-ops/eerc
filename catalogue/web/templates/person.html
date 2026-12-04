@@ -22,7 +22,7 @@
 </article>
 
 <section aria-labelledby="h-discs">
-  <h2 id="h-discs">{{ _("Records") }} <span class="count">{{ page.rows.total | decimalformat }}</span></h2>
+  <h2 id="h-discs">{{ type_icon("record") }} {{ _("Records") }} <span class="count">{{ page.rows.total | decimalformat }}</span></h2>
   {% if page.rows.items %}
   {{ row_list(page.rows.items, show="title") }}
   {% elif page.rows.total == 0 %}

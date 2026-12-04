@@ -166,7 +166,8 @@ h3 { font-family: var(--text); font-weight: 600; font-size: 1.375rem; line-heigh
 .icon--person { color: var(--t-person); }
 .icon--record { color: var(--t-record); }
 .icon--recording { color: var(--t-recording); }
-.type-line { margin: 0 0 .5rem; }
+.type-line { margin: 0; }
+.type-line + p { margin-top: 0; }
 .type { font-family: var(--display); font-weight: 700; font-size: .8125rem; letter-spacing: .1em;
         text-transform: uppercase; text-decoration: none; display: inline-flex; align-items: center;
         gap: .4em; min-height: 44px; }

@@ -51,3 +51,35 @@ def test_sources_page_has_glossary(web, catalogue_db):
     assert "gramophone record" in record and "cylinder" in record and "side" not in record
     de = web.get("/de/sources").get_data(as_text=True)
     assert "Tonträger" in de and "Phonographenwalze" in de
+
+
+# --- Symbols on links and list headings ----------------------------------------
+
+def _heading(html: str, heading_id: str) -> str:
+    return html.split(f'id="{heading_id}"', 1)[1].split("</h2>", 1)[0]
+
+
+def _section(html: str, heading_id: str) -> str:
+    return html.split(f'id="{heading_id}"', 1)[1].split("</section>", 1)[0]
+
+
+def test_recording_page_marks_links_and_headings(web, catalogue_db):
+    pid = add_person(catalogue_db, "Tauber, Richard")
+    rid, _ = add_statement(catalogue_db, external_id="s1", catalog_no="O-1",
+                           credits=(("Richard Tauber", "Interpret", pid),))
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    issued = _section(html, "h-issued")
+    assert re.search(r'icon--record".*?</svg>\s*<a href="/en/disc/', issued, re.S)
+    assert "icon--person" in _heading(html, "h-performers")
+    assert "<svg" not in html.split('id="h-performers"', 1)[1].split("</ul>", 1)[0].split("</h2>", 1)[1]
+
+
+def test_record_person_and_search_headings(web, catalogue_db):
+    pid = add_person(catalogue_db, "Tauber, Richard")
+    add_statement(catalogue_db, external_id="s2", credits=(("Richard Tauber", "Interpret", pid),))
+    disc = disc_of(catalogue_db, "dnb", "s2")
+    assert "icon--recording" in _heading(web.get(f"/en/disc/{disc}").get_data(as_text=True), "h-sides")
+    assert "icon--record" in _heading(web.get(f"/en/person/{pid}").get_data(as_text=True), "h-discs")
+    search = web.get("/en/search?q=Tauber").get_data(as_text=True)
+    assert "icon--person" in _heading(search, "h-persons")
+    assert "icon--record" in _heading(search, "h-discs")
