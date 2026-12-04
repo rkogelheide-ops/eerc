@@ -36,9 +36,14 @@ resource "azurerm_container_app" "web" {
 
   # Read from the key vault with the identity. versionless_id always points
   # to the newest version of the secret.
+  #
+  # The website reads with the role "eerc_web", which may only SELECT (see
+  # catalogue/db/web_role.py); the jobs write with the admin user. The role
+  # must exist before this applies: the migrate job creates it (log line
+  # "web role ok"). See docs/operations.md, "Database roles".
   secret {
-    name                = "catalogue-database-url"
-    key_vault_secret_id = azurerm_key_vault_secret.catalogue_database_url.versionless_id
+    name                = "web-database-url"
+    key_vault_secret_id = azurerm_key_vault_secret.web_database_url.versionless_id
     identity            = azurerm_user_assigned_identity.apps.id
   }
 
@@ -60,7 +65,7 @@ resource "azurerm_container_app" "web" {
 
       env {
         name        = "CATALOGUE_DATABASE_URL"
-        secret_name = "catalogue-database-url"
+        secret_name = "web-database-url"
       }
 
       env {
