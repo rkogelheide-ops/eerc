@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import matrix_chip, listen_link, catalogue_link, credit_list with context %}
+{% from "macros.html" import matrix_chip, listen_link, catalogue_link, credit_list, type_icon, type_label with context %}
 {% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
 {% block head_extra %}
 {% if json_ld %}<script type="application/ld+json">{{ json_ld | tojson }}</script>{% endif %}
@@ -19,15 +19,16 @@
 {% block content %}
 {% if not anchor %}
 {# Nothing of the recording row is shown without a public statement: its matrix key may stem from an unpublishable source. #}
+{{ type_label("recording") }}
 <h1>{{ _("Recording") }}</h1>
 <p class="note">{{ _("This recording currently has no published source statements.") }}</p>
 {{ see_also_section() }}
 {% else %}
 <article class="card">
   <div class="card__head">
+    {{ type_label("recording") }}
     <p>{{ matrix_chip(anchor.matrix_raw, anchor.label, "large", uncertain=anchor.matrix_uncertain) }}</p>
     <h1>{{ anchor.title or anchor.matrix_raw }}</h1>
-    <p class="level">{{ _("A recording: one matrix number with all its takes. It can appear on several records.") }}</p>
     <ul class="facts">
       {% if anchor.take is not none %}<li><span class="fact__label">{{ _("Take") }}</span> {{ anchor.take }}</li>{% endif %}
       {% if anchor.label %}<li><span class="fact__label">{{ _("Label") }}</span> {{ anchor.label }}</li>{% endif %}

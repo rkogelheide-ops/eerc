@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% from "macros.html" import row_list, pager with context %}
+{% from "macros.html" import row_list, pager, type_icon, type_label with context %}
 {% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
 {% block content %}
 <article class="card">
   <div class="card__head">
+    {{ type_label("person") }}
     <h1>{{ page.name | display_name(page.name_source) }}</h1>
-    <p class="level">{{ _("Records on which the sources credit this person.") }}</p>
     {% if page.birth_text or page.death_text %}
     <p class="who">{{ page.birth_text or "?" }} – {{ page.death_text or "" }}</p>
     {% endif %}

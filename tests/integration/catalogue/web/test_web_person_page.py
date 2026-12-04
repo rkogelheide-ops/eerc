@@ -202,12 +202,3 @@ def test_names_not_from_gnd_keep_their_comma(web, catalogue_db):
     assert "<h1>Joe Mares, Jr.</h1>" in html and "<title>Joe Mares, Jr. - " in html
     assert "Joe Mares, Jr.; Johann Strauss, Vater" in html
     assert "Jr. Joe Mares" not in html and "Vater Johann Strauss" not in html
-
-
-def test_person_page_level_line(web, catalogue_db):
-    pid = add_person(catalogue_db, "Level, Line")
-    add_statement(catalogue_db, external_id="lv", credits=(("Level", "Tenor", pid),))
-    assert "Records on which the sources credit this person." in web.get(f"/en/person/{pid}").get_data(as_text=True)
-    assert "Tonträger, auf denen die Quellen diese Person nennen." in web.get(
-        f"/de/person/{pid}").get_data(as_text=True)
-
