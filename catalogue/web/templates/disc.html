@@ -31,14 +31,14 @@
 {% if layout.performers %}
 <section id="performers" aria-labelledby="h-performers">
   <h2 id="h-performers">{{ _("Performers") }}</h2>
-  {{ credit_list(layout.performers, authorities) }}
+  {{ credit_list(layout.performers) }}
 </section>
 {% endif %}
 
 {% if layout.composers %}
 <section aria-labelledby="h-composer">
   <h2 id="h-composer">{{ _("Composer / text") }}</h2>
-  {{ credit_list(layout.composers, authorities) }}
+  {{ credit_list(layout.composers) }}
 </section>
 {% endif %}
 
@@ -57,7 +57,7 @@
       {%- endif %}
       {% if s.title %} <span class="main">{{ s.title }}</span>{% endif %}
       {%- if s.date %} <span class="fact__source">{{ s.date }}</span>{% endif %}</p>
-      {% if s.performers or s.composers %}{{ credit_list(s.performers + s.composers, authorities) }}{% endif %}
+      {% if s.performers or s.composers %}{{ credit_list(s.performers + s.composers) }}{% endif %}
     </li>
     {% endfor %}
   </ul>

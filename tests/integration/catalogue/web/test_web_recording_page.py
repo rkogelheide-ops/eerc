@@ -128,7 +128,9 @@ def test_no_copy_note_for_discogs_only_is_on_the_record(web, catalogue_db):
     assert "no copy in a public collection found" in web.get(f"/en/disc/{disc}").get_data(as_text=True)
 
 
-def test_performers_deduplicated_with_authority_links(web, catalogue_db):
+def test_performers_deduplicated_authority_links_only_in_json_ld(web, catalogue_db):
+    # Authority links are shown once on the person page, not after every credit;
+    # the recording's JSON-LD still names them (sameAs).
     pid = add_person(catalogue_db, "Tauber, Richard", gnd="118620967", wikidata="Q77213", name_source="gnd")
     credits = (("Richard Tauber", "Interpret, Tenor", pid),)
     rid, _ = add_statement(catalogue_db, external_id="a", credits=credits)
@@ -136,8 +138,11 @@ def test_performers_deduplicated_with_authority_links(web, catalogue_db):
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
     performers = html.split('id="performers"')[1].split("</section>")[0]
     assert performers.count("Richard Tauber") == 1
-    assert "https://d-nb.info/gnd/118620967" in html
-    assert "https://www.wikidata.org/wiki/Q77213" in html
+    assert "d-nb.info" not in performers and "wikidata.org" not in performers
+    json_ld = html.split('application/ld+json')[1].split("</script>")[0]
+    assert "https://d-nb.info/gnd/118620967" in json_ld and "https://www.wikidata.org/wiki/Q77213" in json_ld
+    disc = disc_of(catalogue_db, "dnb", "a")
+    assert "d-nb.info" not in web.get(f"/en/disc/{disc}").get_data(as_text=True)
 
 
 def test_issued_on_lists_discs(web, catalogue_db):
