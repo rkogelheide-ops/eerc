@@ -66,3 +66,12 @@ def test_search_has_its_own_stricter_limit():
 def test_limits_can_be_switched_off():
     client = _client(RATELIMIT_ENABLED=False)
     assert {client.get("/en/imprint").status_code for _ in range(5)} == {200}
+
+
+def test_limits_are_on_again_after_an_app_without_them():
+    # The limiter is one module-level object shared by every app; switching it
+    # off for one app must not switch it off for the next (kept after
+    # test_limits_can_be_switched_off on purpose).
+    _client(RATELIMIT_ENABLED=False)
+    client = _client()
+    assert [client.get("/en/imprint").status_code for _ in range(4)] == [200, 200, 200, 429]

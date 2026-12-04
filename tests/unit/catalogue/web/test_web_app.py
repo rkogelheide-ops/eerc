@@ -85,6 +85,8 @@ def test_robots_txt(client):
 def test_robots_txt_is_never_rate_limited():
     app = create_app({"DATABASE_URL": "postgresql://x/none_test", "RATE_LIMIT_DEFAULT": "1 per minute"})
     client = app.test_client()
+    assert client.get("/en/imprint").status_code == 200
+    assert client.get("/en/imprint").status_code == 429  # the limit is really on
     assert {client.get("/robots.txt").status_code for _ in range(5)} == {200}
 
 

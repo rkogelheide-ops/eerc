@@ -80,6 +80,9 @@ def create_app(config: dict | None = None) -> Flask:
         # Per client IP, in the syntax of the "limits" library.
         RATE_LIMIT_DEFAULT=env.get("RATE_LIMIT_DEFAULT", "120 per minute"),
         RATE_LIMIT_SEARCH=env.get("RATE_LIMIT_SEARCH", "20 per minute"),
+        # Always set per app: the limiter is one shared object, and without
+        # an explicit value it would keep the setting of the previous app.
+        RATELIMIT_ENABLED=True,
         PLATFORM_NAME=env.get("PLATFORM_NAME"),
         IMPRINT_NAME=env.get("IMPRINT_NAME"),
         IMPRINT_ADDRESS=env.get("IMPRINT_ADDRESS"),
