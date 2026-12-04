@@ -21,7 +21,9 @@ CSP = (
 
 # Requests per client IP. The IP is request.remote_addr, which ProxyFix (in
 # create_app) takes from the last X-Forwarded-For entry: the one the
-# Container Apps ingress appends, so a client cannot fake it.
+# Container Apps ingress appends, so a client cannot fake it. Checked on
+# staging on 2026-12-04: a request with "X-Forwarded-For: 1.1.1.1" arrived as
+# "1.1.1.1,<client IP>" and ProxyFix took the client IP.
 # The counters live in memory, one set per gunicorn worker (2 workers, one
 # replica), so a client may get up to twice the limit. Good enough against a
 # crawler, and no extra service (Redis) to run. views.py adds the stricter
