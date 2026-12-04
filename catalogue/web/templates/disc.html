@@ -1,23 +1,25 @@
 {% extends "base.html" %}
-{% from "macros.html" import matrix_chip, listen_link, catalogue_link, credit_list with context %}
+{% from "macros.html" import matrix_chip, listen_link, catalogue_link, credit_list, type_icon, type_label with context %}
 {% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
 {% block head_extra %}
 {% if json_ld %}<script type="application/ld+json">{{ json_ld | tojson }}</script>{% endif %}
 {% endblock %}
 {% block content %}
 {% if page.withdrawn %}
+{{ type_label("record") }}
 <h1>{{ _("Entry withdrawn") }}</h1>
 <p class="note">{{ _("The source no longer provides this entry.") }}</p>
 {% elif not anchor %}
+{{ type_label("record") }}
 <h1>{{ _("Record") }}</h1>
 <p class="note">{{ _("The source names no side of this record.") }}</p>
 {% else %}
 <article class="card">
   <div class="card__head">
+    {{ type_label("record") }}
     {% set issue = [anchor.label, anchor.catalog_no] | select | join(" · ") %}
     {% if issue %}<p><span class="mx mx--large">{{ issue }}</span></p>{% endif %}
     <h1>{{ page.title or issue }}</h1>
-    <p class="level">{{ _("A record: one disc or cylinder, issued under one label and catalogue number. Each side holds one recording.") }}</p>
     <ul class="facts">
       {% if anchor.label %}<li><span class="fact__label">{{ _("Label") }}</span> {{ anchor.label }}</li>{% endif %}
       {% for no in page.statements | map(attribute="catalog_no") | select | unique %}
