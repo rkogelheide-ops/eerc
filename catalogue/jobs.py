@@ -36,6 +36,7 @@ log = logging.getLogger("catalogue.jobs")
 def _migrate(_args) -> None:
     from catalogue.db import connect, database_url, pipeline_lock
     from catalogue.db.migrate import apply_migrations, ensure_database
+    from catalogue.db.web_role import ensure_web_role_from_env
 
     url = database_url()
     ensure_database(url)   # the lock needs the database to exist
@@ -44,6 +45,9 @@ def _migrate(_args) -> None:
     with connect(url) as conn, pipeline_lock(conn):
         for name in apply_migrations(conn):
             log.info("applied %s", name)
+        # The website's read-only role; the job gets its password from Key Vault.
+        if ensure_web_role_from_env(conn):
+            log.info("web role ok")
 
 
 def _import(args) -> None:

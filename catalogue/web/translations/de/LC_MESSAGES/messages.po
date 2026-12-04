@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-03 22:10+0000\n"
+"POT-Creation-Date: 2026-12-04 07:54+0100\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,6 +17,10 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
+
+#: catalogue/web/__init__.py:118
+msgid "Too many requests. Please wait a minute and try again."
+msgstr "Zu viele Anfragen. Bitte warten Sie eine Minute und versuchen Sie es erneut."
 
 #: catalogue/web/roles.py:17
 msgid "Vocal"
@@ -198,69 +202,69 @@ msgstr "Bearbeitung"
 #: catalogue/web/templates/base.html:21 catalogue/web/templates/base.html:23
 #: catalogue/web/templates/error.html:6 catalogue/web/templates/search.html:5
 #: catalogue/web/templates/search.html:36 catalogue/web/templates/start.html:11
-#: catalogue/web/templates/start.html:13 catalogue/web/views.py:168
+#: catalogue/web/templates/start.html:13 catalogue/web/views.py:184
 msgid "Search"
 msgstr "Suche"
 
 #: catalogue/web/templates/base.html:39
-#: catalogue/web/templates/legal/imprint.html:18 catalogue/web/views.py:186
+#: catalogue/web/templates/legal/imprint.html:18 catalogue/web/views.py:202
 msgid "Sources and licence"
 msgstr "Quellen und Lizenz"
 
 #: catalogue/web/templates/base.html:40
-#: catalogue/web/templates/legal/privacy.html:10 catalogue/web/views.py:191
+#: catalogue/web/templates/legal/privacy.html:10 catalogue/web/views.py:207
 msgid "Imprint"
 msgstr "Impressum"
 
-#: catalogue/web/templates/base.html:41 catalogue/web/views.py:196
+#: catalogue/web/templates/base.html:41 catalogue/web/views.py:212
 msgid "Privacy"
 msgstr "Datenschutz"
 
-#: catalogue/web/templates/base.html:42 catalogue/web/views.py:201
+#: catalogue/web/templates/base.html:42 catalogue/web/views.py:217
 msgid "Accessibility"
 msgstr "Barrierefreiheit"
 
-#: catalogue/web/views.py:214
+#: catalogue/web/views.py:230
 msgid "Title"
 msgstr "Titel"
 
-#: catalogue/web/views.py:216
+#: catalogue/web/views.py:232
 msgid "Catalogue no."
 msgstr "Katalognummer"
 
-#: catalogue/web/views.py:218
+#: catalogue/web/views.py:234
 msgid "Date"
 msgstr "Datum"
 
 #: catalogue/web/templates/disc.html:33
-#: catalogue/web/templates/recording.html:43 catalogue/web/views.py:220
+#: catalogue/web/templates/recording.html:43 catalogue/web/views.py:236
 msgid "Performers"
 msgstr "Mitwirkende"
 
-#: catalogue/web/views.py:222
+#: catalogue/web/views.py:238
 msgid "Copy"
 msgstr "Exemplar"
 
 #: catalogue/web/templates/recording.html:13
-#: catalogue/web/templates/recording.html:22 catalogue/web/views.py:292
+#: catalogue/web/templates/recording.html:22 catalogue/web/views.py:308
 msgid "Recording"
 msgstr "Aufnahme"
 
-#: catalogue/web/templates/disc.html:9 catalogue/web/views.py:314
+#: catalogue/web/templates/disc.html:9 catalogue/web/views.py:330
 msgid "Entry withdrawn"
 msgstr "Eintrag zurückgezogen"
 
 #: catalogue/web/templates/disc.html:12 catalogue/web/templates/macros.html:71
 #: catalogue/web/templates/macros.html:74
-#: catalogue/web/templates/recording.html:72 catalogue/web/views.py:347
+#: catalogue/web/templates/recording.html:72 catalogue/web/views.py:363
 msgid "Record"
 msgstr "Tonträger"
 
-#: catalogue/web/views.py:432
+#: catalogue/web/views.py:450
 msgid "Page not found"
 msgstr "Seite nicht gefunden"
 
-#: catalogue/web/views.py:433
+#: catalogue/web/views.py:451
 msgid ""
 "This address does not exist (any more). Try the search or go to the start"
 " page."
@@ -268,11 +272,11 @@ msgstr ""
 "Diese Adresse gibt es nicht (mehr). Versuch es mit der Suche oder geh zur"
 " Startseite."
 
-#: catalogue/web/views.py:441
+#: catalogue/web/views.py:459
 msgid "Something went wrong"
 msgstr "Etwas ist schiefgelaufen"
 
-#: catalogue/web/views.py:442
+#: catalogue/web/views.py:460
 msgid "The page could not be loaded. Please try again in a moment."
 msgstr ""
 "Die Seite konnte nicht geladen werden. Bitte versuch es gleich noch "
@@ -797,9 +801,8 @@ msgid ""
 "Above, four spellings become one matrix number. That lets the catalogues "
 "be searched together, and it throws some detail away."
 msgstr ""
-"Oben wird aus vier Schreibweisen eine Matrizennummer. So lassen sich "
-"die Kataloge gemeinsam durchsuchen, und dabei geht manches Detail "
-"verloren."
+"Oben wird aus vier Schreibweisen eine Matrizennummer. So lassen sich die "
+"Kataloge gemeinsam durchsuchen, und dabei geht manches Detail verloren."
 
 #: catalogue/web/templates/start.html:60
 msgid "What is lost"
@@ -813,12 +816,12 @@ msgid ""
 "source's own wording gives way to one form, too. Both stay in the "
 "source's catalogue entry, one link away."
 msgstr ""
-"Die SLUB schreibt „2 EA 5256 II“. Die II ist der Take, der zweite "
-"Versuch dieser Aufnahme. EERC fasst alle Takes unter einer Matrizennummer "
+"Die SLUB schreibt „2 EA 5256 II“. Die II ist der Take, der zweite Versuch"
+" dieser Aufnahme. EERC fasst alle Takes unter einer Matrizennummer "
 "zusammen, weil sich die Quellen bei Takes viel öfter widersprechen als "
-"bei der Matrize. Auch der Wortlaut jeder Quelle weicht einer einheitlichen "
-"Form. Beides bleibt im Katalogeintrag der Quelle erhalten, einen Link "
-"entfernt."
+"bei der Matrize. Auch der Wortlaut jeder Quelle weicht einer "
+"einheitlichen Form. Beides bleibt im Katalogeintrag der Quelle erhalten, "
+"einen Link entfernt."
 
 #: catalogue/web/templates/start.html:64
 msgid "What is gained"
@@ -852,8 +855,8 @@ msgstr ""
 "unterscheiden sich je Label, weil Gramophone, Odeon und Pathé ihre "
 "Matrizen verschieden nummeriert haben. Eine Regel kommt nur hinein, wenn "
 "die Daten sie bestätigen. Im Zweifel bleiben zwei Einträge getrennt: Ein "
-"verpasster Link schadet weniger als ein falscher. Jeder Link zeigt, ob er "
-"bestätigt oder ein Kandidat ist."
+"verpasster Link schadet weniger als ein falscher. Jeder Link zeigt, ob er"
+" bestätigt oder ein Kandidat ist."
 
 #: catalogue/web/templates/start.html:72
 msgid "What AI does"

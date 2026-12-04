@@ -38,6 +38,14 @@ resource "azurerm_container_app_job" "pipeline" {
     identity            = azurerm_user_assigned_identity.apps.id
   }
 
+  # Password of the website's read-only role; "migrate" creates the role
+  # with it or updates it (catalogue/db/web_role.py).
+  secret {
+    name                = "web-db-password"
+    key_vault_secret_id = azurerm_key_vault_secret.web_db_password.versionless_id
+    identity            = azurerm_user_assigned_identity.apps.id
+  }
+
   template {
     container {
       name    = "job"
@@ -60,6 +68,11 @@ resource "azurerm_container_app_job" "pipeline" {
       env {
         name        = "CATALOGUE_DATABASE_URL"
         secret_name = "catalogue-database-url"
+      }
+
+      env {
+        name        = "CATALOGUE_WEB_DB_PASSWORD"
+        secret_name = "web-db-password"
       }
 
       # Where the harvest files and the Wikidata cache are (catalogue/harvest_store.py).

@@ -1,0 +1,31 @@
+# dependabot.yml - automatic dependency updates
+#
+# Dependabot is a GitHub service. Once a week it checks whether newer
+# versions exist for what this repository pins and opens a pull request per
+# update. The pull request runs CI like any other, so a broken update shows
+# up red before anyone merges it. Security fixes get a pull request at once,
+# not only on the weekly run.
+#
+#   pip             requirements.txt and requirements-dev.txt
+#   docker          the base image in the Dockerfile (python:3.12-slim)
+#   github-actions  the actions used in .github/workflows (checkout, ...)
+
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
