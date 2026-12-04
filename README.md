@@ -143,6 +143,9 @@ The site is then at http://localhost:5001 (it redirects `/` to the language of y
 | `IMPRINT_NAME`, `IMPRINT_ADDRESS`, `IMPRINT_EMAIL` | none | Operator data for the imprint page. While unset, the page shows a visible placeholder. |
 | `CATALOGUE_LANGUAGES` | none (German and English) | Site languages, comma-separated. `en` runs the site in English only: the language switch is hidden and `/de/...` links redirect to `/en/...`. Set to `en` in `compose.yaml` and on staging. |
 | `STATEMENT_TIMEOUT_MS` | `10000` | A database query of the website that runs longer is cancelled (error page instead of a blocked worker). `0` disables the limit. |
+| `RATE_LIMIT_DEFAULT` | `120 per minute` | Requests per client IP for every page, in [Flask-Limiter notation](https://flask-limiter.readthedocs.io/en/stable/configuration.html#rate-limit-string-notation). Over the limit the site answers 429 with `Retry-After`. `/health`, `/robots.txt` and static files are exempt. Counters live in memory per gunicorn worker, so a client may get up to twice the limit. Set on Azure through Terraform (`rate_limit_default`). |
+| `RATE_LIMIT_SEARCH` | `20 per minute` | Stricter limit for searches per client IP. Terraform: `rate_limit_search`. |
+| `CATALOGUE_WEB_DB_PASSWORD` | none | Read by `migrate` only (not by the website): when set, `migrate` creates or updates the read-only role `eerc_web` with this password. Set on the Azure job by Terraform; see `docs/operations.md`, "Database roles". |
 | `HOST` | `127.0.0.1` | Interface the server listens on (`0.0.0.0` in the container). |
 | `PORT` | `5001` (dev server), `5000` (image) | Port the server listens on. |
 | `WEB_CONCURRENCY` | `2` | Number of gunicorn worker processes in the container image (see `gunicorn.conf.py`). |

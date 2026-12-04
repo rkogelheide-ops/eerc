@@ -83,6 +83,18 @@ resource "azurerm_container_app" "web" {
         value = "10000"
       }
 
+      # Rate limits per client IP (catalogue/web/__init__.py). Set here so
+      # they can be changed per environment without a new image.
+      env {
+        name  = "RATE_LIMIT_DEFAULT"
+        value = var.rate_limit_default
+      }
+
+      env {
+        name  = "RATE_LIMIT_SEARCH"
+        value = var.rate_limit_search
+      }
+
       dynamic "env" {
         for_each = var.environment == "prod" ? local.imprint : {}
         content {
