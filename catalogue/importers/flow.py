@@ -82,7 +82,7 @@ def _merge_equal_keys(pending: list[_Pending]) -> list[_Pending]:
         if p.data.matrix_raw in raws:
             continue
         raws.add(p.data.matrix_raw)
-        if p.key.number:
+        if p.key.linkable:
             first = by_key.get(p.key.key)
             if first is not None:
                 first.variants.append(p.data.matrix_raw)
@@ -167,7 +167,7 @@ def _insert_mentions(conn, pending: list[_Pending], recordings: dict[str, int]) 
         params.append((
             p.source_record_id, d.matrix_raw, list(d.matrix_variants) + p.variants, d.side, d.label,
             d.catalog_no, k.take, k.uncertain, NORMALIZER_VERSION, d.title, d.date_text,
-            d.year_from, d.year_to, d.catalog_url, recordings.get(k.key) if k.number else None,
+            d.year_from, d.year_to, d.catalog_url, recordings.get(k.key) if k.linkable else None,
         ))
     ids = []
     with conn.cursor() as cur:
@@ -371,7 +371,7 @@ def _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats, 
     for rid, rec in to_derive:
         pending += derive_pending(importer, rid, rec.external_id, rec.payload)
     if pending:
-        keys = {p.key.key: p.key for p in pending if p.key.number}
+        keys = {p.key.key: p.key for p in pending if p.key.linkable}
         recordings = _get_recordings(conn, keys)
         mention_ids = _insert_mentions(conn, pending, recordings)
         insert_details(conn, pending, mention_ids)
