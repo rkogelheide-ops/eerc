@@ -6,6 +6,7 @@ import json
 from catalogue.decisions import record_decision
 from catalogue.importers import discogs, dnb, slub
 from catalogue.importers.flow import run_import
+from catalogue.matrix import normalize_matrix
 from catalogue.importers.model import MentionData, SourceRecord
 from catalogue.linking import TITLE_THRESHOLD, title_similarity
 from tests.catalogue_helpers import FIXTURES
@@ -89,14 +90,32 @@ def test_discogs_mention_creates_no_copy(catalogue_db):
     assert catalogue_db.execute("select count(*) n from copy").fetchone()["n"] == 0
 
 
-def test_unparseable_matrix_stays_unlinked(catalogue_db):      # Review Focus 4
+def test_unparsed_matrix_gets_raw_recording(catalogue_db):      # Review Focus 4
+    # Every statement with a matrix number is a recording; a value the rules cannot
+    # parse is keyed by its compact raw text. No number at all: no recording.
+    assert not normalize_matrix("Homocord", "T. M 52462").number
     record = SourceRecord("synthetic-1", {"mentions": [
-        mention(""), mention("-"), mention("   "), mention("L Be 10110-5-0")]})
+        mention(""), mention("-"), mention("   "), mention("T. M 52462", label="Homocord")]})
     run_import(catalogue_db, Synthetic, [record], complete=False)
-    assert catalogue_db.execute("select count(*) n from recording where matrix_key like '%|raw:%'").fetchone()["n"] == 0
     ms = mentions_of(catalogue_db, "synthetic-1")
     assert len(ms) == 4
-    assert all(r["recording_id"] is None and r["link_status"] is None for r in ms)
+    assert all(r["recording_id"] is None for r in ms[:3])
+    rec = catalogue_db.execute("select * from recording where id = %s", (ms[3]["recording_id"],)).fetchone()
+    assert rec["matrix_key"] == "generic:homocord|raw:TM52462" and rec["number"] == ""
+    assert ms[3]["matrix_uncertain"]
+
+
+class SyntheticDiscogs(Synthetic):
+    SOURCE_CODE = "discogs"
+
+
+def test_same_unparsed_matrix_from_two_sources_shares_recording(catalogue_db):
+    run_import(catalogue_db, Synthetic, [SourceRecord("h1", {"mentions": [
+        mention("T. M 52462", label="Homocord", title="Kaiser-Friedrich-Marsch")]})], complete=False)
+    run_import(catalogue_db, SyntheticDiscogs, [SourceRecord("d1", {"mentions": [
+        mention("T.M.52462", label="Homocord", title="Kaiser-Friedrich-Marsch")]})], complete=False)
+    a, b = mentions_of(catalogue_db, "h1")[0], mentions_of(catalogue_db, "d1")[0]
+    assert a["recording_id"] is not None and a["recording_id"] == b["recording_id"]
 
 
 def test_second_identical_run_changes_nothing(catalogue_db):

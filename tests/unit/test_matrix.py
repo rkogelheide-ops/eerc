@@ -565,3 +565,28 @@ def test_decca_label_variants_share_a_key():
 def test_normalizer_version_is_exposed():
     from catalogue.matrix import NORMALIZER_VERSION
     assert NORMALIZER_VERSION == "5"
+
+
+# --- Unparsed values: compact raw key, recording only with a digit ------------
+
+def test_raw_key_ignores_spaces_and_dots():
+    a = normalize_matrix("Homocord", "T. M 52462")
+    b = normalize_matrix("Homocord", "T.M.52462")
+    assert not a.number
+    assert a.key == b.key == "generic:homocord|raw:TM52462"
+
+
+def test_raw_key_keeps_label_scope():
+    assert normalize_matrix("Homocord", "T. M 52462").key != normalize_matrix("Kristall", "T. M 52462").key
+
+
+@pytest.mark.parametrize("raw, linkable", [
+    ("Be 7123", True), ("T. M 52462", True), ("", False), ("-", False), ("   ", False), ("A / B", False)])
+def test_linkable(raw, linkable):
+    assert normalize_matrix("Homocord" if raw != "Be 7123" else "Odeon", raw).linkable is linkable
+
+
+@pytest.mark.parametrize("raw", ["LX2[...]", "LX2 …", "286??", "28?6"])
+def test_partial_values_get_no_recording(raw):
+    # Elided or guessed values are not matrix numbers: "LX2[...]" would join unrelated sides.
+    assert normalize_matrix("Columbia", raw).linkable is False

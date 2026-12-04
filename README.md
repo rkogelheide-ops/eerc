@@ -199,7 +199,7 @@ The website asks for a Microsoft login; only accounts assigned to the app `eerc-
 | CI, job `deploy-staging` | every push to `main` after green tests | If staging runs: build `catalogue:<sha>`, run `migrate` with it, switch the website, wait for `/health`. If staging is stopped: a notice, nothing else. |
 | Start staging (`staging-up.yml`) | by hand | Starts the database server, applies `infra/environment` (creates staging the first time, later applies merged infrastructure changes), then migrates and deploys `main`'s newest commit if the website runs an older one. |
 | Stop staging (`staging-down.yml`) | nightly 21:00 UTC (retries 23:00, 03:00) and by hand | Stops the database server. Nothing is deleted. |
-| Run catalogue job (`catalogue-job.yml`) | by hand | Runs `migrate`, `import <source> <date> [--complete]`, `persons`, `fetch-authorities`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`, `backfill-discs`, `catalog-keys` or `disc-candidates` in Azure with the website's image, waits for it, fails red if it fails. |
+| Run catalogue job (`catalogue-job.yml`) | by hand | Runs `migrate`, `import <source> <date> [--complete]`, `persons`, `fetch-authorities`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`, `backfill-discs`, `link-unparsed`, `catalog-keys` or `disc-candidates` in Azure with the website's image, waits for it, fails red if it fails. |
 
 ```
 gh workflow run staging-up.yml

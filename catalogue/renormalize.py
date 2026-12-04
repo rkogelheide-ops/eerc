@@ -57,7 +57,7 @@ def _plan(members, keys, current):
         groups = defaultdict(list)
         for m in plain:
             k = keys.get(m["id"])
-            group = current[rid] if k is None else (k.key if k.number else None)
+            group = current[rid] if k is None else (k.key if k.linkable else None)
             groups[group].append(m["id"])
         anchor = choose_anchor([LinkInput(m["id"], m["source_record_id"], m["source_id"], m["holding"], m["title"],
                                           m["matrix_uncertain"], m["withdrawn"], m["hand"]) for m in plain])
@@ -98,10 +98,12 @@ def renormalize(conn, normalize=normalize_matrix, version: str = NORMALIZER_VERS
         " from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
         " where m.recording_id = any(%s)", (old_ids,)).fetchall()
     # Keys of the current recordings too: up-to-date mentions may need theirs re-created.
+    # A raw-key recording (no number) keeps its stored raw text, so its key rebuilds unchanged.
     key_objects: dict[str, MatrixKey] = {
-        r["matrix_key"]: MatrixKey(family=r["family"], raw="", scope=r["matrix_key"].split("|", 1)[0],
+        r["matrix_key"]: MatrixKey(family=r["family"], raw=r["matrix_key"].split("|raw:", 1)[1] if not r["number"] else "",
+                                   scope=r["matrix_key"].split("|", 1)[0],
                                    prefix=r["prefix"], number=r["number"], suffix=r["suffix"]) for r in rows}
-    key_objects.update({k.key: k for k in keys.values() if k.number})
+    key_objects.update({k.key: k for k in keys.values() if k.linkable})
     plans = _plan(members, keys, current)
 
     # Free the keys of recordings that move, then give every claimed key one survivor.
@@ -145,10 +147,10 @@ def renormalize(conn, normalize=normalize_matrix, version: str = NORMALIZER_VERS
                 result["split"] += 1
                 result["notes"].append(f"split recording {home}: mentions with key {key} moved to {target}")
 
-    # Mentions that had no recording and now parse get one (rejected ones stay unlinked).
+    # Mentions that had no recording and now have a key get one (rejected ones stay unlinked).
     for m in stale:
         k = keys[m["id"]]
-        if m["recording_id"] is None and k.number and m["link_status"] != "rejected":
+        if m["recording_id"] is None and k.linkable and m["link_status"] != "rejected":
             target = _get_or_create(conn, k)
             conn.execute("update mention set recording_id = %s where id = %s", (target, m["id"]))
             touched.add(target)
