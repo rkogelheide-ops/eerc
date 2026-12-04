@@ -17,6 +17,8 @@
 #                                   (rederive_sources: dnb, discogs or "dnb discogs")
 #   backfill-discs                  give records from before migration 009 their
 #                                   disc and title (resumable)
+#   link-unparsed                   give mentions with an unparsed matrix value
+#                                   their recording (resumable)
 #   catalog-keys                    write label + catalogue-number keys of records
 #                                   without current ones (after migration 010 and
 #                                   every labels.csv change; resumable)
@@ -47,7 +49,7 @@ on:
       command:
         description: Command
         type: choice
-        options: [migrate, import, persons, fetch-authorities, wikidata, person-names, renormalize, rederive-credits, backfill-discs, catalog-keys, disc-candidates]
+        options: [migrate, import, persons, fetch-authorities, wikidata, person-names, renormalize, rederive-credits, backfill-discs, link-unparsed, catalog-keys, disc-candidates]
         default: import
       source:
         description: Source (import only)
