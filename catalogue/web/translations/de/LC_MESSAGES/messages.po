@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-03 09:35+0000\n"
+"POT-Creation-Date: 2026-12-03 22:22+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -17,6 +17,10 @@ msgstr ""
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
+
+#: catalogue/web/__init__.py:113
+msgid "Too many requests. Please wait a minute and try again."
+msgstr "Zu viele Anfragen. Bitte warten Sie eine Minute und versuchen Sie es erneut."
 
 #: catalogue/web/roles.py:17
 msgid "Vocal"
@@ -198,65 +202,65 @@ msgstr "Bearbeitung"
 #: catalogue/web/templates/base.html:21 catalogue/web/templates/base.html:23
 #: catalogue/web/templates/search.html:5 catalogue/web/templates/search.html:36
 #: catalogue/web/templates/start.html:11 catalogue/web/templates/start.html:13
-#: catalogue/web/views.py:143
+#: catalogue/web/views.py:144
 msgid "Search"
 msgstr "Suche"
 
 #: catalogue/web/templates/base.html:37
-#: catalogue/web/templates/legal/imprint.html:18 catalogue/web/views.py:161
+#: catalogue/web/templates/legal/imprint.html:18 catalogue/web/views.py:162
 msgid "Sources and licence"
 msgstr "Quellen und Lizenz"
 
 #: catalogue/web/templates/base.html:38
-#: catalogue/web/templates/legal/privacy.html:10 catalogue/web/views.py:166
+#: catalogue/web/templates/legal/privacy.html:10 catalogue/web/views.py:167
 msgid "Imprint"
 msgstr "Impressum"
 
-#: catalogue/web/templates/base.html:39 catalogue/web/views.py:171
+#: catalogue/web/templates/base.html:39 catalogue/web/views.py:172
 msgid "Privacy"
 msgstr "Datenschutz"
 
-#: catalogue/web/templates/base.html:40 catalogue/web/views.py:176
+#: catalogue/web/templates/base.html:40 catalogue/web/views.py:177
 msgid "Accessibility"
 msgstr "Barrierefreiheit"
 
-#: catalogue/web/views.py:246
+#: catalogue/web/views.py:247
 msgid "Title"
 msgstr "Titel"
 
-#: catalogue/web/views.py:248
+#: catalogue/web/views.py:249
 msgid "Catalogue no."
 msgstr "Katalognummer"
 
-#: catalogue/web/views.py:250
+#: catalogue/web/views.py:251
 msgid "Date"
 msgstr "Datum"
 
 #: catalogue/web/templates/disc.html:48
-#: catalogue/web/templates/recording.html:45 catalogue/web/views.py:252
+#: catalogue/web/templates/recording.html:45 catalogue/web/views.py:253
 msgid "Performers"
 msgstr "Mitwirkende"
 
-#: catalogue/web/views.py:254
+#: catalogue/web/views.py:255
 msgid "Copy"
 msgstr "Exemplar"
 
 #: catalogue/web/templates/recording.html:13
-#: catalogue/web/templates/recording.html:22 catalogue/web/views.py:308
+#: catalogue/web/templates/recording.html:22 catalogue/web/views.py:309
 msgid "Recording"
 msgstr "Aufnahme"
 
-#: catalogue/web/templates/disc.html:9 catalogue/web/views.py:330
+#: catalogue/web/templates/disc.html:9 catalogue/web/views.py:331
 msgid "Entry withdrawn"
 msgstr "Eintrag zurückgezogen"
 
 #: catalogue/web/templates/disc.html:12 catalogue/web/templates/macros.html:71
 #: catalogue/web/templates/macros.html:74
-#: catalogue/web/templates/recording.html:74 catalogue/web/views.py:363
+#: catalogue/web/templates/recording.html:74 catalogue/web/views.py:364
 msgid "Disc"
 msgstr "Platte"
 
-#: catalogue/web/views.py:433
+#: catalogue/web/views.py:434
 msgid "Page not found"
 msgstr "Seite nicht gefunden"
 
@@ -1062,3 +1066,4 @@ msgstr ""
 "Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der"
 " Verarbeitung und Widerspruch sowie das Recht, dich bei einer "
 "Datenschutz-Aufsichtsbehörde zu beschweren. Kontakt:"
+

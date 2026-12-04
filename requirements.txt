@@ -31,6 +31,11 @@ psycopg[binary]==3.3.9
 # server is only used for local development.
 gunicorn==27.0.1
 
+# Flask-Limiter: limits how many requests one client IP may send per minute
+# (see catalogue/web/__init__.py), so a single crawler cannot occupy the
+# website's few workers.
+Flask-Limiter==4.1.1
+
 # flask-babel: translations and number/date formatting for the catalogue
 # web app (catalogue/web).
 flask-babel==4.0.0

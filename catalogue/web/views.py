@@ -9,7 +9,7 @@ from flask import (
 from flask_babel import format_decimal, gettext as _
 
 from catalogue.matrix import FAMILIES
-from catalogue.web import get_db
+from catalogue.web import get_db, limiter
 from catalogue.web.citation import composer_short, format_citation
 from catalogue.web.language import DEFAULT, SUPPORTED, choose_language
 from catalogue.web.model import SearchFilters
@@ -123,6 +123,7 @@ def _year(value: str | None) -> int | None:
 
 
 @bp.route("/<lang>/search")
+@limiter.limit(lambda: current_app.config["RATE_LIMIT_SEARCH"])  # searches are the expensive queries
 def search():
     query = parse_query(request.args.get("q"))
     family = request.args.get("label") or None
