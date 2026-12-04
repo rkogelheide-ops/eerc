@@ -269,8 +269,8 @@ def recording(id):
     anchor = page.anchor
     performers = credit_entries(page.statements, performing)
     composers = credit_entries(page.statements, authoring)
-    authorities = person_authorities(
-        conn, [e["person_id"] for e in performers + composers if e["person_id"]])
+    # Authority links only for the JSON-LD (sameAs); the page shows them on the person page.
+    authorities = person_authorities(conn, [e["person_id"] for e in performers if e["person_id"]])
     neutral_url = url_for("views.recording_neutral", id=id, _external=True)
 
     citation = None
@@ -301,7 +301,7 @@ def recording(id):
         }
     return render_template(
         "recording.html", page=page, anchor=anchor, performers=performers, composers=composers,
-        authorities=authorities, citation=citation, json_ld=json_ld,
+        citation=citation, json_ld=json_ld,
         see_also={ref.id: ref for ref in recording_refs(conn, page.see_also)},
         contributes={s.mention_id: _contributes(s) for s in page.statements},
         listen_links=_listen_links(page.statements),
@@ -331,9 +331,6 @@ def disc(id):
 
     anchor = page.anchor
     layout = record_layout(page.statements)
-    entries = layout.performers + layout.composers + [
-        e for side in layout.sides for e in side.performers + side.composers]
-    authorities = person_authorities(conn, [e["person_id"] for e in entries if e["person_id"]])
     neutral_url = url_for("views.disc_neutral", id=id, _external=True)
 
     citation = json_ld = None
@@ -359,7 +356,7 @@ def disc(id):
         }
     return render_template(
         "disc.html", page=page, anchor=anchor, layout=layout,
-        authorities=authorities, citation=citation, json_ld=json_ld,
+        citation=citation, json_ld=json_ld,
         title=page.title or " ".join(p for p in (anchor.label, anchor.catalog_no) if p) if anchor else _("Record"))
 
 

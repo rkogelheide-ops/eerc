@@ -41,14 +41,14 @@
 
 <section id="performers" aria-labelledby="h-performers">
   <h2 id="h-performers">{{ _("Performers") }}</h2>
-  {% if performers %}{{ credit_list(performers, authorities) }}
+  {% if performers %}{{ credit_list(performers) }}
   {% else %}<p class="who">{{ _("No performers recorded.") }}</p>{% endif %}
 </section>
 
 {% if composers %}
 <section aria-labelledby="h-composer">
   <h2 id="h-composer">{{ _("Composer / text") }}</h2>
-  {{ credit_list(composers, authorities) }}
+  {{ credit_list(composers) }}
 </section>
 {% endif %}
 
