@@ -11,7 +11,7 @@ from pathlib import Path
 
 from catalogue.importers.common import parse_year_range, read_jsonl
 from catalogue.importers.credit_text import split_authors
-from catalogue.importers.model import MentionData, PersonCredit, SourceRecord
+from catalogue.importers.model import IssueData, MentionData, PersonCredit, SourceRecord
 from catalogue.matrix import normalize_matrix
 from catalogue.roles import AUTHORING, role_category
 
@@ -96,6 +96,16 @@ def _side_tracks(release: dict, side: str | None) -> list[dict]:
 def record_title(payload: dict) -> str | None:
     """The release title; mentions carry the title of their side's first track."""
     return payload.get("title") or None
+
+
+def issues(payload: dict) -> list[IssueData]:
+    """Every label of the release with its number and Discogs label ID (co-labels too)."""
+    out = []
+    for entry in payload.get("labels") or []:
+        label_id = str(entry.get("id") or "")
+        out.append(IssueData(entry.get("name"), entry.get("catno"),
+                             discogs_label_id=int(label_id) if label_id.isdigit() else None))
+    return out
 
 
 def derive(payload: dict) -> list[MentionData]:

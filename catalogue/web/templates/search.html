@@ -37,7 +37,7 @@
 </form>
 
 {% if results is none %}
-<p class="who">{{ _("Enter a title, a performer, a matrix number (e.g. xPh 1855, G&T 2181h) or a catalogue number.") }}</p>
+<p class="who">{{ _("Search by title, performer, matrix number (e.g. xPh 1855, G&T 2181h) or catalogue number (e.g. Odeon O-2181).") }}</p>
 {% elif not results.persons and not results.discs.total %}
 <section aria-labelledby="h-none">
   <h2 id="h-none">{{ _("No results") }}</h2>
@@ -46,7 +46,7 @@
     <li>{{ _("Try the matrix number without the take (e.g. Cc 12009 instead of Cc 12009 I).") }}</li>
     <li>{{ _("Try fewer words or another spelling.") }}</li>
   </ul>
-  {{ source_note(_("The catalogue contains what its sources record (library holdings and discographies), not everything that was recorded.")) }}
+  {{ source_note(_("The catalogue holds what its sources document: library holdings and a discography. A recording missing here may still exist.")) }}
 </section>
 {% else %}
 {% if results.persons %}
@@ -63,7 +63,7 @@
 {% endif %}
 
 <section aria-labelledby="h-discs">
-  <h2 id="h-discs">{{ _("Discs") }} ({{ (results.discs.total) | decimalformat }})</h2>
+  <h2 id="h-discs">{{ _("Records") }} ({{ (results.discs.total) | decimalformat }})</h2>
   {% if results.discs.items %}
   {{ row_list(results.discs.items, show="title") }}
   {% endif %}
@@ -71,8 +71,8 @@
 </section>
 
 {% if results.truncated %}
-{{ source_note(_("Only the first %(num)s matches of each kind are counted; add words or a label to narrow the search.", num=max_hits)) }}
+{{ source_note(_("Only the first %(num)s matches of each kind are counted. Add a word or pick a label to narrow the search.", num=max_hits)) }}
 {% endif %}
-{{ source_note(_("Based on what the sources record (library holdings and discographies), not on everything that was recorded.")) }}
+{{ source_note(_("Results come from what the sources document (library holdings and a discography), not from everything that was ever recorded.")) }}
 {% endif %}
 {% endblock %}

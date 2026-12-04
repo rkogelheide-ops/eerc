@@ -1,0 +1,118 @@
+# Disc candidates: records of different sources with an equal catalogue key, scored.
+
+import pytest
+
+from catalogue import disc_candidates as dc
+from catalogue.importers.flow import write_issues
+from catalogue.importers.model import IssueData
+from catalogue.labels import parse_registry, sync_labels
+
+REGISTRY = parse_registry(
+    b"id,name,family,parent_id,dnb_label_code,discogs_ids,wikidata,aliases\n"
+    b"1,RCA Victor,,,,,,\n2,Aeolian-Vocalion,,,,,,\n3,Ducretet Thomson,,,,,,\n"
+    b"4,Victor,,,,,,\n5,Victor Red Seal,,4,,,,\n6,Odeon,lindstrom,,,,,\n")
+
+
+@pytest.fixture
+def db(catalogue_db, monkeypatch):
+    monkeypatch.setattr(dc, "default_registry", lambda: REGISTRY)
+    sync_labels(catalogue_db, REGISTRY)
+    return catalogue_db
+
+
+def record(conn, source, ext, label, catno, title="Flamingo", matrices=(), year=None, withdrawn=False):
+    rid = conn.execute(
+        "insert into source_record (source_id, external_id, payload, payload_hash, title, withdrawn_at)"
+        " select id, %s, '{}', 'h', %s, case when %s then now() end from source where code = %s returning id",
+        (ext, title, withdrawn, source)).fetchone()["id"]
+    for raw in matrices or [""]:
+        rec = None
+        if raw:
+            conn.execute("insert into recording (matrix_key, family, number) values (%s, 'generic', %s)"
+                         " on conflict do nothing", (raw, raw))
+            rec = conn.execute("select id from recording where matrix_key = %s", (raw,)).fetchone()["id"]
+        conn.execute("insert into mention (source_record_id, matrix_raw, label, catalog_no, normalizer_version,"
+                     " title, year_from, year_to, recording_id) values (%s, %s, %s, %s, '5', %s, %s, %s, %s)",
+                     (rid, raw, label, catno, title, year, year, rec))
+    write_issues(conn, REGISTRY, [(rid, [IssueData(label, catno)])])
+    return rid
+
+
+def rows(conn):
+    return [dict(r) for r in conn.execute(
+        "select a.external_id ext_a, b.external_id ext_b, c.relation, c.status, c.evidence, c.catalog_key"
+        " from disc_candidate c join source_record a on a.id = c.record_a join source_record b on b.id = c.record_b"
+        " order by c.record_a, c.record_b")]
+
+
+def test_same_number_different_label_is_no_pair(db):
+    record(db, "bnf", "b1", "RCA Victor", "M 1044")
+    record(db, "dnb", "d1", "Aeolian-Vocalion", "M-1044")
+    dc.build(db)
+    assert rows(db) == []
+
+
+def test_equal_key_with_similar_titles_is_confirmed(db):
+    record(db, "discogs", "g1", "Ducretet Thomson", "Y 8752", title="La vie en rose")
+    record(db, "bnf", "b1", "DUCRETET THOMSON", "Y8752", title="La Vie en rose / Hymne")
+    dc.build(db)
+    [r] = rows(db)
+    assert (r["relation"], r["status"], r["catalog_key"]) == ("same_label", "confirmed", "label:3|Y|8752|")
+    assert "title" in r["evidence"]
+
+
+def test_same_source_withdrawn_and_placeholder_give_no_pair(db):
+    record(db, "dnb", "d1", "Odeon", "O-100")
+    record(db, "dnb", "d2", "Odeon", "O 100")
+    record(db, "bnf", "b1", "Odeon", "O-100", withdrawn=True)
+    record(db, "discogs", "g1", "ZZ [Label unbekannt]", "O-100")
+    record(db, "slub", "s1", "Not On Label", "O-100")
+    dc.build(db)
+    assert rows(db) == []
+
+
+def test_parent_and_child_label_is_candidate(db):
+    record(db, "bnf", "b1", "Victor", "M 1044", matrices=["CS 1"])
+    record(db, "discogs", "g1", "Victor Red Seal", "M-1044", matrices=["CS 1"])
+    dc.build(db)
+    [r] = rows(db)
+    assert (r["relation"], r["status"]) == ("parent_child", "candidate")
+    assert "shared_matrix" in r["evidence"]
+
+
+def test_equal_key_with_disjoint_matrices_is_candidate(db):
+    record(db, "bnf", "b1", "Odeon", "O-100", matrices=["Be 1"])
+    record(db, "dnb", "d1", "Odeon", "O 100", matrices=["Be 2"])
+    dc.build(db)
+    [r] = rows(db)
+    assert r["status"] == "candidate" and "matrices_disjoint" in r["evidence"]
+
+
+def test_hand_rejection_survives_rebuild_and_rebuild_is_stable(db):
+    a = record(db, "discogs", "g1", "Ducretet Thomson", "Y 8752")
+    b = record(db, "bnf", "b1", "Ducretet Thomson", "Y 8752")
+    record(db, "dnb", "d1", "Ducretet Thomson", "Y-8752")
+    dc.build(db)
+    dc.record_disc_decision(db, b, a, "rejected", "owner", "different pressing")
+    dc.build(db)
+    first = rows(db)
+    assert {(r["ext_a"], r["ext_b"]): r["status"] for r in first}[("g1", "b1")] == "rejected"
+    dc.build(db)
+    assert rows(db) == first
+    decision = db.execute("select * from disc_match_decision").fetchone()
+    assert (decision["label_a"], decision["catalog_a"]) in {("Ducretet Thomson", "Y 8752")}
+
+
+def test_large_groups_are_skipped_and_counted(db):
+    for n in range(3):
+        record(db, ["bnf", "dnb", "discogs"][n], f"x{n}", "Odeon", "O-100")
+    counts = dc.build(db, max_group=2)
+    assert rows(db) == [] and counts["skipped_groups"] == 1
+
+
+def test_report_lists_counts_and_conflicts(db):
+    record(db, "bnf", "b1", "Odeon", "O-100", matrices=["Be 1"], title="Erster Titel")
+    record(db, "dnb", "d1", "Odeon", "O 100", matrices=["Be 2"], title="Zweiter Titel")
+    dc.build(db)
+    text = dc.report(db)
+    assert "bnf / dnb" in text and "candidate" in text and "Zweiter Titel" in text

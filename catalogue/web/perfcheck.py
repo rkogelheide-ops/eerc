@@ -24,7 +24,9 @@ CARUSO_GND = "118667335"
 # (input, target in ms): catalogue number, matrix fragment and title words < 200 ms,
 # person names < 300 ms (targets of the data model plan, Task 16).
 SEARCHES = (("G&T 52034", 200), ("xPh 1855", 200), ("La donna è mobile", 200),
-            ("Caruso", 300), ("Tauber", 300))
+            ("Caruso", 300), ("Tauber", 300),
+            # catalogue numbers by record_issue keys: registry label, no label, unknown label
+            ("HMV DB 2747", 200), ("EG 1133", 200), ("Typic 1099", 200))
 
 
 def _median_ms(call) -> float:

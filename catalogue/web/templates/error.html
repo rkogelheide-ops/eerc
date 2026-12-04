@@ -2,4 +2,6 @@
 {% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
 {% block content %}
 <h1>{{ title }}</h1>
+<p>{{ message }}</p>
+<p><a href="{{ url_for('views.search') }}">{{ _("Search") }}</a> · <a href="{{ url_for('views.start') }}">{{ _("Start page") }}</a></p>
 {% endblock %}

@@ -5,6 +5,8 @@ Importer module contract (slub.py, dnb.py, bnf.py, discogs.py):
     read(data_dir: Path) -> Iterator[SourceRecord]
     derive(payload: dict) -> list[MentionData]
     record_title(payload: dict) -> str | None   # record-level title, shown for the disc
+    issues(payload: dict) -> list[IssueData]    # optional: every label/catalogue-number pair
+                                                # the record states (default: those of derive())
 take, matrix_uncertain and normalizer_version are filled by the flow.
 """
 
@@ -36,6 +38,15 @@ class CopyData:
     digitised: bool = False
     listen_url: str | None = None
     access_note: str | None = None
+
+
+@dataclass
+class IssueData:
+    """One label + catalogue number as the record states it (record_issue row source)."""
+    label_raw: str | None
+    catalog_raw: str | None
+    kind: str = "disc"
+    discogs_label_id: int | None = None
 
 
 @dataclass

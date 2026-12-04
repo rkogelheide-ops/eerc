@@ -69,6 +69,11 @@ resource "azurerm_container_app" "web" {
       }
 
       env {
+        name  = "CATALOGUE_LANGUAGES"
+        value = var.languages
+      }
+
+      env {
         name  = "STATEMENT_TIMEOUT_MS"
         value = "10000"
       }

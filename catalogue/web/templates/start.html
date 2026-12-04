@@ -6,7 +6,7 @@
 <section class="hero" aria-labelledby="h-claim">
   {#- The claim stays English in every language (see .agents/product-marketing.md). -#}
   <h1 id="h-claim" class="hero__claim" lang="en">The history of recorded music. Normalized.</h1>
-  <p class="hero__lede">{{ _("Early European music recordings from library holdings and discographies, cross-referenced by matrix number. Every statement links to its source.") }}</p>
+  <p class="hero__lede">{{ _("Early European music recordings from library holdings and discographies, cross-referenced by matrix number. Every entry links to its source.") }}</p>
   <form class="search search--large" role="search" method="get" action="{{ url_for('views.search') }}">
     <label class="visually-hidden" for="start-q">{{ _("Search") }}</label>
     <input id="start-q" name="q" type="search" autofocus placeholder="{{ _('Title, performer or matrix') }}">
@@ -43,23 +43,49 @@
     </ul>
     <div class="converge__result">
       <p><span class="mx mx--large" lang="zxx">2EA 5256</span></p>
-      <p>{{ _("In EERC: one recording, with every statement and its source.") }}</p>
+      <p>{{ _("In EERC: one recording, with every entry and its source.") }}</p>
       <p><a href="{{ url_for('views.search', q='2EA 5256') }}">{{ _("See the recording") }}</a></p>
+    </div>
+  </div>
+</section>
+
+{#- What the showcase's normalization costs and gains, in short. The long version with case
+    studies is drafted in docs/articles/normalisation-draft.md. Every claim must stay true:
+    takes are grouped under one matrix, raw entries are kept, no AI runs in the pipeline. -#}
+<section class="costs" aria-labelledby="h-costs">
+  <h2 id="h-costs" class="start__h2">{{ _("What normalization costs") }}</h2>
+  <p class="costs__intro">{{ _("Above, four spellings become one matrix number. That lets the catalogues be searched together, and it throws some detail away.") }}</p>
+  <div class="costs__grid">
+    <div>
+      <h3>{{ _("What is lost") }}</h3>
+      <p>{{ _("SLUB writes “2 EA 5256 II”. The II is the take, the second attempt at this recording. EERC files all takes under one matrix number, because the sources disagree about takes far more often than about the matrix. Each source's own wording gives way to one form, too. Both stay in the source's catalogue entry, one link away.") }}</p>
+    </div>
+    <div>
+      <h3>{{ _("What is gained") }}</h3>
+      <p>{{ _("One search across four catalogues that were never connected. Performers named only in free-text library notes are linked to persons with a GND identity. A singer's recordings appear on one person page, whichever catalogue lists them.") }}</p>
+    </div>
+    <div>
+      <h3>{{ _("How it works") }}</h3>
+      <p>{{ _("The raw data stays as harvested. Rules are code and differ by label, because Gramophone, Odeon and Pathé numbered their matrices differently. A rule goes in only when the data confirm it. In doubt, two entries stay apart: a missed link does less harm than a false one. Every link shows whether it is confirmed or a candidate.") }}</p>
+    </div>
+    <div>
+      <h3>{{ _("What AI does") }}</h3>
+      <p>{{ _("An AI assistant helps write and test the rules. The rules then run as plain code, and a person reviews each one before it goes in.") }}</p>
     </div>
   </div>
 </section>
 
 <section aria-labelledby="h-contents">
   <h2 id="h-contents" class="start__h2">{{ _("What is in the catalogue") }}</h2>
-  <p class="totals">{{ ngettext("%(num)s recording", "%(num)s recordings", counts.recordings, num=counts.recordings | decimalformat) }} · {{ ngettext("%(num)s disc", "%(num)s discs", counts.discs, num=counts.discs | decimalformat) }}</p>
+  <p class="totals">{{ ngettext("%(num)s recording", "%(num)s recordings", counts.recordings, num=counts.recordings | decimalformat) }} · {{ ngettext("%(num)s record", "%(num)s records", counts.discs, num=counts.discs | decimalformat) }}</p>
   {% if counts.digitised %}<p class="totals__sub">{{ ngettext("%(num)s digitised copy, %(listen)s of them free to listen to online", "%(num)s digitised copies, %(listen)s of them free to listen to online", counts.digitised, num=counts.digitised | decimalformat, listen=counts.listenable | decimalformat) }}</p>{% endif %}
-  <p>{{ _("Libraries list the discs they preserve. A discography documents what was released.") }}</p>
+  <p>{{ _("Libraries list the records they preserve. A discography documents what was released.") }}</p>
   <div class="rows">
     <table class="src-table src-table--start">
       <thead>
         <tr>
           <th scope="col">{{ _("Source") }}</th>
-          <th scope="col" class="num">{{ _("Statements") }}</th>
+          <th scope="col" class="num">{{ _("Sides described") }}</th>
           <th scope="col" class="num">{{ _("Digitised copies") }}</th>
         </tr>
       </thead>
@@ -67,7 +93,7 @@
         {% for s in sources %}
         <tr>
           <th scope="row">{{ s.name }} <span class="src-kind">{% if s.kind == "holding" %}{{ _("Library holdings") }}{% else %}{{ _("Discography") }}{% endif %}</span></th>
-          <td class="num" data-label="{{ _('Statements') }}">{{ s.n_statements | decimalformat }}</td>
+          <td class="num" data-label="{{ _('Sides described') }}">{{ s.n_statements | decimalformat }}</td>
           <td class="num" data-label="{{ _('Digitised copies') }}">{% if s.n_digitised %}{{ s.n_digitised | decimalformat }}{% else %}<span aria-hidden="true">–</span><span class="visually-hidden">{{ _("none") }}</span>{% endif %}</td>
         </tr>
         {% endfor %}
@@ -82,7 +108,7 @@
   <ul>
     <li>{{ _("Works: every recording of a piece, including arrangements and excerpts") }}</li>
     <li>{{ _("Search by composer, on equal footing with performers") }}</li>
-    <li>{{ _("A chatbot that answers only from EERC data and shows the records behind every answer") }}</li>
+    <li>{{ _("A chatbot that answers only from EERC data and shows the entries behind every answer") }}</li>
     <li>{{ _("Dated data releases with a DOI, for citation") }}</li>
   </ul>
 </section>

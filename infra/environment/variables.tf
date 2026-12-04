@@ -65,6 +65,12 @@ variable "staging_login_client_id" {
   default     = ""
 }
 
+variable "languages" {
+  description = "Enabled site languages, comma-separated (CATALOGUE_LANGUAGES). \"en\" runs the site in English only."
+  type        = string
+  default     = "en"
+}
+
 variable "platform_name" {
   description = "Name of the platform shown on the website (PLATFORM_NAME)."
   type        = string

@@ -1,0 +1,132 @@
+# Record page layout: credits shared by all sides are shown once, the rest per side.
+
+from dataclasses import replace
+
+from catalogue.web.model import Credit, Statement
+from catalogue.web.sides import record_layout
+
+_BASE = Statement(
+    mention_id=1, source_code="discogs", source_name="Discogs", source_kind="discography",
+    external_id="r1", label="Odeon", matrix_raw="Be 7123", matrix_variants=(), side="A",
+    catalog_no="O-1234", take=None, title="Celeste Aida", date_text=None, year_from=None, year_to=None,
+    catalog_url=None, recording_id=10, link_status="confirmed", link_method="matrix_exact",
+    matrix_uncertain=False, credits=(), copies=(),
+)
+
+_mention_ids = iter(range(100, 10_000))
+
+
+def statement(**overrides) -> Statement:
+    return replace(_BASE, mention_id=next(_mention_ids), **overrides)
+
+
+def credit(name: str, category: str, person_id: int | None = None, term: str | None = None) -> Credit:
+    return Credit(name=name, role_raw=None, category=category, person_id=person_id, person_name=None,
+                  role_term=term)
+
+
+CARUSO = credit("Enrico Caruso", "vocal", 1, "tenor")
+ORCHESTRA = credit("Orchestra", "ensemble")
+VERDI = credit("Giuseppe Verdi", "composer", 2)
+DONIZETTI = credit("Gaetano Donizetti", "composer", 3)
+
+
+def names(entries) -> list[str]:
+    return [e["name"] for e in entries]
+
+
+def test_identical_credits_go_to_shared_block():
+    layout = record_layout([
+        statement(credits=(CARUSO,)),
+        statement(side="B", matrix_raw="Be 7124", recording_id=11, credits=(CARUSO,)),
+    ])
+    assert names(layout.performers) == ["Enrico Caruso"]
+    assert [s.performers for s in layout.sides] == [[], []]
+
+
+def test_differing_composers_stay_on_their_side():
+    layout = record_layout([
+        statement(credits=(CARUSO, VERDI)),
+        statement(side="B", matrix_raw="Be 7124", recording_id=11, credits=(CARUSO, DONIZETTI)),
+    ])
+    assert layout.composers == []
+    assert [names(s.composers) for s in layout.sides] == [["Giuseppe Verdi"], ["Gaetano Donizetti"]]
+    assert names(layout.performers) == ["Enrico Caruso"]
+
+
+def test_same_person_in_another_role_is_not_shared():
+    conductor = credit("Enrico Caruso", "conductor", 1)
+    layout = record_layout([
+        statement(credits=(CARUSO,)),
+        statement(side="B", matrix_raw="Be 7124", recording_id=11, credits=(conductor,)),
+    ])
+    assert layout.performers == []
+    assert [names(s.performers) for s in layout.sides] == [["Enrico Caruso"], ["Enrico Caruso"]]
+
+
+def test_single_side_puts_everything_in_shared():
+    layout = record_layout([statement(credits=(CARUSO, VERDI))])
+    assert names(layout.performers) == ["Enrico Caruso"] and names(layout.composers) == ["Giuseppe Verdi"]
+    assert layout.sides[0].performers == [] and layout.sides[0].composers == []
+
+
+def test_nothing_shared():
+    layout = record_layout([
+        statement(credits=(CARUSO,)),
+        statement(side="B", matrix_raw="Be 7124", recording_id=11, credits=(ORCHESTRA,)),
+    ])
+    assert layout.performers == []
+    assert [names(s.performers) for s in layout.sides] == [["Enrico Caruso"], ["Orchestra"]]
+
+
+def test_entries_of_two_sources_merge_per_side():
+    layout = record_layout([
+        statement(source_code="dnb", credits=(CARUSO,)),
+        statement(source_code="discogs", credits=(CARUSO,)),
+    ])
+    assert len(layout.sides) == 1
+    assert layout.performers[0]["sources"] == ["dnb", "discogs"]
+
+
+def test_shared_entry_collects_sources_of_all_sides():
+    layout = record_layout([
+        statement(source_code="dnb", credits=(CARUSO,)),
+        statement(source_code="discogs", side="B", matrix_raw="Be 7124", recording_id=11, credits=(CARUSO,)),
+    ])
+    assert layout.performers[0]["sources"] == ["dnb", "discogs"]
+
+
+def test_grouping_falls_back_to_matrix_then_side():
+    by_matrix = record_layout([
+        statement(recording_id=None, matrix_raw=" Be 7123"),
+        statement(recording_id=None, matrix_raw="be 7123", source_code="dnb"),
+    ])
+    assert len(by_matrix.sides) == 1
+    by_side = record_layout([
+        statement(recording_id=None, matrix_raw="", side="A"),
+        statement(recording_id=None, matrix_raw="", side="A", source_code="dnb"),
+        statement(recording_id=None, matrix_raw="", side=None),
+    ])
+    assert len(by_side.sides) == 2
+
+
+def test_side_block_takes_fields_of_its_first_statement():
+    layout = record_layout([statement(title="Celeste Aida", matrix_uncertain=True)])
+    side = layout.sides[0]
+    assert (side.side, side.matrix_raw, side.recording_id, side.title, side.matrix_uncertain) == (
+        "A", "Be 7123", 10, "Celeste Aida", True)
+
+
+def test_side_date_is_first_given_date_or_year():
+    layout = record_layout([
+        statement(source_code="dnb", year_from=1907),
+        statement(date_text="1907-03-02", year_from=1907),
+        statement(side="B", matrix_raw="Be 7124", recording_id=11),
+    ])
+    assert [s.date for s in layout.sides] == ["1907-03-02", None]
+    assert record_layout([statement(year_from=1907)]).sides[0].date == "1907"
+
+
+def test_record_without_statements_has_empty_layout():
+    layout = record_layout([])
+    assert (layout.performers, layout.composers, layout.sides) == ([], [], [])
