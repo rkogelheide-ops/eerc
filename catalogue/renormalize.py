@@ -98,8 +98,10 @@ def renormalize(conn, normalize=normalize_matrix, version: str = NORMALIZER_VERS
         " from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
         " where m.recording_id = any(%s)", (old_ids,)).fetchall()
     # Keys of the current recordings too: up-to-date mentions may need theirs re-created.
+    # A raw-key recording (no number) keeps its stored raw text, so its key rebuilds unchanged.
     key_objects: dict[str, MatrixKey] = {
-        r["matrix_key"]: MatrixKey(family=r["family"], raw="", scope=r["matrix_key"].split("|", 1)[0],
+        r["matrix_key"]: MatrixKey(family=r["family"], raw=r["matrix_key"].split("|raw:", 1)[1] if not r["number"] else "",
+                                   scope=r["matrix_key"].split("|", 1)[0],
                                    prefix=r["prefix"], number=r["number"], suffix=r["suffix"]) for r in rows}
     key_objects.update({k.key: k for k in keys.values() if k.linkable})
     plans = _plan(members, keys, current)

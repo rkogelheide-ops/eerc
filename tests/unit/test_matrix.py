@@ -584,3 +584,9 @@ def test_raw_key_keeps_label_scope():
     ("Be 7123", True), ("T. M 52462", True), ("", False), ("-", False), ("   ", False), ("A / B", False)])
 def test_linkable(raw, linkable):
     assert normalize_matrix("Homocord" if raw != "Be 7123" else "Odeon", raw).linkable is linkable
+
+
+@pytest.mark.parametrize("raw", ["LX2[...]", "LX2 …", "286??", "28?6"])
+def test_partial_values_get_no_recording(raw):
+    # Elided or guessed values are not matrix numbers: "LX2[...]" would join unrelated sides.
+    assert normalize_matrix("Columbia", raw).linkable is False
