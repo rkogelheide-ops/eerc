@@ -1,6 +1,6 @@
 # EERC
 
-EERC is a catalogue of early recordings (shellac era): it imports library and discography sources, links their statements to recordings and persons, and publishes them on a read-only website. Python 3.12, Flask, PostgreSQL.
+EERC is a catalogue of early recordings (shellac era): it imports library and discography sources, links their statements to recordings and persons, and publishes them on a read-only website. Python 3.15, Flask, PostgreSQL.
 
 | Folder | Content |
 |---|---|

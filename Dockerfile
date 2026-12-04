@@ -44,8 +44,8 @@
 # Stage 1: base
 # ============================================================================
 
-# Base image: the official Python image, version 3.12 (same as the local
-# .venv). "slim" is a smaller variant with only what Python needs, which
+# Base image: the official Python image, version 3.15 (same as the
+# pip-audit job in .github/workflows/ci.yml). "slim" is a smaller variant with only what Python needs, which
 # means faster downloads and fewer programs that could have security holes.
 FROM python:3.15-slim AS base
 

@@ -7,7 +7,7 @@
 # not only on the weekly run.
 #
 #   pip             requirements.txt and requirements-dev.txt
-#   docker          the base image in the Dockerfile (python:3.12-slim)
+#   docker          the base image in the Dockerfile (python:3.15-slim)
 #   github-actions  the actions used in .github/workflows (checkout, ...)
 
 version: 2
