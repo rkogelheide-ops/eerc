@@ -357,6 +357,23 @@ def test_identified_persons_first_then_by_credits(catalogue_db):
     assert [h.id for h in hits] == [hoske, wolf, plain, frey]
 
 
+def test_persons_with_every_word_in_the_name_lead(catalogue_db):
+    # A name that contains each typed word as a whole word comes before
+    # merely similar names, even well-known ones with many more credits.
+    weissmann = add_person(catalogue_db, "Weissmann, Frieder", birth_text="1893-01-23", death_text="1984-01-04")
+    carl = add_person(catalogue_db, "Friedemann, Carl", birth_text="1862-04-29")
+    bach = add_person(catalogue_db, "Bach, Wilhelm Friedemann")
+    credits = {weissmann: 4, carl: 2, bach: 1}
+    for pid, n in credits.items():
+        for i in range(n):
+            add_statement(catalogue_db, external_id=f"f{pid}-{i}", matrix_raw=f"Be {pid}{i}",
+                          recording_key=f"lindstrom|BE|{pid}0{i}|", credits=(("F", None, pid),))
+    hits = search(catalogue_db, parse_query("friedemann"), SearchFilters()).persons
+    assert [h.id for h in hits][:2] == [carl, bach]
+    hits = search(catalogue_db, parse_query("Carl Friedemann"), SearchFilters()).persons
+    assert [h.id for h in hits][0] == carl
+
+
 def test_row_list_header_title_as_on_the_record(web, catalogue_db):
     add_statement(catalogue_db, external_id="h1", title="Lose Blätter")
     assert "Title as on the record" in web.get("/en/search?q=Lose+Bl%C3%A4tter").get_data(as_text=True)
