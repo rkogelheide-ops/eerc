@@ -30,6 +30,14 @@ For an existing full import. Migration 009 only adds tables, columns, an index a
 2. `backfill-discs`, right after the deploy: one disc and the title per existing record, in batches of 10,000 with one commit each and a progress line. Resumable: if it stops, start it again; records that have a disc are skipped. At the end it refreshes the public figures (disc count on the start page). Until it has run, person pages of people credited only on old records answer 404 too. Runtime: see the disc level spec, "Risks and checks".
 3. Later (separate change, once every environment ran step 2): a migration sets `source_record.disc_id not null`.
 
+## One-time rollout: recordings for unparsed matrix values
+
+Since 2026-12-04 every mention with a matrix number gets a recording; a value the label rules cannot parse is keyed by its compact raw text (`<label scope>|raw:TM52462`) and marked uncertain. New imports do this by themselves. Mentions imported before need the job once; no migration, no normaliser version change.
+
+1. Deploy `main` as usual.
+2. `link-unparsed`: links every mention that has a matrix number but no recording (hand-rejected ones stay unlinked), recomputes the links of the touched recordings and refreshes the public figures. Batches of 10,000, one commit each, progress line; resumable, a repeat run finds nothing new. Runtime measured locally on 2026-12-04: 28 s per 10,000 mentions plus about 45 s for the figures; about 205,000 mentions on a full import, so about 10 minutes (expect up to twice that on the staging database).
+3. Check: `select count(*) from mention where recording_id is null and matrix_raw ~ '[0-9]' and link_status is distinct from 'rejected'` returns 0.
+
 ## One-time rollout: person normalisation (migrations 007 and 008)
 
 For an existing full import (staging now, production later). Runtimes from the local dress rehearsal are in `docs/catalogue-import-report.md`, "Person normalisation on the full import"; staging (1 vCore) will be slower.
@@ -113,7 +121,7 @@ All Azure workflows (Start/Stop staging, Run catalogue job, `deploy-staging` in 
 
 So: start an Azure workflow only when no other one is waiting, and do not merge into `main` right after dispatching a job while something else still runs. Check with `gh run list -L 5` that nothing is "queued" or "pending".
 
-Inside the database the pipeline lock lets only one writer run (imports, `migrate`, `persons`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`, `backfill-discs`, `catalog-keys`, `disc-candidates`); a second job started by hand in the portal fails at once with "another pipeline run ... is in progress".
+Inside the database the pipeline lock lets only one writer run (imports, `migrate`, `persons`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`, `backfill-discs`, `link-unparsed`, `catalog-keys`, `disc-candidates`); a second job started by hand in the portal fails at once with "another pipeline run ... is in progress".
 
 ## Database roles
 

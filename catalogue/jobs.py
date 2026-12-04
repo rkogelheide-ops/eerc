@@ -9,6 +9,7 @@
     python -m catalogue.jobs renormalize
     python -m catalogue.jobs rederive-credits <dnb|discogs> [...]
     python -m catalogue.jobs backfill-discs
+    python -m catalogue.jobs link-unparsed
     python -m catalogue.jobs catalog-keys
     python -m catalogue.jobs disc-candidates
 
@@ -114,6 +115,12 @@ def _backfill_discs(_args) -> None:
     discs.main([])
 
 
+def _link_unparsed(_args) -> None:
+    from catalogue import link_unparsed
+
+    link_unparsed.main([])
+
+
 def _catalog_keys(_args) -> None:
     from catalogue import catalog_keys
 
@@ -148,6 +155,7 @@ def _parser() -> argparse.ArgumentParser:
     rederive.add_argument("sources", nargs="+", choices=["dnb", "discogs"])
     rederive.set_defaults(func=_rederive_credits)
     commands.add_parser("backfill-discs").set_defaults(func=_backfill_discs)
+    commands.add_parser("link-unparsed").set_defaults(func=_link_unparsed)
     commands.add_parser("catalog-keys").set_defaults(func=_catalog_keys)
     commands.add_parser("disc-candidates").set_defaults(func=_disc_candidates)
     return parser
