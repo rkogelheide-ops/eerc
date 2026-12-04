@@ -71,6 +71,18 @@ variable "languages" {
   default     = "en"
 }
 
+variable "rate_limit_default" {
+  description = "Requests per client IP for every page (RATE_LIMIT_DEFAULT), in Flask-Limiter notation."
+  type        = string
+  default     = "120 per minute"
+}
+
+variable "rate_limit_search" {
+  description = "Searches per client IP (RATE_LIMIT_SEARCH), in Flask-Limiter notation. Searches are the expensive queries."
+  type        = string
+  default     = "20 per minute"
+}
+
 variable "platform_name" {
   description = "Name of the platform shown on the website (PLATFORM_NAME)."
   type        = string
