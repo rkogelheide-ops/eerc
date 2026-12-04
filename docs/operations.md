@@ -115,6 +115,21 @@ So: start an Azure workflow only when no other one is waiting, and do not merge 
 
 Inside the database the pipeline lock lets only one writer run (imports, `migrate`, `persons`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`, `backfill-discs`, `catalog-keys`, `disc-candidates`); a second job started by hand in the portal fails at once with "another pipeline run ... is in progress".
 
+## Database roles
+
+Each environment's database has two logins, each in its own key vault secret:
+
+| Role | Secret | Used by | May |
+|---|---|---|---|
+| admin (`postgres_admin` password) | `catalogue-database-url` | the job (`migrate`, imports and all other pipeline commands) | everything |
+| `eerc_web` (`web-db-password`) | `web-database-url` | the website | log in and `SELECT` from schema `public` |
+
+Terraform creates both passwords and secrets; the role `eerc_web` itself is created by `migrate` (`catalogue/db/web_role.py`), which reads its password from `CATALOGUE_WEB_DB_PASSWORD` and logs `web role ok`. `migrate` also grants `SELECT` on all tables and sets default privileges, so tables that later migrations create are readable without another grant.
+
+- **New environment (production):** Terraform apply → `migrate` (check `web role ok` in the job log) → website deploy. The website's secret points at the role, so it cannot connect before `migrate` has run.
+- **Rotate the website's password:** `terraform apply -replace=random_password.web_db` (new password in `web-db-password` and `web-database-url`), then `migrate`, which sets the new password on the role, then restart the website's revision so it reads the new secret (`az containerapp revision restart`). Between `migrate` and the restart the website cannot open new connections: do the three steps together and check afterwards that the pages load.
+- **Locally** Compose connects the website as the owner `eerc`; the read-only role exists only where `CATALOGUE_WEB_DB_PASSWORD` is set.
+
 ## Domains
 
 `eerc.eu` (main) and `eerc.app` (reserve) are registered at INWX since 2026-12-01, on INWX's own name servers; DNS records are managed in the INWX account. Both still point at INWX's parking page. The custom domain is attached to the production website only (phase 3). The website runs on Azure Container Apps, so the domain is added as a Container Apps custom domain with a free managed certificate (`azurerm_container_app_custom_domain` plus a managed certificate on the Container Apps environment). DNS at INWX then needs:
@@ -126,4 +141,4 @@ Staging keeps its generated `azurecontainerapps.io` address. Check once a year t
 
 ## Recovery (staging)
 
-Staging's data can always be re-imported from the harvest folders. For a broken migration or import that should not be repeated from scratch, the server has 7 days of point-in-time restore (Azure portal: the server → Restore → to a new server; then point the key vault secret `catalogue-database-url` at it). The production runbook follows with phase 3.
+Staging's data can always be re-imported from the harvest folders. For a broken migration or import that should not be repeated from scratch, the server has 7 days of point-in-time restore (Azure portal: the server → Restore → to a new server; then point the key vault secrets `catalogue-database-url` and `web-database-url` at it; the restored server keeps the role `eerc_web`). The production runbook follows with phase 3.
