@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import source_note with context %}
+{% from "macros.html" import source_note, type_icon with context %}
 {% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
 {% block content %}
 <h1>{{ title }}</h1>
@@ -21,6 +21,16 @@
   </div>
 </article>
 {% endfor %}
+
+<h2 id="glossary">{{ _("Terms") }}</h2>
+<dl class="glossary">
+  <dt id="term-record">{{ type_icon("record") }} {{ _("Record") }}</dt>
+  <dd>{{ _("A gramophone record or a phonograph cylinder, issued under one label and catalogue number.") }}</dd>
+  <dt id="term-recording">{{ type_icon("recording") }} {{ _("Recording") }}</dt>
+  <dd>{{ _("One matrix number with all its takes. The same recording can be issued on several records.") }}</dd>
+  <dt id="term-person">{{ type_icon("person") }} {{ _("Person") }}</dt>
+  <dd>{{ _("Someone the sources credit on a record: performer, composer or author.") }}</dd>
+</dl>
 
 <h2>{{ _("Person identities") }}</h2>
 <p>{{ _("Authority IDs of persons (GND, ISNI, VIAF, MusicBrainz) and life dates are looked up in") }}

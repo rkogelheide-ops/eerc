@@ -51,13 +51,13 @@ def test_side_shows_only_its_own_composer(web, catalogue_db):
     assert 'id="h-composer"' not in html
 
 
-def test_record_page_level_line_and_terms(web, catalogue_db):
+def test_record_page_terms(web, catalogue_db):
+    # Visible copy says record/Tonträger, never disc/Platte (Pathé also issued cylinders).
     disc = _two_sides(catalogue_db)
     en = _visible_text(web.get(f"/en/disc/{disc}").get_data(as_text=True))
-    assert "A record: one disc or cylinder" in en
-    assert not re.search(r"\bdiscs?\b", re.sub(r"https?://\S+", "", en.replace("one disc or cylinder", "")), re.I)
+    assert not re.search(r"\bdiscs?\b", re.sub(r"https?://\S+", "", en), re.I)
     de = _visible_text(web.get(f"/de/disc/{disc}").get_data(as_text=True))
-    assert "Ein Tonträger:" in de and "Platte" not in de.replace("eine Platte oder Walze", "")
+    assert "Tonträger" in de and "Platte" not in de
 
 
 def test_record_page_has_no_dates_section(web, catalogue_db):

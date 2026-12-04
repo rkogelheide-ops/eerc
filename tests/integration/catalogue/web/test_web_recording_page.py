@@ -20,7 +20,7 @@ def test_source_table_shows_title_check_and_matrix_reading(web, catalogue_db):
     add_statement(catalogue_db, source="discogs", external_id="c", title="Ave Maria")
     add_statement(catalogue_db, source="discogs", external_id="d", title="Lied", link_method="manual")
     html = web.get(f"/de/recording/{rid}").get_data(as_text=True)
-    head = html.split('class="card__head"')[1].split("</p>")[0]
+    head = html.split('class="card__head"')[1].split("<h1")[0]
     assert "mx--uncertain" not in head          # the manual "d" is the anchor, read safely
     table = html.split('id="h-sources"')[1].split("</table>")[0]
     assert table.count("passt zum Titel") == 0 and table.count("abweichender Titel") == 3
@@ -42,7 +42,7 @@ def test_uncertain_anchor_is_marked_in_the_header(web, catalogue_db):
     add_statement(catalogue_db, source="discogs", external_id="y", matrix_raw="Be 9",
                   recording_key="lindstrom|BE|9|", title="Lied")
     html = web.get(f"/en/recording/{rid2}").get_data(as_text=True)
-    head = html.split('class="card__head"')[1].split("</p>")[0]
+    head = html.split('class="card__head"')[1].split("<h1")[0]
     assert "mx--uncertain" in head and "pill" not in head
     table = html.split('id="h-sources"')[1].split("</table>")[0]
     assert table.count("matches the title") == 1
@@ -310,14 +310,6 @@ def test_listen_line_without_disc_keeps_link(web, catalogue_db):
     catalogue_db.execute("update source_record set disc_id = null"); catalogue_db.commit()
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
     assert 'href="https://gallica.example/1"' in html.split('id="h-listen"', 1)[1].split("</section>", 1)[0]
-
-
-def test_recording_level_line(web, catalogue_db):
-    rid, _ = add_statement(catalogue_db, external_id="lv")
-    en = web.get(f"/en/recording/{rid}").get_data(as_text=True)
-    assert "A recording: one matrix number with all its takes." in en and "one take" not in en
-    assert "Eine Aufnahme: eine Matrizennummer mit allen ihren Takes." in web.get(
-        f"/de/recording/{rid}").get_data(as_text=True)
 
 
 def test_source_comparison_heading(web, catalogue_db):

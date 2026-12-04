@@ -7,6 +7,21 @@
 <span class="mx{% if size == 'large' %} mx--large{% endif %}{% if uncertain %} mx--uncertain{% endif %}" lang="zxx"{% if uncertain %} title="{{ note }}"{% endif %}>{{ matrix_raw }}{% if label %} · {{ label }}{% endif %}{% if uncertain %}<span class="visually-hidden" lang="{{ g.lang }}">({{ note }})</span>{% endif %}</span>
 {%- endmacro %}
 
+{% macro type_icon(kind) -%}
+{#- The symbol of a page type (person, record, recording); decorative, the word or link text names it. -#}
+<svg class="icon icon--{{ kind }}" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+{%- if kind == "person" -%}<circle cx="8" cy="5" r="3" fill="currentColor"/><path d="M2 15c0-3.3 2.7-5 6-5s6 1.7 6 5z" fill="currentColor"/>
+{%- elif kind == "record" -%}<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="2.5" fill="currentColor"/>
+{%- else -%}<path d="M1 8h2l1.5-5 3 10 3-10 1.5 5h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+{%- endif -%}</svg>
+{%- endmacro %}
+
+{% macro type_label(kind) -%}
+{#- Which kind of page this is; links to its glossary entry on the sources page. -#}
+{%- set words = {"person": _("Person"), "record": _("Record"), "recording": _("Recording")} -%}
+<p class="type-line"><a class="type type--{{ kind }}" href="{{ url_for('views.sources') }}#term-{{ kind }}">{{ type_icon(kind) }} {{ words[kind] }}</a></p>
+{%- endmacro %}
+
 {% macro listen_link(url, access_note=None) -%}
 {%- if access_note -%}
 <a href="{{ url }}" rel="noopener">{{ _("Listen") }}</a> <span class="access-note">{{ access_note }}</span>
