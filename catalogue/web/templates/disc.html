@@ -32,20 +32,20 @@
 
 {% if layout.performers %}
 <section id="performers" aria-labelledby="h-performers">
-  <h2 id="h-performers">{{ _("Performers") }}</h2>
+  <h2 id="h-performers">{{ type_icon("person") }} {{ _("Performers") }}</h2>
   {{ credit_list(layout.performers) }}
 </section>
 {% endif %}
 
 {% if layout.composers %}
 <section aria-labelledby="h-composer">
-  <h2 id="h-composer">{{ _("Composer / text") }}</h2>
+  <h2 id="h-composer">{{ type_icon("person") }} {{ _("Composer / text") }}</h2>
   {{ credit_list(layout.composers) }}
 </section>
 {% endif %}
 
 <section aria-labelledby="h-sides">
-  <h2 id="h-sides">{{ _("Sides") }}</h2>
+  <h2 id="h-sides">{{ type_icon("recording") }} {{ _("Sides") }}</h2>
   <ul class="sides">
     {% for s in layout.sides %}
     <li class="side">

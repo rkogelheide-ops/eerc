@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import row_list, pager, source_note with context %}
+{% from "macros.html" import row_list, pager, source_note, type_icon with context %}
 {% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
 {% block content %}
 <h1>{{ _("Search") }}</h1>
@@ -51,7 +51,7 @@
 {% else %}
 {% if results.persons %}
 <section aria-labelledby="h-persons">
-  <h2 id="h-persons">{{ _("Persons") }} ({% if results.persons | length >= max_persons %}{{ max_persons | decimalformat }}+{% else %}{{ (results.persons | length) | decimalformat }}{% endif %})</h2>
+  <h2 id="h-persons">{{ type_icon("person") }} {{ _("Persons") }} ({% if results.persons | length >= max_persons %}{{ max_persons | decimalformat }}+{% else %}{{ (results.persons | length) | decimalformat }}{% endif %})</h2>
   <ul class="person-hits">
     {% for p in results.persons %}
     <li><a href="{{ url_for('views.person', id=p.id) }}">{{ p.name | display_name(p.name_source) }}</a>
@@ -63,7 +63,7 @@
 {% endif %}
 
 <section aria-labelledby="h-discs">
-  <h2 id="h-discs">{{ _("Records") }} ({{ (results.discs.total) | decimalformat }})</h2>
+  <h2 id="h-discs">{{ type_icon("record") }} {{ _("Records") }} ({{ (results.discs.total) | decimalformat }})</h2>
   {% if results.discs.items %}
   {{ row_list(results.discs.items, show="title") }}
   {% endif %}
