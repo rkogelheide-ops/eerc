@@ -228,8 +228,14 @@ class MatrixKey:
     @property
     def linkable(self) -> bool:
         """Whether the value gets a recording: parsed, or an unparsed value with a digit
-        ("", "-" or a title-like "A / B" are no matrix numbers)."""
-        return bool(self.number) or any(c.isdigit() for c in self.compact_raw)
+        ("", "-" or a title-like "A / B" are no matrix numbers). Elided or guessed
+        values ("LX2[...]", "286??") are partial: on the raw key they would join
+        unrelated sides, so they get none."""
+        if self.number:
+            return True
+        if any(mark in self.raw for mark in ("...", "…", "?")):
+            return False
+        return any(c.isdigit() for c in self.compact_raw)
 
 
 def matrix_family(label: str | None) -> str:

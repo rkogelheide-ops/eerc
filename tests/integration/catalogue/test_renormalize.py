@@ -169,3 +169,19 @@ def test_raw_recording_moves_to_parsed_key_and_keeps_resolving(catalogue_db):
     if survivor != raw_id:
         assert catalogue_db.execute("select new_id from recording_redirect where old_id = %s",
                                     (raw_id,)).fetchone()["new_id"] == survivor
+
+
+def test_raw_recording_with_up_to_date_anchor_keeps_its_key(catalogue_db):
+    # One mention of a raw-key recording is up to date, another is stale and now parses:
+    # the recording keeps its raw key for the up-to-date one (no empty "<scope>|raw:" key).
+    run_import(catalogue_db, Holding, [rec("a", "T. M 52462"), rec("b", "T.M.52462")], complete=True)
+    rid = recording_of(catalogue_db, "a")
+    assert rid == recording_of(catalogue_db, "b")
+    key = catalogue_db.execute("select matrix_key from recording where id = %s", (rid,)).fetchone()["matrix_key"]
+    catalogue_db.execute("update mention set normalizer_version = 'old' where source_record_id ="
+                         " (select id from source_record where external_id = 'b')")
+    catalogue_db.commit()
+    renormalize(catalogue_db, normalize=fake({"T.M.52462": "100"}), version=NORMALIZER_VERSION)
+    assert recording_of(catalogue_db, "a") == rid
+    assert catalogue_db.execute("select matrix_key from recording where id = %s",
+                                (rid,)).fetchone()["matrix_key"] == key
