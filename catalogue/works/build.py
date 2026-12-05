@@ -1,0 +1,361 @@
+"""build-works: link every public side (mention) to the work(s) it carries.
+
+docs/superpowers/specs/2026-12-02-work-level-design.md, "Passes" 2-4; plan
+docs/superpowers/plans/2026-12-05-work-level-v1.md, Task 6.
+
+Per side: parse the title (titles), take the composer keys of its authoring credits,
+match against the work index (matching), else note its local-work key; non-musical
+sides get mention_no_work. After all batches, sides that share a local-work key form
+local works (clustering). Hand decisions (work_link_decision) always win: rejected links
+are never written, confirmed ones are written with method 'decision'.
+
+Cheap repeat runs: each side's inputs (title, side, source, composer keys, build version,
+anchor index version) are hashed into mention_work_state.digest; unchanged sides are
+skipped, and only rows that differ are written. A re-import recreates changed mentions
+(new ids, no state), so the next build handles exactly those.
+
+Usage: python -m catalogue.works build [--sample N] [--dry-run]
+"""
+
+import hashlib
+import json
+import logging
+from collections import defaultdict
+from dataclasses import asdict, dataclass
+from typing import Sequence
+
+from catalogue.progress import Progress
+from catalogue.roles import AUTHORING
+from catalogue.works.clustering import (UnmatchedSide, is_non_musical, local_work_key, plan_local_works,
+                                        split_key)
+from catalogue.works.matching import WorkIndex, match, select_segments
+from catalogue.works.text import composer_key, normalize
+from catalogue.works.titles import parse_title
+
+log = logging.getLogger("catalogue.works.build")
+
+BUILD_VERSION = "works-1"
+BATCH = 10_000
+KEY_CHUNK = 10_000
+PUBLIC = ("from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
+          " where s.publishable and r.withdrawn_at is null")
+_LINK_COLUMNS = ("status", "method", "confidence", "segment", "title_kind", "side_uncertain")
+
+
+@dataclass(frozen=True)
+class BuildStats:
+    mentions: int
+    skipped_unchanged: int
+    linked: int
+    candidates: int
+    local_works_created: int
+    no_work: int
+    unmatched: int
+    rows_written: int
+
+
+def load_index(conn) -> tuple[WorkIndex, str]:
+    """The work index and its version (changes when any anchor work changes)."""
+    with conn.cursor() as cur:
+        cur.execute("select wt.work_id, wt.normalized, wt.kind, w.composer_key"
+                    " from work_title wt join work w on w.id = wt.work_id")
+        rows = [(r["work_id"], r["normalized"], r["kind"], r["composer_key"]) for r in cur]
+    parents = {r["from_work_id"]: r["to_work_id"] for r in conn.execute(
+        "select from_work_id, to_work_id from work_relation where type = 'part_of'")}
+    version = conn.execute("select coalesce(max(updated_at)::text, '') || '|' || count(*) v from work"
+                           " where origin <> 'local'").fetchone()["v"]
+    return WorkIndex.from_rows(rows, parents), version
+
+
+def _credits(conn, ids: list[int]) -> dict[int, tuple[set[str], str | None, set[str]]]:
+    """mention -> (all composer keys, primary key, role categories) from its authoring credits."""
+    found: dict[int, tuple[set, set, set]] = defaultdict(lambda: (set(), set(), set()))
+    for r in conn.execute(
+            "select mp.mention_id, mp.name_as_credited, mp.role_category, p.name person_name"
+            " from mention_person mp left join person p on p.id = mp.person_id"
+            " where mp.mention_id = any(%s) and mp.role_category = any(%s)", (ids, sorted(AUTHORING))):
+        keys, composer_keys, categories = found[r["mention_id"]]
+        categories.add(r["role_category"])
+        for name in (r["person_name"], r["name_as_credited"]):
+            key = composer_key(name or "")
+            if key:
+                keys.add(key)
+                if r["role_category"] == "composer":
+                    composer_keys.add(key)
+    return {mid: (keys, min(composer_keys or keys) if keys else None, categories)
+            for mid, (keys, composer_keys, categories) in found.items()}
+
+
+def _digest(index_version: str, m: dict, keys: set[str], primary: str | None) -> str:
+    data = [BUILD_VERSION, index_version, m["code"], m["title"], m["side"], sorted(keys), primary]
+    return hashlib.sha1(json.dumps(data, ensure_ascii=False).encode()).hexdigest()
+
+
+def _rejected(conn, ids: list[int]) -> set[tuple[int, int]]:
+    return {(r["mention_id"], r["work_id"]) for r in conn.execute(
+        "select m.id mention_id, d.work_id from work_link_decision d"
+        " join source_record r on r.source_id = d.source_id and r.external_id = d.external_id"
+        " join mention m on m.source_record_id = r.id and m.matrix_raw = d.matrix_raw"
+        " where d.status = 'rejected' and m.id = any(%s)", (ids,))}
+
+
+def _sync_links(conn, mention_ids: list[int], wanted: dict[tuple[int, int], tuple], condition: str,
+                params: tuple = ()) -> int:
+    """Make the mention_work rows of these mentions that meet condition equal to wanted."""
+    stored = {(r["mention_id"], r["work_id"]): tuple(r[c] for c in _LINK_COLUMNS) for r in conn.execute(
+        f"select mention_id, work_id, {', '.join(_LINK_COLUMNS)} from mention_work"
+        f" where mention_id = any(%s) and {condition}", (mention_ids, *params))}
+    drop = [k for k in stored if k not in wanted]
+    put = [(*k, *v) for k, v in wanted.items() if stored.get(k) != _normalised(v)]
+    with conn.cursor() as cur:
+        if drop:
+            cur.executemany("delete from mention_work where mention_id = %s and work_id = %s", drop)
+        if put:
+            cur.executemany(
+                "insert into mention_work (mention_id, work_id, status, method, confidence, segment, title_kind,"
+                " side_uncertain, build_version) values (%s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                " on conflict (mention_id, work_id) do update set status = excluded.status,"
+                " method = excluded.method, confidence = excluded.confidence, segment = excluded.segment,"
+                " title_kind = excluded.title_kind, side_uncertain = excluded.side_uncertain,"
+                " build_version = excluded.build_version where mention_work.method <> 'decision'",
+                [(*p, BUILD_VERSION) for p in put])
+    return len(drop) + len(put)
+
+
+def _normalised(v: tuple) -> tuple:
+    """A wanted row as the database returns it (confidence as Decimal with 2 places)."""
+    from decimal import Decimal
+    status, method, confidence, segment, kind, uncertain = v
+    return (status, method, None if confidence is None else Decimal(f"{confidence:.2f}"), segment, kind, uncertain)
+
+
+def _sync_no_work(conn, mention_ids: list[int], wanted: set[int]) -> int:
+    stored = {r["mention_id"] for r in conn.execute(
+        "select mention_id from mention_no_work where mention_id = any(%s)", (mention_ids,))}
+    drop, add = sorted(stored - wanted), sorted(wanted - stored)
+    if drop:
+        conn.execute("delete from mention_no_work where mention_id = any(%s)", (drop,))
+    if add:
+        with conn.cursor() as cur:
+            cur.executemany("insert into mention_no_work (mention_id, reason, build_version)"
+                            " values (%s, 'non_musical', %s)", [(m, BUILD_VERSION) for m in add])
+    return len(drop) + len(add)
+
+
+def _write_state(conn, states: list[tuple[int, str, list[str]]]) -> None:
+    with conn.cursor() as cur:
+        cur.executemany("insert into mention_work_state (mention_id, digest, unmatched_keys) values (%s, %s, %s)"
+                        " on conflict (mention_id) do update set digest = excluded.digest,"
+                        " unmatched_keys = excluded.unmatched_keys", states)
+
+
+def _local_work(conn, plan) -> tuple[int, bool]:
+    """(id, created) of the local work with plan.work_key."""
+    row = conn.execute("insert into work (title, composer_key, origin, status, work_key)"
+                       " values (%s, %s, 'local', 'candidate', %s) on conflict (work_key) do nothing returning id",
+                       (plan.title, plan.composer_key, plan.work_key)).fetchone()
+    if row is None:
+        return conn.execute("select id from work where work_key = %s", (plan.work_key,)).fetchone()["id"], False
+    titles = [(row["id"], plan.title, normalize(plan.title), "as_recorded")]
+    titles += [(row["id"], v, normalize(v), "variant") for v in plan.variants]
+    with conn.cursor() as cur:
+        cur.executemany("insert into work_title (work_id, title, normalized, kind, source)"
+                        " values (%s, %s, %s, %s, 'local') on conflict do nothing", titles)
+    return row["id"], True
+
+
+def _cluster(conn, keys: list[str]) -> tuple[int, int]:
+    """Local works and their links for the given keys; returns (works created, rows written)."""
+    created = written = 0
+    for start in range(0, len(keys), KEY_CHUNK):
+        chunk = keys[start:start + KEY_CHUNK]
+        sides, uncertain = [], {}
+        for r in conn.execute(
+                "select st.mention_id, st.unmatched_keys, m.title, m.side, s.code"
+                " from mention_work_state st join mention m on m.id = st.mention_id"
+                " join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
+                " where st.unmatched_keys && %s::text[] and s.publishable and r.withdrawn_at is null", (chunk,)):
+            segments, uncertain[r["mention_id"]] = select_segments(parse_title(r["title"], r["code"]), r["side"])
+            for key in set(r["unmatched_keys"]) & set(chunk):
+                composer, _ = split_key(key)
+                for seg in segments:
+                    if local_work_key(composer, seg.title) == key:
+                        sides.append(UnmatchedSide(r["mention_id"], seg, composer))
+                        break
+        wanted = {}
+        for plan in plan_local_works(sides):
+            work_id, new = _local_work(conn, plan)
+            created += new
+            for mid in plan.mention_ids:
+                wanted[(mid, work_id)] = ("candidate", "local", None, plan.title, "original", uncertain[mid])
+        # The local links of the chunk's keys (links of keys a side lost went in the batch loop).
+        written += _sync_links(conn, sorted({s.mention_id for s in sides}), wanted,
+                               "method = 'local' and work_id in (select id from work where work_key = any(%s))",
+                               (chunk,))
+    return created, written
+
+
+def apply_decisions(conn, mention_ids: Sequence[int] | None = None) -> int:
+    """Write confirmed and remove rejected links of the hand decisions; returns rows changed."""
+    scope = "" if mention_ids is None else " and m.id = any(%(ids)s)"
+    params = {"ids": list(mention_ids or []), "v": BUILD_VERSION}
+    joins = (" from work_link_decision d join source_record r on r.source_id = d.source_id"
+             " and r.external_id = d.external_id join mention m on m.source_record_id = r.id"
+             " and m.matrix_raw = d.matrix_raw")
+    confirmed = conn.execute(
+        "insert into mention_work (mention_id, work_id, status, method, build_version)"
+        f" select m.id, d.work_id, 'confirmed', 'decision', %(v)s {joins} where d.status = 'confirmed'{scope}"
+        " on conflict (mention_id, work_id) do update set status = 'confirmed', method = 'decision'"
+        " where (mention_work.status, mention_work.method) is distinct from ('confirmed', 'decision')", params)
+    rejected = conn.execute(
+        f"delete from mention_work mw using work_link_decision d join source_record r on r.source_id = d.source_id"
+        f" and r.external_id = d.external_id join mention m on m.source_record_id = r.id"
+        f" and m.matrix_raw = d.matrix_raw where d.status = 'rejected' and mw.mention_id = m.id"
+        f" and mw.work_id = d.work_id{scope}", params)
+    return confirmed.rowcount + rejected.rowcount
+
+
+def build_works(conn, *, mention_ids: Sequence[int] | None = None, dry_run: bool = False) -> BuildStats:
+    """Run the build over the public mentions (or only mention_ids); see the module docstring.
+
+    Commits per batch; with dry_run nothing is committed (everything is rolled back at the end).
+    """
+    index, index_version = load_index(conn)
+    scope, params = PUBLIC, []
+    if mention_ids is not None:
+        scope, params = PUBLIC + " and m.id = any(%s)", [list(mention_ids)]
+    total = conn.execute(f"select count(*) n {scope}", params).fetchone()["n"]
+    progress = Progress("build-works", total)
+    counts = defaultdict(int)
+    last = 0
+    while True:
+        batch = conn.execute(f"select m.id, m.title, m.side, s.code {scope} and m.id > %s order by m.id limit %s",
+                             params + [last, BATCH]).fetchall()
+        if not batch:
+            break
+        last = batch[-1]["id"]
+        ids = [m["id"] for m in batch]
+        credits = _credits(conn, ids)
+        states = {r["mention_id"]: r for r in conn.execute(
+            "select mention_id, digest, unmatched_keys from mention_work_state where mention_id = any(%s)", (ids,))}
+        rejected = _rejected(conn, ids)
+        wanted, no_work, new_states, changed, touched_keys = {}, set(), [], [], set()
+        for m in batch:
+            keys, primary, categories = credits.get(m["id"], (set(), None, set()))
+            digest = _digest(index_version, m, keys, primary)
+            old = states.get(m["id"])
+            if old is not None and old["digest"] == digest:
+                counts["skipped"] += 1
+                continue
+            changed.append(m["id"])
+            unmatched: list[str] = []
+            if is_non_musical(m["title"], categories):
+                no_work.add(m["id"])
+            else:
+                segments = parse_title(m["title"], m["code"])
+                found = match(segments, keys, index, m["side"])
+                matches = [x for x in found if (m["id"], x.work_id) not in rejected]
+                for x in matches:
+                    wanted[(m["id"], x.work_id)] = ("candidate", x.method, x.confidence, x.segment, x.title_kind,
+                                                    x.side_uncertain)
+                if matches:
+                    counts["linked"] += 1
+                    counts["candidates"] += len(matches)
+                elif not found:      # all matches rejected by hand: no local duplicate either
+                    unmatched = sorted({local_work_key(primary, s.title)
+                                        for s in select_segments(segments, m["side"])[0] if normalize(s.title)})
+                    counts["unmatched"] += 1
+            touched_keys.update(unmatched)
+            if old is not None:
+                touched_keys.update(old["unmatched_keys"])
+            new_states.append((m["id"], digest, unmatched))
+        if changed:
+            counts["rows"] += _sync_links(conn, changed, wanted, "method not in ('decision', 'local')")
+            counts["rows"] += _sync_no_work(conn, changed, no_work)
+            _write_state(conn, new_states)
+            # Local links whose key the side no longer has (title or credits changed, now matched).
+            counts["rows"] += conn.execute(
+                "delete from mention_work mw using work w, mention_work_state st where mw.mention_id = any(%s)"
+                " and mw.method = 'local' and w.id = mw.work_id and st.mention_id = mw.mention_id"
+                " and not (w.work_key = any(st.unmatched_keys))", (changed,)).rowcount
+            counts["no_work"] += len(no_work)
+        # Cluster per batch, so a run that stops half-way leaves no key unclustered.
+        created, written = _cluster(conn, sorted(touched_keys))
+        counts["created"] += created
+        counts["rows"] += written
+        if not dry_run:
+            conn.commit()
+        progress.advance(len(batch))
+    counts["rows"] += apply_decisions(conn, mention_ids)
+    stats = BuildStats(total, counts["skipped"], counts["linked"], counts["candidates"], counts["created"],
+                       counts["no_work"], counts["unmatched"], counts["rows"])
+    if dry_run:
+        conn.rollback()
+    else:
+        conn.execute("insert into import_run (source_id, finished_at, status, n_changed, note)"
+                     " values (null, now(), 'done', %s, %s)",
+                     (stats.rows_written, f"build-works {BUILD_VERSION}: {json.dumps(asdict(stats))}"))
+        conn.commit()
+    log.info("%s", progress.line())
+    log.info("build-works: %s", stats)
+    return stats
+
+
+def record_work_decision(conn, mention_id: int, work_id: int, status: str, decided_by: str,
+                         reason: str | None = None) -> None:
+    """Store a hand decision on a side-work link (kept across rebuilds and re-imports); commits."""
+    if status not in ("confirmed", "rejected"):
+        raise ValueError(f"status must be confirmed or rejected, not {status!r}")
+    conn.execute(
+        "insert into work_link_decision (source_id, external_id, matrix_raw, work_id, status, reason, decided_by)"
+        " select r.source_id, r.external_id, m.matrix_raw, %s, %s, %s, %s from mention m"
+        " join source_record r on r.id = m.source_record_id where m.id = %s"
+        " on conflict (source_id, external_id, matrix_raw, work_id) do update set status = excluded.status,"
+        " reason = excluded.reason, decided_by = excluded.decided_by, decided_at = now()",
+        (work_id, status, reason, decided_by, mention_id))
+    if status == "rejected":
+        conn.execute("delete from mention_work where mention_id = %s and work_id = %s", (mention_id, work_id))
+    apply_decisions(conn, [mention_id])
+    conn.commit()
+
+
+def merge_works(conn, keep: int, drop: int) -> None:
+    """Merge work `drop` into `keep`: links, titles, relations and decisions move, a redirect stays; commits."""
+    conn.execute("insert into mention_work select mention_id, %s, status, method, confidence, segment, title_kind,"
+                 " side_uncertain, build_version from mention_work where work_id = %s on conflict do nothing",
+                 (keep, drop))
+    conn.execute("delete from mention_work where work_id = %s", (drop,))
+    conn.execute("insert into work_title select %s, title, normalized, language, kind, source from work_title"
+                 " where work_id = %s on conflict do nothing", (keep, drop))
+    for this, other in (("from_work_id", "to_work_id"), ("to_work_id", "from_work_id")):
+        conn.execute(f"insert into work_relation ({this}, {other}, type, position, status, method, source)"
+                     f" select %s, {other}, type, position, status, method, source from work_relation"
+                     f" where {this} = %s and {other} <> %s on conflict do nothing", (keep, drop, keep))
+    conn.execute("update work_link_decision d set work_id = %s where work_id = %s and not exists"
+                 " (select 1 from work_link_decision e where e.source_id = d.source_id and e.external_id = d.external_id"
+                 " and e.matrix_raw = d.matrix_raw and e.work_id = %s)", (keep, drop, keep))
+    conn.execute("delete from work_link_decision where work_id = %s", (drop,))
+    conn.execute("update work_redirect set new_id = %s where new_id = %s", (keep, drop))
+    conn.execute("insert into work_redirect (old_id, new_id) values (%s, %s)", (drop, keep))
+    conn.execute("delete from work where id = %s", (drop,))
+    conn.execute("update work set updated_at = now() where id = %s", (keep,))
+    conn.commit()
+
+
+def main(argv: list[str] | None = None) -> BuildStats:
+    import argparse
+
+    from catalogue.db import connect, pipeline_lock
+
+    parser = argparse.ArgumentParser(prog="python -m catalogue.works build")
+    parser.add_argument("--sample", type=int, help="only N random public mentions (runtime estimates)")
+    parser.add_argument("--dry-run", action="store_true", help="compute everything, write nothing")
+    args = parser.parse_args(argv)
+    with connect() as conn:
+        ids = None
+        if args.sample:
+            ids = [r["id"] for r in conn.execute(f"select m.id {PUBLIC} order by random() limit %s", (args.sample,))]
+        if args.dry_run:
+            return build_works(conn, mention_ids=ids, dry_run=True)
+        with pipeline_lock(conn):
+            return build_works(conn, mention_ids=ids)
