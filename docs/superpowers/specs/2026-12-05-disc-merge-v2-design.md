@@ -185,7 +185,7 @@ below.
 |---|---|
 | DA 1488 (HMV/Electrola/Gramophone, DNB/BnF/Discogs, recordings 37672 + 38755) | one disc, except copies with key `DAN|1488|` |
 | Odeon 165049 (BnF 411308, Discogs 513887 …) | one disc: both records have family `lindstrom`, key `label:3||165049|`; sides agree on the scope-free key `KI|1067|` |
-| Decca F 43098 (DNB 179473, Discogs 530924) | stays separate (`not_comparable`: raw key); merges once the parser is fixed |
+| Decca F 43098 (DNB 179473, Discogs 530924) | stays separate (`different`: the Discogs sides have only raw-keyed recordings, which agree by recording id only); merges once the parser is fixed |
 | Columbia `|39750|` (Discogs 467053, 655155) | stays separate (`one_side`) |
 | Odeon O 4745 / Odeon 281175 / Parlophon R 2372 | three discs |
 | v1 cases (12366→685, 13216 stays, 8017→7233, 9809→9755) | unchanged |
