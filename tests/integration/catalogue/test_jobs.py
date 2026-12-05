@@ -191,3 +191,47 @@ def test_disc_candidates_job_runs(catalogue_db, fake_harvest, capsys):
     assert jobs.main(["import", "dnb", "2026-11-30", "--complete"]) == 0
     assert jobs.main(["disc-candidates"]) == 0
     assert "# Disc candidates" in capsys.readouterr().out
+
+
+def _gnd_snapshot_blobs(tmp_path):
+    from catalogue.works import snapshot
+    from tests.works_helpers import write_snapshot
+    write_snapshot(tmp_path)
+    return {snapshot.PREFIX + name: (tmp_path / name).read_bytes()
+            for name in (snapshot.SNAPSHOT_FILE, snapshot.MARKER_FILE)}
+
+
+def test_work_commands_parse():
+    for command in ("fetch-gnd-works", "load-works", "build-works"):
+        assert jobs._parser().parse_args([command]).command == command
+    assert jobs._parser().parse_args(["build-works", "--sample", "100", "--dry-run"]).dry_run
+
+
+def test_fetch_gnd_works_job_uploads_snapshot(catalogue_db, fake_harvest, monkeypatch, tmp_path):
+    blobs = _gnd_snapshot_blobs(tmp_path)
+
+    def fake_fetch(dest):
+        for name, data in blobs.items():
+            (dest / name.split("/")[-1]).write_bytes(data)
+        return 11
+
+    monkeypatch.setattr("catalogue.works.snapshot.fetch_gnd", fake_fetch)
+    assert jobs.main(["fetch-gnd-works"]) == 0
+    assert sorted(fake_harvest.cache.uploaded) == sorted(blobs)
+
+
+def test_load_and_build_works_jobs_run(catalogue_db, fake_harvest, tmp_path):
+    for name, data in _gnd_snapshot_blobs(tmp_path).items():
+        fake_harvest.cache.touch(name, data)
+    assert jobs.main(["import", "dnb", "2026-11-30", "--complete"]) == 0
+    assert jobs.main(["load-works"]) == 0
+    assert jobs.main(["build-works"]) == 0
+    catalogue_db.rollback()   # see the jobs' commits
+    assert catalogue_db.execute("select count(*) n from work where origin = 'gnd'").fetchone()["n"] == 10
+    assert catalogue_db.execute("select count(*) n from mention_work_state").fetchone()["n"] > 0
+    with pipeline_lock(catalogue_db):    # released by both jobs
+        pass
+
+
+def test_load_works_without_snapshot_fails(catalogue_db, fake_harvest):
+    assert jobs.main(["load-works"]) == 1

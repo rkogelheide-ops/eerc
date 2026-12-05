@@ -12,12 +12,17 @@
     python -m catalogue.jobs link-unparsed
     python -m catalogue.jobs catalog-keys
     python -m catalogue.jobs disc-candidates
+    python -m catalogue.jobs fetch-gnd-works
+    python -m catalogue.jobs load-works
+    python -m catalogue.jobs build-works [--sample N] [--dry-run]
 
 `import` downloads the named harvest folder from Blob Storage into a temporary
 folder first and imports only when every file arrived. All commands that write
 hold the pipeline lock, so a second job fails at once instead of interleaving.
 `fetch-authorities` is the only command that asks lobid and Wikidata; it writes only
 the authority store in Blob Storage, which `wikidata` and `person-names` read.
+`fetch-gnd-works` is the only command that asks lobid for GND works; it writes the works
+snapshot (works/ in the same container), which `load-works` reads.
 Exit code 0 on success, 1 on a known failure (harvest unusable, lock held).
 """
 
@@ -133,6 +138,30 @@ def _disc_candidates(_args) -> None:
     disc_candidates.main([])
 
 
+def _fetch_gnd_works(_args) -> None:
+    from catalogue.works import snapshot
+
+    with tempfile.TemporaryDirectory(prefix="works-") as tmp:
+        snapshot.fetch_gnd(Path(tmp))
+        snapshot.upload(_store_client(), Path(tmp))
+
+
+def _load_works(_args) -> None:
+    from catalogue.db import connect, pipeline_lock
+    from catalogue.works import anchors, snapshot
+
+    with tempfile.TemporaryDirectory(prefix="works-") as tmp:
+        path = snapshot.download(_store_client(), Path(tmp))
+        with connect() as conn, pipeline_lock(conn):
+            anchors.run(conn, path)
+
+
+def _build_works(args) -> None:
+    from catalogue.works import build
+
+    build.main((["--sample", str(args.sample)] if args.sample else []) + (["--dry-run"] if args.dry_run else []))
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m catalogue.jobs")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -158,6 +187,12 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("link-unparsed").set_defaults(func=_link_unparsed)
     commands.add_parser("catalog-keys").set_defaults(func=_catalog_keys)
     commands.add_parser("disc-candidates").set_defaults(func=_disc_candidates)
+    commands.add_parser("fetch-gnd-works").set_defaults(func=_fetch_gnd_works)
+    commands.add_parser("load-works").set_defaults(func=_load_works)
+    build_works = commands.add_parser("build-works")
+    build_works.add_argument("--sample", type=int, help="only N random mentions (runtime estimate)")
+    build_works.add_argument("--dry-run", action="store_true", help="compute, write nothing")
+    build_works.set_defaults(func=_build_works)
     return parser
 
 
