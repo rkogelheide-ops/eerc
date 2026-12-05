@@ -110,6 +110,15 @@ def test_copy_in_row_of_its_record(web, catalogue_db):
     assert 'id="h-preserved"' not in html
 
 
+def test_several_copies_share_the_cell_of_their_record(web, catalogue_db):
+    add_statement(catalogue_db, source="bnf", external_id="d7", copy=BNF_COPY)
+    add_statement(catalogue_db, source="bnf", external_id="d7", matrix_raw="Be 7124", recording_key="lindstrom|BE|7124|",
+                  copy={**BNF_COPY, "shelfmark": "SD 2", "listen_url": "https://gallica.example/2"})
+    html = web.get(f"/en/disc/{disc_of(catalogue_db, 'bnf', 'd7')}").get_data(as_text=True)
+    rows = _section(html, "h-sources").split("<tbody>", 1)[1].split("</tr>")
+    assert "SD 1" in rows[0] and "SD 2" in rows[0] and "d7" not in "".join(rows[1:])
+
+
 def test_holding_record_without_copy_says_none_named(web, catalogue_db):
     add_statement(catalogue_db, external_id="d6")
     html = web.get(f"/en/disc/{disc_of(catalogue_db, 'dnb', 'd6')}").get_data(as_text=True)
