@@ -22,7 +22,7 @@ MIN_LIKE_LENGTH = 3
 RANK_EXACT, RANK_NUMBER, RANK_TITLE, RANK_NAME = 0, 1, 2, 3
 
 # year_to - year_from of a date that names only the century ("19xx", "[19..]"): such a
-# date gives no year, so disc lists leave it out of the years they show and sort by.
+# date gives no year, so disc lists leave it out of the years they show, sort and filter by.
 CENTURY_SPAN = 99
 
 
@@ -148,13 +148,13 @@ def _in_period(row, filters: SearchFilters) -> bool:
 
 def _disc_rows(conn, ranks: dict[int, int], filters: SearchFilters) -> list[dict]:
     """Matched discs that pass the filters, in result order. Per disc over its public
-    mentions: year range, earliest year that says more than the century (sort_year),
+    mentions: year range over the dates that say more than the century (dated_sql),
     anchor (ANCHOR_ORDER), whether any copy is listenable."""
     if not ranks:
         return []
     rows = conn.execute(
-        "select r.disc_id, min(m.year_from) year_from, max(coalesce(m.year_to, m.year_from)) year_to,"
-        f" min(m.year_from) filter (where {dated_sql()}) sort_year,"
+        f"select r.disc_id, min(m.year_from) filter (where {dated_sql()}) year_from,"
+        f" max(coalesce(m.year_to, m.year_from)) filter (where {dated_sql()}) year_to,"
         f" (array_agg(m.id order by {ANCHOR_ORDER}))[1] anchor_id,"
         f" (array_agg(m.label order by {ANCHOR_ORDER}))[1] label,"
         f" (array_agg(m.matrix_raw order by {ANCHOR_ORDER}))[1] matrix_raw,"
@@ -167,7 +167,7 @@ def _disc_rows(conn, ranks: dict[int, int], filters: SearchFilters) -> list[dict
             if (filters.family is None or matrix_family(row["label"]) == filters.family)
             and (not filters.listenable or row["listenable"])
             and _in_period(row, filters)]
-    kept.sort(key=lambda row: (ranks[row["disc_id"]], row["sort_year"] is None, row["sort_year"] or 0,
+    kept.sort(key=lambda row: (ranks[row["disc_id"]], row["year_from"] is None, row["year_from"] or 0,
                                row["matrix_raw"], row["record_id"], row["disc_id"]))
     return kept
 

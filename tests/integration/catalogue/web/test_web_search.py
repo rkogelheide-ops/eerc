@@ -224,6 +224,8 @@ def test_row_years_leave_out_century_only_dates(web, catalogue_db):
     assert (dated.year_from, dated.year_to) == (1930, 1939)
     assert (undated.year_from, undated.year_to) == (None, None)
     assert _disc_ids(_search(catalogue_db, "Lied")) == [dated.disc_id, undated.disc_id]   # undated last
+    assert _disc_ids(_search(catalogue_db, "Lied", year_from=1935, year_to=1936)) == [dated.disc_id]
+    assert _disc_ids(_search(catalogue_db, "Lied", year_from=1910, year_to=1920)) == []
     html = web.get("/en/search?q=Lied").get_data(as_text=True)
     assert "1930s" in html and "1900" not in html and "19xx" not in html
 
