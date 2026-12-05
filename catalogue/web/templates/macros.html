@@ -22,11 +22,44 @@
 <p class="type-line"><a class="type type--{{ kind }}" href="{{ url_for('views.sources') }}#term-{{ kind }}">{{ type_icon(kind) }} {{ words[kind] }}</a></p>
 {%- endmacro %}
 
+{% macro kicker(kind, facts=None) -%}
+{#- Line above a page title: the page type (linked to its glossary entry) and, optionally, key facts. -#}
+{%- set words = {"person": _("Person"), "record": _("Record"), "recording": _("Recording")} -%}
+<p class="kicker"><a class="type type--{{ kind }}" href="{{ url_for('views.sources') }}#term-{{ kind }}">{{ type_icon(kind) }} {{ words[kind] }}</a>{% if facts %} <span class="kicker__facts">· {{ facts }}</span>{% endif %}</p>
+{%- endmacro %}
+
+{% macro person_name(e) -%}
+{%- if e.person_id %}<a href="{{ url_for('views.person', id=e.person_id) }}">{{ e.name }}</a>{% else %}{{ e.name }}{% endif -%}
+{%- endmacro %}
+
+{% macro people_list(entries) -%}
+{#- Credit entries (credits.credit_entries) as role -> name. The sources stay in the per-source table;
+    the raw roles and source lines are in the role's title attribute. -#}
+<dl class="people">
+  {% for e in entries %}
+  <dt><span{% if e.raw %} title="{{ e.raw | join(' · ') }}"{% endif %}>{{ e.labels | join(", ") }}</span></dt>
+  <dd>{{ person_name(e) }}</dd>
+  {% endfor %}
+</dl>
+{%- endmacro %}
+
+{% macro credits_inline(entries, limit=None) -%}
+{#- "Name, role · Name, role"; the first name in bold. -#}
+{%- for e in (entries[:limit] if limit else entries) -%}
+{%- if loop.first %}<b>{{ person_name(e) }}</b>{% else %}{{ person_name(e) }}{% endif %}{% if e.labels %}, {{ e.labels | join(", ") }}{% endif %}{% if not loop.last %} · {% endif %}
+{%- endfor -%}
+{%- endmacro %}
+
+{% macro meta_line(entries, limit=3) -%}
+{#- The page's main credits under its title. -#}
+{%- if entries %}<p class="meta">{{ credits_inline(entries, limit) }}</p>{% endif -%}
+{%- endmacro %}
+
 {% macro listen_link(url, access_note=None) -%}
 {%- if access_note -%}
 <a href="{{ url }}" rel="noopener">{{ _("Listen") }}</a> <span class="access-note">{{ access_note }}</span>
 {%- else -%}
-<a class="listen" href="{{ url }}" rel="noopener">{{ _("Listen") }}</a>
+<a class="listen" href="{{ url }}" rel="noopener"><svg class="listen__icon" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M1 0l9 5-9 5z" fill="currentColor"/></svg>{{ _("Listen") }}</a>
 {%- endif -%}
 {%- endmacro %}
 
