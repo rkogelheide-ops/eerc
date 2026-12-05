@@ -1,8 +1,9 @@
+import re
 from types import SimpleNamespace
 
 from flask import g, render_template_string
 
-IMPORT = '{% from "macros.html" import matrix_chip, listen_link, catalogue_link, source_note, pager, row_list with context %}'
+IMPORT = '{% from "macros.html" import matrix_chip, listen_link, catalogue_link, source_note, pager, row_list, kicker, people_list, meta_line with context %}'
 
 
 def _render(client, body, lang="en", query="q=x", **ctx):
@@ -29,7 +30,7 @@ def test_uncertain_matrix_chip(client):
 
 def test_links_and_note(client):
     html = _render(client, '{{ listen_link("https://x.example/a") }}|{{ listen_link("https://x.example/a", "on site") }}|{{ catalogue_link("https://x.example/c") }}|{{ source_note("hi") }}')
-    assert 'class="listen" href="https://x.example/a" rel="noopener">Listen' in html
+    assert 'class="listen" href="https://x.example/a" rel="noopener">' in html
     assert "on site" in html and 'class="cat"' in html and '<p class="note">hi</p>' in html
 
 
@@ -70,3 +71,36 @@ def test_pager_past_the_end_links_to_the_last_page_only(client):
     assert 'href="/en/search?q=x&amp;page=2"' in html and "Previous" not in html
     empty = SimpleNamespace(has_previous=True, has_next=False, page=9, last_page=1, total=0)
     assert "href" not in _render(client, "{{ pager(page) }}", page=empty)
+
+
+def test_kicker_names_type_and_facts(client):
+    html = _render(client, '{{ kicker("record", "Electrola 32-4827") }}')
+    assert 'class="kicker"' in html and "icon--record" in html
+    assert re.search(r'class="type type--record"[^>]*>.*?Record\s*</a>', html, re.S)
+    assert "· Electrola 32-4827" in html
+    assert "·" not in _render(client, '{{ kicker("recording") }}')
+    assert "&lt;b&gt;" in _render(client, '{{ kicker("record", "<b>") }}')
+
+
+def test_people_list_has_roles_and_no_sources(client):
+    entries = [{"name": "Beniamino Gigli", "person_id": 7, "labels": ["Tenor"], "sources": ["slub"],
+                "raw": ["Interpret, Tenor"]}]
+    html = _render(client, "{{ people_list(entries) }}", entries=entries)
+    assert '<dl class="people">' in html and "<dt>" in html and "<dd>" in html
+    assert 'href="/en/person/7"' in html and 'title="Interpret, Tenor"' in html and ">Tenor</span>" in html
+    assert "slub" not in html
+
+
+def test_meta_line_limits_entries(client):
+    entries = [{"name": n, "person_id": None, "labels": ["Tenor"], "sources": [], "raw": []}
+               for n in ("A1", "B2", "C3", "D4")]
+    html = _render(client, "{{ meta_line(entries) }}", entries=entries)
+    assert 'class="meta"' in html and "<b>A1</b>, Tenor · B2, Tenor · C3, Tenor" in html and "D4" not in html
+    assert _render(client, "{{ meta_line([]) }}").strip() == ""
+
+
+def test_listen_link_button_and_note_variant(client):
+    html = _render(client, '{{ listen_link("https://x.example/a") }}')
+    assert 'class="listen"' in html and re.search(r'<svg[^>]*aria-hidden="true"', html)
+    noted = _render(client, '{{ listen_link("https://x.example/a", "on site") }}')
+    assert 'class="listen"' not in noted and 'class="access-note"' in noted
