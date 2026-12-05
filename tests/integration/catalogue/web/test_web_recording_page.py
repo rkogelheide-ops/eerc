@@ -20,8 +20,8 @@ def test_source_table_shows_title_check_and_matrix_reading(web, catalogue_db):
     add_statement(catalogue_db, source="discogs", external_id="c", title="Ave Maria")
     add_statement(catalogue_db, source="discogs", external_id="d", title="Lied", link_method="manual")
     html = web.get(f"/de/recording/{rid}").get_data(as_text=True)
-    head = html.split('class="card__head"')[1].split("<h1")[0]
-    assert "mx--uncertain" not in head          # the manual "d" is the anchor, read safely
+    head = html.split('class="kicker"')[1].split("<h1")[0]
+    assert "mono--uncertain" not in head          # the manual "d" is the anchor, read safely
     table = html.split('id="h-sources"')[1].split("</table>")[0]
     assert table.count("passt zum Titel") == 0 and table.count("abweichender Titel") == 3
     assert table.count("mx--uncertain") == 1
@@ -42,8 +42,8 @@ def test_uncertain_anchor_is_marked_in_the_header(web, catalogue_db):
     add_statement(catalogue_db, source="discogs", external_id="y", matrix_raw="Be 9",
                   recording_key="lindstrom|BE|9|", title="Lied")
     html = web.get(f"/en/recording/{rid2}").get_data(as_text=True)
-    head = html.split('class="card__head"')[1].split("<h1")[0]
-    assert "mx--uncertain" in head and "pill" not in head
+    head = html.split('class="kicker"')[1].split("<h1")[0]
+    assert "mono--uncertain" in head and "pill" not in head
     table = html.split('id="h-sources"')[1].split("</table>")[0]
     assert table.count("matches the title") == 1
 
@@ -123,9 +123,9 @@ def test_markup_in_title_is_escaped(web, catalogue_db):
 
 def test_no_copy_note_for_discogs_only_is_on_the_record(web, catalogue_db):
     rid, _ = add_statement(catalogue_db, source="discogs", external_id="d", link_status="candidate")
-    assert 'id="h-listen"' not in web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    assert 'class="listen"' not in web.get(f"/en/recording/{rid}").get_data(as_text=True)
     disc = disc_of(catalogue_db, "discogs", "d")
-    sources = web.get(f"/en/disc/{disc}").get_data(as_text=True).split('id="h-sources"', 1)[1]
+    sources = web.get(f"/en/disc/{disc}").get_data(as_text=True).split('id="h-copies"', 1)[1]
     assert "None known (discography, not a collection)" in sources.split("</section>", 1)[0]
 
 
@@ -137,7 +137,7 @@ def test_performers_deduplicated_authority_links_only_in_json_ld(web, catalogue_
     rid, _ = add_statement(catalogue_db, external_id="a", credits=credits)
     add_statement(catalogue_db, source="discogs", external_id="b", link_status="candidate", credits=credits)
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
-    performers = html.split('id="performers"')[1].split("</section>")[0]
+    performers = _people(html)
     assert performers.count("Richard Tauber") == 1
     assert "d-nb.info" not in performers and "wikidata.org" not in performers
     json_ld = html.split('application/ld+json')[1].split("</script>")[0]
@@ -158,7 +158,7 @@ def test_issued_on_lists_discs(web, catalogue_db):
     issued = html.split('id="h-issued"', 1)[1].split("</section>", 1)[0]
     assert "Issued on" in html and "Other side" not in html
     assert f'href="/en/disc/{disc_of(catalogue_db, "dnb", "x")}"' in issued and "O-1234" in issued
-    assert f'href="/en/recording/{b}"' in issued and 'lang="zxx">Be 2' in issued
+    assert f'href="/en/recording/{b}"' in issued and 'lang="zxx">Be 2</span>' in issued
     assert f"/en/recording/{c}" in html      # see also
     assert "Erschienen auf" in web.get(f"/de/recording/{a}").get_data(as_text=True)
 
@@ -194,10 +194,9 @@ def test_matrix_key_and_json_ld_url(web, catalogue_db):
     assert re.search(r'"url": "http://localhost/recording/%d"' % rid, html)
 
 
-def _lists(html: str) -> dict[str, str]:
-    """The credit lists of the page by section id (performers, composer)."""
-    return {"performers": html.split('id="h-performers"')[1].split("</section>")[0],
-            "composer": html.split('id="h-composer"')[1].split("</section>")[0] if 'id="h-composer"' in html else ""}
+def _people(html: str) -> str:
+    """The page's people section (performers and composers in one list)."""
+    return html.split('id="h-people"')[1].split("</section>")[0]
 
 
 def test_recording_person_once_with_term(web, catalogue_db):
@@ -209,9 +208,9 @@ def test_recording_person_once_with_term(web, catalogue_db):
     add_statement(catalogue_db, source="dnb", external_id="d", credits=(
         ("Beniamino Gigli", None, gigli, "vocal", "tenor", "Beniamino Gigli, tenor"),))
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
-    section = _lists(html)["performers"]
-    assert section.count('class="main"') == 1
-    assert ">Tenor</span> · slub, bnf, dnb" in section
+    section = _people(html)
+    assert section.count("<dd>") == 1 and ">Tenor</span>" in section
+    assert "slub" not in section and "dnb" not in section
 
 
 def test_conflicting_terms_both_shown(web, catalogue_db):
@@ -220,7 +219,7 @@ def test_conflicting_terms_both_shown(web, catalogue_db):
         ("Singer, A", "Tenor", pid, "vocal", "tenor"),))
     add_statement(catalogue_db, source="dnb", external_id="d", credits=(
         ("A. Singer", None, pid, "vocal", "baritone"),))
-    section = _lists(web.get(f"/en/recording/{rid}").get_data(as_text=True))["performers"]
+    section = _people(web.get(f"/en/recording/{rid}").get_data(as_text=True))
     assert ">Tenor, Baritone</span>" in section
 
 
@@ -228,16 +227,15 @@ def test_author_in_composer_section(web, catalogue_db):
     pid = add_person(catalogue_db, "Glazer, Tibor")
     rid, _ = add_statement(catalogue_db, source="discogs", external_id="g", credits=(
         ("Glazer", "Written By", pid, "author", None),))
-    lists = _lists(web.get(f"/en/recording/{rid}").get_data(as_text=True))
-    assert "Glazer" in lists["composer"]
-    assert "Glazer" not in lists["performers"]
+    people = _people(web.get(f"/en/recording/{rid}").get_data(as_text=True))
+    assert re.search(r">Composer / text</span></dt>\s*<dd><a [^>]*>Glazer", people)
 
 
 def test_raw_roles_in_title_attribute(web, catalogue_db):
     pid = add_person(catalogue_db, "Gigli, Beniamino")
     rid, _ = add_statement(catalogue_db, source="dnb", external_id="d", credits=(
         ("Beniamino Gigli", "Interpret, Tenor", pid, "vocal", "tenor", "Beniamino Gigli, tenor. Maria Caniglia, soprano"),))
-    section = _lists(web.get(f"/en/recording/{rid}").get_data(as_text=True))["performers"]
+    section = _people(web.get(f"/en/recording/{rid}").get_data(as_text=True))
     assert 'title="Interpret, Tenor · Beniamino Gigli, tenor. Maria Caniglia, soprano"' in section
 
 
@@ -246,7 +244,7 @@ def test_unlinked_names_merge_on_name_key_and_generic_label_is_dropped(web, cata
         ("Gigli, Beniamino", "Interpret", None, "vocal", None),
         ("Beniamino Gigli", None, None, "vocal", "tenor"),
         ("Orchestra X", None, None, "performer", None)))
-    section = _lists(web.get(f"/en/recording/{rid}").get_data(as_text=True))["performers"]
+    section = _people(web.get(f"/en/recording/{rid}").get_data(as_text=True))
     assert section.count("Beniamino") == 1 and ">Tenor</span>" in section and "Vocal" not in section
     assert ">Performer</span>" in section
 
@@ -265,12 +263,12 @@ def test_inverted_person_names_shown_in_direct_order(web, catalogue_db):
         ("Breuer, Franz Josef", "Interpret", None, "vocal", None),
         ("Verdi, Giuseppe", "Komponist", verdi, "composer", None)))
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
-    lists = _lists(html)
-    assert f'href="/en/person/{cleva}">Fausto Cleva</a>' in lists["performers"]
+    people = _people(html)
+    assert f'href="/en/person/{cleva}">Fausto Cleva</a>' in people
     assert "Cleva, Fausto" not in html
     # Unlinked names stay as the source credits them.
-    assert "Breuer, Franz Josef" in lists["performers"]
-    assert f'href="/en/person/{verdi}">Giuseppe Verdi</a>' in lists["composer"]
+    assert "Breuer, Franz Josef" in people
+    assert f'href="/en/person/{verdi}">Giuseppe Verdi</a>' in people
     assert '"name": "Fausto Cleva"' in html
     # The citation keeps the composer's surname only.
     assert "Aida (Verdi)" in html and "Fausto Cleva, Aida" in html
@@ -287,7 +285,7 @@ def test_names_not_from_gnd_keep_their_comma(web, catalogue_db):
         ("Orchester Des Deutschen Opernhauses, Berlin", "Orchestra", orchestra, "ensemble", None),
         ("Les Baxter, His Chorus and Orchestra", "Performer", baxter, "performer", None)))
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
-    performers = _lists(html)["performers"]
+    performers = _people(html)
     for name in ("Joe Mares, Jr.", "Orchester Des Deutschen Opernhauses, Berlin",
                  "Les Baxter, His Chorus and Orchestra"):
         assert f">{name}</a>" in performers
@@ -303,8 +301,8 @@ def test_recording_header_has_no_catalogue_numbers(web, catalogue_db):
     rid, _ = add_statement(catalogue_db, external_id="h", catalog_no="O-1234")
     catalogue_db.execute("update mention set take = 2"); catalogue_db.commit()
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
-    head = html.split('class="card__head"', 1)[1].split("</div>", 1)[0]
-    assert "Cat. no." not in head and "O-1234" not in head and "Take" in head
+    head = html.split('class="kicker"', 1)[1].split("</h1>", 1)[0]
+    assert "Cat. no." not in head and "O-1234" not in head and "take 2" in head
 
 
 def test_catalogue_numbers_in_issued_on(web, catalogue_db):
@@ -318,16 +316,16 @@ def test_no_preserved_section_but_listen_line(web, catalogue_db):
     rid, _ = add_statement(catalogue_db, source="bnf", external_id="l", copy=GALLICA)
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
     assert 'id="h-preserved"' not in html
-    listen = html.split('id="h-listen"', 1)[1].split("</section>", 1)[0]
-    assert 'href="https://gallica.example/1"' in listen
-    assert f'href="/en/disc/{disc_of(catalogue_db, "bnf", "l")}"' in listen
+    row = _issued(html)
+    assert 'class="listen" href="https://gallica.example/1"' in row
+    assert f'href="/en/disc/{disc_of(catalogue_db, "bnf", "l")}"' in row
 
 
 def test_listen_line_without_disc_keeps_link(web, catalogue_db):
     rid, _ = add_statement(catalogue_db, source="bnf", external_id="n", copy=GALLICA)
     catalogue_db.execute("update source_record set disc_id = null"); catalogue_db.commit()
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
-    assert 'href="https://gallica.example/1"' in html.split('id="h-listen"', 1)[1].split("</section>", 1)[0]
+    assert 'href="https://gallica.example/1"' in _issued(html) and "Digitised copy" in _issued(html)
 
 
 def test_source_comparison_heading(web, catalogue_db):
@@ -336,12 +334,84 @@ def test_source_comparison_heading(web, catalogue_db):
     assert '<h2 id="h-sources">What each source says</h2>' in html
 
 
-def test_listen_lines_name_their_record(web, catalogue_db):
+def test_listen_in_the_row_of_its_record(web, catalogue_db):
     rid, _ = add_statement(catalogue_db, source="bnf", external_id="l1", label="Odeon", catalog_no="O-1",
                            copy=GALLICA)
     add_statement(catalogue_db, source="bnf", external_id="l2", label="Parlophon", catalog_no="P-2",
                   copy={**GALLICA, "shelfmark": "SD 2", "listen_url": "https://gallica.example/2"})
-    listen = web.get(f"/en/recording/{rid}").get_data(as_text=True).split('id="h-listen"', 1)[1].split("</section>", 1)[0]
-    assert "on Odeon O-1" in listen and "on Parlophon P-2" in listen
-    de = web.get(f"/de/recording/{rid}").get_data(as_text=True).split('id="h-listen"', 1)[1].split("</section>", 1)[0]
-    assert "auf Odeon O-1" in de
+    rows = _issued(web.get(f"/en/recording/{rid}").get_data(as_text=True)).split('class="track"')[1:]
+    odeon = next(r for r in rows if "Odeon O-1" in r)
+    parlophon = next(r for r in rows if "Parlophon P-2" in r)
+    assert "gallica.example/1" in odeon and "gallica.example/2" not in odeon
+    assert "gallica.example/2" in parlophon
+    assert "Anhören" in _issued(web.get(f"/de/recording/{rid}").get_data(as_text=True))
+
+
+def test_issued_on_groups_same_catalogue_number(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, source="slub", external_id="g1", label="Electrola", catalog_no="32-4827")
+    add_statement(catalogue_db, source="slub", external_id="g2", label="Electrola", catalog_no="32-4827")
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    issued = _issued(html)
+    assert issued.count('class="track"') == 1 and "2 entries" in issued
+    assert f'href="/en/disc/{disc_of(catalogue_db, "slub", "g1")}"' in issued
+    sources = html.split('id="h-sources"', 1)[1]     # every entry stays reachable from the source table
+    for ext in ("g1", "g2"):
+        assert f'href="/en/disc/{disc_of(catalogue_db, "slub", ext)}"' in sources
+
+
+def test_discogs_only_names_are_folded(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, source="slub", external_id="p1", credits=(
+        ("Gigli, Beniamino", "Tenor", None, "vocal", "tenor"),))
+    add_statement(catalogue_db, source="discogs", external_id="p2", credits=(
+        ("Gigli, Beniamino", "Tenor", None, "vocal", "tenor"), ("Iva Pacetti", "Soprano", None, "vocal", "soprano")))
+    people = _people(web.get(f"/en/recording/{rid}").get_data(as_text=True))
+    shown, folded = people.split("<details", 1)
+    assert "Gigli" in shown and "Pacetti" not in shown
+    assert "Pacetti" in folded and "1 more name from one discography only" in folded
+
+
+def test_year_line_names_disagreeing_sources(web, catalogue_db):
+    # SLUB stores "[19xx]" as year 1900 (real data), so the years really differ.
+    rid, _ = add_statement(catalogue_db, source="slub", external_id="y1", date_text="[19xx]", year_from=1900)
+    add_statement(catalogue_db, source="discogs", external_id="y2", year_from=1937)
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    line = html.split('class="years"', 1)[1].split("</p>", 1)[0]
+    assert "sources disagree" in line and "1937 (Discogs" in line and "[19xx] (SLUB" in line
+
+
+def test_restricted_listen_keeps_note(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, source="bnf", external_id="r", copy={**GALLICA, "access_note": "on site only"})
+    issued = _issued(web.get(f"/en/recording/{rid}").get_data(as_text=True))
+    assert "on site only" in issued and 'class="listen"' not in issued
+
+
+def test_no_source_codes_next_to_names(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, source="slub", external_id="n", credits=(
+        ("Gigli, Beniamino", "Tenor", None, "vocal", "tenor"),))
+    assert "· slub" not in web.get(f"/en/recording/{rid}").get_data(as_text=True)
+
+
+def test_group_counts_entries_per_source(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, source="dnb", external_id="c1", label="Electrola", catalog_no="DB 3158")
+    add_statement(catalogue_db, source="dnb", external_id="c2", label="Electrola", catalog_no="DB 3158")
+    add_statement(catalogue_db, source="discogs", external_id="c3", label="Electrola", catalog_no="DB 3158")
+    sub = _issued(web.get(f"/en/recording/{rid}").get_data(as_text=True)).split('class="track__sub"', 1)[1].split("</p>", 1)[0]
+    assert "3 entries" in sub and sub.count("Deutsche Nationalbibliothek") == 1
+    assert "Deutsche Nationalbibliothek (2)" in sub and "Discogs" in sub and "Discogs (" not in sub
+
+
+def test_long_list_of_other_sides_is_cut(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, source="discogs", external_id="set", matrix_raw="Be 1",
+                           recording_key="lindstrom|BE|1|")
+    for n in range(2, 8):
+        add_statement(catalogue_db, source="discogs", external_id="set", matrix_raw=f"Be {n}",
+                      recording_key=f"lindstrom|BE|{n}|")
+    issued = _issued(web.get(f"/en/recording/{rid}").get_data(as_text=True))
+    assert issued.count('class="mx-link"') == 3 and "and 3 more sides" in issued
+
+
+def test_year_line_does_not_claim_disagreement_for_one_year(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, source="dnb", external_id="ya", date_text="[1937]", year_from=1937)
+    add_statement(catalogue_db, source="discogs", external_id="yb", date_text="1937-05-00", year_from=1937)
+    line = web.get(f"/en/recording/{rid}").get_data(as_text=True).split('class="years"', 1)[1].split("</p>", 1)[0]
+    assert "disagree" not in line and "1937" in line

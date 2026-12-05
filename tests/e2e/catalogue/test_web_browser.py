@@ -21,13 +21,13 @@ def test_search_person_recording_journey(page, catalogue_url):
     page.locator("table.row-list a.main").first.click()
     expect(page).to_have_url(re.compile(r"/en/disc/\d+$"))
 
-    page.locator("a.mx-link").first.click()
+    page.locator("#h-sides ~ ol .track__title a").first.click()
     expect(page).to_have_url(re.compile(r"/en/recording/\d+$"))
-    expect(page.locator(".card__head .mx").first).not_to_contain_text("Mx.")
+    expect(page.locator(".kicker")).not_to_contain_text("Mx.")
     expect(page.locator("table.src-table")).to_be_visible()
     assert page.locator("table.src-table tbody tr").count() >= 1
 
-    page.locator("#h-issued + ul li > a:not(.mx-link)").first.click()
+    page.locator("#h-issued ~ ol .track__title a").first.click()
     expect(page).to_have_url(re.compile(r"/en/disc/\d+$"))
     expect(page.locator("#h-sides")).to_be_visible()
 
@@ -45,9 +45,9 @@ def test_search_disc_recording_journey(page, catalogue_url, catalogue_db):
     expect(page).to_have_url(re.compile(r"/en/disc/\d+$"))
     disc_path = urlparse(page.url).path
 
-    page.locator("#h-sides + ul a.mx-link").first.click()
+    page.locator("#h-sides ~ ol .track__title a").first.click()
     expect(page).to_have_url(re.compile(r"/en/recording/\d+$"))
-    expect(page.locator(f'#h-issued + ul a[href="{disc_path}"]')).to_be_visible()
+    expect(page.locator(f'#h-issued ~ ol a[href="{disc_path}"]').first).to_be_visible()
 
 
 def test_copy_button_copies_citation_and_announces(page, context, catalogue_url, catalogue_data):
@@ -119,7 +119,7 @@ def test_language_switch_keeps_the_recording(page, catalogue_url, catalogue_data
     expect(page).to_have_url(f"{catalogue_url}/de/recording/{rid}")
     expect(page.locator("a.skip-link")).to_have_text("Zum Inhalt springen")
     expect(page.locator("html")).to_have_attribute("lang", "de")
-    expect(page.locator(".card__head .mx").first).not_to_contain_text("Mx.")
+    expect(page.locator(".kicker")).not_to_contain_text("Mx.")
     assert {c["name"]: c["value"] for c in page.context.cookies()}.get("lang") == "de"
 
 
@@ -145,9 +145,8 @@ def test_pages_make_no_third_party_requests_and_declare_alternates(page, catalog
     assert hosts == {"127.0.0.1"}
 
 
-def test_mobile_recording_header_stays_inside_its_card(mobile, catalogue_url, catalogue_db):
-    # Long, real-world header values: the card clips overflow, so the page itself never
-    # scrolls sideways and only the element positions reveal text running out of the card.
+def test_mobile_recording_header_stays_inside_the_viewport(mobile, catalogue_url, catalogue_db):
+    # Long, real-world header values: kicker, title and meta line must wrap, not run out of the page.
     from tests.catalogue_web_data import add_statement
     rid, _ = add_statement(
         catalogue_db, external_id="long-header", matrix_raw="2PG.1603-1", recording_key="gramophone|2PG|1603|",
@@ -155,9 +154,9 @@ def test_mobile_recording_header_stays_inside_its_card(mobile, catalogue_url, ca
         title='Concerto in D major ("Adelaide") : 1st movement, concl.')
     mobile.goto(f"{catalogue_url}/en/recording/{rid}")
     overflow = mobile.evaluate("""() => {
-        const card = document.querySelector('.card').getBoundingClientRect();
-        return [...document.querySelectorAll('.card__head *')]
-            .filter(el => el.getBoundingClientRect().right > card.right + 0.5)
+        const width = document.documentElement.clientWidth;
+        return [...document.querySelectorAll('.kicker, .kicker *, h1, .meta, .years')]
+            .filter(el => el.getBoundingClientRect().right > width + 0.5)
             .map(el => el.tagName + '.' + el.className);
     }""")
     assert overflow == []
@@ -183,3 +182,14 @@ def test_start_page_showcase_titles_stay_readable_at_tablet_width(page, catalogu
         narrowest = page.evaluate(
             "Math.min(...[...document.querySelectorAll('.converge__title')].map(e => e.getBoundingClientRect().width))")
         assert narrowest >= 200, (width, narrowest)
+
+
+def test_record_page_listen_is_visible_without_scrolling_on_desktop(page, catalogue_url, catalogue_db, catalogue_data):
+    disc = catalogue_db.execute(
+        "select r.disc_id from source_record r join source s on s.id = r.source_id"
+        " join mention m on m.source_record_id = r.id join copy c on c.mention_id = m.id"
+        " where c.listen_url is not null and s.publishable order by r.id limit 1").fetchone()["disc_id"]
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto(f"{catalogue_url}/en/disc/{disc}")
+    box = page.locator(".track .listen").first.bounding_box()
+    assert box is not None and box["y"] + box["height"] <= 800, box

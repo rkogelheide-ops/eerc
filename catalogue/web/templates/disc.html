@@ -1,103 +1,95 @@
 {% extends "base.html" %}
-{% from "macros.html" import matrix_chip, listen_link, catalogue_link, credit_list, type_icon, type_label with context %}
+{% from "macros.html" import listen_link, type_icon, kicker, meta_line, people_list, credits_inline with context %}
 {% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
 {% block head_extra %}
 {% if json_ld %}<script type="application/ld+json">{{ json_ld | tojson }}</script>{% endif %}
 {% endblock %}
 {% block content %}
 {% if page.withdrawn %}
-{{ type_label("record") }}
+{{ kicker("record") }}
 <h1>{{ _("Entry withdrawn") }}</h1>
 <p class="note">{{ _("The source no longer provides this entry.") }}</p>
 {% elif not anchor %}
-{{ type_label("record") }}
+{{ kicker("record") }}
 <h1>{{ _("Record") }}</h1>
 <p class="note">{{ _("The source names no side of this record.") }}</p>
 {% else %}
-<article class="card">
-  <div class="card__head">
-    {{ type_label("record") }}
-    {% set issue = [anchor.label, anchor.catalog_no] | select | join(" · ") %}
-    {% if issue %}<p><span class="mx mx--large">{{ issue }}</span></p>{% endif %}
-    <h1>{{ page.title or issue }}</h1>
-    <ul class="facts">
-      {% if anchor.label %}<li><span class="fact__label">{{ _("Label") }}</span> {{ anchor.label }}</li>{% endif %}
-      {% for no in page.statements | map(attribute="catalog_no") | select | unique %}
-      <li><span class="fact__label">{{ _("Cat. no.") }}</span> {{ no }}</li>
-      {% endfor %}
-      {% if page.year_from is not none %}<li><span class="fact__label">{{ _("Year") }}</span> {{ page.year_from }}</li>{% endif %}
-    </ul>
-  </div>
-</article>
-
-{% if layout.performers %}
-<section id="performers" aria-labelledby="h-performers">
-  <h2 id="h-performers">{{ type_icon("person") }} {{ _("Performers") }}</h2>
-  {{ credit_list(layout.performers) }}
-</section>
-{% endif %}
-
-{% if layout.composers %}
-<section aria-labelledby="h-composer">
-  <h2 id="h-composer">{{ type_icon("person") }} {{ _("Composer / text") }}</h2>
-  {{ credit_list(layout.composers) }}
-</section>
+{% set issue = [anchor.label, anchor.catalog_no] | select | join(" · ") %}
+{{ kicker("record", issue) }}
+<h1>{{ page.title or issue }}</h1>
+{% set people = layout.performers + layout.composers %}
+{{ meta_line(people) }}
+{% set numbers = page.statements | map(attribute="catalog_no") | select | unique | list %}
+{#- The date as the source writes it ("[19xx]" is stored as year 1900; showing the year would invent a date). -#}
+{% set year = page.statements | map(attribute="date_text") | select | first | default(page.year_from, true) %}
+{% if numbers | length > 1 or year is not none %}
+<p class="years">
+  {%- if year is not none %}{{ _("Year") }} {{ year }}{% endif %}
+  {%- if numbers | length > 1 %}{% if year is not none %} · {% endif %}{{ _("Cat. no.") }} {{ numbers | join(", ") }}{% endif -%}
+</p>
 {% endif %}
 
 <section aria-labelledby="h-sides">
-  <h2 id="h-sides">{{ type_icon("recording") }} {{ _("Sides") }}</h2>
-  <ul class="sides">
+  <h2 id="h-sides">{{ type_icon("recording") }} {{ _("On this record") }}</h2>
+  <ol class="tracks">
     {% for s in layout.sides %}
-    <li class="side">
-      <p class="side__head">{% if s.side %}<span class="fact__label">{{ s.side }}</span> {% endif %}
-      {%- if s.recording_id is not none -%}
-      <a class="mx-link" href="{{ url_for('views.recording', id=s.recording_id) }}">{{ matrix_chip(s.matrix_raw, uncertain=s.matrix_uncertain) }}</a>
-      {%- elif s.matrix_raw -%}
-      {{ matrix_chip(s.matrix_raw) }}
-      {%- else -%}
-      <span class="fact__source">{{ _("Matrix not given (no source names it)") }}</span>
-      {%- endif %}
-      {% if s.title %} {% if s.recording_id is not none %}<a class="main" href="{{ url_for('views.recording', id=s.recording_id) }}">{{ s.title }}</a>{% else %}<span class="main">{{ s.title }}</span>{% endif %}{% endif %}
-      {%- if s.date %} <span class="fact__source">{{ s.date }}</span>{% endif %}</p>
-      {% if s.performers or s.composers %}{{ credit_list(s.performers + s.composers) }}{% endif %}
+    <li class="track">
+      <span class="track__mark">{% if s.side %}{{ s.side }}{% else %}{{ type_icon("recording") }}{% endif %}</span>
+      <div class="track__body">
+        <p class="track__title">
+          {%- if s.title %}{% if s.recording_id is not none %}<a class="main" href="{{ url_for('views.recording', id=s.recording_id) }}">{{ s.title }}</a>{% else %}<span class="main">{{ s.title }}</span>{% endif %}
+          {%- elif s.recording_id is not none %}<a class="main" href="{{ url_for('views.recording', id=s.recording_id) }}">{{ s.matrix_raw }}</a>
+          {%- endif %}</p>
+        <p class="track__sub">
+          {%- if s.matrix_raw %}
+          <span class="mono{% if s.matrix_uncertain %} mono--uncertain{% endif %}" lang="zxx"{% if s.matrix_uncertain %} title="{{ _('Reading not based on a researched label scheme') }}"{% endif %}>{{ s.matrix_raw }}</span>
+          {%- if s.matrix_uncertain %}<span class="visually-hidden">({{ _("Reading not based on a researched label scheme") }})</span>{% endif %}
+          {%- else %}
+          <span>{{ _("Matrix not given (no source names it)") }}</span>
+          {%- endif %}
+          {%- if s.date %} <span>{{ s.date }}</span>{% endif %}
+        </p>
+        {% if s.performers or s.composers %}<p class="track__credits">{{ credits_inline(s.performers + s.composers) }}</p>{% endif %}
+      </div>
+      {% if page.listen %}<div class="track__listen">{{ listen_link(*page.listen) }}</div>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% if layout.sides | length == 1 %}<p class="gap-note">{{ _("The sources name no other side.") }}</p>{% endif %}
+</section>
+
+{% if people %}
+<section aria-labelledby="h-people">
+  <h2 id="h-people">{{ type_icon("person") }} {{ _("People") }}</h2>
+  {{ people_list(people) }}
+</section>
+{% endif %}
+
+<section aria-labelledby="h-copies">
+  <h2 id="h-copies">{{ _("Where to find it") }}</h2>
+  <ul class="copies">
+    {% for s, copies in page.sources %}
+    <li>
+      {%- for c in copies %}
+      <p><span class="main">{{ c.institution }}</span>{% if c.shelfmark %} <span class="who">{{ c.shelfmark }}</span>{% endif %}</p>
+      <p class="links">
+        {%- if c.listen_url %}<a href="{{ c.listen_url }}" rel="noopener">{{ _("Listen") }}</a>{% if c.access_note %} <span class="access-note">{{ c.access_note }}</span>{% endif %}{% endif %}
+        {%- if loop.first and s.catalog_url %}<a href="{{ s.catalog_url }}" rel="noopener">{{ _("Catalogue entry") }}</a>{% endif -%}
+      </p>
+      {%- else %}
+      <p class="who">{{ _("None known (discography, not a collection)") if s.source_kind == "discography" else _("None named") }}</p>
+      {%- if s.catalog_url %}<p class="links"><a href="{{ s.catalog_url }}" rel="noopener">{{ _("Catalogue entry") }}</a></p>{% endif %}
+      {%- endfor %}
     </li>
     {% endfor %}
   </ul>
-</section>
-
-<section aria-labelledby="h-sources">
-  <h2 id="h-sources">{{ _("Catalogue entries") }}</h2>
-  <div class="rows">
-  <table class="src-table">
-    <thead>
-      <tr>
-        <th scope="col">{{ _("Source") }}</th>
-        <th scope="col">{{ _("Entry ID") }}</th>
-        <th scope="col">{{ _("Copies") }}</th>
-        <th scope="col">{{ _("Catalogue") }}</th>
-      </tr>
-    </thead>
-    <tbody>
+  <details class="tech-details">
+    <summary>{{ _("Sources and IDs") }}</summary>
     {% for s, copies in page.sources %}
-      <tr>
-        <td>{{ s.source_name }}</td>
-        <td><code lang="zxx">{{ s.external_id }}</code></td>
-        <td>
-          {%- for c in copies %}
-          <p><span class="main">{{ c.institution }}</span>
-            {% if c.rism_siglum %}<span class="mx" lang="zxx">{{ c.rism_siglum }}</span>{% endif %}
-            {% if c.shelfmark %}<span class="fact__source">{{ c.shelfmark }}</span>{% endif %}
-            {% if c.listen_url %}{{ listen_link(c.listen_url, c.access_note) }}{% endif %}</p>
-          {%- else %}
-          <span class="who">{{ _("None known (discography, not a collection)") if s.source_kind == "discography" else _("None named") }}</span>
-          {%- endfor %}
-        </td>
-        <td>{% if s.catalog_url %}{{ catalogue_link(s.catalog_url) }}{% endif %}</td>
-      </tr>
+    <p>{{ s.source_name }}: <code lang="zxx">{{ s.external_id }}</code>
+      {%- for siglum in copies | map(attribute="rism_siglum") | select | unique %} · {{ _("Siglum") }} <span lang="zxx">{{ siglum }}</span>{% endfor %}</p>
     {% endfor %}
-    </tbody>
-  </table>
-  </div>
+  </details>
 </section>
 
 <section aria-labelledby="h-cite">

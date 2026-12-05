@@ -69,3 +69,20 @@ def credit_entries(statements: Iterable[Statement], wanted: Callable[[Credit], b
                 labels.append(label)
         entry["labels"] = labels
     return list(entries.values())
+
+
+def visible_credits(entries: list[dict], statements: Iterable[Statement]) -> tuple[list[dict], list[dict]]:
+    """(shown, folded) credit entries, order kept.
+
+    Shown: named by a non-discography source or by two or more sources. Discogs lists the
+    credits of a whole release (e.g. a complete opera set) on every side, so a name only one
+    discography gives is folded. If that would fold everything, everything is shown.
+    """
+    kinds = {s.source_code: s.source_kind for s in statements}
+    shown, folded = [], []
+    for e in entries:
+        named_by_library = any(kinds.get(code) != "discography" for code in e["sources"])
+        (shown if named_by_library or len(e["sources"]) >= 2 else folded).append(e)
+    if not shown:
+        return list(entries), []
+    return shown, folded
