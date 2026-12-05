@@ -450,4 +450,4 @@ def test_search_row_uses_joined_title(catalogue_db):
     catalogue_db.execute("update source_record set disc_id = %s where external_id = 'j2'", (disc,))
     catalogue_db.commit()
     (row,) = _search(catalogue_db, "Romanze").discs.items
-    assert row.title == "Romanze, I. Teil / Romanze, II. Teil"
+    assert row.title == "Romanze, I. Teil · Romanze, II. Teil"

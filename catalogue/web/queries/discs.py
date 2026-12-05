@@ -1,6 +1,6 @@
 """Queries for the disc page (a disc holds one source record, or the side records of one physical disc)."""
 
-from catalogue.web.model import PER_SIDE_SOURCES, DiscPage
+from catalogue.web.model import PER_SIDE_SOURCES, SIDE_TITLE_SEPARATOR, DiscPage
 from catalogue.web.queries.recordings import load_statements
 
 
@@ -29,7 +29,7 @@ def disc_of_record(conn, source_code: str, external_id: str) -> int | None:
 
 def joined_titles(conn, disc_ids: list[int]) -> dict[int, str]:
     """Title of each disc that holds several public records of one per-side source (DNB, SLUB):
-    the distinct record titles in side order, joined with " / " (the rule of DiscPage.title).
+    the distinct record titles in side order, joined with SIDE_TITLE_SEPARATOR (the rule of DiscPage.title).
     Other discs are left out."""
     rows = conn.execute(
         "with first as ("
@@ -49,4 +49,4 @@ def joined_titles(conn, disc_ids: list[int]) -> dict[int, str]:
     for row in rows:
         if row["title"] and row["title"] not in titles.setdefault(row["disc_id"], []):
             titles[row["disc_id"]].append(row["title"])
-    return {disc_id: " / ".join(t) for disc_id, t in titles.items() if t}
+    return {disc_id: SIDE_TITLE_SEPARATOR.join(t) for disc_id, t in titles.items() if t}
