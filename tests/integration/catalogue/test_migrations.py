@@ -161,3 +161,34 @@ def test_migration_010_issue_rows(catalogue_db):
         catalogue_db.execute(
             "insert into record_issue (source_record_id, position, kind, normalizer_version)"
             " values (%s, 1, 'album', '1.x')", (rec["id"],))
+
+
+WORK_TABLES = {"work", "work_title", "work_relation", "work_person", "mention_work",
+               "work_link_decision", "work_redirect", "mention_no_work", "mention_work_state"}
+
+
+def test_work_tables_exist(catalogue_db):
+    names = {r["tablename"] for r in catalogue_db.execute(
+        "select tablename from pg_tables where schemaname = 'public'")}
+    assert WORK_TABLES <= names
+
+
+def test_work_origin_is_checked(catalogue_db):
+    import psycopg
+    with pytest.raises(psycopg.errors.CheckViolation):
+        catalogue_db.execute("insert into work (title, origin, status) values ('x', 'musicbrainz', 'candidate')")
+    catalogue_db.rollback()
+
+
+def test_mention_work_status_is_checked(catalogue_db):
+    import psycopg
+    rec = catalogue_db.execute("insert into source_record (source_id, external_id, payload, payload_hash)"
+                               " values (1, 'w1', '{}', 'h') returning id").fetchone()["id"]
+    mention = catalogue_db.execute("insert into mention (source_record_id, normalizer_version)"
+                                   " values (%s, 'v') returning id", (rec,)).fetchone()["id"]
+    work = catalogue_db.execute("insert into work (title, origin, status) values ('x', 'local', 'candidate')"
+                                " returning id").fetchone()["id"]
+    with pytest.raises(psycopg.errors.CheckViolation):
+        catalogue_db.execute("insert into mention_work (mention_id, work_id, status, method, build_version)"
+                             " values (%s, %s, 'maybe', 'm', 'v')", (mention, work))
+    catalogue_db.rollback()
