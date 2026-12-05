@@ -11,15 +11,25 @@ from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention, resolve
 ANCHOR_ORDER = "(m.link_method = 'manual') desc nulls last, (s.kind = 'holding') desc, r.id, m.id"
 
 
+def scope_free_key(matrix_key: str | None) -> str | None:
+    """The matrix key without its scope ("lindstrom|KI|1067|" -> "KI|1067|"); None for a raw
+    (unparsed) key. The rule of catalogue.disc_merge.side_identities."""
+    if not matrix_key or "|" not in matrix_key:
+        return None
+    key = matrix_key.split("|", 1)[1]
+    return None if key.startswith("raw:") else key
+
+
 def load_statements(conn, where_sql: str, params: tuple) -> list[Statement]:
     """Public statements matching where_sql (aliases m, r, s), anchor first."""
     rows = conn.execute(
         "select m.id, s.code, s.name source_name, s.kind, r.external_id, m.label, m.matrix_raw,"
         " m.matrix_variants, m.side, m.catalog_no, m.take, m.title, m.date_text, m.year_from,"
         " m.year_to, m.catalog_url, m.recording_id, m.link_status, m.link_method, m.matrix_uncertain,"
-        " r.disc_id, r.title record_title"
+        " r.disc_id, r.title record_title, rec.matrix_key"
         " from mention m join source_record r on r.id = m.source_record_id"
         " join source s on s.id = r.source_id"
+        " left join recording rec on rec.id = m.recording_id"
         f" where {PUBLIC_SQL} and ({where_sql}) order by {ANCHOR_ORDER}", params).fetchall()
     if not rows:
         return []
@@ -47,7 +57,8 @@ def load_statements(conn, where_sql: str, params: tuple) -> list[Statement]:
         year_from=row["year_from"], year_to=row["year_to"], catalog_url=row["catalog_url"],
         recording_id=row["recording_id"], link_status=row["link_status"], link_method=row["link_method"],
         matrix_uncertain=row["matrix_uncertain"], credits=tuple(credits.get(row["id"], ())), copies=tuple(copies[row["id"]]),
-        disc_id=row["disc_id"], record_title=row["record_title"])
+        disc_id=row["disc_id"], record_title=row["record_title"],
+        side_key=scope_free_key(row["matrix_key"]))
         for row in rows]
 
 
