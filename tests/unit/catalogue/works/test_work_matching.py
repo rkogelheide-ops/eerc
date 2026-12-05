@@ -97,3 +97,17 @@ def test_title_only_needs_a_unique_work(index):
 
 def test_other_composer_gets_no_link(index):
     assert run(index, "O mio babbino caro", keys={"verdi"}) == []
+
+
+def test_movement_designation_is_not_a_work_title():
+    # Real case (sample 2026-12-05): the GND variant "1. Satz" of Chopin's concerto no. 1
+    # linked a side of concerto no. 2.
+    index = WorkIndex.from_rows([(10, normalize("Allegro maestoso"), "preferred", "chopin"),
+                                 (10, normalize("1. Satz"), "variant", "chopin")], parents={})
+    segments = parse_title("Klavierkonzert Nr. 2 in F-moll, op. 21 : 1. Satz, 3. Teil", "dnb")
+    assert match(segments, {"chopin"}, index, None) == []
+
+
+def test_exact_title_shared_by_many_works_of_the_composer_is_ambiguous():
+    index = WorkIndex.from_rows([(w, normalize("Ouvertüre"), "variant", "suppe") for w in range(20, 25)], parents={})
+    assert match(parse_title("Ouvertüre", "dnb"), {"suppe"}, index, None) == []
