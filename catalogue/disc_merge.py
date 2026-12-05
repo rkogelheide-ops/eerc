@@ -221,14 +221,12 @@ REDIRECTS_SET_SQL = """
   select distinct on (o) o, disc_id from (
     select coalesce(own_disc_id, disc_id) o, disc_id from source_record where disc_id is not null) x
   where o <> disc_id and not exists (select 1 from source_record y where y.disc_id = x.o)
-    and (%(discs)s::bigint[] is null or o = any(%(discs)s))
   order by o, disc_id
   on conflict (old_id) do update set new_id = excluded.new_id, merged_at = now()
   where disc_redirect.new_id <> excluded.new_id"""
 
 REDIRECTS_DELETE_SQL = """
-  delete from disc_redirect where old_id in (select disc_id from source_record where disc_id is not null)
-    and (%(discs)s::bigint[] is null or old_id = any(%(discs)s))"""
+  delete from disc_redirect where old_id in (select disc_id from source_record where disc_id is not null)"""
 
 
 def load_decisions(conn) -> tuple[set[frozenset[int]], set[frozenset[int]]]:
@@ -240,16 +238,28 @@ def load_decisions(conn) -> tuple[set[frozenset[int]], set[frozenset[int]]]:
     return rejected, confirmed
 
 
-def sync_redirects(conn, discs: list[int] | None = None, commit: bool = True) -> tuple[int, int]:
-    """Make disc_redirect match the discs of the records. Returns (set, deleted).
+def sync_redirects(conn) -> tuple[int, int]:
+    """Make disc_redirect match the discs of all records; commits. Returns (set, deleted).
+    A full scan: the repair pass after the batches, not run per batch."""
+    deleted = conn.execute(REDIRECTS_DELETE_SQL).rowcount
+    set_ = conn.execute(REDIRECTS_SET_SQL).rowcount
+    conn.commit()
+    return set_, deleted
 
-    discs: only the redirects of these disc ids (a batch's own, old and new discs); None = all.
-    commit=False leaves the commit to the caller, so a batch and its redirects land together."""
-    params = {"discs": discs}
-    deleted = conn.execute(REDIRECTS_DELETE_SQL, params).rowcount
-    set_ = conn.execute(REDIRECTS_SET_SQL, params).rowcount
-    if commit:
-        conn.commit()
+
+def _batch_redirects(conn, touched: list[int], wanted: dict[int, int]) -> tuple[int, int]:
+    """Redirects of the touched discs for one batch, from the plan (no scan of source_record):
+    wanted maps a touched own disc nobody uses to the disc of its owner. Does not commit."""
+    deleted = conn.execute(
+        "delete from disc_redirect where old_id = any(%s)"
+        " and exists (select 1 from source_record where disc_id = old_id)", (touched,)).rowcount
+    set_ = 0
+    if wanted:
+        set_ = conn.execute(
+            "insert into disc_redirect (old_id, new_id) select * from unnest(%s::bigint[], %s::bigint[])"
+            " on conflict (old_id) do update set new_id = excluded.new_id, merged_at = now()"
+            " where disc_redirect.new_id <> excluded.new_id",
+            (list(wanted), list(wanted.values()))).rowcount
     return set_, deleted
 
 
@@ -318,12 +328,23 @@ def build(conn, dry_run: bool = False, limit: int | None = None, batch_size: int
         return counts
     progress = Progress("merge-discs", len(moves))
     set_total = deleted_total = 0
+    current = {r: s.disc for r, s in p.sides.items()}        # disc per record as committed so far
+    in_use = Counter(current.values())
+    owner: dict[int, int] = {}                               # own disc -> record that owns it
+    for r, s in sorted(p.sides.items()):
+        owner.setdefault(s.own_disc, r)
     for start in range(0, len(moves), batch_size):
         chunk = moves[start:start + batch_size]
         conn.execute(MOVE_SQL, ([m[0] for m in chunk], [m[1] for m in chunk], [m[2] for m in chunk]))
         # The redirects of the touched discs go in the same transaction: every commit is consistent.
+        for r, want, _ in chunk:
+            in_use[current[r]] -= 1
+            in_use[want] += 1
+            current[r] = want
         touched = sorted({d for m in chunk for d in (m[1], p.sides[m[0]].disc, p.sides[m[0]].own_disc)})
-        s_, d_ = sync_redirects(conn, touched, commit=False)
+        wanted = {d: current[owner[d]] for d in touched
+                  if d in owner and not in_use[d] and current[owner[d]] != d}
+        s_, d_ = _batch_redirects(conn, touched, wanted)
         conn.commit()
         set_total += s_
         deleted_total += d_

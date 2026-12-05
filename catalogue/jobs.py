@@ -142,7 +142,7 @@ def _disc_candidates(_args) -> None:
 def _merge_discs(args) -> None:
     from catalogue import disc_merge
 
-    disc_merge.main((["--dry-run"] if args.dry_run else []) + (["--limit", str(args.limit)] if args.limit else []))
+    disc_merge.main((["--dry-run"] if args.dry_run else []) + (["--limit", str(args.limit)] if args.limit is not None else []))
 
 
 def _fetch_gnd_works(_args) -> None:
@@ -221,7 +221,7 @@ def main(argv: list[str] | None = None) -> int:
         argv = shlex.split(argv[0])
     parser = _parser()
     args = parser.parse_args(argv)
-    if args.command == "merge-discs" and args.limit and not args.dry_run:
+    if args.command == "merge-discs" and args.limit is not None and not args.dry_run:
         parser.error("merge-discs: --limit needs --dry-run")
     log.info("command: %s", " ".join(argv))
     try:
