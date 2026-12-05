@@ -34,7 +34,7 @@
 <h1>{{ anchor.title or anchor.matrix_raw }}</h1>
 {{ meta_line(people_shown) }}
 {% set years = page.years %}
-{% if years | length == 1 %}
+{% if years | length == 1 or (years and page.years_agree) %}
 <p class="years">{{ _("Year") }} {{ years[0][0] }}</p>
 {% elif years %}
 <p class="years">{{ _("Year: sources disagree.") }} {% for value, sources in years %}{{ value }} ({{ sources | join(", ") }}){% if not loop.last %}; {% endif %}{% endfor %}</p>

@@ -281,3 +281,10 @@ def test_copy_lines_have_no_paragraph_margins():
     from pathlib import Path
     css = Path("catalogue/web/static/css/catalogue.css").read_text(encoding="utf-8")
     assert ".copies p { margin: 0; }" in css
+
+
+def test_record_year_line_keeps_the_source_text(web, catalogue_db):
+    add_statement(catalogue_db, source="slub", external_id="yx", date_text="[19xx]", year_from=1900)
+    html = web.get(f"/en/disc/{disc_of(catalogue_db, 'slub', 'yx')}").get_data(as_text=True)
+    line = html.split('class="years"', 1)[1].split("</p>", 1)[0]
+    assert "[19xx]" in line and "1900" not in line
