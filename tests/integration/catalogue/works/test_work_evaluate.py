@@ -1,0 +1,62 @@
+# Recall against the owner's test list and precision samples (catalogue.works.evaluate).
+
+import csv
+
+from catalogue.works import build, evaluate
+from tests.works_helpers import gnd_work, import_sides, record
+
+PUCCINI = [("Puccini, Giacomo", "Komponist")]
+
+
+def write_testlist(tmp_path, rows):
+    path = tmp_path / "testlist.csv"
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["piece", "work_hint", "source", "external_id", "matrix_raw"])
+        writer.writerows(rows)
+    return path
+
+
+def babbino_list(tmp_path, ids):
+    return write_testlist(tmp_path, [("babbino", "O mio babbino caro (Puccini)", "discogs", i, "") for i in ids])
+
+
+def test_recall_counts_found_and_missed(gnd_loaded, tmp_path):
+    conn = gnd_loaded
+    import_sides(conn, record("a", "O mio babbino caro", PUCCINI), record("b", "O mein teures Väterchen", PUCCINI),
+                 record("c", "Lauretta singt"))
+    build.build_works(conn)
+    report = evaluate.recall(conn, babbino_list(tmp_path, ["a", "b", "c"]))
+    [piece] = report.pieces
+    assert (piece.piece, piece.work_id, piece.expected, piece.found) == ("babbino", gnd_work(conn, "300122241"), 3, 2)
+    assert [m["external_id"] for m in piece.missed] == ["c"] and piece.missed[0]["title"] == "Lauretta singt"
+    assert round(report.percent) == 67
+    text = evaluate.render(report)
+    assert "67 %" in text and "Lauretta singt" in text and "90 %" in text
+
+
+def test_recall_counts_part_of_links_as_found(gnd_loaded, tmp_path):
+    conn = gnd_loaded
+    import_sides(conn, record("a", "O mio babbino caro", PUCCINI), record("b", "O mio babbino caro", PUCCINI),
+                 record("d", "Gianni Schicchi : Lauretta-Arie", PUCCINI))
+    build.build_works(conn)
+    report = evaluate.recall(conn, babbino_list(tmp_path, ["a", "b", "d"]))
+    assert report.pieces[0].found == 3
+
+
+def test_recall_reports_unknown_test_rows(gnd_loaded, tmp_path):
+    conn = gnd_loaded
+    report = evaluate.recall(conn, babbino_list(tmp_path, ["nope"]))
+    assert report.pieces[0].found == 0 and report.pieces[0].missed[0]["title"] is None
+
+
+def test_sample_shows_context_rows(gnd_loaded):
+    conn = gnd_loaded
+    import_sides(conn, record("a", "O mio babbino caro", PUCCINI))
+    build.build_works(conn)
+    [case] = evaluate.sample(conn, "composer_exact")
+    assert (case.source, case.external_id, case.side_title) == ("discogs", "a", "O mio babbino caro")
+    assert case.credits == ["Puccini, Giacomo (Komponist)"]
+    assert case.work_title == "O mio babbino caro" and case.parent_chain == ["Gianni Schicchi", "Il trittico"]
+    assert "O mein teures Väterchen" in case.variant_titles and case.anchor == "gnd 300122241"
+    assert "Il trittico" in evaluate.render_samples([case])

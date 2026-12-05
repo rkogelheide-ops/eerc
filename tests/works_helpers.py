@@ -1,0 +1,51 @@
+"""Helpers for the work-level tests: GND snapshot files and a minimal side importer."""
+
+import gzip
+import json
+
+from catalogue.importers.flow import run_import
+from catalogue.importers.model import MentionData, PersonCredit, SourceRecord
+from catalogue.works import snapshot
+from tests.catalogue_helpers import FIXTURES
+
+GND_LINES = (FIXTURES / "works" / "gnd_works.jsonl").read_text(encoding="utf-8").splitlines()
+
+
+def write_snapshot(folder, lines=GND_LINES, marker=True):
+    """A snapshot file (and marker) as fetch-gnd-works writes it."""
+    folder.mkdir(parents=True, exist_ok=True)
+    with gzip.open(folder / snapshot.SNAPSHOT_FILE, "wt", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    if marker:
+        (folder / snapshot.MARKER_FILE).write_text(json.dumps({"records": len(lines), "fetched": "2026-12-05"}))
+    return folder / snapshot.SNAPSHOT_FILE
+
+
+class Sides:
+    """A minimal importer: each payload lists its sides with title, side and credits."""
+    SOURCE_CODE = "discogs"
+
+    @staticmethod
+    def derive(payload):
+        return [MentionData(matrix_raw=m.get("matrix", ""), label="Odeon", catalog_no=None, title=m["title"],
+                            date_text=None, year_from=None, year_to=None, catalog_url=None, side=m.get("side"),
+                            persons=[PersonCredit(name, role) for name, role in m.get("credits", [])])
+                for m in payload["mentions"]]
+
+
+def record(external_id, title, credits=(), side=None, matrix=""):
+    return SourceRecord(external_id, {"mentions": [
+        {"title": title, "credits": list(credits), "side": side, "matrix": matrix}]})
+
+
+def import_sides(conn, *records):
+    run_import(conn, Sides, list(records), complete=False)
+
+
+def mention_id(conn, external_id):
+    return conn.execute("select m.id from mention m join source_record r on r.id = m.source_record_id"
+                        " where r.external_id = %s", (external_id,)).fetchone()["id"]
+
+
+def gnd_work(conn, gnd_id):
+    return conn.execute("select id from work where gnd = %s", (gnd_id,)).fetchone()["id"]
