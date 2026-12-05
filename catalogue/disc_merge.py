@@ -21,6 +21,7 @@ with the merge job; uses CATALOGUE_DATABASE_URL)
 
 import logging
 from collections import defaultdict
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from itertools import combinations
 
@@ -103,3 +104,82 @@ def load_links(conn, sides: dict[int, Side]) -> tuple[set[tuple[int, int]], int]
         pairs.update(combinations(sorted(ids), 2))
     log.info("%d side links, %d DNB links to missing records", len(pairs), missing)
     return pairs, missing
+
+
+@dataclass(frozen=True)
+class Grouping:
+    merged: list[tuple[int, ...]]                   # record ids per disc, sorted; groups by min id
+    unmerged: dict[str, list[tuple[int, ...]]]      # reason ('size', 'cross_label', 'decision') -> groups
+
+
+def _components(ids: Iterable[int], edges: Iterable[tuple[int, int]]) -> list[tuple[int, ...]]:
+    """Connected components (union-find) with more than one record, sorted by min id."""
+    parent = {i: i for i in ids}
+
+    def find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for a, b in edges:
+        parent[find(a)] = find(b)
+    comps: dict[int, list[int]] = defaultdict(list)
+    for i in sorted(parent):
+        comps[find(i)].append(i)
+    return sorted((tuple(c) for c in comps.values() if len(c) > 1), key=lambda c: c[0])
+
+
+def group_sides(sides: Mapping[int, Side], links: Iterable[tuple[int, int]],
+                rejected: set[frozenset[int]], confirmed: set[frozenset[int]]) -> Grouping:
+    """Decide which records become one disc: pairs of the same source, linked or confirmed."""
+    edges = [(a, b) for a, b in links if a in sides and b in sides and sides[a].source == sides[b].source]
+    for pair in confirmed:
+        if len(pair) == 2:
+            a, b = sorted(pair)
+            if a in sides and b in sides and sides[a].source == sides[b].source:
+                edges.append((a, b))
+    merged: list[tuple[int, ...]] = []
+    unmerged: dict[str, list[tuple[int, ...]]] = defaultdict(list)
+    for comp in _components(sides, edges):
+        members = set(comp)
+        if any(pair <= members for pair in rejected):
+            unmerged["decision"].append(comp)
+            continue
+        if len(comp) == 2:
+            parts = [comp]
+        elif sides[comp[0]].source == "slub":
+            by_order: dict[str | None, list[int]] = defaultdict(list)
+            for r in comp:
+                by_order[sides[r].order_no].append(r)
+            parts = sorted((tuple(p) for p in by_order.values()), key=lambda p: p[0])
+        else:
+            parts = [comp]
+        for part in parts:
+            if len(part) != 2:
+                unmerged["size"].append(part)
+                continue
+            a, b = (sides[r].label_ids for r in part)
+            if a and b and not a & b:
+                unmerged["cross_label"].append(part)
+            else:
+                merged.append(part)
+    merged.sort(key=lambda g: g[0])
+    return Grouping(merged, dict(unmerged))
+
+
+def assign_discs(sides: Mapping[int, Side], merged: Iterable[tuple[int, ...]]) -> dict[int, int]:
+    """Desired disc id per record. A merged group keeps a disc id that at least two of its members
+    share and one of them owns (the existing survivor); else it takes the lowest own disc id.
+    Records outside merged groups get their own disc."""
+    result = {r: s.own_disc for r, s in sides.items()}
+    for group in merged:
+        owns = {sides[r].own_disc for r in group}
+        counts: dict[int, int] = defaultdict(int)
+        for r in group:
+            counts[sides[r].disc] += 1
+        kept = {d for d, n in counts.items() if n >= 2} & owns
+        survivor = min(kept) if kept else min(owns)
+        for r in group:
+            result[r] = survivor
+    return result
