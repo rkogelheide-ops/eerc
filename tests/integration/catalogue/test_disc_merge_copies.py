@@ -96,15 +96,27 @@ def test_other_coupling_under_same_number_stays_apart(catalogue_db):
     assert d["g1"][0] != d["g2"][0]
 
 
-def test_raw_matrix_side_is_not_comparable(catalogue_db):
+def test_raw_matrix_sides_differ_from_parsed_ones(catalogue_db):
+    # Raw keys give no scope-free identity, so the raw Discogs sides do not meet the parsed DNB ones.
     decca = dict(family="decca", body="F|43098|")
     dnb(catalogue_db, "d1", ["d2"], sides=["decca|BSWS|560|"], **decca)
     dnb(catalogue_db, "d2", sides=["decca|BSWS|551|"], **decca)
-    record(catalogue_db, "discogs", "g1", sides=["decca|raw:SideABSWS551", "decca|BSWS|560|"], **decca)
+    record(catalogue_db, "discogs", "g1", sides=["decca|raw:SideABSWS551", "decca|raw:SideBBSWS560"], **decca)
     counts = dm.build(catalogue_db)
     d = discs(catalogue_db)
     assert d["d1"][0] == d["d2"][0] != d["g1"][0]
-    assert counts["copy_unmerged"] == {"not_comparable": 1}
+    assert counts["copy_unmerged"] == {"different": 1}
+
+
+def test_shared_raw_recordings_join(catalogue_db):
+    decca = dict(family="decca", body="F|43098|")
+    raw = ["decca|raw:SideABSWS551", "decca|raw:SideBBSWS560"]
+    record(catalogue_db, "discogs", "g1", sides=raw, **decca)
+    record(catalogue_db, "discogs", "g2", sides=raw, **decca)
+    counts = dm.build(catalogue_db)
+    d = discs(catalogue_db)
+    assert d["g1"][0] == d["g2"][0]
+    assert counts["merged_groups"] == {"discogs": 1}
 
 
 def test_second_run_writes_nothing_with_copies(catalogue_db):

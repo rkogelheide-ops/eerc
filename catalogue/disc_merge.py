@@ -20,8 +20,8 @@ coalesce(own_disc_id, disc_id). The links are extracted in SQL; the pairs are bu
 Stage 2. A unit is a stage-1 group or a single record no stage-1 group holds (load_units). Its
 disc keys are coalesce(family, 'label:' || label_id) || '#' || catalog_body of its certain disc
 issues; its sides are its mentions, identified by recording id and by the recording's matrix key
-without the label scope ("lindstrom|KI|1067|" -> "KI|1067|"). A side without a recording or
-with a "raw:" (unparsed) matrix key has no identity and is not comparable. Units that
+without the label scope ("lindstrom|KI|1067|" -> "KI|1067|"; none for a "raw:" key, which
+keeps its recording id). A side without a recording has no identity and is not comparable. Units that
 share a disc key and whose sides agree completely become one disc (catalogue.disc_copies,
 group_copies); the others are counted by reason (not_comparable, one_side, different,
 side_count, decision, several_numbers, key_too_large). Units without a disc key shared with
@@ -297,17 +297,17 @@ def load_cross_decisions(conn) -> tuple[set[frozenset[int]], set[frozenset[int]]
 
 
 def side_identities(recording_id: int | None, matrix_key: str | None) -> frozenset[Identity]:
-    """("r", recording id) and ("k", matrix key without its scope). Empty, so the side is not
-    comparable, without a recording or for a raw key ("decca|raw:SideABSWS551": an unparsed
-    matrix, spec v2 reference case Decca F 43098)."""
+    """("r", recording id) and ("k", matrix key without its scope); no "k" identity for a raw
+    (unparsed) key such as "decca|raw:SideABSWS551". Empty without a recording: the side is not
+    comparable."""
     if recording_id is None:
         return frozenset()
-    scope_free = matrix_key.split("|", 1)[1] if matrix_key and "|" in matrix_key else None
-    if scope_free is None:
-        return frozenset({("r", recording_id)})
-    if scope_free.startswith("raw:"):
-        return frozenset()
-    return frozenset({("r", recording_id), ("k", scope_free)})
+    ids: set[Identity] = {("r", recording_id)}
+    if matrix_key and "|" in matrix_key:
+        scope_free = matrix_key.split("|", 1)[1]
+        if not scope_free.startswith("raw:"):
+            ids.add(("k", scope_free))
+    return frozenset(ids)
 
 
 def load_units(conn, sides: dict[int, Side], grouping: Grouping,
@@ -532,7 +532,7 @@ REFERENCE_RECORDS: dict[str, list[tuple[str, str]]] = {
         ("discogs", "2131807"), ("discogs", "8225606")],
     "DA 1488 copies keyed DAN|1488|: apart from DA 1488": [("discogs", "12540999"), ("discogs", "30396206")],
     "Odeon 165049 (scope-free key KI|1067|): one disc": [("bnf", "ark:/12148/cb37935508v"), ("discogs", "9427323")],
-    "Decca F 43098 (raw key, not_comparable): two discs": [("dnb", "381282988"), ("discogs", "10175939")],
+    "Decca F 43098 (raw keys, different): two discs": [("dnb", "381282988"), ("discogs", "10175939")],
     "Columbia |39750| (one_side): two discs": [("discogs", "6264081"), ("discogs", "14879859")],
     "Odeon O 4745 / Odeon 281175 / Parlophon R 2372: three discs": [
         ("dnb", "380670208"), ("dnb", "380615371"), ("dnb", "380821974")],
