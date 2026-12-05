@@ -251,11 +251,13 @@ class DiscRow:
     title: the anchor record's title (Discogs: release title), else the mention title.
     matrices: (matrix_raw, uncertain) of the disc's public sides, non-empty readings only.
     categories: role categories of the list's subject on this disc (person page), else empty.
+    year_from, year_to: the years the disc's public statements allow, over all statements that
+    say more than the century ("19xx" alone gives no year); year_to None means one year.
     """
 
     disc_id: int
     year_from: int | None
-    date_text: str | None
+    year_to: int | None
     title: str | None
     performers: tuple[str, ...]
     matrices: tuple[tuple[str, bool], ...]

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-05 11:46+0000\n"
+"POT-Creation-Date: 2026-12-05 20:01+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -257,8 +257,8 @@ msgid "Entry withdrawn"
 msgstr "Eintrag zurückgezogen"
 
 #: catalogue/web/templates/disc.html:14 catalogue/web/templates/macros.html:22
-#: catalogue/web/templates/macros.html:115
-#: catalogue/web/templates/macros.html:118
+#: catalogue/web/templates/macros.html:124
+#: catalogue/web/templates/macros.html:127
 #: catalogue/web/templates/recording.html:19
 #: catalogue/web/templates/sources.html:27 catalogue/web/views.py:366
 msgid "Record"
@@ -310,79 +310,75 @@ msgstr "Die Quelle stellt diesen Eintrag nicht mehr bereit."
 msgid "The source names no side of this record."
 msgstr "Die Quelle nennt keine Seite dieses Tonträgers."
 
-#: catalogue/web/templates/disc.html:25 catalogue/web/templates/macros.html:98
+#: catalogue/web/templates/disc.html:27 catalogue/web/templates/macros.html:107
 #: catalogue/web/templates/recording.html:38
 msgid "Year"
 msgstr "Jahr"
 
-#: catalogue/web/templates/disc.html:26 catalogue/web/templates/macros.html:101
-msgid "Cat. no."
-msgstr "Kat.-Nr."
-
-#: catalogue/web/templates/disc.html:31
+#: catalogue/web/templates/disc.html:32
 msgid "On this record"
 msgstr "Auf diesem Tonträger"
 
-#: catalogue/web/templates/disc.html:43 catalogue/web/templates/disc.html:44
+#: catalogue/web/templates/disc.html:44 catalogue/web/templates/disc.html:45
 #: catalogue/web/templates/macros.html:6
 #: catalogue/web/templates/recording.html:29
 #: catalogue/web/templates/recording.html:30
 msgid "Reading not based on a researched label scheme"
 msgstr "Lesart nicht nach recherchiertem Labelschema"
 
-#: catalogue/web/templates/disc.html:46
+#: catalogue/web/templates/disc.html:47
 msgid "Matrix not given (no source names it)"
 msgstr "Matrize nicht angegeben (keine Quelle nennt sie)"
 
-#: catalogue/web/templates/disc.html:56
+#: catalogue/web/templates/disc.html:57
 msgid "The sources name no other side."
 msgstr "Die Quellen nennen keine weitere Seite."
 
-#: catalogue/web/templates/disc.html:61
+#: catalogue/web/templates/disc.html:62
 #: catalogue/web/templates/recording.html:80
 msgid "People"
 msgstr "Personen"
 
-#: catalogue/web/templates/disc.html:67
+#: catalogue/web/templates/disc.html:68
 msgid "Where to find it"
 msgstr "Wo zu finden"
 
-#: catalogue/web/templates/disc.html:74 catalogue/web/templates/macros.html:56
+#: catalogue/web/templates/disc.html:75 catalogue/web/templates/macros.html:56
 #: catalogue/web/templates/macros.html:58
-#: catalogue/web/templates/macros.html:103
+#: catalogue/web/templates/macros.html:112
 msgid "Listen"
 msgstr "Anhören"
 
-#: catalogue/web/templates/disc.html:75 catalogue/web/templates/disc.html:79
+#: catalogue/web/templates/disc.html:76 catalogue/web/templates/disc.html:80
 msgid "Catalogue entry"
 msgstr "Katalogeintrag"
 
-#: catalogue/web/templates/disc.html:78
+#: catalogue/web/templates/disc.html:79
 msgid "None known (discography, not a collection)"
 msgstr "Keins bekannt (Diskographie, keine Sammlung)"
 
-#: catalogue/web/templates/disc.html:78
+#: catalogue/web/templates/disc.html:79
 msgid "None named"
 msgstr "Keins angegeben"
 
-#: catalogue/web/templates/disc.html:85
+#: catalogue/web/templates/disc.html:86
 msgid "Sources and IDs"
 msgstr "Quellen und IDs"
 
-#: catalogue/web/templates/disc.html:88
+#: catalogue/web/templates/disc.html:89
 msgid "Siglum"
 msgstr "Sigel"
 
-#: catalogue/web/templates/disc.html:94
+#: catalogue/web/templates/disc.html:95
 msgid "Cite this record"
 msgstr "Diesen Tonträger zitieren"
 
-#: catalogue/web/templates/disc.html:97
+#: catalogue/web/templates/disc.html:98
 #: catalogue/web/templates/recording.html:132
 msgid "Copied"
 msgstr "Kopiert"
 
-#: catalogue/web/templates/disc.html:97
+#: catalogue/web/templates/disc.html:98
 #: catalogue/web/templates/recording.html:132
 msgid "Copy citation"
 msgstr "Zitat kopieren"
@@ -418,30 +414,39 @@ msgstr "Zurück"
 msgid "Next"
 msgstr "Weiter"
 
-#: catalogue/web/templates/macros.html:99
+#: catalogue/web/templates/macros.html:95
+#, python-format
+msgid "%(decade)ss"
+msgstr "%(decade)ser"
+
+#: catalogue/web/templates/macros.html:108
 msgid "Title as on the record"
 msgstr "Titel wie auf dem Tonträger"
 
-#: catalogue/web/templates/macros.html:99
+#: catalogue/web/templates/macros.html:108
 msgid "Performer(s)"
 msgstr "Interpret(en)"
 
-#: catalogue/web/templates/macros.html:100
+#: catalogue/web/templates/macros.html:109
 #: catalogue/web/templates/recording.html:29
 msgid "Matrix"
 msgstr "Matrize"
 
-#: catalogue/web/templates/macros.html:102
+#: catalogue/web/templates/macros.html:110
+msgid "Cat. no."
+msgstr "Kat.-Nr."
+
+#: catalogue/web/templates/macros.html:111
 #: catalogue/web/templates/recording.html:102
 #: catalogue/web/templates/search.html:15
 msgid "Label"
 msgstr "Label"
 
-#: catalogue/web/templates/macros.html:135
+#: catalogue/web/templates/macros.html:144
 msgid "[to be filled before going live]"
 msgstr "[vor der Veröffentlichung auszufüllen]"
 
-#: catalogue/web/templates/macros.html:140
+#: catalogue/web/templates/macros.html:149
 msgid "draft, legal review pending"
 msgstr "Entwurf, rechtliche Prüfung ausstehend"
 
