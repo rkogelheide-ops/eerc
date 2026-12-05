@@ -89,6 +89,22 @@ def test_disc_sides_link_recordings(web, catalogue_db):
     assert "Be 7123" in html and "Be 7124" in html
 
 
+def test_side_title_links_its_recording(web, catalogue_db):
+    # The title is what readers click; the matrix chip alone did not look like a link.
+    r1, _ = add_statement(catalogue_db, external_id="t1", matrix_raw="Be 7123", recording_key="lindstrom|BE|7123|",
+                          title="Celeste Aida")
+    for lang in ("en", "de"):
+        sides = _section(web.get(f"/{lang}/disc/{disc_of(catalogue_db, 'dnb', 't1')}").get_data(as_text=True),
+                         "h-sides")
+        assert f'<a class="main" href="/{lang}/recording/{r1}">Celeste Aida</a>' in sides
+
+
+def test_side_without_recording_has_plain_title(web, catalogue_db):
+    add_statement(catalogue_db, external_id="t2", matrix_raw="", recording_key=None, title="Polo")
+    sides = _section(web.get(f"/en/disc/{disc_of(catalogue_db, 'dnb', 't2')}").get_data(as_text=True), "h-sides")
+    assert '<span class="main">Polo</span>' in sides and "<a " not in sides.split("Polo")[0].rsplit("<li", 1)[1]
+
+
 def test_unparsed_matrix_is_shown_without_link(web, catalogue_db):
     add_statement(catalogue_db, external_id="d3", matrix_raw="??-1", recording_key=None)
     html = web.get(f"/en/disc/{disc_of(catalogue_db, 'dnb', 'd3')}").get_data(as_text=True)
