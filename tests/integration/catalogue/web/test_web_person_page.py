@@ -202,3 +202,11 @@ def test_names_not_from_gnd_keep_their_comma(web, catalogue_db):
     assert "<h1>Joe Mares, Jr.</h1>" in html and "<title>Joe Mares, Jr. - " in html
     assert "Joe Mares, Jr.; Johann Strauss, Vater" in html
     assert "Jr. Joe Mares" not in html and "Vater Johann Strauss" not in html
+
+
+def test_person_page_starts_with_kicker_without_card(web, catalogue_db):
+    pid = add_person(catalogue_db, "Tauber, Richard")
+    add_statement(catalogue_db, external_id="pk", credits=(("Richard Tauber", "Interpret", pid),))
+    html = web.get(f"/en/person/{pid}").get_data(as_text=True)
+    head = html.split("<h1", 1)[0]
+    assert 'class="kicker"' in head and 'class="card"' not in head and 'class="type-line"' not in head
