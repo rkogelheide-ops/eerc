@@ -40,6 +40,9 @@ KEY_CHUNK = 10_000
 PUBLIC = ("from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
           " where s.publishable and r.withdrawn_at is null")
 _LINK_COLUMNS = ("status", "method", "confidence", "segment", "title_kind", "side_uncertain")
+# A merged work keeps its row (so a reload or rebuild finds it again) and resolves to the
+# surviving work through work_redirect.
+RESOLVED = "coalesce((select rd.new_id from work_redirect rd where rd.old_id = {0}), {0})"
 
 
 @dataclass(frozen=True)
@@ -55,13 +58,21 @@ class BuildStats:
 
 
 def load_index(conn) -> tuple[WorkIndex, str]:
-    """The work index and its version (changes when any anchor work changes)."""
+    """The index of the anchor works and its version (changes when any anchor work changes).
+
+    Local works stay out: they are found by their key in clustering, so a GND work that a
+    later load adds is matched instead of being hidden by an earlier local work. Titles and
+    relations of merged works count for the work they were merged into.
+    """
     with conn.cursor() as cur:
-        cur.execute("select wt.work_id, wt.normalized, wt.kind, w.composer_key"
-                    " from work_title wt join work w on w.id = wt.work_id")
+        cur.execute(f"select {RESOLVED.format('w.id')} work_id, wt.normalized, wt.kind, w.composer_key"
+                    " from work_title wt join work w on w.id = wt.work_id where w.origin <> 'local'")
         rows = [(r["work_id"], r["normalized"], r["kind"], r["composer_key"]) for r in cur]
-    parents = {r["from_work_id"]: r["to_work_id"] for r in conn.execute(
-        "select from_work_id, to_work_id from work_relation where type = 'part_of'")}
+    parents: dict[int, int] = {}
+    for r in conn.execute(f"select {RESOLVED.format('from_work_id')} child, {RESOLVED.format('to_work_id')} parent"
+                          " from work_relation where type = 'part_of' order by from_work_id"):
+        if r["child"] != r["parent"]:
+            parents.setdefault(r["child"], r["parent"])
     version = conn.execute("select coalesce(max(updated_at)::text, '') || '|' || count(*) v from work"
                            " where origin <> 'local'").fetchone()["v"]
     return WorkIndex.from_rows(rows, parents), version
@@ -161,8 +172,8 @@ def _local_works(conn, plans) -> tuple[dict[str, int], int]:
             new.update(r["id"] for r in cur.fetchall())
             if not cur.nextset():
                 break
-    ids = {r["work_key"]: r["id"] for r in conn.execute("select id, work_key from work where work_key = any(%s)",
-                                                         (keys,))}
+    ids = {r["work_key"]: r["id"] for r in conn.execute(
+        f"select {RESOLVED.format('id')} id, work_key from work where work_key = any(%s)", (keys,))}
     titles = [(ids[p.work_key], t, normalize(t), kind) for p in plans if ids[p.work_key] in new
               for t, kind in [(p.title, "as_recorded")] + [(v, "variant") for v in p.variants]]
     if titles:
@@ -200,7 +211,8 @@ def _cluster(conn, keys: list[str]) -> tuple[int, int]:
                 wanted[(mid, ids[plan.work_key])] = ("candidate", "local", None, plan.title, "original", uncertain[mid])
         # The local links of the chunk's keys (links of keys a side lost went in the batch loop).
         written += _sync_links(conn, sorted({s.mention_id for s in sides}), wanted,
-                               "method = 'local' and work_id in (select id from work where work_key = any(%s))",
+                               f"method = 'local' and work_id in (select {RESOLVED.format('id')} from work"
+                               " where work_key = any(%s))",
                                (chunk,))
     return created, written
 
@@ -285,9 +297,10 @@ def build_works(conn, *, mention_ids: Sequence[int] | None = None, dry_run: bool
             _write_state(conn, new_states)
             # Local links whose key the side no longer has (title or credits changed, now matched).
             counts["rows"] += conn.execute(
-                "delete from mention_work mw using work w, mention_work_state st where mw.mention_id = any(%s)"
-                " and mw.method = 'local' and w.id = mw.work_id and st.mention_id = mw.mention_id"
-                " and not (w.work_key = any(st.unmatched_keys))", (changed,)).rowcount
+                "delete from mention_work mw using mention_work_state st where mw.mention_id = any(%s)"
+                " and mw.method = 'local' and st.mention_id = mw.mention_id and not exists (select 1 from work w"
+                f" where w.work_key = any(st.unmatched_keys) and {RESOLVED.format('w.id')} = mw.work_id)",
+                (changed,)).rowcount
             counts["no_work"] += len(no_work)
         # Cluster per batch, so a run that stops half-way leaves no key unclustered.
         created, written = _cluster(conn, sorted(touched_keys))
@@ -330,25 +343,25 @@ def record_work_decision(conn, mention_id: int, work_id: int, status: str, decid
 
 
 def merge_works(conn, keep: int, drop: int) -> None:
-    """Merge work `drop` into `keep`: links, titles, relations and decisions move, a redirect stays; commits."""
+    """Merge work `drop` into `keep`; commits.
+
+    Links and decisions move to keep, and a redirect drop -> keep is written. The row of drop
+    stays with its titles, relations, GND id or work_key, so the next load-works updates it
+    instead of creating the GND record again, and build-works resolves its key and titles to
+    keep (RESOLVED) instead of forming the local work again. A work with a work_redirect row
+    is merged: readers show the work it redirects to.
+    """
     conn.execute("insert into mention_work select mention_id, %s, status, method, confidence, segment, title_kind,"
                  " side_uncertain, build_version from mention_work where work_id = %s on conflict do nothing",
                  (keep, drop))
     conn.execute("delete from mention_work where work_id = %s", (drop,))
-    conn.execute("insert into work_title select %s, title, normalized, language, kind, source from work_title"
-                 " where work_id = %s on conflict do nothing", (keep, drop))
-    for this, other in (("from_work_id", "to_work_id"), ("to_work_id", "from_work_id")):
-        conn.execute(f"insert into work_relation ({this}, {other}, type, position, status, method, source)"
-                     f" select %s, {other}, type, position, status, method, source from work_relation"
-                     f" where {this} = %s and {other} <> %s on conflict do nothing", (keep, drop, keep))
     conn.execute("update work_link_decision d set work_id = %s where work_id = %s and not exists"
                  " (select 1 from work_link_decision e where e.source_id = d.source_id and e.external_id = d.external_id"
                  " and e.matrix_raw = d.matrix_raw and e.work_id = %s)", (keep, drop, keep))
     conn.execute("delete from work_link_decision where work_id = %s", (drop,))
     conn.execute("update work_redirect set new_id = %s where new_id = %s", (keep, drop))
     conn.execute("insert into work_redirect (old_id, new_id) values (%s, %s)", (drop, keep))
-    conn.execute("delete from work where id = %s", (drop,))
-    conn.execute("update work set updated_at = now() where id = %s", (keep,))
+    conn.execute("update work set updated_at = now() where id = any(%s)", ([keep, drop],))
     conn.commit()
 
 
@@ -365,7 +378,6 @@ def main(argv: list[str] | None = None) -> BuildStats:
         ids = None
         if args.sample:
             ids = [r["id"] for r in conn.execute(f"select m.id {PUBLIC} order by random() limit %s", (args.sample,))]
-        if args.dry_run:
-            return build_works(conn, mention_ids=ids, dry_run=True)
+        # A dry run holds the lock too: its one long transaction locks the rows it writes.
         with pipeline_lock(conn):
-            return build_works(conn, mention_ids=ids)
+            return build_works(conn, mention_ids=ids, dry_run=args.dry_run)

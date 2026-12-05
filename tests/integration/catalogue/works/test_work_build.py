@@ -1,7 +1,9 @@
 # The build pass: stored sides -> mention_work, local works, mention_no_work (catalogue.works.build).
 
-from catalogue.works import build
-from tests.works_helpers import gnd_work, import_sides, mention_id, record
+import pytest
+
+from catalogue.works import anchors, build
+from tests.works_helpers import gnd_work, import_sides, mention_id, record, write_snapshot
 
 PUCCINI = [("Puccini, Giacomo", "Komponist")]
 GRUN = [("Bernhard Grün", "Komponist")]
@@ -108,6 +110,7 @@ def test_local_work_key_stable_across_rebuilds(gnd_loaded):
     conn.commit()
     build.build_works(conn)
     assert [r["id"] for r in conn.execute("select id from work where origin = 'local'")] == [work["id"]]
+    assert links(conn, mention_id(conn, "a")) == {(work["id"], "candidate", "local")}   # still a local link
 
 
 def test_second_side_later_creates_local_work_for_both(gnd_loaded):
@@ -138,7 +141,62 @@ def test_merge_writes_redirect(gnd_loaded):
     build.merge_works(conn, keep, drop)
     assert {w for w, _, _ in links(conn, mention_id(conn, "a"))} == {keep}
     assert conn.execute("select new_id from work_redirect where old_id = %s", (drop,)).fetchone()["new_id"] == keep
-    assert conn.execute("select count(*) n from work where id = %s", (drop,)).fetchone()["n"] == 0
+
+
+def kaktus_with_gnd_title(conn):
+    """Give a GND work Grün's composer key and the title "Mein kleiner grüner Kaktus" (a quarterly reload)."""
+    work = gnd_work(conn, "300122233")
+    conn.execute("update work set composer_key = 'grun', updated_at = now() where id = %s", (work,))
+    conn.execute("insert into work_title (work_id, title, normalized, kind, source)"
+                 " values (%s, 'Mein kleiner grüner Kaktus', 'mein kleiner gruner kaktus', 'variant', 'gnd')", (work,))
+    conn.commit()
+    return work
+
+
+def test_local_work_does_not_hide_a_later_gnd_work(gnd_loaded):
+    conn = gnd_loaded
+    import_sides(conn, record("a", "Mein kleiner grüner Kaktus", GRUN), record("b", "Mein kleiner grüner Kaktus", GRUN))
+    build.build_works(conn)
+    gnd = kaktus_with_gnd_title(conn)
+    build.build_works(conn)
+    assert links(conn, mention_id(conn, "a")) == {(gnd, "candidate", "composer_exact")}
+
+
+def test_merged_local_work_stays_merged_after_rebuild(gnd_loaded):
+    conn = gnd_loaded
+    import_sides(conn, record("a", "Mein kleiner grüner Kaktus", GRUN), record("b", "Mein kleiner grüner Kaktus", GRUN))
+    build.build_works(conn)
+    local = conn.execute("select id from work where origin = 'local'").fetchone()["id"]
+    keep = gnd_work(conn, "300122233")
+    build.merge_works(conn, keep, local)
+    conn.execute("delete from mention_work_state")      # every side again, as after a GND reload
+    conn.commit()
+    stats = build.build_works(conn)
+    assert stats.local_works_created == 0
+    assert links(conn, mention_id(conn, "a")) == {(keep, "candidate", "local")}
+    again = build.build_works(conn)
+    assert again.rows_written == 0
+
+
+def test_merged_gnd_work_stays_merged_after_reload(gnd_loaded, tmp_path):
+    conn = gnd_loaded
+    import_sides(conn, record("a", "Vesti la giubba", [("Leoncavallo, Ruggiero", "Komponist")]))
+    build.build_works(conn)
+    keep, drop = gnd_work(conn, "1290802076"), gnd_work(conn, "7657679-6")
+    build.merge_works(conn, keep, drop)
+    stats = anchors.run(conn, write_snapshot(tmp_path / "again"))
+    assert (stats.works_written, stats.titles_written, stats.relations_written) == (0, 0, 0)
+    assert gnd_work(conn, "7657679-6") == drop          # no second row for the merged GND record
+    conn.execute("delete from mention_work_state")
+    conn.commit()
+    build.build_works(conn)
+    assert {w for w, _, _ in links(conn, mention_id(conn, "a"))} == {keep}
+
+
+def test_dry_run_holds_the_pipeline_lock(gnd_loaded):
+    from catalogue.db import pipeline_lock
+    with pipeline_lock(gnd_loaded), pytest.raises(RuntimeError, match="another pipeline run"):
+        build.main(["--dry-run"])
 
 
 def test_dry_run_writes_nothing(gnd_loaded):

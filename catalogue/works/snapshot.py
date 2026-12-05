@@ -6,10 +6,14 @@ talks to lobid. The job `fetch-gnd-works` runs it and uploads the result to Blob
 store), under works/. `load-works` downloads it and reads it; no other step asks lobid.
 
 A snapshot is complete only with its marker file, written after the stream ended cleanly
-and uploaded last, so a broken fetch never leaves a half file that looks usable.
+and uploaded last, so a broken fetch never leaves a half file that looks usable. A stream
+counts as broken when a line is not valid JSON (http.client returns a cut last line
+without an error) or when it holds fewer records than lobid's totalItems (minus
+TOLERANCE, as the GND changes while the stream runs).
 """
 
 import gzip
+import http.client
 import json
 import logging
 import time
@@ -25,6 +29,8 @@ from catalogue.works.model import AnchorWork
 log = logging.getLogger("catalogue.works.snapshot")
 
 GND_URL = "https://lobid.org/gnd/search?q=*&filter=type:MusicalWork&format=jsonl"
+COUNT_URL = "https://lobid.org/gnd/search?q=*&filter=type:MusicalWork&format=json&size=0"
+TOLERANCE = 0.005
 USER_AGENT = "eerc/0.1"
 PREFIX = "works/"
 SNAPSHOT_FILE = "gnd-musical-works.jsonl.gz"
@@ -37,19 +43,36 @@ class SnapshotMissing(RuntimeError):
     """No complete GND works snapshot in Blob Storage: run fetch-gnd-works first."""
 
 
+class StreamBroken(OSError):
+    """The lobid stream ended early or with a cut line (retried like a connection error)."""
+
+
+def _expected(opener) -> int:
+    request = urllib.request.Request(COUNT_URL, headers={"User-Agent": USER_AGENT})
+    with opener(request, timeout=60) as response:
+        return int(json.loads(response.read())["totalItems"])
+
+
 def _fetch_once(dest: Path, opener) -> int:
     part = dest / (SNAPSHOT_FILE + ".part")
     request = urllib.request.Request(GND_URL, headers={"User-Agent": USER_AGENT})
     n = 0
     started = time.monotonic()
     try:
+        expected = _expected(opener)
         with opener(request, timeout=300) as response, gzip.open(part, "wb") as out:
             while line := response.readline():
                 if line.strip():
+                    try:
+                        json.loads(line)
+                    except ValueError:
+                        raise StreamBroken(f"cut or invalid line after {n:,} records") from None
                     out.write(line if line.endswith(b"\n") else line + b"\n")
                     n += 1
                     if n % LOG_EVERY == 0:
                         log.info("fetch-gnd-works: %s records, %.0f s", f"{n:,}", time.monotonic() - started)
+        if n < expected * (1 - TOLERANCE):
+            raise StreamBroken(f"stream ended after {n:,} of {expected:,} records")
     except BaseException:
         part.unlink(missing_ok=True)
         raise
@@ -61,7 +84,8 @@ def fetch_gnd(dest: Path, opener=urllib.request.urlopen, sleep=time.sleep) -> in
     """Stream all GND musical works from lobid into dest; returns the record count.
 
     The whole stream is tried again (up to RETRIES times, with back-off) on an HTTP or
-    connection error; the snapshot file and its marker exist only after a clean end.
+    connection error or a broken stream; the snapshot file and its marker exist only after
+    a complete stream.
     """
     dest = Path(dest)
     dest.mkdir(parents=True, exist_ok=True)
@@ -69,7 +93,7 @@ def fetch_gnd(dest: Path, opener=urllib.request.urlopen, sleep=time.sleep) -> in
         try:
             n = _fetch_once(dest, opener)
             break
-        except (urllib.error.URLError, OSError) as exc:
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
             if attempt == RETRIES:
                 raise
             log.warning("fetch-gnd-works: attempt %d failed (%s), retrying", attempt + 1, exc)
@@ -94,7 +118,7 @@ def download(client, folder: Path) -> Path:
     present = {b.name for b in client.list_blobs(name_starts_with=PREFIX)}
     if PREFIX + MARKER_FILE not in present or PREFIX + SNAPSHOT_FILE not in present:
         raise SnapshotMissing("no complete GND works snapshot in Blob Storage; run fetch-gnd-works")
-    for name in (MARKER_FILE, SNAPSHOT_FILE):
+    for name in (SNAPSHOT_FILE, MARKER_FILE):       # marker last, as in upload()
         with open(folder / name, "wb") as f:
             client.download_blob(PREFIX + name).readinto(f)
     return folder / SNAPSHOT_FILE
