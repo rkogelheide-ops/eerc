@@ -38,6 +38,19 @@ Background, if needed, in this order:
   via lobid for persons missing in Wikidata, works/pseudonyms/corporate bodies
   (design section 2 non-goals; owner requirements in the frontend design 9.5).
 
+## Work level v1 (2026-12-05, data model only)
+
+- Plan `docs/superpowers/plans/2026-12-05-work-level-v1.md` (spec
+  `docs/superpowers/specs/2026-12-02-work-level-design.md`); code `catalogue/works/`, migration 012.
+- GND musical works as anchors (347,802), composer-gated matching of side titles, local works
+  for the rest; jobs `fetch-gnd-works` -> `load-works` -> `build-works` (order, runtimes:
+  `docs/operations.md`; local numbers and review samples: `docs/catalogue-works-v1-report.md`).
+- Local database: migration 012 applied and GND works loaded on 2026-12-05; `build-works` ran only
+  as dry runs (no links stored yet). First full build: about 65 min locally, 1.5-2.2 h on staging.
+- Next: owner review of the samples and the test list (`docs/works-testlist.md`); staging rollout
+  with the owner's OK; website (work page, recording/person pages, search) in its own plan;
+  then BnF works (v2) and the Catalog of Copyright Entries (v3).
+
 ## Goal in one line
 
 A website where you enter a shellac recording (label + matrix number, title, person)
@@ -82,6 +95,8 @@ the data model plan; the concrete list (incl. three known bugs) is
   descriptions, tracks; complete 2026-11-30: 481,014 lines, 599 MB, job reported
   "done: 19,575,942 releases, 481,014 shellac")
 - `raw/discogs_20261101_releases.xml.gz` (10.6 GB dump, local copy)
+- `works/gnd-musical-works.jsonl.gz` + `.done.json` (GND works snapshot of 2026-12-05,
+  `python -m catalogue.works fetch`; the copy for staging lives in Blob Storage, `works/`)
 - `scripts/` (harvest and analysis scripts; to be moved into `catalogue/harvest/`)
 
 Do not start harvests again; all source data is on disk.
