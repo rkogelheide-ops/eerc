@@ -95,3 +95,12 @@ def test_two_existing_groups_joining_take_lowest_kept():
 def test_new_group_takes_lowest_own_disc():
     sides = sides_of(side(1, 5), side(2, 6), side(3, 7))
     assert assign_discs(sides, [(2, 3)]) == {1: 5, 2: 6, 3: 6}
+
+
+def test_slub_records_without_order_number_are_not_paired():
+    sides = sides_of(*[side(i, i, source="slub", order_no=o)
+                       for i, o in [(1, "7625"), (2, "7625"), (3, None), (4, None)]])
+    links = [(a, b) for a in range(1, 5) for b in range(a + 1, 5)]
+    g = group_sides(sides, links, set(), set())
+    assert g.merged == [(1, 2)]
+    assert g.unmerged["size"] == [(3,), (4,)]
