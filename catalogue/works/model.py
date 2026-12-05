@@ -34,6 +34,8 @@ class AnchorWork:
     work_type: str | None = None
     catalogue_no: str | None = None
     parent_external_id: str | None = None
+    parent_name: str | None = None      # parent's full authority name when no id link is given
+    language: str | None = None
     other_ids: dict[str, str] = field(default_factory=dict)
     persons: list[tuple[str, str, dict[str, str]]] = field(default_factory=list)  # (name, role, ids)
 
