@@ -75,15 +75,34 @@ def get_recording(conn, recording_id: int) -> RecordingPage | None:
                 f" order by r.disc_id, m.recording_id, {ANCHOR_ORDER}", (recording_id, disc_ids)):
             others[r["disc_id"]].append(RecordingRef(id=r["id"], matrix_raw=r["matrix_raw"],
                                                      label=r["label"], title=r["title"]))
+        # The normalised catalogue key of each disc: its first issue row with a key.
+        keys = {}
+        for r in conn.execute(
+                "select r.disc_id, ri.catalog_key from source_record r"
+                " join record_issue ri on ri.source_record_id = r.id"
+                " where r.disc_id = any(%s) and ri.catalog_key is not null"
+                " order by r.disc_id, ri.position, ri.id", (disc_ids,)):
+            keys.setdefault(r["disc_id"], r["catalog_key"])
         seen = set()
         for s in statements:
             if s.disc_id is None or s.disc_id in seen:
                 continue
             seen.add(s.disc_id)
             discs.append(DiscRef(id=s.disc_id, label=s.label, catalog_no=s.catalog_no,
-                                 source_name=s.source_name, other_sides=tuple(others[s.disc_id])))
+                                 source_name=s.source_name, other_sides=tuple(others[s.disc_id]),
+                                 group_key=keys.get(s.disc_id) or _raw_group_key(s)))
     return RecordingPage(id=rec["id"], matrix_key=rec["matrix_key"], statements=tuple(statements),
                          see_also=see_also, discs=tuple(discs))
+
+
+def _raw_group_key(s: Statement) -> str:
+    """Grouping key of a disc without a catalogue key: label and number as written
+    (case, spaces and dots ignored). A disc missing either stays on its own: half a key
+    ("Odeon" without number) would group unrelated records."""
+    if not s.label or not s.catalog_no:
+        return f"disc:{s.disc_id}"
+    number = "".join(ch for ch in (s.catalog_no or "") if ch not in " .").casefold()
+    return f"raw:{(s.label or '').casefold()}|{number}"
 
 
 def recording_refs(conn, ids) -> list[RecordingRef]:

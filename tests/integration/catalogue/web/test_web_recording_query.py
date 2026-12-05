@@ -3,7 +3,7 @@
 from catalogue.matrix import normalize_matrix
 from catalogue.web.queries.common import like_pattern, page_number, resolve_id
 from catalogue.web.queries.recordings import get_recording, recording_by_matrix
-from tests.catalogue_web_data import add_statement, closed_source, load_fixtures, recording_of_dnb
+from tests.catalogue_web_data import add_statement, closed_source, disc_of, load_fixtures, recording_of_dnb
 
 
 def new_recordings(conn, n):
@@ -162,3 +162,19 @@ def test_grouping_marks_hand_links(catalogue_db):
     page = get_recording(catalogue_db, rid)
     assert [(s.external_id, page.grouping(s)) for s in page.statements] == [
         ("m", None), ("n", "manual"), ("a", "different_title")]
+
+
+def test_discs_carry_group_key_with_raw_fallback(catalogue_db):
+    rid, _ = add_statement(catalogue_db, source="slub", external_id="k1", label="Odeon", catalog_no="O-1")
+    add_statement(catalogue_db, source="slub", external_id="k2", label=None, catalog_no=None)
+    add_statement(catalogue_db, source="slub", external_id="k3", label=None, catalog_no="X 1.")
+    discs = {d.id: d for d in get_recording(catalogue_db, rid).discs}
+    k1 = disc_of(catalogue_db, "slub", "k1")
+    key = catalogue_db.execute(
+        "select ri.catalog_key from record_issue ri join source_record r on r.id = ri.source_record_id"
+        " where r.disc_id = %s and ri.catalog_key is not null", (k1,)).fetchone()["catalog_key"]
+    assert key and discs[k1].group_key == key
+    k2 = disc_of(catalogue_db, "slub", "k2")
+    assert discs[k2].group_key == f"disc:{k2}"
+    k3 = disc_of(catalogue_db, "slub", "k3")
+    assert discs[k3].group_key == f"disc:{k3}"        # half a key never groups unrelated records

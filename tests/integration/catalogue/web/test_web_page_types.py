@@ -69,9 +69,9 @@ def test_recording_page_marks_links_and_headings(web, catalogue_db):
                            credits=(("Richard Tauber", "Interpret", pid),))
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
     issued = _section(html, "h-issued")
-    assert re.search(r'icon--record".*?</svg>\s*<a href="/en/disc/', issued, re.S)
-    assert "icon--person" in _heading(html, "h-performers")
-    assert "<svg" not in html.split('id="h-performers"', 1)[1].split("</ul>", 1)[0].split("</h2>", 1)[1]
+    assert "icon--record" in _heading(html, "h-issued") and '<a href="/en/disc/' in issued
+    assert "icon--person" in _heading(html, "h-people")
+    assert "<svg" not in html.split('id="h-people"', 1)[1].split("</dl>", 1)[0].split("</h2>", 1)[1]
 
 
 def test_record_person_and_search_headings(web, catalogue_db):

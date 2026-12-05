@@ -76,6 +76,7 @@ class DiscRef:
     catalog_no: str | None
     source_name: str
     other_sides: tuple[RecordingRef, ...]   # other recordings on the disc's public records
+    group_key: str = ""   # discs with equal keys are one issue on the recording page (see get_recording)
 
 
 @dataclass(frozen=True)
@@ -107,6 +108,25 @@ class RecordingPage:
     def year_from(self) -> int | None:
         years = [s.year_from for s in self.statements if s.year_from is not None]
         return min(years) if years else None
+
+    @property
+    def years(self) -> tuple[tuple[str, tuple[str, ...]], ...]:
+        """Distinct dates as the sources give them (date text, else the first year), in statement
+        order, each with the names of the sources giving it."""
+        values: dict[str, list[str]] = {}
+        for s in self.statements:
+            value = s.date_text or (str(s.year_from) if s.year_from is not None else None)
+            if value is None:
+                continue
+            sources = values.setdefault(value, [])
+            if s.source_name not in sources:
+                sources.append(s.source_name)
+        return tuple((value, tuple(sources)) for value, sources in values.items())
+
+    @property
+    def years_agree(self) -> bool:
+        """True if the sources give at most one year, however they write it ("[1937]", "1937-05-00")."""
+        return len({s.year_from for s in self.statements if s.year_from is not None}) <= 1
 
     @property
     def spellings(self) -> tuple[str, ...]:
@@ -160,6 +180,16 @@ class DiscPage:
     def sides(self) -> tuple[Statement, ...]:
         """One line per mention, in anchor order."""
         return self.statements
+
+    @property
+    def listen(self) -> tuple[str, str | None] | None:
+        """(listen_url, access_note) of the first copy that can be listened to. A digitised copy
+        holds the whole record, so the record page offers it on every side."""
+        for _s, copies in self.sources:
+            for c in copies:
+                if c.listen_url:
+                    return c.listen_url, c.access_note
+        return None
 
     @property
     def sources(self) -> tuple[tuple[Statement, tuple[CopyInfo, ...]], ...]:

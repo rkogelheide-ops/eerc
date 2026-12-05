@@ -24,7 +24,8 @@ from catalogue.web.queries import search as search_queries
 from catalogue.web.queries.search import search as run_search
 from catalogue.web.queries.sources import catalogue_counts, list_sources
 from catalogue.roles import AUTHORING, PERFORMING
-from catalogue.web.credits import authoring, credit_entries, performing
+from catalogue.web.credits import authoring, credit_entries, performing, visible_credits
+from catalogue.web.issues import issue_groups
 from catalogue.web.roles import category_label
 from catalogue.web.sides import record_layout
 from catalogue.web.search_input import LABEL_ALIASES, parse_query
@@ -269,6 +270,7 @@ def recording(id):
     anchor = page.anchor
     performers = credit_entries(page.statements, performing)
     composers = credit_entries(page.statements, authoring)
+    people_shown, people_folded = visible_credits(performers + composers, page.statements)
     # Authority links only for the JSON-LD (sameAs); the page shows them on the person page.
     authorities = person_authorities(conn, [e["person_id"] for e in performers if e["person_id"]])
     neutral_url = url_for("views.recording_neutral", id=id, _external=True)
@@ -304,7 +306,11 @@ def recording(id):
         citation=citation, json_ld=json_ld,
         see_also={ref.id: ref for ref in recording_refs(conn, page.see_also)},
         contributes={s.mention_id: _contributes(s) for s in page.statements},
-        listen_links=_listen_links(page.statements),
+        people_shown=people_shown, people_folded=people_folded,
+        issues=issue_groups(page.discs, page.statements),
+        # Copies of statements without a disc have no issue row; they keep a row of their own.
+        listen_orphans=[(url, note) for url, note, disc_id, _record in _listen_links(page.statements)
+                        if disc_id is None],
         title=(anchor.title or anchor.matrix_raw) if anchor else _("Recording"))
 
 
