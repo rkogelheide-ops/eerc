@@ -24,6 +24,8 @@
 #                                   every labels.csv change; resumable)
 #   disc-candidates                 rebuild the scored pairs of records that may be
 #                                   the same disc (after catalog-keys) and log a report
+#   merge-discs                     put the two side records of one DNB/SLUB disc on one
+#                                   disc (after disc-candidates; --dry-run reports only)
 #   fetch-gnd-works                 GND musical works from lobid -> works snapshot in
 #                                   Blob Storage (the only work step with network)
 #   load-works                      works snapshot -> work tables (after migration 012)
@@ -54,7 +56,7 @@ on:
       command:
         description: Command
         type: choice
-        options: [migrate, import, persons, fetch-authorities, wikidata, person-names, renormalize, rederive-credits, backfill-discs, link-unparsed, catalog-keys, disc-candidates, fetch-gnd-works, load-works, build-works]
+        options: [migrate, import, persons, fetch-authorities, wikidata, person-names, renormalize, rederive-credits, backfill-discs, link-unparsed, catalog-keys, disc-candidates, merge-discs, fetch-gnd-works, load-works, build-works]
         default: import
       source:
         description: Source (import only)
@@ -81,6 +83,10 @@ on:
         description: At most N IDs per step, for a runtime measurement; empty = no limit (fetch-authorities only)
         type: string
         default: ""
+      dry_run:
+        description: Compute and report, write nothing (merge-discs only; untick for the real run)
+        type: boolean
+        default: true
 
 permissions:
   id-token: write   # OIDC sign-in to Azure
@@ -109,6 +115,7 @@ jobs:
       REDERIVE_SOURCES: ${{ inputs.rederive_sources }}
       FETCH_KINDS: ${{ inputs.fetch_kinds }}
       FETCH_LIMIT: ${{ inputs.fetch_limit }}
+      DRY_RUN: ${{ inputs.dry_run }}
 
     steps:
       - name: Check out the code
@@ -129,6 +136,9 @@ jobs:
             if [ "$COMPLETE" = "true" ]; then
               args="${args} --complete"
             fi
+          fi
+          if [ "$COMMAND" = "merge-discs" ] && [ "$DRY_RUN" = "true" ]; then
+            args="merge-discs --dry-run"
           fi
           if [ "$COMMAND" = "rederive-credits" ]; then
             if ! [[ "$REDERIVE_SOURCES" =~ ^(dnb|discogs)( (dnb|discogs))?$ ]]; then

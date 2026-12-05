@@ -197,13 +197,14 @@ def build(conn, max_group: int = 50) -> dict:
 
 
 def _apply_decisions(conn, version: str) -> None:
+    """Hand decisions on pairs of different sources; same-source ones belong to the disc merge."""
     decisions = conn.execute(f"""
         select least(ra.id, rb.id) a, greatest(ra.id, rb.id) b, d.status, d.reason, d.decided_by
         from disc_match_decision d
         join source_record ra on ra.source_id = d.source_a and ra.external_id = d.external_a
         join source_record rb on rb.source_id = d.source_b and rb.external_id = d.external_b
         join source s on s.id = ra.source_id join source s2 on s2.id = rb.source_id
-        where s.publishable and s2.publishable and ra.withdrawn_at is null and rb.withdrawn_at is null""").fetchall()
+        where ra.source_id <> rb.source_id and s.publishable and s2.publishable and ra.withdrawn_at is null and rb.withdrawn_at is null""").fetchall()
     for d in decisions:
         hand = Jsonb({"hand": d["reason"] or d["status"], "decided_by": d["decided_by"]})
         updated = conn.execute("update disc_candidate set status = %s, evidence = evidence || %s"
