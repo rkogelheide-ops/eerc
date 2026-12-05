@@ -50,15 +50,16 @@
       <div class="track__body">
         <p class="track__title"><a href="{{ url_for('views.disc', id=group.first.id) }}">{{ record_name(group.first) }}</a></p>
         <p class="track__sub">
-          {%- if group.others %}
-          <span>{{ ngettext("%(num)s entry", "%(num)s entries", group.others | length + 1, num=group.others | length + 1) }}:
-            {% for d in [group.first] + group.others | list %}<a href="{{ url_for('views.disc', id=d.id) }}">{{ d.source_name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</span>
-          {%- else %}
-          <span>{{ group.sources | join(", ") }}</span>
-          {%- endif %}
-          {%- for c in group.other_sides %}
+          {#- Several entries: counted per source (each is linked in "What each source says"). -#}
+          {%- set names = ([group.first] + group.others | list) | map(attribute="source_name") | list %}
+          <span>{% if group.others %}{{ ngettext("%(num)s entry", "%(num)s entries", names | length, num=names | length) }}: {% endif %}
+            {%- for n in group.sources %}{{ n }}{% if names.count(n) > 1 %} ({{ names.count(n) }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</span>
+          {%- for c in group.other_sides[:3] %}
           <span>{{ type_icon("recording") }} <a class="mx-link" href="{{ url_for('views.recording', id=c.id) }}"><span class="mono" lang="zxx">{{ c.matrix_raw }}</span></a>{% if c.title %} <a class="main" href="{{ url_for('views.recording', id=c.id) }}">{{ c.title }}</a>{% endif %}</span>
           {%- endfor %}
+          {%- if group.other_sides | length > 3 %}
+          <span>{{ ngettext("and %(num)s more side", "and %(num)s more sides", group.other_sides | length - 3, num=group.other_sides | length - 3) }}</span>
+          {%- endif %}
         </p>
       </div>
       {% if group.listen %}<div class="track__listen">{{ listen_link(*group.listen) }}</div>{% endif %}

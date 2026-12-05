@@ -350,10 +350,13 @@ def test_listen_in_the_row_of_its_record(web, catalogue_db):
 def test_issued_on_groups_same_catalogue_number(web, catalogue_db):
     rid, _ = add_statement(catalogue_db, source="slub", external_id="g1", label="Electrola", catalog_no="32-4827")
     add_statement(catalogue_db, source="slub", external_id="g2", label="Electrola", catalog_no="32-4827")
-    issued = _issued(web.get(f"/en/recording/{rid}").get_data(as_text=True))
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    issued = _issued(html)
     assert issued.count('class="track"') == 1 and "2 entries" in issued
+    assert f'href="/en/disc/{disc_of(catalogue_db, "slub", "g1")}"' in issued
+    sources = html.split('id="h-sources"', 1)[1]     # every entry stays reachable from the source table
     for ext in ("g1", "g2"):
-        assert f'href="/en/disc/{disc_of(catalogue_db, "slub", ext)}"' in issued
+        assert f'href="/en/disc/{disc_of(catalogue_db, "slub", ext)}"' in sources
 
 
 def test_discogs_only_names_are_folded(web, catalogue_db):
@@ -385,3 +388,22 @@ def test_no_source_codes_next_to_names(web, catalogue_db):
     rid, _ = add_statement(catalogue_db, source="slub", external_id="n", credits=(
         ("Gigli, Beniamino", "Tenor", None, "vocal", "tenor"),))
     assert "· slub" not in web.get(f"/en/recording/{rid}").get_data(as_text=True)
+
+
+def test_group_counts_entries_per_source(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, source="dnb", external_id="c1", label="Electrola", catalog_no="DB 3158")
+    add_statement(catalogue_db, source="dnb", external_id="c2", label="Electrola", catalog_no="DB 3158")
+    add_statement(catalogue_db, source="discogs", external_id="c3", label="Electrola", catalog_no="DB 3158")
+    sub = _issued(web.get(f"/en/recording/{rid}").get_data(as_text=True)).split('class="track__sub"', 1)[1].split("</p>", 1)[0]
+    assert "3 entries" in sub and sub.count("Deutsche Nationalbibliothek") == 1
+    assert "Deutsche Nationalbibliothek (2)" in sub and "Discogs" in sub and "Discogs (" not in sub
+
+
+def test_long_list_of_other_sides_is_cut(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, source="discogs", external_id="set", matrix_raw="Be 1",
+                           recording_key="lindstrom|BE|1|")
+    for n in range(2, 8):
+        add_statement(catalogue_db, source="discogs", external_id="set", matrix_raw=f"Be {n}",
+                      recording_key=f"lindstrom|BE|{n}|")
+    issued = _issued(web.get(f"/en/recording/{rid}").get_data(as_text=True))
+    assert issued.count('class="mx-link"') == 3 and "and 3 more sides" in issued

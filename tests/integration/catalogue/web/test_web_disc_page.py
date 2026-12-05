@@ -275,3 +275,9 @@ def test_record_page_starts_with_kicker_and_catalogue_number(web, catalogue_db):
     html = web.get(f"/en/disc/{disc_of(catalogue_db, 'slub', 'k')}").get_data(as_text=True)
     kicker = html.split('class="kicker"', 1)[1].split("</p>", 1)[0]
     assert "Electrola · 32-4827" in kicker and 'class="card"' not in html.split("<h1", 1)[0]
+
+
+def test_copy_lines_have_no_paragraph_margins():
+    from pathlib import Path
+    css = Path("catalogue/web/static/css/catalogue.css").read_text(encoding="utf-8")
+    assert ".copies p { margin: 0; }" in css
