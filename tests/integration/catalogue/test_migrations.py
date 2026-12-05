@@ -192,3 +192,17 @@ def test_mention_work_status_is_checked(catalogue_db):
         catalogue_db.execute("insert into mention_work (mention_id, work_id, status, method, build_version)"
                              " values (%s, %s, 'maybe', 'm', 'v')", (mention, work))
     catalogue_db.rollback()
+
+
+def test_013_adds_own_disc_id(catalogue_db):
+    import psycopg
+    row = catalogue_db.execute(
+        "select is_nullable from information_schema.columns"
+        " where table_schema = 'public' and table_name = 'source_record'"
+        " and column_name = 'own_disc_id'").fetchone()
+    assert row is not None and row["is_nullable"] == "YES"
+    with pytest.raises(psycopg.errors.ForeignKeyViolation):
+        catalogue_db.execute(
+            "insert into source_record (source_id, external_id, payload, payload_hash, own_disc_id)"
+            " values (1, 'own-disc-fk', '{}', 'h', -1)")
+    catalogue_db.rollback()
