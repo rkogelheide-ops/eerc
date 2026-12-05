@@ -125,7 +125,7 @@ def test_no_copy_note_for_discogs_only_is_on_the_record(web, catalogue_db):
     rid, _ = add_statement(catalogue_db, source="discogs", external_id="d", link_status="candidate")
     assert 'class="listen"' not in web.get(f"/en/recording/{rid}").get_data(as_text=True)
     disc = disc_of(catalogue_db, "discogs", "d")
-    sources = web.get(f"/en/disc/{disc}").get_data(as_text=True).split('id="h-sources"', 1)[1]
+    sources = web.get(f"/en/disc/{disc}").get_data(as_text=True).split('id="h-copies"', 1)[1]
     assert "None known (discography, not a collection)" in sources.split("</section>", 1)[0]
 
 

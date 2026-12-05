@@ -36,9 +36,9 @@ def _two_sides(conn, source="discogs", external_id="rel1", a_credits=(CARUSO,), 
 def test_discogs_release_credits_shown_once(web, catalogue_db):
     disc = _two_sides(catalogue_db)
     html = web.get(f"/en/disc/{disc}").get_data(as_text=True)
-    before_citation = html.split('id="h-cite"', 1)[0]   # the citation names the performer again
-    assert _visible_text(before_citation).count("Enrico Caruso") == 1
-    assert "Enrico Caruso" in _section(html, "h-performers")
+    # Once in the people list, not again per side (the meta line and citation repeat it on purpose).
+    assert _visible_text(_section(html, "h-sides") + _section(html, "h-people")).count("Enrico Caruso") == 1
+    assert "Enrico Caruso" in _section(html, "h-people")
 
 
 def test_side_shows_only_its_own_composer(web, catalogue_db):
@@ -63,7 +63,7 @@ def test_record_page_terms(web, catalogue_db):
 def test_record_page_has_no_dates_section(web, catalogue_db):
     add_statement(catalogue_db, external_id="dated", date_text="1907-03-02", year_from=1907)
     html = web.get(f"/en/disc/{disc_of(catalogue_db, 'dnb', 'dated')}").get_data(as_text=True)
-    assert 'id="h-dates"' not in html and "1907" in _section(html, "h-sides") + html.split("</article>", 1)[0]
+    assert 'id="h-dates"' not in html and "1907" in html.split('id="h-people"', 1)[0]
 
 
 def test_disc_without_matrix(web, catalogue_db):
@@ -115,14 +115,16 @@ def test_record_level_copy_listed_once(web, catalogue_db):
     for raw, key in (("Be 7123", "lindstrom|BE|7123|"), ("Be 7124", "lindstrom|BE|7124|")):
         add_statement(catalogue_db, source="bnf", external_id="d4", matrix_raw=raw, recording_key=key, copy=BNF_COPY)
     html = web.get(f"/en/disc/{disc_of(catalogue_db, 'bnf', 'd4')}").get_data(as_text=True)
-    assert _section(html, "h-sources").count("SD 1") == 1
+    assert _section(html, "h-copies").count("SD 1") == 1
 
 
 def test_copy_in_row_of_its_record(web, catalogue_db):
     add_statement(catalogue_db, source="bnf", external_id="d5", copy=BNF_COPY)
     html = web.get(f"/en/disc/{disc_of(catalogue_db, 'bnf', 'd5')}").get_data(as_text=True)
-    row = _section(html, "h-sources").split("d5", 1)[1].split("</tr>", 1)[0]
-    assert "BnF" in row and "F-Pn" in row and "SD 1" in row and 'href="https://gallica.example/1"' in row
+    copies = _section(html, "h-copies")
+    row = copies.split('<li', 1)[1].split("</li>", 1)[0]
+    assert "BnF" in row and "SD 1" in row and 'href="https://gallica.example/1"' in row
+    assert "F-Pn" in copies.split("<details", 1)[1] and "d5" in copies.split("<details", 1)[1]
     assert 'id="h-preserved"' not in html
 
 
@@ -131,14 +133,14 @@ def test_several_copies_share_the_cell_of_their_record(web, catalogue_db):
     add_statement(catalogue_db, source="bnf", external_id="d7", matrix_raw="Be 7124", recording_key="lindstrom|BE|7124|",
                   copy={**BNF_COPY, "shelfmark": "SD 2", "listen_url": "https://gallica.example/2"})
     html = web.get(f"/en/disc/{disc_of(catalogue_db, 'bnf', 'd7')}").get_data(as_text=True)
-    rows = _section(html, "h-sources").split("<tbody>", 1)[1].split("</tr>")
-    assert "SD 1" in rows[0] and "SD 2" in rows[0] and "d7" not in "".join(rows[1:])
+    items = _section(html, "h-copies").split("<details", 1)[0].split("<li")[1:]
+    assert len(items) == 1 and "SD 1" in items[0] and "SD 2" in items[0]
 
 
 def test_holding_record_without_copy_says_none_named(web, catalogue_db):
     add_statement(catalogue_db, external_id="d6")
     html = web.get(f"/en/disc/{disc_of(catalogue_db, 'dnb', 'd6')}").get_data(as_text=True)
-    sources = _section(html, "h-sources")
+    sources = _section(html, "h-copies")
     assert "None named" in sources and "discography" not in sources
 
 
@@ -156,7 +158,7 @@ def test_disc_sources_and_citation(web, catalogue_db):
     catalogue_db.commit()
     disc = disc_of(catalogue_db, "bnf", "ark:/12148/cbX")
     html = web.get(f"/en/disc/{disc}").get_data(as_text=True)
-    sources = html.split('id="h-sources"', 1)[1].split("</section>", 1)[0]
+    sources = _section(html, "h-copies")
     assert "Bibliothèque nationale de France" in sources or "BnF" in sources
     assert "ark:/12148/cbX" in sources and 'href="https://catalogue.example/x"' in sources
     cite = html.split('id="citation-text"', 1)[1].split("</p>", 1)[0]
@@ -210,3 +212,66 @@ def test_record_without_mentions_is_200_with_notice(web, catalogue_db):
     catalogue_db.commit()
     r = web.get(f"/en/disc/{disc}")
     assert r.status_code == 200 and "The source names no side of this record." in r.get_data(as_text=True)
+
+
+def _copy(url: str, shelfmark: str = "SD 1") -> dict:
+    return {**BNF_COPY, "shelfmark": shelfmark, "listen_url": url}
+
+
+def test_side_rows_have_listen_from_the_copy(web, catalogue_db):
+    disc = _two_sides(catalogue_db, source="bnf", external_id="ls")
+    catalogue_db.execute("insert into copy (mention_id, institution, rism_siglum, shelfmark, digitised, listen_url)"
+                         " select min(m.id), 'BnF', 'F-Pn', 'SD 1', true, 'https://gallica.example/1' from mention m")
+    catalogue_db.commit()
+    sides = _section(web.get(f"/en/disc/{disc}").get_data(as_text=True), "h-sides")
+    assert sides.count('class="listen" href="https://gallica.example/1"') == 2
+
+
+def test_several_listen_urls_first_in_rows_all_in_copies(web, catalogue_db):
+    add_statement(catalogue_db, source="bnf", external_id="lu", copy=_copy("https://gallica.example/1"))
+    add_statement(catalogue_db, source="bnf", external_id="lu", matrix_raw="Be 7124", recording_key="lindstrom|BE|7124|",
+                  copy=_copy("https://gallica.example/2", "SD 2"))
+    html = web.get(f"/en/disc/{disc_of(catalogue_db, 'bnf', 'lu')}").get_data(as_text=True)
+    sides = _section(html, "h-sides")
+    assert "gallica.example/1" in sides and "gallica.example/2" not in sides
+    copies = _section(html, "h-copies")
+    assert "gallica.example/1" in copies and "gallica.example/2" in copies
+
+
+def test_single_side_names_the_gap(web, catalogue_db):
+    add_statement(catalogue_db, external_id="one")
+    html = web.get(f"/en/disc/{disc_of(catalogue_db, 'dnb', 'one')}").get_data(as_text=True)
+    assert "The sources name no other side." in html
+    assert "Die Quellen nennen keine weitere Seite." in web.get(
+        f"/de/disc/{disc_of(catalogue_db, 'dnb', 'one')}").get_data(as_text=True)
+    disc = _two_sides(catalogue_db)
+    assert "no other side" not in web.get(f"/en/disc/{disc}").get_data(as_text=True)
+
+
+def test_record_without_sides_has_no_gap_note(web, catalogue_db):
+    from catalogue.web.queries.discs import get_disc
+    from catalogue.web.sides import record_layout
+    add_statement(catalogue_db, external_id="ns", matrix_raw="", recording_key=None, title=None)
+    disc = disc_of(catalogue_db, "dnb", "ns")
+    r = web.get(f"/en/disc/{disc}")
+    assert r.status_code == 200
+    if not record_layout(get_disc(catalogue_db, disc).statements).sides:
+        assert "no other side" not in r.get_data(as_text=True)
+
+
+def test_entry_id_inside_details(web, catalogue_db):
+    add_statement(catalogue_db, external_id="entry-xyz")
+    copies = _section(web.get(f"/en/disc/{disc_of(catalogue_db, 'dnb', 'entry-xyz')}").get_data(as_text=True), "h-copies")
+    assert "entry-xyz" not in copies.split("<details", 1)[0] and "entry-xyz" in copies.split("<details", 1)[1]
+
+
+def test_record_page_has_no_source_codes_next_to_names(web, catalogue_db):
+    disc = _two_sides(catalogue_db)
+    assert "· discogs" not in web.get(f"/en/disc/{disc}").get_data(as_text=True)
+
+
+def test_record_page_starts_with_kicker_and_catalogue_number(web, catalogue_db):
+    add_statement(catalogue_db, source="slub", external_id="k", label="Electrola", catalog_no="32-4827")
+    html = web.get(f"/en/disc/{disc_of(catalogue_db, 'slub', 'k')}").get_data(as_text=True)
+    kicker = html.split('class="kicker"', 1)[1].split("</p>", 1)[0]
+    assert "Electrola · 32-4827" in kicker and 'class="card"' not in html.split("<h1", 1)[0]
