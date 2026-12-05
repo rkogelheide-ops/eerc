@@ -24,6 +24,11 @@
 #                                   every labels.csv change; resumable)
 #   disc-candidates                 rebuild the scored pairs of records that may be
 #                                   the same disc (after catalog-keys) and log a report
+#   fetch-gnd-works                 GND musical works from lobid -> works snapshot in
+#                                   Blob Storage (the only work step with network)
+#   load-works                      works snapshot -> work tables (after migration 012)
+#   build-works                     link every side to its work(s), local works
+#                                   (after load-works and after every import; resumable)
 # A stopped database server is started first and left running; the nightly
 # "Stop staging" stops it again.
 #
@@ -49,7 +54,7 @@ on:
       command:
         description: Command
         type: choice
-        options: [migrate, import, persons, fetch-authorities, wikidata, person-names, renormalize, rederive-credits, backfill-discs, link-unparsed, catalog-keys, disc-candidates]
+        options: [migrate, import, persons, fetch-authorities, wikidata, person-names, renormalize, rederive-credits, backfill-discs, link-unparsed, catalog-keys, disc-candidates, fetch-gnd-works, load-works, build-works]
         default: import
       source:
         description: Source (import only)

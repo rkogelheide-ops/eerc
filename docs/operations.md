@@ -74,6 +74,23 @@ Replaces the old caches (`gnd/ bnf/ isni/ discogs/ person-names/` in the `wikida
 4. `wikidata`, then `person-names`. Their "not in the authority store yet" counts should be 0 or close to it.
 5. Later, once 2-4 went well: delete the old blobs `gnd/ bnf/ isni/ discogs/ person-names/` in the `wikidata-cache` container, and the local old caches.
 
+## One-time rollout: work level v1 (migration 012)
+
+Migration 012 adds the work tables (`work`, `work_title`, `work_relation`, `work_person`, `mention_work`, `work_link_decision`, `work_redirect`, `mention_no_work`, `mention_work_state`); it changes no rows and the website does not read them yet. Design: `docs/superpowers/specs/2026-12-02-work-level-design.md`; local numbers: `docs/catalogue-works-v1-report.md`.
+
+Order after the deploy: `migrate` (012) -> `fetch-gnd-works` -> `load-works` -> `build-works`.
+
+1. `migrate`: runs by itself with the deploy of `main`.
+2. `fetch-gnd-works`: the only work step that makes network requests. Streams all GND musical works from lobid (347,802 on 2026-12-05; locally 3 min, 54 MB gzip) into `works/gnd-musical-works.jsonl.gz` in the `wikidata-cache` container; the marker `works/gnd-musical-works.done.json` is uploaded last, so a broken fetch leaves the old snapshot usable. A stream counts as broken (and is retried, up to 3 times) on a cut or invalid line or when it holds fewer records than lobid's `totalItems` minus 0.5 %. Writes nothing to the database.
+3. `load-works`: loads the snapshot into the work tables, writing only works whose row or titles changed (locally 10 min on an empty table, about 6 min for an unchanged repeat; expect 20-25 min on staging). Fails at once if the snapshot or its marker is missing.
+4. `build-works`: links every public side to its work(s) and forms local works, in batches of 10,000 with one commit each and a progress line. Resumable: a side whose inputs did not change since its last build is skipped (digest in `mention_work_state`). First run locally about 65 min (2.9 ms per side, 744 MB); expect 1.5-2.2 h on staging. `build-works --sample 10000 --dry-run` measures without writing; a dry run holds the pipeline lock too, since its one long transaction locks the rows it writes until the end. A merged work (`merge_works`) keeps its row and gets a `work_redirect` row: readers show the work it redirects to, and reloads and rebuilds resolve it to that work.
+
+When to run again:
+
+- `build-works` after every import, `rederive-credits` and `person-names` (only changed sides are processed, so it takes minutes).
+- `fetch-gnd-works` and `load-works` about once a quarter (GND grows); `build-works` afterwards processes every side again, because the work index changed (first-run time).
+- Hand decisions (`work_link_decision`, keyed by source record and matrix) survive re-imports and rebuilds.
+
 ## Stumbling blocks
 
 ### A stopped server starts again after 7 days
