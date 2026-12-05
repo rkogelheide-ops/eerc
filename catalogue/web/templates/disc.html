@@ -20,10 +20,12 @@
 {% set people = layout.performers + layout.composers %}
 {{ meta_line(people) }}
 {% set numbers = page.statements | map(attribute="catalog_no") | select | unique | list %}
-{% if numbers | length > 1 or page.year_from is not none %}
+{#- The date as the source writes it ("[19xx]" is stored as year 1900; showing the year would invent a date). -#}
+{% set year = page.statements | map(attribute="date_text") | select | first | default(page.year_from, true) %}
+{% if numbers | length > 1 or year is not none %}
 <p class="years">
-  {%- if page.year_from is not none %}{{ _("Year") }} {{ page.year_from }}{% endif %}
-  {%- if numbers | length > 1 %}{% if page.year_from is not none %} · {% endif %}{{ _("Cat. no.") }} {{ numbers | join(", ") }}{% endif -%}
+  {%- if year is not none %}{{ _("Year") }} {{ year }}{% endif %}
+  {%- if numbers | length > 1 %}{% if year is not none %} · {% endif %}{{ _("Cat. no.") }} {{ numbers | join(", ") }}{% endif -%}
 </p>
 {% endif %}
 

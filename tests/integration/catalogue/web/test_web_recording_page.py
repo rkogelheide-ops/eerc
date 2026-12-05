@@ -371,7 +371,8 @@ def test_discogs_only_names_are_folded(web, catalogue_db):
 
 
 def test_year_line_names_disagreeing_sources(web, catalogue_db):
-    rid, _ = add_statement(catalogue_db, source="slub", external_id="y1", date_text="[19xx]")
+    # SLUB stores "[19xx]" as year 1900 (real data), so the years really differ.
+    rid, _ = add_statement(catalogue_db, source="slub", external_id="y1", date_text="[19xx]", year_from=1900)
     add_statement(catalogue_db, source="discogs", external_id="y2", year_from=1937)
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
     line = html.split('class="years"', 1)[1].split("</p>", 1)[0]
@@ -407,3 +408,10 @@ def test_long_list_of_other_sides_is_cut(web, catalogue_db):
                       recording_key=f"lindstrom|BE|{n}|")
     issued = _issued(web.get(f"/en/recording/{rid}").get_data(as_text=True))
     assert issued.count('class="mx-link"') == 3 and "and 3 more sides" in issued
+
+
+def test_year_line_does_not_claim_disagreement_for_one_year(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, source="dnb", external_id="ya", date_text="[1937]", year_from=1937)
+    add_statement(catalogue_db, source="discogs", external_id="yb", date_text="1937-05-00", year_from=1937)
+    line = web.get(f"/en/recording/{rid}").get_data(as_text=True).split('class="years"', 1)[1].split("</p>", 1)[0]
+    assert "disagree" not in line and "1937" in line

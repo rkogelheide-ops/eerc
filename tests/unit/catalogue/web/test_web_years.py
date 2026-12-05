@@ -24,3 +24,15 @@ def test_same_value_from_two_sources():
 
 def test_years_empty_without_dates():
     assert page(_BASE).years == ()
+
+
+def test_same_year_written_differently_agrees():
+    p = page(replace(_BASE, source_name="DNB", date_text="[1937]", year_from=1937),
+             replace(_BASE, source_name="Discogs", date_text="1937-05-00", year_from=1937))
+    assert p.years_agree
+
+
+def test_different_years_disagree():
+    p = page(replace(_BASE, source_name="SLUB", date_text="[19xx]", year_from=1900),
+             replace(_BASE, source_name="Discogs", date_text=None, year_from=1937))
+    assert not p.years_agree

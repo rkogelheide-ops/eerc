@@ -97,8 +97,9 @@ def get_recording(conn, recording_id: int) -> RecordingPage | None:
 
 def _raw_group_key(s: Statement) -> str:
     """Grouping key of a disc without a catalogue key: label and number as written
-    (case, spaces and dots ignored); a disc with neither stays on its own."""
-    if s.label is None and s.catalog_no is None:
+    (case, spaces and dots ignored). A disc missing either stays on its own: half a key
+    ("Odeon" without number) would group unrelated records."""
+    if not s.label or not s.catalog_no:
         return f"disc:{s.disc_id}"
     number = "".join(ch for ch in (s.catalog_no or "") if ch not in " .").casefold()
     return f"raw:{(s.label or '').casefold()}|{number}"

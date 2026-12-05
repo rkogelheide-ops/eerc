@@ -176,4 +176,5 @@ def test_discs_carry_group_key_with_raw_fallback(catalogue_db):
     assert key and discs[k1].group_key == key
     k2 = disc_of(catalogue_db, "slub", "k2")
     assert discs[k2].group_key == f"disc:{k2}"
-    assert discs[disc_of(catalogue_db, "slub", "k3")].group_key == "raw:|x1"
+    k3 = disc_of(catalogue_db, "slub", "k3")
+    assert discs[k3].group_key == f"disc:{k3}"        # half a key never groups unrelated records

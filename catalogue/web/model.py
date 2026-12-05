@@ -124,6 +124,11 @@ class RecordingPage:
         return tuple((value, tuple(sources)) for value, sources in values.items())
 
     @property
+    def years_agree(self) -> bool:
+        """True if the sources give at most one year, however they write it ("[1937]", "1937-05-00")."""
+        return len({s.year_from for s in self.statements if s.year_from is not None}) <= 1
+
+    @property
     def spellings(self) -> tuple[str, ...]:
         """Distinct matrix spellings other than the anchor's, in statement order."""
         if not self.statements:
