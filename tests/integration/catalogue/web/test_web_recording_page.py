@@ -125,7 +125,8 @@ def test_no_copy_note_for_discogs_only_is_on_the_record(web, catalogue_db):
     rid, _ = add_statement(catalogue_db, source="discogs", external_id="d", link_status="candidate")
     assert 'id="h-listen"' not in web.get(f"/en/recording/{rid}").get_data(as_text=True)
     disc = disc_of(catalogue_db, "discogs", "d")
-    assert "no copy in a public collection found" in web.get(f"/en/disc/{disc}").get_data(as_text=True)
+    sources = web.get(f"/en/disc/{disc}").get_data(as_text=True).split('id="h-sources"', 1)[1]
+    assert "None known (discography, not a collection)" in sources.split("</section>", 1)[0]
 
 
 def test_performers_deduplicated_authority_links_only_in_json_ld(web, catalogue_db):
