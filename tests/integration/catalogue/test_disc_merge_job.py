@@ -160,17 +160,16 @@ def test_every_batch_commit_leaves_redirects_consistent(catalogue_db, monkeypatc
         dnb(catalogue_db, f"a{i}", [f"b{i}"])
         dnb(catalogue_db, f"b{i}")
     catalogue_db.commit()
-    real = dm.sync_redirects
+    real = dm._batch_redirects
     calls = []
 
-    def flaky(conn, discs=None, commit=True):
-        if discs is not None:
-            calls.append(1)
-            if len(calls) == 2:
-                raise RuntimeError("interrupted")
-        return real(conn, discs, commit)
+    def flaky(conn, touched, wanted):
+        calls.append(1)
+        if len(calls) == 2:
+            raise RuntimeError("interrupted")
+        return real(conn, touched, wanted)
 
-    monkeypatch.setattr(dm, "sync_redirects", flaky)
+    monkeypatch.setattr(dm, "_batch_redirects", flaky)
     with pytest.raises(RuntimeError):
         dm.build(catalogue_db, batch_size=1)
     catalogue_db.rollback()
