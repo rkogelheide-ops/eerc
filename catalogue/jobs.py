@@ -196,7 +196,7 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("disc-candidates").set_defaults(func=_disc_candidates)
     merge_discs = commands.add_parser("merge-discs")
     merge_discs.add_argument("--dry-run", action="store_true", help="compute and report, write nothing")
-    merge_discs.add_argument("--limit", type=int, help="only the first N records by id (runtime estimate)")
+    merge_discs.add_argument("--limit", type=int, help="only the first N records by id (runtime estimate; needs --dry-run)")
     merge_discs.set_defaults(func=_merge_discs)
     commands.add_parser("fetch-gnd-works").set_defaults(func=_fetch_gnd_works)
     commands.add_parser("load-works").set_defaults(func=_load_works)
@@ -219,7 +219,10 @@ def main(argv: list[str] | None = None) -> int:
     # line as one string: split it here.
     if len(argv) == 1 and " " in argv[0]:
         argv = shlex.split(argv[0])
-    args = _parser().parse_args(argv)
+    parser = _parser()
+    args = parser.parse_args(argv)
+    if args.command == "merge-discs" and args.limit and not args.dry_run:
+        parser.error("merge-discs: --limit needs --dry-run")
     log.info("command: %s", " ".join(argv))
     try:
         args.func(args)
