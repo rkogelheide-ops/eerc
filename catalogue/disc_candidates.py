@@ -11,8 +11,10 @@ the records carry:
     support   shared_matrix (a recording in common), title (similarity >= TITLE_THRESHOLD),
               shared_person (a person ID in common); year_overlap is recorded, but as weak
               support it does not count
-    against   matrices_disjoint (both have recordings, none shared: country issue, reissue
-              or a rule error), years_apart (more than 5 years between the year ranges)
+    against   matrices_disjoint (both have recordings with a parsed matrix, none shared:
+              country issue, reissue or a rule error; a raw-key recording, keyed by a value no
+              rule parses, counts only when shared, since two sources often write such a value
+              differently), years_apart (more than 5 years between the year ranges)
 
     status    candidate if anything is against, or for parent/child labels;
               with an uncertain key or an unknown (generic) label: confirmed only with
@@ -53,6 +55,7 @@ class PairSide:
     year_to: int | None
     uncertain: bool        # the shared key is uncertain on this side
     generic: bool          # the label is not in the registry on this side
+    raw: frozenset[int] = frozenset()   # the recordings keyed by an unparsed (raw) matrix value
 
 
 @dataclass(frozen=True)
@@ -73,8 +76,8 @@ def evaluate_pair(a: PairSide, b: PairSide, relation: str) -> PairResult:
     shared = a.recordings & b.recordings
     if shared:
         evidence["shared_matrix"] = str(len(shared))
-    elif a.recordings and b.recordings:
-        evidence["matrices_disjoint"] = f"{len(a.recordings)}/{len(b.recordings)}"
+    elif (parsed_a := a.recordings - a.raw) and (parsed_b := b.recordings - b.raw):
+        evidence["matrices_disjoint"] = f"{len(parsed_a)}/{len(parsed_b)}"
     similarity = title_similarity(a.title, b.title)
     if similarity >= TITLE_THRESHOLD:
         evidence["title"] = f"{similarity:.2f}"
@@ -149,8 +152,10 @@ def _sides(conn, record_ids: list[int]) -> dict[int, dict]:
         for r in conn.execute(
                 "select r.id, r.source_id, coalesce(r.title, (array_agg(m.title order by m.id))[1]) title,"
                 " coalesce(array_agg(distinct m.recording_id) filter (where m.recording_id is not null), '{}') recs,"
+                " coalesce(array_agg(distinct m.recording_id) filter (where rec.number = ''), '{}') raw,"
                 " min(m.year_from) year_from, max(coalesce(m.year_to, m.year_from)) year_to"
                 " from source_record r left join mention m on m.source_record_id = r.id"
+                " left join recording rec on rec.id = m.recording_id"
                 " where r.id = any(%s) group by r.id", (chunk,)):
             out[r["id"]] = {**r, "persons": set()}
         for r in conn.execute(
@@ -163,7 +168,8 @@ def _sides(conn, record_ids: list[int]) -> dict[int, dict]:
 
 def _side(info: dict, flags: tuple[bool, bool]) -> PairSide:
     return PairSide(info["id"], info["source_id"], info["title"], frozenset(info["recs"]),
-                    frozenset(info["persons"]), info["year_from"], info["year_to"], flags[0], flags[1])
+                    frozenset(info["persons"]), info["year_from"], info["year_to"], flags[0], flags[1],
+                    frozenset(info["raw"]))
 
 
 def build(conn, max_group: int = 50) -> dict:
