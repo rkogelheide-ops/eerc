@@ -110,6 +110,20 @@ class RecordingPage:
         return min(years) if years else None
 
     @property
+    def years(self) -> tuple[tuple[str, tuple[str, ...]], ...]:
+        """Distinct dates as the sources give them (date text, else the first year), in statement
+        order, each with the names of the sources giving it."""
+        values: dict[str, list[str]] = {}
+        for s in self.statements:
+            value = s.date_text or (str(s.year_from) if s.year_from is not None else None)
+            if value is None:
+                continue
+            sources = values.setdefault(value, [])
+            if s.source_name not in sources:
+                sources.append(s.source_name)
+        return tuple((value, tuple(sources)) for value, sources in values.items())
+
+    @property
     def spellings(self) -> tuple[str, ...]:
         """Distinct matrix spellings other than the anchor's, in statement order."""
         if not self.statements:
