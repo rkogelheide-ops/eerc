@@ -34,17 +34,23 @@ def composer_key(name: str) -> str | None:
     return key or None
 
 
-def _trigrams(s: str) -> set[str]:
+def trigrams(s: str) -> frozenset[str]:
+    """Padded word trigrams of fold(s), as pg_trgm builds them."""
     grams = set()
     for word in fold(s).split():
         padded = f"  {word} "
         grams.update(padded[i:i + 3] for i in range(len(padded) - 2))
-    return grams
+    return frozenset(grams)
 
 
 def trigram_similarity(a: str, b: str) -> float:
     """Share of common word trigrams, as pg_trgm's similarity() computes it."""
-    ta, tb = _trigrams(a), _trigrams(b)
+    ta, tb = trigrams(a), trigrams(b)
+    return set_similarity(ta, tb)
+
+
+def set_similarity(ta: frozenset[str], tb: frozenset[str]) -> float:
+    """Jaccard share of two trigram sets."""
     if not ta or not tb:
         return 0.0
     return len(ta & tb) / len(ta | tb)
