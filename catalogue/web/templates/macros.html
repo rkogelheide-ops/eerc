@@ -16,12 +16,6 @@
 {%- endif -%}</svg>
 {%- endmacro %}
 
-{% macro type_label(kind) -%}
-{#- Which kind of page this is; links to its glossary entry on the sources page. -#}
-{%- set words = {"person": _("Person"), "record": _("Record"), "recording": _("Recording")} -%}
-<p class="type-line"><a class="type type--{{ kind }}" href="{{ url_for('views.sources') }}#term-{{ kind }}">{{ type_icon(kind) }} {{ words[kind] }}</a></p>
-{%- endmacro %}
-
 {% macro kicker(kind, facts=None) -%}
 {#- Line above a page title: the page type (linked to its glossary entry) and, optionally, key facts
     (plain text, or markup when called with a call block). -#}
@@ -146,12 +140,3 @@
 <p class="draft-marker" role="note">{{ _("draft, legal review pending") }}</p>
 {%- endmacro %}
 
-{% macro credit_list(entries) -%}
-{#- Credits merged per person (credits.credit_entries), with role labels and sources.
-    Authority links (GND, Wikidata, ...) are shown once on the person page, not here. -#}
-<ul class="credits">
-  {% for e in entries %}
-  <li><span class="main">{% if e.person_id %}<a href="{{ url_for('views.person', id=e.person_id) }}">{{ e.name }}</a>{% else %}{{ e.name }}{% endif %}</span> <span class="fact__source"><span{% if e.raw %} title="{{ e.raw | join(' · ') }}"{% endif %}>{{ e.labels | join(", ") }}</span> · {{ e.sources | join(", ") }}</span></li>
-  {% endfor %}
-</ul>
-{%- endmacro %}
