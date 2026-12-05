@@ -88,6 +88,15 @@
 {%- endif -%}
 {%- endmacro %}
 
+{% macro year_span(year_from, year_to) -%}
+{#- One year, a decade ("1930s") or a range; nothing without a year. -#}
+{%- if year_from is none -%}
+{%- elif year_to is none or year_to == year_from -%}{{ year_from }}
+{%- elif year_from % 10 == 0 and year_to == year_from + 9 -%}{{ _("%(decade)ss", decade=year_from) }}
+{%- else -%}{{ year_from }}–{{ year_to }}
+{%- endif -%}
+{%- endmacro %}
+
 {% macro row_list(rows, show="performer") -%}
 {#- rows are DiscRow objects; every row links to its disc page. The matrix chips name
     the record's sides and have no link of their own (the record page links the recordings). -#}
@@ -109,7 +118,7 @@
     {%- set performers = row.performers | join("; ") -%}
     {%- set first_matrix = row.matrices[0][0] if row.matrices else "" -%}
     <tr>
-      <td class="c-year">{% if row.year_from is not none %}{{ row.year_from }}{% else %}{{ row.date_text or "" }}{% endif %}</td>
+      <td class="c-year">{{ year_span(row.year_from, row.year_to) }}</td>
       <td class="c-main">
         {% if show == "title" %}
         <a class="main" href="{{ href }}">{{ row.title or first_matrix or row.catalog_no or _("Record") }}</a>{% if performers %}<span class="sub">{{ performers }}</span>{% endif %}

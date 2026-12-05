@@ -47,9 +47,9 @@ def test_old_confirmed_parameter_is_ignored(web, catalogue_db):   # Review Focus
 
 
 def test_exact_catalogue_one_disc_redirects_to_disc(web, catalogue_db):
-    add_statement(catalogue_db, external_id="c1", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
-                  catalog_no="O-2181")
     add_statement(catalogue_db, external_id="c1", matrix_raw="Be 2", recording_key="lindstrom|BE|2|",
+                  catalog_no="O-2181")
+    add_statement(catalogue_db, external_id="c1", matrix_raw="Be 3", recording_key="lindstrom|BE|3|",
                   catalog_no="O-2181")
     disc = _disc(catalogue_db, "c1")
     assert _search(catalogue_db, "Odeon O-2181").redirect == ("disc", disc)
@@ -58,7 +58,7 @@ def test_exact_catalogue_one_disc_redirects_to_disc(web, catalogue_db):
 
 
 def test_exact_catalogue_several_discs_lists(web, catalogue_db):
-    add_statement(catalogue_db, external_id="c1", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
+    add_statement(catalogue_db, external_id="c1", matrix_raw="Be 2", recording_key="lindstrom|BE|2|",
                   catalog_no="O-2181")
     add_statement(catalogue_db, source="bnf", external_id="c2", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
                   catalog_no="O 2181")
@@ -209,6 +209,23 @@ def test_filters_apply_per_disc(catalogue_db):
     disc = _disc(catalogue_db, "d")
     assert _disc_ids(_search(catalogue_db, "Lied", year_from=1925)) == [disc]
     assert _disc_ids(_search(catalogue_db, "Lied", listenable=True)) == [disc]
+
+
+def test_row_years_leave_out_century_only_dates(web, catalogue_db):
+    # "19xx" (1900-1999) gives no year: the row shows the other statements' years, else none.
+    add_statement(catalogue_db, external_id="c1", matrix_raw="Be 2", recording_key="lindstrom|BE|2|",
+                  title="Lied", date_text="19xx", year_from=1900, year_to=1999)
+    add_statement(catalogue_db, external_id="c1", matrix_raw="Be 3", recording_key="lindstrom|BE|3|",
+                  title="Lied", date_text="[193.]", year_from=1930, year_to=1939)
+    add_statement(catalogue_db, external_id="c2", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
+                  title="Lied", date_text="[19xx]", year_from=1900, year_to=1999)
+    rows = {row.disc_id: row for row in _search(catalogue_db, "Lied").discs.items}
+    dated, undated = rows[_disc(catalogue_db, "c1")], rows[_disc(catalogue_db, "c2")]
+    assert (dated.year_from, dated.year_to) == (1930, 1939)
+    assert (undated.year_from, undated.year_to) == (None, None)
+    assert _disc_ids(_search(catalogue_db, "Lied")) == [dated.disc_id, undated.disc_id]   # undated last
+    html = web.get("/en/search?q=Lied").get_data(as_text=True)
+    assert "1930s" in html and "1900" not in html and "19xx" not in html
 
 
 def test_label_filter(catalogue_db):

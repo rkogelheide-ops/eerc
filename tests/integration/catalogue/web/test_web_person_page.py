@@ -34,6 +34,17 @@ def test_person_page_pagination_counts_discs(catalogue_db):
     assert p2.rows.items[-1].disc_id == disc_of(catalogue_db, "dnb", "u")    # no year: last
 
 
+def test_century_only_dates_sort_as_undated(catalogue_db):
+    pid = add_person(catalogue_db, "Test, Person")
+    add_statement(catalogue_db, external_id="c", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
+                  date_text="19xx", year_from=1900, year_to=1999, credits=(("Test", "Tenor", pid),))
+    add_statement(catalogue_db, external_id="d", matrix_raw="Be 2", recording_key="lindstrom|BE|2|",
+                  year_from=1930, credits=(("Test", "Tenor", pid),))
+    items = get_person(catalogue_db, pid).rows.items
+    assert [r.disc_id for r in items] == [disc_of(catalogue_db, "dnb", "d"), disc_of(catalogue_db, "dnb", "c")]
+    assert items[1].year_from is None
+
+
 def test_rows_are_ordered_by_year_then_matrix(catalogue_db):
     pid = _sixty_recordings_and_one_entry(catalogue_db)
     items = get_person(catalogue_db, pid, per_page=100).rows.items

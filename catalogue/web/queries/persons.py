@@ -5,7 +5,7 @@ from collections import Counter
 from catalogue.web.model import Page, PersonPage
 from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention
 from catalogue.web.queries.recordings import ANCHOR_ORDER
-from catalogue.web.queries.search import disc_rows
+from catalogue.web.queries.search import dated_sql, disc_rows
 from catalogue.roles import CATEGORIES, role_category
 
 ID_COLUMNS = ("gnd", "wikidata", "viaf", "musicbrainz", "discogs", "bnf")
@@ -14,7 +14,7 @@ ID_COLUMNS = ("gnd", "wikidata", "viaf", "musicbrainz", "discogs", "bnf")
 # person credited twice on one mention counts once). anchor_rank 1 marks the anchor
 # statement of each disc among these mentions.
 PERSON_MENTIONS_SQL = (
-    "select m.id, r.disc_id, r.id record_id, m.year_from, m.matrix_raw,"
+    "select m.id, r.disc_id, r.id record_id, m.year_from, m.year_to, m.matrix_raw,"
     f" row_number() over (partition by r.disc_id order by {ANCHOR_ORDER}) anchor_rank"
     " from mention m join source_record r on r.id = m.source_record_id"
     " join source s on s.id = r.source_id"
@@ -25,14 +25,16 @@ PERSON_MENTIONS_SQL = (
 # Everything the person page needs in one statement, so that the person's mentions
 # are read once: the disc count, credited names and roles, the page number (clamped to
 # the last page) and the rows of that page. Rows: one per disc (its anchor statement
-# among the person's mentions, the earliest year, and the person's mentions on it).
+# among the person's mentions, the earliest year that says more than the century, and
+# the person's mentions on it).
 # Parameters: person, page, per_page.
 PERSON_PAGE_SQL = (
     f"with pm as materialized ({PERSON_MENTIONS_SQL}),"
     " counts as (select count(distinct disc_id) discs from pm),"
     " credited as (select mp.name_as_credited, mp.role, mp.role_category, count(*) n from mention_person mp"
     "   join pm on pm.id = mp.mention_id where mp.person_id = %(person)s group by 1, 2, 3),"
-    " per_disc as (select disc_id, min(year_from) year_from, array_agg(id) mention_ids"
+    f" per_disc as (select disc_id, min(year_from) filter (where {dated_sql('')}) year_from,"
+    "   array_agg(id) mention_ids"
     "   from pm group by disc_id),"
     " items as ("
     "   select a.disc_id, a.id anchor_id, d.year_from, a.matrix_raw sort_key, a.record_id, d.mention_ids"
