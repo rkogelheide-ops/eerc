@@ -5,9 +5,9 @@ from catalogue.linking import TITLE_THRESHOLD, title_similarity
 
 
 def side(record_id=1, source_id=1, title="Flamingo", recordings=(), persons=(), years=(None, None),
-         uncertain=False, generic=False):
+         uncertain=False, generic=False, raw=()):
     return PairSide(record_id, source_id, title, frozenset(recordings), frozenset(persons), years[0], years[1],
-                    uncertain, generic)
+                    uncertain, generic, frozenset(raw))
 
 
 def test_one_support_and_nothing_against_is_confirmed():
@@ -57,6 +57,30 @@ def test_generic_label_needs_two_supports():
 def test_shared_matrix_with_other_disjoint_matrices_is_not_against():
     r = evaluate_pair(side(1, 1, "A", recordings={10, 11}), side(2, 2, "B", recordings={10, 12}), "same_label")
     assert r.status == "confirmed" and "matrices_disjoint" not in r.evidence
+
+
+def test_raw_key_matrices_are_not_against():
+    # Unparsed values written differently by two sources ("(CHAX 76-2A)" / "CHAX 76-2A")
+    # get different raw-key recordings; that is no evidence of different matrices.
+    r = evaluate_pair(side(1, 1, recordings={10}, raw={10}), side(2, 2, recordings={11}, raw={11}), "same_label")
+    assert r.status == "confirmed" and "matrices_disjoint" not in r.evidence
+
+
+def test_parsed_against_raw_key_matrix_is_not_against():
+    r = evaluate_pair(side(1, 1, recordings={10}), side(2, 2, recordings={11}, raw={11}), "same_label")
+    assert "matrices_disjoint" not in r.evidence
+
+
+def test_disjoint_parsed_matrices_still_against_beside_raw_ones():
+    r = evaluate_pair(side(1, 1, recordings={10, 20}, raw={20}), side(2, 2, recordings={11, 21}, raw={21}),
+                      "same_label")
+    assert r.status == "candidate" and r.evidence["matrices_disjoint"] == "1/1"
+
+
+def test_shared_raw_key_matrix_is_support():
+    r = evaluate_pair(side(1, 1, "A", recordings={10}, raw={10}), side(2, 2, "B", recordings={10}, raw={10}),
+                      "same_label")
+    assert r.status == "confirmed" and r.evidence["shared_matrix"] == "1"
 
 
 def test_title_at_threshold_counts():

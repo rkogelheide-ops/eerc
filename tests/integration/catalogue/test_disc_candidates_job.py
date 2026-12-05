@@ -20,7 +20,7 @@ def db(catalogue_db, monkeypatch):
     return catalogue_db
 
 
-def record(conn, source, ext, label, catno, title="Flamingo", matrices=(), year=None, withdrawn=False):
+def record(conn, source, ext, label, catno, title="Flamingo", matrices=(), year=None, withdrawn=False, raw_key=False):
     rid = conn.execute(
         "insert into source_record (source_id, external_id, payload, payload_hash, title, withdrawn_at)"
         " select id, %s, '{}', 'h', %s, case when %s then now() end from source where code = %s returning id",
@@ -28,9 +28,10 @@ def record(conn, source, ext, label, catno, title="Flamingo", matrices=(), year=
     for raw in matrices or [""]:
         rec = None
         if raw:
+            key = f"generic:x|raw:{raw}" if raw_key else raw
             conn.execute("insert into recording (matrix_key, family, number) values (%s, 'generic', %s)"
-                         " on conflict do nothing", (raw, raw))
-            rec = conn.execute("select id from recording where matrix_key = %s", (raw,)).fetchone()["id"]
+                         " on conflict do nothing", (key, "" if raw_key else raw))
+            rec = conn.execute("select id from recording where matrix_key = %s", (key,)).fetchone()["id"]
         conn.execute("insert into mention (source_record_id, matrix_raw, label, catalog_no, normalizer_version,"
                      " title, year_from, year_to, recording_id) values (%s, %s, %s, %s, '5', %s, %s, %s, %s)",
                      (rid, raw, label, catno, title, year, year, rec))
@@ -86,6 +87,16 @@ def test_equal_key_with_disjoint_matrices_is_candidate(db):
     dc.build(db)
     [r] = rows(db)
     assert r["status"] == "candidate" and "matrices_disjoint" in r["evidence"]
+
+
+def test_equal_key_with_differently_written_raw_matrices_is_confirmed(db):
+    # A value no rule parses becomes a raw-key recording; two spellings of it are no
+    # evidence of different matrices.
+    record(db, "discogs", "c1", "Odeon", "O-100", matrices=["(CHAX 76-2A)"], raw_key=True)
+    record(db, "dnb", "d1", "Odeon", "O 100", matrices=["CHAX 76-2A"], raw_key=True)
+    dc.build(db)
+    [r] = rows(db)
+    assert r["status"] == "confirmed" and "matrices_disjoint" not in r["evidence"]
 
 
 def test_hand_rejection_survives_rebuild_and_rebuild_is_stable(db):
