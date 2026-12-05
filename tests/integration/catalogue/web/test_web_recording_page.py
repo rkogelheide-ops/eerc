@@ -163,6 +163,23 @@ def test_issued_on_lists_discs(web, catalogue_db):
     assert "Erschienen auf" in web.get(f"/de/recording/{a}").get_data(as_text=True)
 
 
+def test_other_side_and_see_also_titles_link(web, catalogue_db):
+    a, _ = add_statement(catalogue_db, external_id="x", matrix_raw="Be 1", recording_key="lindstrom|BE|1|")
+    b, _ = add_statement(catalogue_db, external_id="x", matrix_raw="Be 2", recording_key="lindstrom|BE|2|",
+                         title="Other title")
+    c, _ = add_statement(catalogue_db, external_id="s", matrix_raw="Be 3", recording_key="lindstrom|BE|3|",
+                         title="Split title")
+    catalogue_db.execute("insert into recording_split (from_id, to_id) values (%s, %s)", (a, c))
+    catalogue_db.commit()
+    html = web.get(f"/en/recording/{a}").get_data(as_text=True)
+    assert f'<a class="main" href="/en/recording/{b}">Other title</a>' in _issued(html)
+    assert f'<a class="main" href="/en/recording/{c}">Split title</a>' in html
+
+
+def _issued(html: str) -> str:
+    return html.split('id="h-issued"', 1)[1].split("</section>", 1)[0]
+
+
 def test_sources_link_to_disc(web, catalogue_db):
     rid, _ = add_statement(catalogue_db, external_id="src")
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
