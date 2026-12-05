@@ -149,9 +149,11 @@ def group_sides(sides: Mapping[int, Side], links: Iterable[tuple[int, int]],
         if len(comp) == 2:
             parts = [comp]
         elif sides[comp[0]].source == "slub":
-            by_order: dict[str | None, list[int]] = defaultdict(list)
+            by_order: dict[object, list[int]] = defaultdict(list)
             for r in comp:
-                by_order[sides[r].order_no].append(r)
+                # a missing order number is not an equal one: such a record stays on its own
+                key = sides[r].order_no if sides[r].order_no is not None else ("none", r)
+                by_order[key].append(r)
             parts = sorted((tuple(p) for p in by_order.values()), key=lambda p: p[0])
         else:
             parts = [comp]
