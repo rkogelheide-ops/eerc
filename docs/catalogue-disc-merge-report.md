@@ -21,21 +21,21 @@ watch the progress line of the first batch on staging and extrapolate from it.
 | Count | Value |
 |---|---:|
 | Records read (DNB + SLUB, withdrawn included) | 341,884 |
-| Side links | 165,012 |
+| Side links | 165,020 |
 | DNB links to a record not in the data | 298 |
-| Records that move to another disc | 163,356 |
+| Records that move to another disc | 163,357 |
 | Merged discs, DNB | 157,152 |
-| Merged discs, SLUB | 6,204 |
-| Not merged: group larger than two | 79 |
-| Not merged: different labels | 16 |
+| Merged discs, SLUB | 6,205 |
+| Not merged: group larger than two | 83 |
+| Not merged: different labels (DNB only) | 15 |
 
-SLUB gives 6,204 merged discs, while the spec counted 9,103 shelfmarks held by exactly two
+SLUB gives 6,205 merged discs, while the spec counted 9,103 shelfmarks held by exactly two
 records. The numbers measure different things: a record with several shelfmarks ("A & B") shares
 more than one shelfmark with its partner, and `load_links` collects the pairs in a set, so such a
 pair counts once.
 
-This dry run predates two review fixes: the label check is now DNB-only (SLUB pairs with different
-labels, such as shelfmark 8551, merge), and a hand `confirmed` decision overrides it.
+Numbers are from the dry run after the review fixes (label check DNB-only, hand `confirmed`
+overrides it, shelfmark suffix " (Signatur)" stripped; only that suffix occurs, 6 times).
 
 ## Reference cases (checked against the spec's expected results)
 
@@ -54,11 +54,11 @@ labels, such as shelfmark 8551, merge), and a hand `confirmed` decision override
   (A 56824) with "4th mov. (2nd record)" (A 56831). Both DNB records say D 7597 and
   "1 Schellackplatte", and 777 links them: side 1 and the last side of a set on one disc, as
   sets for record changers were coupled. The merge is right.
-- **Different labels (16).** Most are one physical disc catalogued under two label names:
-  Gramophone label designs in SLUB ("Schallplatte Grammophon" / "Monarch Record Gramophone" on
-  shelfmark 8551), Odeon and its Hungarian Jumbola/Jumbo pressings in DNB. They stay apart in v1
-  as the spec says; the owner may confirm them by hand or decide a rule.
-- **Groups larger than two (79).** Mostly SLUB: two records of the same side plus the other side
+- **Different labels (15, DNB).** Mostly Odeon and its Hungarian Jumbola/Jumbo pressings, one
+  physical disc catalogued under two label names. They stay apart in v1 as the spec says; the
+  owner may confirm them by hand or decide a rule. SLUB pairs with different label designs
+  ("Schallplatte Grammophon" / "Monarch Record Gramophone", shelfmark 8551) now merge.
+- **Groups larger than two (83).** Mostly SLUB: two records of the same side plus the other side
   on one shelfmark (e.g. "Herr Pietsch", 941356 twice), album shelfmarks without order numbers,
   or the same disc catalogued four times (Eterna, shelfmarks 6016 & 3478). These are duplicates
   of one side, which is pass v2.
@@ -70,10 +70,10 @@ labels, such as shelfmark 8551, merge), and a hand `confirmed` decision override
 | Count | Value |
 |---|---:|
 | records | 341,884 |
-| records_moved | 163,356 |
+| records_moved | 163,357 |
 | records_returned | 0 |
 | missing_target | 298 |
-| redirects_set | 163,356 |
+| redirects_set | 163,357 |
 | redirects_deleted | 0 |
 
 ## Merged discs per source
@@ -81,22 +81,19 @@ labels, such as shelfmark 8551, merge), and a hand `confirmed` decision override
 | Source | Discs |
 |---|---:|
 | dnb | 157,152 |
-| slub | 6,204 |
+| slub | 6,205 |
 
 ## Not merged, by reason
 
 | Reason | Groups |
 |---|---:|
-| cross_label | 16 |
-| size | 79 |
+| cross_label | 15 |
+| size | 83 |
 
-### cross_label (first 16 of 16)
+### cross_label (first 15 of 15)
 
 | Record | Label / number | Title | Matrix | Shelfmark | Disc |
 |---|---|---|---|---|---:|
-| slub 3IR7HZWYI5R6W7WYW53IU2ZZBCSZ6N6P | Schallplatte "Grammophon" 043133 | Dich teure Halle : aus "Tannhäuser" / v. Wagner | 272 ac | Fon-SNP-A 8551 | 690 |
-| slub YTHZYPGOJJIXFVLMTKV4P4VYTBP3THYK | Monarch Record "Gramophone" 043134 | Es geht auf Mitternacht : aus "Pique-Dame" / von Tschaikowski | 274 ac | Fon-SNP-A 8551 | 14602 |
-| | | | | | |
 | dnb 1194875564 | Odeon (LC 0015) 15450; Odeon Record  | Am E[...]ufplatze : [...] | He 175 |  | 16225 |
 | dnb 1194875610 | Jumbola-Record (LC 0402) 15461; "Odeon gyártmány"  | Schützen-Marsch | He 186 |  | 35622 |
 | | | | | | |
@@ -143,10 +140,12 @@ labels, such as shelfmark 8551, merge), and a hand `confirmed` decision override
 | dnb 382183614 | Fonotipia (LC 0509) 39042 | Di-Te, Von dir | 1920 BK I |  | 270643 |
 | | | | | | |
 
-### size (first 20 of 79)
+### size (first 20 of 83)
 
 | Record | Label / number | Title | Matrix | Shelfmark | Disc |
 |---|---|---|---|---|---:|
+| slub HCUQT7VUTQDBGBZJ3JGFGZSWFWL7UPKM |  | Figaros Hochzeit : Nur näher, knien Sie hin vor mir : Arie der Susanne aus dem 2. Akt | 3077 LKS; 3078 LKS | Fon-SNP-B 38653 (Signatur) | 5912 |
+| | | | | | |
 | slub C555S3WPVEELELOIFU5E4QEXQEJVLYZY | Electrola  | Matthäus-Passion : Rezitativ (Jesu Tod) und Choral: Wenn ich einmal soll scheiden | 2RA 4947 1 | Fon-SNP-A 10838 & Fon-SNP-A 10848 & Fon-SNP-A 13094 - 13097 & Fon-SNP-A 13099 - 13107 & Fon-SNP-A 13109; Fon-SNP-A 13107 & Fon-SNP-A 10847 | 3638 |
 | | | | | | |
 | slub 4MYAYE3MUTWWPRKNBHP4LQPZEUOIDVXR | Schallplatte "Grammophon" 941356 | Herr Pietsch, der Pantoffelheld | 1632 bb | Fon-SNP-B 29236 & Fon-SNP-B 36835 | 1196 |
@@ -170,6 +169,8 @@ labels, such as shelfmark 8551, merge), and a hand `confirmed` decision override
 | | | | | | |
 | slub TPK7XQUBGXJMKL5V22XF6XTQ7LEXWFWW |  | Sprachaufnahme : (1) Die Streiche des Herrn von Prickler, 2. Teil - (2) Erzählung - (3) Zahlen - Sprecher: Ernst Ulbrich | LA 1196; LA 1197 | Fon-SNP-A 6955 & Fon-SNP-A 6956; Fon-SNP-A 6956 | 12485 |
 | | | | | | |
+| slub 7U2QXPRF4SOVGMJIQANTMFDVC42FICND |  | Der Jakobiner : Heimatlied aus dem II. Akt ; In weiter Fremde irrten wir : [Duett Gottfried/Julia] | 03900 LSTN; 03901 LSTN | Fon-SNP-A 26763 (Signatur) | 2611 |
+| | | | | | |
 | slub NFVA6FZF3V5WOKRWWHQ6QPGJ2E6OWQU5 | Columbia AX 3002 | Das Rheingold : Einzug der Götter in Walhall, I. [Teil] / [Text und Musik:] Richard Wagner | 7981 | Fon-SNP-A 12537 & Fon-SNP-A 15534 | 8611 |
 | slub QG3NFNF6JUNLH27TQN6TCC35KDSW4PYH | Columbia AX 3003 | Das Rheingold : Einzug der Götter in Walhall, mit dem Gesang der Rheintöchter; II. [Teil] / [Text und Musik:] Richard Wagner | 7973 | Fon-SNP-A 12537 & Fon-SNP-A 15534 | 9959 |
 | slub UF5OZ4G3ZWOCRYKP2FDBNXZJFODIEV4R | Columbia  | Das Rheingold / Einzug der Gäste in Walhall I | AX 3002; AX 3003 | Fon-SNP-A 4125 - Fon-SNP-A 4132; Fon-SNP-A 15534 & Fon-SNP-A 12537 | 12757 |
@@ -185,89 +186,79 @@ labels, such as shelfmark 8551, merge), and a hand `confirmed` decision override
 | | | | | | |
 | slub Z447WRGV742FP7I7ZVCNTXYYXUNUZVXE | Disque Pathé 4152 | Rigoletto : La donna è mobile / (Verdi) | 27481 R | Fon-SNP-A 7484 | 14711 |
 | | | | | | |
+| slub VILJGR6FKRIVHSSKSTWIGWVCBNUUPZQB |  | Der Jakobiner : Heimatlied aus dem 2. Akt ; In weiter Fremde irrten wir : [Duett Gottfried/Julia] | 03900 LSTN; 03901 LSTN | Fon-SNP-A 26762 (Signatur) | 13194 |
+| | | | | | |
 | slub QLYELRLDDGC4UT4QS6PGEVKXZC5XUOSB |  | Don Giovanni : Reich mir die Hand mein Leben : Duettino Zerline - Don Giovanni [aus dem 1. Akt] | 3865 WN; 3886 STN | Fon-SNP-B 38654 & Fon-SNP-B 38655 (Signatur) | 11035 |
+| | | | | | |
+| slub FS3PHT7J7WN53E6T2NARG36SCUJXYOQP |  | Der Waffenschmied : Er schläft! Wir alle sind in Angst und Nöten [... Er ist so gut] ; Rezitativ und Arie der Marie [aus dem 1. Akt] | 03867 LSTS; 03921 LSTS | Fon-SNP-A 26764 (Signatur) | 5270 |
 | | | | | | |
 | slub O5DUJ5GFMYM6O4GMLHJQVFET5XL7HMEL |  | Erläuterung der Anlage und Schluß / Hans Hofmann : Fortsetzung |  | Fon-SNP-A 17591 & Fon-SNP-A 17592; Fon-SNP-A 17592 | 8893 |
 | | | | | | |
 | slub SGBHDV4D3AJM72RE7MBSPHWR4OWBXXHI |  | Vortrag des Direktors Prof. Dr. Bollert |  | Fon-SNP-A 17591 & Fon-SNP-A 17592; Fon-SNP-A 17591 | 11875 |
 | | | | | | |
-| slub SMF6ORLJO2G5IRWP222ZBM5WK7IYNFHG |  | Vortrag des Direktors Prof. Dr. Bollert |  | Fon-SNP-A 17591 & Fon-SNP-A 17592; Fon-SNP-A 17591 | 11963 |
-| | | | | | |
-| dnb 1022554387 | Odeon (LC 0015) 11089; Disco Odeon  | Aire montanes | 5207 |  | 15940 |
-| dnb 1022554344 | Odeon (LC 0015) 11089; Disco Odeon  | Aire montanes | S207 |  | 15941 |
-| dnb 1022870742 | Odeon (LC 0015) 11090; Disco Odeon  | Guajiras naturales : numero 2 | S209 |  | 25075 |
-| | | | | | |
-| dnb 382175093 | Odeon (LC 0015) O 29018 | Du bist lieb, du bist gut : Langsamer Walzer | Be 15461 |  | 21907 |
-| dnb 382175077 | Odeon (LC 0015) O 29018 | Lolita : Zwei weiße Möwen, Langsamer Walzer | Be 15464 |  | 30204 |
-| dnb 382175085 | Odeon (LC 0015) O 29018 | Lolita (Zwei weiße Möwen) : Langsamer Walzer | Be 15461 |  | 30205 |
-| | | | | | |
-| dnb 382613104 | Odeon (LC 0015) 123509 | Faust : Trio du duel | XXP 6526-X |  | 23694 |
-| dnb 382613708 | Odeon (LC 0015) 123509 | Faust : Trio du duel/ Gounod | XXP 6525-2; XXP 6526-X |  | 23695 |
-| dnb 382613090 | Odeon (LC 0015) 123509 | Faust : Trio final: Anges purs, anges radieux | XXP 6525-X |  | 23696 |
-| | | | | | |
 
-## Sample of merged discs (20 of 163,356)
+## Sample of merged discs (20 of 163,357)
 
 | Record | Label / number | Title | Matrix | Shelfmark | Disc |
 |---|---|---|---|---|---:|
 | slub 3F4NVN7B6MKDYNIMKUHDMAJMJW6LLOLQ | Grammophon  | Enthält außerdem: In dulci jubilo, Weihnachtslied aus dem 14. Jahrhundert / bearb. Carl Thiel Joseph, lieber Joseph mein. Weihnachtslied aus dem 14. Jahrhundert | 2382 1/2 BH I; 2383 BH I | Fon-SNP-B 34804 & Fon-SNP-B 34805 | 622 |
 | slub CKQTKDW2X3BRJYYTVYNCSB5BJ4QY3XQ3 | Grammophon  | Enthält außerdem: In dulci jubilo, Weihnachtslied aus dem 14. Jahrhundert / bearb. Carl Thiel Joseph, lieber Joseph mein. Weihnachtslied aus dem 14. Jahrhundert | 2382 1/2 BH I; 2383 BH I | Fon-SNP-B 34804 & Fon-SNP-B 34805 | 3829 |
 | | | | | | |
-| dnb 1043804633 | Odeon (LC 0015) A 123015 | Arie Germonta : z opery "Traviata" | Zo 380; ZO 380 G |  | 16745 |
-| dnb 1043804544 | Odeon (LC 0015) A 123014 | Vstupni piseň toreadora : z opery "Carmen" | Zo 379; ZO 379 G |  | 39684 |
+| dnb 382546431 | Odeon (LC 0015) A 123015; Odeon Record  | Arie Germonta : z opery "Traviata" | Z 0380 |  | 16744 |
+| dnb 38254644X | Odeon (LC 0015) A 123017; Odeon Record  | Já s žezlem jsem hrával : z opery "Tesař a Car" | Z 0382 |  | 27631 |
 | | | | | | |
-| dnb 1140141759 | Odeon (LC 0015) D 914 | Moderne danserytmer nr. 3: Farvel, farvel min ven - Viola til mor - Ich weiss, es wird einmal ein Wunder gesche'n : vals | Kpo 4347 |  | 31793 |
-| dnb 1140141813 | Odeon (LC 0015) D 914 | Moderne danserytmer nr. 4: Hej paa dig - Swing swing - Ev'rybody loves my music : quick-step | Kpo 4349 |  | 31794 |
+| dnb 1142820947 | Odeon (LC 0015) D 958 | Moderne danserytmer nr. 10 : 1. Lyse minder, 2. Maaneskin klae'r dig, 3. Du er den dejligste drøm. Slowfox | Kpo 4425 |  | 31792 |
+| dnb 1142820793 | Odeon (LC 0015) D 958 | Moderne danserytmer nr. 9 : 1. Lykkens melodi, 2. Dengang du gik fre mig, min ven, 3. Tusind violer klinger. Vals | Kpo 4424 |  | 31795 |
 | | | | | | |
-| dnb 380229684 | His Master's Voice (LC 0002) C 2213 | "Farewell!" said he, "Minnehaha" : The death of Minnehaha. "Hiawatha" | CR2907-II |  | 49379 |
-| dnb 380229676 | His Master's Voice (LC 0002) C 2213 | Then they burried Minnehaha : The death of Minnehaha. "Hiawatha" | 2BR19-I |  | 64780 |
+| dnb 382591054 | His Master's Voice (LC 0002) DB 1183 | Farewell, my son! : "Boris Godounov", act 4 | CR 2141-IA |  | 49378 |
+| dnb 382591046 | His Master's Voice (LC 0002) DB 1183 | It is a pity Prince Shuisky is absent. Though he is a rebel : "Boris Godounov", act 4 | CR 2139-IA |  | 52455 |
 | | | | | | |
-| dnb 380253747 | His Master's Voice (LC 0002) D 7597 | Symphony no. 6 in B minor, op 74 (the "Pathetique" symphony) : 1st movement - Adagio - Allegro non troppo (1st record) | A 56824 |  | 63113 |
-| dnb 380253755 | His Master's Voice (LC 0002) D 7597 | Symphony no. 6 in B minor, op 74 (the "Pathetique" symphony) : 4th mov. - (Finale) - Andante (2nd record) | A 56831 |  | 63122 |
+| dnb 382721179 | His Master's Voice (LC 0002) D 1190 | Symphony no. 6 in B minor (Pathétique), op. 74 : 1st movement - Adagio (first record) | CR 665 IIA |  | 63111 |
+| dnb 382721187 | His Master's Voice (LC 0002) D 1190 | Symphony no. 6 in B minor (Pathétique), op. 74 : 1st movement - Adagio (second record) | CR 666 III |  | 63112 |
 | | | | | | |
-| dnb 381459683 | Grammophon (LC 0040) 69512; Schallplatte "Grammophon"  | Deutsche Tänze | 1044LC |  | 72425 |
-| dnb 381459675 | Grammophon (LC 0040) 69512; Schallplatte "Grammophon"  | Ouvertüre zu "Figaros Hochzeit" | 1009m |  | 83251 |
+| dnb 1027069800 | Grammophon (LC 0040) 040853; Schallplatte "Grammophon"  | Deutsche Tänze | 1044 LC |  | 72424 |
+| dnb 1027069770 | Grammophon (LC 0040) 040852; Schallplatte "Grammophon"  | Ouvertüre zu "Figaros Hochzeit" | 1009 m |  | 83249 |
 | | | | | | |
-| dnb 381576329 | Polydor (LC 0041) X 48605 | An der schönen blauen Donau : Walzer | 2817; 2819 DS |  | 115012 |
-| dnb 381576337 | Polydor (LC 0041) X 48605 | Dorfschwalben aus Österreich : Walzer | 2818; 2818 DS |  | 118664 |
+| dnb 381525236 | Polydor (LC 0041) 48605 (H) | An der schönen blauen Donau : Walzer | 2817DS |  | 115011 |
+| dnb 381525228 | Polydor (LC 0041) 48605 (H) | Dorfschwalben aus Österreich : Walzer | 2318DS |  | 118665 |
 | | | | | | |
-| dnb 381538729 | Polydor (LC 0041) 49481 (H) | Lang, lang ist's her : ein Melodienreigen aus alter Zeit. Inhalt: Es war einmal - Faszination - Weißt du, Mutterl, was i träumt hab - Glücklich ist, wer vergißt - Dui-dui-dui-dui | 6232-2SN |  | 122874 |
-| dnb 381538710 | Polydor (LC 0041) 49481 (H) | Lang, lang ist's her : ein Melodienreigen aus alter Zeit. Inhalt: Lang, lang ist's her - Großmütterchen - Vogel, fliegst in die Welt hinaus - Toselli-Serenade - Seemannslos - Alle Tage ist kein Sonntag | 6231-2SN |  | 122875 |
+| dnb 381531198 | Polydor (LC 0041) 48987 (H) | Lange Leitung : Foxtrot | 4688SN |  | 122872 |
+| dnb 38153118X | Polydor (LC 0041) 48987 (H) | Weiße Mäuse : Foxtrot | 4687SN |  | 128885 |
 | | | | | | |
-| dnb 1193527813 | Electrola (LC 0001) EG 2734 | Ich bin der Hans im Glück : Foxtrot a. d. Tonfilm "Heut' kommt's drauf an" | E-OD 1408-1 |  | 136499 |
-| dnb 1193527716 | Electrola (LC 0001) EG 2734 | In 24 Stunden kann so viel gescheh'n : Tango a. d. Tonfilm "Heut' kommt's drauf an" | E-OD 1407-2 |  | 137074 |
+| dnb 380108526 | Electrola (LC 0001) EG 7047 | Ich bin der arme Jonathan : Walzerlied aus "Der arme Jonathan" | ORA 4415 |  | 136497 |
+| dnb 380108518 | Electrola (LC 0001) EG 7047 | In der blauen Dämmerstunde : Walzerlied aus "Der arme Jonathan" | ORA 4414 |  | 137103 |
 | | | | | | |
-| dnb 380105128 | Electrola (LC 0001) EG 6707 | Rosemarie (Abendlied) | ORA.3621 |  | 142896 |
-| dnb 380105136 | Electrola (LC 0001) EG 6707 | Über die Heide (Winter) | ORA.3622 |  | 146505 |
+| dnb 382466403 | Electrola (LC 0001) EG 3848 | Rose room (Rosenzimmer) : Foxtrot | OEA 4047 |  | 142894 |
+| dnb 38246639X | Electrola (LC 0001) EG 3848 | Tiger rag : Foxtrot | OEA 4040 |  | 146090 |
 | | | | | | |
-| dnb 119708942X | Beka (LC 0026) B 4348 | Ninon (So blue) : Lied und Valse Boston | 59988 |  | 209056 |
-| dnb 1197089543 | Beka (LC 0026) B 4348 | Was sagt mein Mädel dazu? : Blues a. d. Marischka-Revue "Alles aus Liebe" | 59991 |  | 210532 |
+| dnb 380918773 | Beka (LC 0026) 11469; Beka-Grand-Record  | Niki-Marsch : aus "Ein Walzertraum" |  |  | 209050 |
+| dnb 380918781 | Beka (LC 0026) 11489; Beka-Grand-Record  | Piccolo-Rheinländer |  |  | 209330 |
 | | | | | | |
-| dnb 382021320 | Zonophone (LC 0515) 520675; Zonophone Record  | Jägerauszug-Marsch | 1606 1/2ab |  | 214314 |
-| dnb 382021339 | Zonophone (LC 0515) X 5-20674; Zonophone Record  | Wachtparade am Weihnachtstage | 1620ab |  | 217979 |
+| dnb 382015002 | Zonophone (LC 0515) 16156; Zonophone Record  | Jägerauszug-Marsch | 1606 1/2 ab |  | 214313 |
+| dnb 382014995 | Zonophone (LC 0515) 16156; Zonophone Record  | Wachtparade am Weihnachtstage | 1620ab |  | 217978 |
 | | | | | | |
-| dnb 38232417X | Victor (LC 0038) 18962 | Carolina in the morning : Fox Trot |  |  | 239285 |
-| dnb 382324188 | Victor (LC 0038) 18962 | Cow bells : Fox Trot |  |  | 239463 |
+| dnb 382170083 | Victor (LC 0038) 18194 | Carnival of Venice : Variations |  |  | 239283 |
+| dnb 382170091 | Victor (LC 0038) 18194 | Whispering winds : Reverie |  |  | 241869 |
 | | | | | | |
-| dnb 381798496 | Favorite (LC 0212) 1-10361; Favorite Record  | Ein feste Burg ist unser Gott |  |  | 246027 |
-| dnb 38179850X | Favorite (LC 0212) 1-10364; Favorite Record  | O, du fröhliche |  |  | 247157 |
+| dnb 1056970138 | Favorite (LC 0212) 1-25404; Favorite Record  | Ein Briewele der Mamen | 2469-t |  | 246025 |
+| dnb 1056970162 | Favorite (LC 0212) 1-25405; Favorite Record  | Kadeschel der Mames | 2470-t |  | 246587 |
 | | | | | | |
-| dnb 1044886137 | Kalliope (LC 0407) K 3419 | Da Mirl ihr Ghoamnis Steirisches Lied | C 270 |  | 248392 |
-| dnb 1044886250 | Kalliope (LC 0407) K 3419 | Die singende Zither : Marsch | 6116 |  | 248715 |
+| dnb 381892611 | Kalliope (LC 0407) K 217 | Da Marie ihr Liebling | 1053 |  | 248391 |
+| dnb 38189262X | Kalliope (LC 0407) K 217 | Oberländler | 1056 |  | 250031 |
 | | | | | | |
-| dnb 381793273 | Embassy (LC 0189) WB 240 | Around the world : from the film "Around the world in 80 days" | X 9006 |  | 258129 |
-| dnb 381793281 | Embassy (LC 0189) WB 240 | We will make love | X 9007 |  | 336959 |
+| dnb 1023362236 | Capitol (LC 0036) CL 13495 | Around the world | CAP 6977; CAP 6977-D1-3 |  | 258128 |
+| dnb 1023362333 | Capitol (LC 0036) CL 13495 | The sidewalk shufflers | CAP 6978; CAP 6978-N1 |  | 329882 |
 | | | | | | |
-| dnb 381746631 | Derby (LC 0093) O-659 | Cabaret : humoristischer Vortrag |  |  | 263062 |
-| dnb 381746623 | Derby (LC 0093) O-659 | Haus-Musik : humoristischer Vortrag |  |  | 286313 |
+| dnb 381814416 | Heimmusikgemeinschaft (LC 0249) 71 | Cabaletta di Manrico : (Di quella pira) "Trovatore" | 8194 |  | 263061 |
+| dnb 381814424 | Heimmusikgemeinschaft (LC 0249) 71 | La donna è mobile : (Conzone del Duca) "Rigoletto" | 8201 |  | 298573 |
 | | | | | | |
-| dnb 382585615 | Resia (LC 1080) Res 4041 | Där jag lekte som barn : foxtrot | Resia 180; Sil 180-1 |  | 265756 |
-| dnb 382585607 | Resia (LC 1080) Res 4041 | Under ekars djupa grönska (In the chapel in the moonlight) : slowfox | Resia 173; Sil 173-1 |  | 333085 |
+| dnb 382585836 | Hem och Härd (LC 1086) 108 | Där finns ingen gr°at | Ö 33 |  | 265755 |
+| dnb 382585828 | Hem och Härd (LC 1086) 108 | Du fallna stjäna | Ö 32 |  | 275077 |
 | | | | | | |
-| dnb 382156765 | Syrena (LC 0493) 21985; Syrena-Elerctro  | "Kanarek" : polka |  |  | 296013 |
-| dnb 382156773 | Syrena (LC 0493) 21986; Syrena-Elerctro  | "Koziolek" : polka |  |  | 297778 |
+| dnb 382487710 | Unsere Platte (LC 0593) A 13; Unsere lila Platte  | Kanapee-Marsch | 3332 |  | 296012 |
+| dnb 382487729 | Unsere Platte (LC 0593) A 13; Unsere lila Platte  | Komm' mein kleiner Schackelfranz, tra-ra-ra... (Der Wackeltanz) | 3354 |  | 297503 |
 | | | | | | |
-| dnb 381636291 | Schallplatten-Volksverband (LC 0046) T 541 | Schenkt man sich Rosen in Tirol : Duett aus der Operette "Der Vogelhändler" |  |  | 320820 |
-| dnb 381636305 | Schallplatten-Volksverband (LC 0046) T 542 | Wer uns getauft : Duett aus der Operette "Der Zigeunerbaron" |  |  | 338777 |
+| dnb 382473280 | Tempo (LC 0053) 3647 | Schenkt man sich Rosen in Tirol : aus der Operette: "Der Vogelhändler" | 882 |  | 320816 |
+| dnb 382473299 | Tempo (LC 0053) 3647 | Wie mei' Ahndl zwanzig Jahr : aus der Operette: "Der Vogelhändler" | 883 |  | 339624 |
 | | | | | | |
 
