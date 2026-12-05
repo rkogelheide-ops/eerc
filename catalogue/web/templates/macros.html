@@ -23,9 +23,11 @@
 {%- endmacro %}
 
 {% macro kicker(kind, facts=None) -%}
-{#- Line above a page title: the page type (linked to its glossary entry) and, optionally, key facts. -#}
+{#- Line above a page title: the page type (linked to its glossary entry) and, optionally, key facts
+    (plain text, or markup when called with a call block). -#}
 {%- set words = {"person": _("Person"), "record": _("Record"), "recording": _("Recording")} -%}
-<p class="kicker"><a class="type type--{{ kind }}" href="{{ url_for('views.sources') }}#term-{{ kind }}">{{ type_icon(kind) }} {{ words[kind] }}</a>{% if facts %} <span class="kicker__facts">· {{ facts }}</span>{% endif %}</p>
+<p class="kicker"><a class="type type--{{ kind }}" href="{{ url_for('views.sources') }}#term-{{ kind }}">{{ type_icon(kind) }} {{ words[kind] }}</a>
+{%- if caller is defined %} <span class="kicker__facts">· {{ caller() }}</span>{% elif facts %} <span class="kicker__facts">· {{ facts }}</span>{% endif %}</p>
 {%- endmacro %}
 
 {% macro person_name(e) -%}
