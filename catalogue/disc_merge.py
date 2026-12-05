@@ -1,9 +1,11 @@
-"""Disc merge: group the two sides of one physical disc under one disc.
+"""Disc merge: put the records of one physical disc on one disc, in two stages.
 
-docs/superpowers/specs/2026-12-05-disc-merge-design.md, "Findings in the raw data" and
-"Side links (the rule)".
+Stage 1 (v1, docs/superpowers/specs/2026-12-05-disc-merge-design.md, "Findings in the raw
+data" and "Side links (the rule)") groups the side records of one disc within DNB and SLUB.
+Stage 2 (v2, docs/superpowers/specs/2026-12-05-disc-merge-v2-design.md, "Units" to "Job and
+report") joins copies of the same disc within and across all sources.
 
-DNB and SLUB catalogue each side of a disc as its own record. A side link joins two such
+Stage 1. DNB and SLUB catalogue each side of a disc as its own record. A side link joins two such
 records of the same source:
 
     DNB    MARC 777 "Erscheint mit", subfield w "(DE-101)<external_id>", names the other side
@@ -11,9 +13,19 @@ records of the same source:
     SLUB   two records share a shelfmark: the payload.view entry starting "Fon-SNP-", split
            on " & ", trimmed, a trailing " (...)" such as " (Signatur)" removed (a range "Fon-SNP-A 246 - Fon-SNP-A 261" is one value)
 
-This module reads the records (load_sides) and the links between them (load_links). Withdrawn
-records are included, so the discs stay stable. A record's own disc is
+This module reads the records of all sources (load_sides) and the links between them
+(load_links). Withdrawn records are included, so the discs stay stable. A record's own disc is
 coalesce(own_disc_id, disc_id). The links are extracted in SQL; the pairs are built in Python.
+
+Stage 2. A unit is a stage-1 group or a single record no stage-1 group holds (load_units). Its
+disc keys are coalesce(family, 'label:' || label_id) || '#' || catalog_body of its certain disc
+issues; its sides are its mentions, identified by recording id and by the recording's matrix key
+without the label scope ("lindstrom|KI|1067|" -> "KI|1067|"). A side without a recording or
+with a "raw:" (unparsed) matrix key has no identity and is not comparable. Units that
+share a disc key and whose sides agree completely become one disc (catalogue.disc_copies,
+group_copies); the others are counted by reason (not_comparable, one_side, different,
+side_count, decision, several_numbers, key_too_large). Units without a disc key shared with
+another unit can never join and are not built.
 
 build() puts the records of a merged group on one disc (assign_discs) and keeps the disc the
 record had before any merge in own_disc_id, so a hand rejection or a changed rule moves it back.
@@ -22,7 +34,9 @@ never deleted. The job is rerunnable: it writes only records whose disc changes,
 with one commit each.
 
 Hand decisions: disc_match_decision rows of two records of the same source ('rejected' keeps
-a group apart, 'confirmed' joins two records without a link).
+a group apart, 'confirmed' joins two records without a link) apply to stage 1. In stage 2 a
+rejection of any source pair keeps two units apart, and a confirmation across sources joins
+two units without the rule.
 
 Usage: python -m catalogue.disc_merge [--dry-run] [--limit N] [--batch-size N]
 (job `merge-discs`; uses CATALOGUE_DATABASE_URL; prints the report)
@@ -36,6 +50,7 @@ from dataclasses import dataclass
 from itertools import combinations
 
 from catalogue.db import connect, pipeline_lock
+from catalogue.disc_copies import CopyGrouping, Identity, Unit, group_copies
 from catalogue.figures import refresh_figures
 from catalogue.progress import Progress
 
@@ -48,11 +63,11 @@ ORDER_SUFFIX = " (Bestellnummer)"
 @dataclass(frozen=True)
 class Side:
     record_id: int
-    source: str                  # 'dnb' or 'slub'
+    source: str                  # source code: 'dnb', 'slub', 'bnf', 'discogs'
     own_disc: int                # coalesce(own_disc_id, disc_id)
     disc: int                    # disc_id: the record's current disc
     label_ids: frozenset[int]    # registered labels of its disc issues (unregistered ones left out)
-    order_no: str | None         # SLUB "Bestellnummer"; None for DNB
+    order_no: str | None         # SLUB "Bestellnummer"; None outside SLUB
     external_id: str
 
 
@@ -67,7 +82,6 @@ SIDES_SQL = """
                  with ordinality v(e, n)
             where v.e like '%%' || %(suffix)s order by v.n limit 1) end order_no
   from source_record r join source s on s.id = r.source_id
-  where s.code in ('dnb', 'slub')
   order by r.id
   limit %(limit)s"""
 
@@ -95,7 +109,7 @@ SLUB_SHELFMARKS_SQL = """
 
 
 def load_sides(conn, limit: int | None = None) -> dict[int, Side]:
-    """All DNB and SLUB records by id, withdrawn ones included; limit: only the first N by id."""
+    """All records of all sources by id, withdrawn ones included; limit: only the first N by id."""
     rows = conn.execute(SIDES_SQL, {"suffix": ORDER_SUFFIX, "limit": limit}).fetchall()
     return {r["id"]: Side(r["id"], r["source"], r["own_disc"], r["disc"], frozenset(r["labels"]),
                           r["order_no"], r["external_id"]) for r in rows}
@@ -225,6 +239,26 @@ DECISIONS_SQL = """
   join source_record rb on rb.source_id = d.source_b and rb.external_id = d.external_b
   where d.source_a = d.source_b and ra.id <> rb.id"""
 
+CROSS_DECISIONS_SQL = """
+  select ra.id a, rb.id b, d.status
+  from disc_match_decision d
+  join source_record ra on ra.source_id = d.source_a and ra.external_id = d.external_a
+  join source_record rb on rb.source_id = d.source_b and rb.external_id = d.external_b
+  where d.source_a <> d.source_b"""
+
+# Disc keys (spec v2 "Keys of a unit"); no parameters, so '%' is literal.
+KEYS_SQL = """
+  select source_record_id id, coalesce(family, 'label:' || label_id) || '#' || catalog_body disc_key
+  from record_issue
+  where kind = 'disc' and not uncertain and catalog_body not like 'raw:%'
+    and (family is not null or label_id is not null)"""
+
+MENTIONS_SQL = """
+  select m.source_record_id id, m.recording_id, rc.matrix_key
+  from mention m
+  join unnest(%s::bigint[]) x(id) on x.id = m.source_record_id
+  left join recording rc on rc.id = m.recording_id"""
+
 MOVE_SQL = """
   update source_record r set disc_id = v.disc_id, own_disc_id = v.own_disc_id
   from unnest(%s::bigint[], %s::bigint[], %s::bigint[]) v(id, disc_id, own_disc_id)
@@ -251,6 +285,59 @@ def load_decisions(conn) -> tuple[set[frozenset[int]], set[frozenset[int]]]:
     for r in conn.execute(DECISIONS_SQL):
         (rejected if r["status"] == "rejected" else confirmed).add(frozenset((r["a"], r["b"])))
     return rejected, confirmed
+
+
+def load_cross_decisions(conn) -> tuple[set[frozenset[int]], set[frozenset[int]]]:
+    """(rejected, confirmed) record-id pairs of hand decisions between records of two sources."""
+    rejected: set[frozenset[int]] = set()
+    confirmed: set[frozenset[int]] = set()
+    for r in conn.execute(CROSS_DECISIONS_SQL):
+        (rejected if r["status"] == "rejected" else confirmed).add(frozenset((r["a"], r["b"])))
+    return rejected, confirmed
+
+
+def side_identities(recording_id: int | None, matrix_key: str | None) -> frozenset[Identity]:
+    """("r", recording id) and ("k", matrix key without its scope). Empty, so the side is not
+    comparable, without a recording or for a raw key ("decca|raw:SideABSWS551": an unparsed
+    matrix, spec v2 reference case Decca F 43098)."""
+    if recording_id is None:
+        return frozenset()
+    scope_free = matrix_key.split("|", 1)[1] if matrix_key and "|" in matrix_key else None
+    if scope_free is None:
+        return frozenset({("r", recording_id)})
+    if scope_free.startswith("raw:"):
+        return frozenset()
+    return frozenset({("r", recording_id), ("k", scope_free)})
+
+
+def load_units(conn, sides: dict[int, Side], grouping: Grouping,
+               keep: Iterable[int] = ()) -> list[Unit]:
+    """The stage-2 units, sorted by first record: one per stage-1 merged group, one per other record.
+
+    Only units that share a disc key with another unit are built (no other unit can join), plus
+    the units of the records in keep (records of hand-confirmed pairs). Keys and mentions are
+    read set-based; the units are assembled in Python."""
+    group_of = {r: g for g in grouping.merged for r in g}
+
+    def unit(r: int) -> tuple[int, ...]:
+        return group_of.get(r, (r,))
+
+    keys: dict[tuple[int, ...], set[str]] = defaultdict(set)
+    for row in conn.execute(KEYS_SQL):
+        if row["id"] in sides:
+            keys[unit(row["id"])].add(row["disc_key"])
+    holders = Counter(k for ks in keys.values() for k in ks)
+    wanted = {g for g, ks in keys.items() if any(holders[k] > 1 for k in ks)}
+    wanted.update(unit(r) for r in keep if r in sides)
+    wanted_ids = sorted(r for g in wanted for r in g)
+    side_sets: dict[int, list[frozenset[Identity]]] = defaultdict(list)
+    for row in conn.execute(MENTIONS_SQL, (wanted_ids,)):
+        side_sets[row["id"]].append(side_identities(row["recording_id"], row["matrix_key"]))
+    units = [Unit(g, frozenset(keys.get(g, ())), tuple(s for r in g for s in side_sets[r]))
+             for g in sorted(wanted, key=lambda g: g[0])]
+    log.info("%d units with a shared disc key (%d disc keys, %d mentions)", len(units), len(holders),
+             sum(len(u.sides) for u in units))
+    return units
 
 
 def sync_redirects(conn) -> tuple[int, int]:
@@ -281,22 +368,50 @@ def _batch_redirects(conn, touched: list[int], wanted: dict[int, int]) -> tuple[
 @dataclass(frozen=True)
 class Plan:
     sides: dict[int, Side]
-    grouping: Grouping
+    grouping: Grouping                 # stage 1
     desired: dict[int, int]
     missing_target: int
+    units: list[Unit]                  # stage 2
+    copies: CopyGrouping               # unit indices into units
+    groups: list[tuple[int, ...]]      # record ids per merged disc after both stages, by min id
+
+
+def combine_groups(merged: Iterable[tuple[int, ...]], units: list[Unit],
+                   copies: CopyGrouping) -> list[tuple[int, ...]]:
+    """Stage-1 groups no stage-2 group holds, plus the records of each stage-2 group."""
+    joined = [tuple(sorted(r for i in g for r in units[i].records)) for g in copies.merged]
+    in_joined = {r for g in joined for r in g}
+    return sorted([g for g in merged if g[0] not in in_joined] + joined, key=lambda g: g[0])
 
 
 def plan(conn, limit: int | None = None) -> Plan:
-    """Read the records, links and decisions and work out the desired disc of every record."""
+    """Read the records, links, keys, sides and decisions and work out the desired disc of every record."""
     sides = load_sides(conn, limit)
     links, missing = load_links(conn, sides)
     rejected, confirmed = load_decisions(conn)
     grouping = group_sides(sides, links, rejected, confirmed)
-    return Plan(sides, grouping, assign_discs(sides, grouping.merged), missing)
+    cross_rejected, cross_confirmed = load_cross_decisions(conn)
+    units = load_units(conn, sides, grouping, keep={r for pair in cross_confirmed for r in pair})
+    # Same-source confirmations belong to stage 1 (which ignores a bridging one on purpose).
+    copies = group_copies(units, rejected | cross_rejected, cross_confirmed)
+    groups = combine_groups(grouping.merged, units, copies)
+    return Plan(sides, grouping, assign_discs(sides, groups), missing, units, copies, groups)
+
+
+# Order of the source ids (migration 002), so a mix reads 'dnb+discogs'; unknown codes go last.
+SOURCE_ORDER = ("slub", "dnb", "bnf", "discogs")
+
+
+def _mix(sides: Mapping[int, Side], group: Iterable[int]) -> str:
+    """The source codes of a group in source order, e.g. 'dnb+discogs'."""
+    def order(code: str) -> tuple[int, str]:
+        return (SOURCE_ORDER.index(code) if code in SOURCE_ORDER else len(SOURCE_ORDER), code)
+
+    return "+".join(sorted({sides[r].source for r in group}, key=order))
 
 
 def _dry_run_redirects(conn, p: Plan) -> tuple[int, int]:
-    """Redirect changes a real run would make, computed from the plan (sides of DNB and SLUB only)."""
+    """Redirect changes a real run would make, computed from the plan."""
     discs = {r: p.desired[r] for r in p.sides}
     used = set(discs.values())
     wanted: dict[int, int] = {}
@@ -334,8 +449,9 @@ def build(conn, dry_run: bool = False, limit: int | None = None, batch_size: int
             moves.append((r, want, s.own_disc))
     counts: dict = {
         "records": len(p.sides), "records_moved": moved, "records_returned": returned,
-        "merged_groups": dict(Counter(p.sides[g[0]].source for g in p.grouping.merged)),
+        "merged_groups": dict(Counter(_mix(p.sides, g) for g in p.groups)),
         "unmerged": {k: len(v) for k, v in p.grouping.unmerged.items()},
+        "copy_unmerged": {k: len(v) for k, v in p.copies.unmerged.items()},
         "missing_target": p.missing_target,
     }
     if dry_run:
@@ -408,13 +524,59 @@ def _rows(conn, groups: list[tuple[int, ...]]) -> list[str]:
 TABLE_HEAD = ["| Record | Label / number | Title | Matrix | Shelfmark | Disc |", "|---|---|---|---|---|---:|"]
 
 
-def report(conn, counts: dict, grouping: Grouping, sides: dict[int, Side], examples: int = 20) -> str:
-    """Counts, merged discs per source, unmerged groups by reason with examples, a seeded sample (Markdown)."""
+# Reference cases of the v2 spec, from the local DB (2026-12-05): case -> (source code, external id).
+REFERENCE_RECORDS: dict[str, list[tuple[str, str]]] = {
+    "DA 1488 HMV/Electrola/Gramophone: one disc": [
+        ("dnb", "1132090482"), ("dnb", "380005972"), ("dnb", "380356880"), ("dnb", "1099921341"),
+        ("bnf", "ark:/12148/cb378923048"), ("bnf", "ark:/12148/cb38341925w"), ("bnf", "ark:/12148/cb41255618x"),
+        ("discogs", "2131807"), ("discogs", "8225606")],
+    "DA 1488 copies keyed DAN|1488|: apart from DA 1488": [("discogs", "12540999"), ("discogs", "30396206")],
+    "Odeon 165049 (scope-free key KI|1067|): one disc": [("bnf", "ark:/12148/cb37935508v"), ("discogs", "9427323")],
+    "Decca F 43098 (raw key, not_comparable): two discs": [("dnb", "381282988"), ("discogs", "10175939")],
+    "Columbia |39750| (one_side): two discs": [("discogs", "6264081"), ("discogs", "14879859")],
+    "Odeon O 4745 / Odeon 281175 / Parlophon R 2372: three discs": [
+        ("dnb", "380670208"), ("dnb", "380615371"), ("dnb", "380821974")],
+    "v1 SLUB 12366 -> 685": [("slub", "THHA36SM3XN3PAGUVQ2OLXMRLDMDDJLO"), ("slub", "3IO6QPFSEBROBUONIQBHYKT7ZTSZ7N3J")],
+    "v1 SLUB 13216 stays": [("slub", "VK24XSTOMX5CTEM5GX2DJ37ZPQ5VMZAE")],
+    "v1 SLUB 8017 -> 7233": [("slub", "LZRFCJZEFUYF345CVS5TIB4P6BRNCA7A"), ("slub", "K7MWOPZUWJ5BOILYJQRJPXPSXQWJ5BSW")],
+    "v1 SLUB 9809 -> 9755": [("slub", "Q4MKHLRTII5JWNTYU3WNWYQQTVALE6GC"), ("slub", "PZ36RZX7USMJZYRM2YQRMQI7DJB4P3FT")],
+}
+
+# Records shown per example group in the stage-2 tables (a key_too_large group can hold hundreds).
+EXAMPLE_UNITS = 10
+
+
+def _reference_rows(conn, desired: Mapping[int, int] | None) -> list[str]:
+    wanted = [pair for pairs in REFERENCE_RECORDS.values() for pair in pairs]
+    found = {(r["source"], r["external_id"]): r for r in conn.execute(
+        "select r.id, s.code source, r.external_id, r.disc_id from source_record r join source s on s.id = r.source_id"
+        " join unnest(%s::text[], %s::text[]) x(code, ext) on x.code = s.code and x.ext = r.external_id",
+        ([p[0] for p in wanted], [p[1] for p in wanted]))}
+    lines = ["| Case | Records (source external id: disc now -> planned) | Planned discs |", "|---|---|---:|"]
+    for case, pairs in REFERENCE_RECORDS.items():
+        cells, planned = [], set()
+        for pair in pairs:
+            r = found.get(pair)
+            if r is None:
+                cells.append(f"{pair[0]} {pair[1]}: missing")
+                continue
+            plan_disc = desired.get(r["id"], r["disc_id"]) if desired is not None else r["disc_id"]
+            planned.add(plan_disc)
+            cells.append(f"{pair[0]} {pair[1]}: {r['disc_id']} -> {plan_disc}")
+        lines.append(f"| {_cell(case)} | {_cell('; '.join(cells))} | {len(planned)} |")
+    return lines
+
+
+def report(conn, counts: dict, grouping: Grouping, sides: dict[int, Side], examples: int = 20, *,
+           units: list[Unit] | None = None, copies: CopyGrouping | None = None,
+           desired: Mapping[int, int] | None = None) -> str:
+    """Counts, merged discs per source, unmerged groups by reason with examples, a seeded sample;
+    with units and copies also the stage-2 sections and the reference cases (Markdown)."""
     out = ["# Disc merge", "", "| Count | Value |", "|---|---:|"]
     for key in ("records", "records_moved", "records_returned", "missing_target", "redirects_set",
                 "redirects_deleted"):
         out.append(f"| {key} | {counts.get(key, 0):,} |")
-    out += ["", "## Merged discs per source", "", "| Source | Discs |", "|---|---:|"]
+    out += ["", "## Merged discs per source (both stages)", "", "| Sources | Discs |", "|---|---:|"]
     out += [f"| {source} | {n:,} |" for source, n in sorted(counts["merged_groups"].items())] or ["| none | 0 |"]
     out += ["", "## Not merged, by reason", "", "| Reason | Groups |", "|---|---:|"]
     out += [f"| {reason} | {len(groups):,} |" for reason, groups in sorted(grouping.unmerged.items())] \
@@ -425,6 +587,23 @@ def report(conn, counts: dict, grouping: Grouping, sides: dict[int, Side], examp
     sample = random.Random(1).sample(grouping.merged, min(examples, len(grouping.merged)))
     out += ["", f"## Sample of merged discs ({len(sample)} of {len(grouping.merged):,})", ""] + TABLE_HEAD
     out += _rows(conn, sorted(sample))
+    if units is not None and copies is not None:
+        def records(group: tuple[int, ...]) -> tuple[int, ...]:
+            return tuple(r for i in group[:EXAMPLE_UNITS] for r in units[i].records)
+
+        mixes = Counter(_mix(sides, (r for i in g for r in units[i].records)) for g in copies.merged)
+        out += ["", "## Merged across copies and sources", "", f"{len(units):,} units share a disc key.", "",
+                "| Sources | Discs |", "|---|---:|"]
+        out += [f"| {mix} | {n:,} |" for mix, n in sorted(mixes.items())] or ["| none | 0 |"]
+        out += ["", "## Not merged across copies, by reason", "",
+                "Pairs of units sharing a disc key; several_numbers, key_too_large and decision"
+                " can also be groups.", "", "| Reason | Pairs or groups |", "|---|---:|"]
+        out += [f"| {reason} | {len(groups):,} |" for reason, groups in sorted(copies.unmerged.items())] \
+            or ["| none | 0 |"]
+        for reason, groups in sorted(copies.unmerged.items()):
+            out += ["", f"### {reason} (first {min(examples, len(groups))} of {len(groups):,})", ""] + TABLE_HEAD
+            out += _rows(conn, [records(g) for g in groups[:examples]])
+        out += ["", "## Reference cases", ""] + _reference_rows(conn, desired)
     return "\n".join(out) + "\n"
 
 
@@ -444,7 +623,7 @@ def main(argv: list[str] | None = None) -> None:
         p = plan(conn, args.limit)
         counts = build(conn, args.dry_run, args.limit, args.batch_size, plan_=p)
         log.info("%s", counts)
-        print(report(conn, counts, p.grouping, p.sides))
+        print(report(conn, counts, p.grouping, p.sides, units=p.units, copies=p.copies, desired=p.desired))
 
 
 if __name__ == "__main__":
