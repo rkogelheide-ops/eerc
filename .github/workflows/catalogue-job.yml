@@ -84,9 +84,9 @@ on:
         type: string
         default: ""
       dry_run:
-        description: Compute and report, write nothing (merge-discs only)
+        description: Compute and report, write nothing (merge-discs only; untick for the real run)
         type: boolean
-        default: false
+        default: true
 
 permissions:
   id-token: write   # OIDC sign-in to Azure

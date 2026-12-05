@@ -185,14 +185,14 @@ def test_every_batch_commit_leaves_redirects_consistent(catalogue_db, monkeypatc
     assert catalogue_db.execute("select count(*) n from disc_redirect").fetchone()["n"] == 1
 
 
-def test_figures_refreshed_only_when_moved(catalogue_db):
+def test_figures_refreshed_on_every_real_run(catalogue_db):
     pair(catalogue_db)
     dm.build(catalogue_db)
     assert catalogue_db.execute("select count(*) n from public_figures").fetchone()["n"] > 0
     catalogue_db.execute("delete from public_figures")
     catalogue_db.commit()
-    dm.build(catalogue_db)
-    assert catalogue_db.execute("select count(*) n from public_figures").fetchone()["n"] == 0
+    assert dm.build(catalogue_db)["records_moved"] == 0
+    assert catalogue_db.execute("select count(*) n from public_figures").fetchone()["n"] > 0
 
 
 def test_report_lists_unmerged_reasons(catalogue_db):

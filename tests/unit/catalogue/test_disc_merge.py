@@ -55,10 +55,32 @@ def test_cross_label_pair_stays_apart():
     assert group_sides(sides, [(1, 2)], set(), set()).merged == [(1, 2)]
 
 
-def test_confirmed_does_not_override_cross_label():
+def test_confirmed_overrides_cross_label():
     sides = sides_of(side(1, 1, labels={1}), side(2, 2, labels={2}))
     g = group_sides(sides, [], set(), {frozenset((1, 2))})
-    assert g.unmerged["cross_label"] == [(1, 2)]
+    assert g.merged == [(1, 2)]
+    assert "cross_label" not in g.unmerged
+
+
+def test_confirmed_overrides_cross_label_of_a_linked_pair():
+    sides = sides_of(side(1, 1, labels={1}), side(2, 2, labels={2}))
+    g = group_sides(sides, [(1, 2)], set(), {frozenset((1, 2))})
+    assert g.merged == [(1, 2)]
+
+
+def test_slub_pair_with_different_labels_merges():
+    sides = sides_of(side(1, 1, source="slub", labels={1}, order_no="N1"),
+                     side(2, 2, source="slub", labels={2}, order_no="N1"))
+    g = group_sides(sides, [(1, 2)], set(), set())
+    assert g.merged == [(1, 2)]
+    assert "cross_label" not in g.unmerged
+
+
+def test_confirmed_pair_bridging_two_linked_pairs_is_ignored():
+    sides = sides_of(side(1, 1), side(2, 2), side(3, 3), side(4, 4))
+    g = group_sides(sides, [(1, 2), (3, 4)], set(), {frozenset((2, 3))})
+    assert g.merged == [(1, 2), (3, 4)]
+    assert g.unmerged["decision"] == [(2, 3)]
 
 
 def test_rejected_pair_stays_apart():

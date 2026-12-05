@@ -13,7 +13,8 @@ Nothing was written; migration 013 (schema only) was applied locally.
 Reading the side links scans all DNB and SLUB payloads regardless of `--limit`, so the sample
 costs about as much as the full read. The real run adds about 163,000 single-row updates in
 17 batches of 10,000 plus the redirects; expected well under 30 minutes, far below half of the
-6-hour pipeline limit.
+6-hour pipeline limit. The real-run time is an estimate, not a measurement (the dry run writes nothing);
+watch the progress line of the first batch on staging and extrapolate from it.
 
 ## Result
 
@@ -27,6 +28,14 @@ costs about as much as the full read. The real run adds about 163,000 single-row
 | Merged discs, SLUB | 6,204 |
 | Not merged: group larger than two | 79 |
 | Not merged: different labels | 16 |
+
+SLUB gives 6,204 merged discs, while the spec counted 9,103 shelfmarks held by exactly two
+records. The numbers measure different things: a record with several shelfmarks ("A & B") shares
+more than one shelfmark with its partner, and `load_links` collects the pairs in a set, so such a
+pair counts once.
+
+This dry run predates two review fixes: the label check is now DNB-only (SLUB pairs with different
+labels, such as shelfmark 8551, merge), and a hand `confirmed` decision overrides it.
 
 ## Reference cases (checked against the spec's expected results)
 

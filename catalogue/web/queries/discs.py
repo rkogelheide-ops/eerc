@@ -1,4 +1,4 @@
-"""Queries for the disc page (disc level v1: one source record per disc)."""
+"""Queries for the disc page (a disc holds one source record, or the side records of one physical disc)."""
 
 from catalogue.web.model import PER_SIDE_SOURCES, DiscPage
 from catalogue.web.queries.recordings import load_statements
@@ -33,14 +33,17 @@ def joined_titles(conn, disc_ids: list[int]) -> dict[int, str]:
     Other discs are left out."""
     rows = conn.execute(
         "with first as ("
+        # The first mention of each record in anchor order (ANCHOR_ORDER within one record), as DiscPage.title.
         "  select distinct on (r.id) r.disc_id, s.code, r.id record_id, m.catalog_no, m.matrix_raw, r.external_id,"
-        "         coalesce(r.title, m.title) title"
+        "         coalesce(nullif(r.title, ''), nullif(m.title, '')) title"
         "  from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
         "  where s.publishable and r.withdrawn_at is null and s.code = any(%s) and r.disc_id = any(%s)"
-        "  order by r.id, m.id),"
+        "  order by r.id, (m.link_method = 'manual') desc nulls last, m.id),"
         " multi as (select disc_id from first group by disc_id, code having count(*) > 1)"
         " select disc_id, title from first where disc_id in (select disc_id from multi)"
-        " order by disc_id, coalesce(catalog_no, ''), matrix_raw, external_id",
+        # collate "C": code point order, as Python's sorted()
+        " order by disc_id, coalesce(catalog_no, '') collate \"C\", matrix_raw collate \"C\","
+        " external_id collate \"C\"",
         (sorted(PER_SIDE_SOURCES), disc_ids)).fetchall()
     titles: dict[int, list[str]] = {}
     for row in rows:
