@@ -100,15 +100,23 @@ def _match_segment(seg: TitleSegment, keys: set[str], index: WorkIndex):
     return _title_only(texts, index)
 
 
-def match(segments: list[TitleSegment], composer_keys: set[str], index: WorkIndex,
-          side: str | None) -> list[WorkMatch]:
-    """Work matches of one side; one per work, the most confident one."""
+def select_segments(segments: list[TitleSegment], side: str | None) -> tuple[list[TitleSegment], bool]:
+    """The segments that describe this side, and whether the side is uncertain.
+
+    A title covering several sides is narrowed to the known side ('A'/'1' -> first,
+    'B'/'2' -> second); without a usable side value all segments count, marked uncertain.
+    """
     many = len(segments) > 1 and any(s.side is not None for s in segments)
     known = _side_index(side) if many else None
     if known is not None and any(s.side == known for s in segments):
-        segments, uncertain = [s for s in segments if s.side == known], False
-    else:
-        uncertain = many
+        return [s for s in segments if s.side == known], False
+    return segments, many
+
+
+def match(segments: list[TitleSegment], composer_keys: set[str], index: WorkIndex,
+          side: str | None) -> list[WorkMatch]:
+    """Work matches of one side; one per work, the most confident one."""
+    segments, uncertain = select_segments(segments, side)
     result: dict[int, WorkMatch] = {}
     for seg in segments:
         for work_id, text, kind, method, confidence in _match_segment(seg, composer_keys, index):

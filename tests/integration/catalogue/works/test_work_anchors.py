@@ -1,23 +1,11 @@
 # Loading GND works into the work tables (catalogue.works.anchors).
 
-import gzip
 import json
 
 import pytest
 
 from catalogue.works import anchors, snapshot
-from tests.catalogue_helpers import FIXTURES
-
-LINES = (FIXTURES / "works" / "gnd_works.jsonl").read_text(encoding="utf-8").splitlines()
-
-
-def write_snapshot(folder, lines=LINES, marker=True):
-    folder.mkdir(parents=True, exist_ok=True)
-    with gzip.open(folder / snapshot.SNAPSHOT_FILE, "wt", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
-    if marker:
-        (folder / snapshot.MARKER_FILE).write_text(json.dumps({"records": len(lines), "fetched": "2026-12-05"}))
-    return folder / snapshot.SNAPSHOT_FILE
+from tests.works_helpers import GND_LINES as LINES, write_snapshot
 
 
 def work_id(conn, gnd_id):

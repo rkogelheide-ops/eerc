@@ -110,8 +110,12 @@ create table mention_no_work (
   build_version  text not null
 );
 
--- Input digest per mention of the last build, so a repeat build skips unchanged sides.
+-- Input digest per mention of the last build, so a repeat build skips unchanged sides, and
+-- the local-work keys ('<composer key or ->|<normalised title>') of a side no work matched,
+-- so a later side with the same key can form a local work with it without rebuilding all.
 create table mention_work_state (
-  mention_id  bigint primary key references mention(id) on delete cascade,
-  digest      text not null
+  mention_id      bigint primary key references mention(id) on delete cascade,
+  digest          text not null,
+  unmatched_keys  text[] not null default '{}'
 );
+create index mention_work_state_unmatched on mention_work_state using gin (unmatched_keys);
