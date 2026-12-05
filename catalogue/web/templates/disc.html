@@ -65,22 +65,6 @@
   </ul>
 </section>
 
-<section aria-labelledby="h-preserved">
-  <h2 id="h-preserved">{{ _("Preserved in") }}</h2>
-  {% if page.copies %}
-  <ul class="credits">
-    {% for c in page.copies %}
-    <li><span class="main">{{ c.institution }}</span>
-      {% if c.rism_siglum %}<span class="mx" lang="zxx">{{ c.rism_siglum }}</span>{% endif %}
-      {% if c.shelfmark %}<span class="fact__source">{{ c.shelfmark }}</span>{% endif %}
-      {% if c.listen_url %}{{ listen_link(c.listen_url, c.access_note) }}{% endif %}</li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  <p class="who">{{ _("known, no copy in a public collection found") }}</p>
-  {% endif %}
-</section>
-
 <section aria-labelledby="h-sources">
   <h2 id="h-sources">{{ _("Catalogue entries") }}</h2>
   <div class="rows">
@@ -89,14 +73,25 @@
       <tr>
         <th scope="col">{{ _("Source") }}</th>
         <th scope="col">{{ _("Entry ID") }}</th>
+        <th scope="col">{{ _("Copy") }}</th>
         <th scope="col">{{ _("Catalogue") }}</th>
       </tr>
     </thead>
     <tbody>
-    {% for s in page.records %}
+    {% for s, copies in page.sources %}
       <tr>
         <td>{{ s.source_name }}</td>
         <td><code lang="zxx">{{ s.external_id }}</code></td>
+        <td>
+          {%- for c in copies %}
+          <p><span class="main">{{ c.institution }}</span>
+            {% if c.rism_siglum %}<span class="mx" lang="zxx">{{ c.rism_siglum }}</span>{% endif %}
+            {% if c.shelfmark %}<span class="fact__source">{{ c.shelfmark }}</span>{% endif %}
+            {% if c.listen_url %}{{ listen_link(c.listen_url, c.access_note) }}{% endif %}</p>
+          {%- else %}
+          <span class="who">{{ _("None known (discography, not a collection)") if s.source_kind == "discography" else _("None named") }}</span>
+          {%- endfor %}
+        </td>
         <td>{% if s.catalog_url %}{{ catalogue_link(s.catalog_url) }}{% endif %}</td>
       </tr>
     {% endfor %}

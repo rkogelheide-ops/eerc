@@ -162,28 +162,18 @@ class DiscPage:
         return self.statements
 
     @property
-    def copies(self) -> tuple[CopyInfo, ...]:
-        """Copies over all statements; DNB, BnF and SLUB repeat a record's copies on every
-        mention, so equal (institution, shelfmark, listen_url) are listed once."""
-        seen, result = set(), []
+    def sources(self) -> tuple[tuple[Statement, tuple[CopyInfo, ...]], ...]:
+        """(first statement, copies) of each source record, in statement order. DNB, BnF and
+        SLUB repeat a record's copies on every mention, so equal (institution, shelfmark,
+        listen_url) are listed once per record."""
+        first: dict[tuple[str, str], Statement] = {}
+        copies: dict[tuple[str, str], dict[tuple, CopyInfo]] = {}
         for s in self.statements:
+            record = (s.source_code, s.external_id)
+            first.setdefault(record, s)
             for c in s.copies:
-                key = (c.institution, c.shelfmark, c.listen_url)
-                if key not in seen:
-                    seen.add(key)
-                    result.append(c)
-        return tuple(result)
-
-    @property
-    def records(self) -> tuple[Statement, ...]:
-        """The first statement of each source record."""
-        seen, result = set(), []
-        for s in self.statements:
-            key = (s.source_code, s.external_id)
-            if key not in seen:
-                seen.add(key)
-                result.append(s)
-        return tuple(result)
+                copies.setdefault(record, {}).setdefault((c.institution, c.shelfmark, c.listen_url), c)
+        return tuple((s, tuple(copies.get(record, {}).values())) for record, s in first.items())
 
 
 @dataclass(frozen=True)
