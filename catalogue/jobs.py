@@ -12,6 +12,7 @@
     python -m catalogue.jobs link-unparsed
     python -m catalogue.jobs catalog-keys
     python -m catalogue.jobs disc-candidates
+    python -m catalogue.jobs merge-discs [--dry-run] [--limit N]
     python -m catalogue.jobs fetch-gnd-works
     python -m catalogue.jobs load-works
     python -m catalogue.jobs build-works [--sample N] [--dry-run]
@@ -138,6 +139,12 @@ def _disc_candidates(_args) -> None:
     disc_candidates.main([])
 
 
+def _merge_discs(args) -> None:
+    from catalogue import disc_merge
+
+    disc_merge.main((["--dry-run"] if args.dry_run else []) + (["--limit", str(args.limit)] if args.limit else []))
+
+
 def _fetch_gnd_works(_args) -> None:
     from catalogue.works import snapshot
 
@@ -187,6 +194,10 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("link-unparsed").set_defaults(func=_link_unparsed)
     commands.add_parser("catalog-keys").set_defaults(func=_catalog_keys)
     commands.add_parser("disc-candidates").set_defaults(func=_disc_candidates)
+    merge_discs = commands.add_parser("merge-discs")
+    merge_discs.add_argument("--dry-run", action="store_true", help="compute and report, write nothing")
+    merge_discs.add_argument("--limit", type=int, help="only the first N records by id (runtime estimate)")
+    merge_discs.set_defaults(func=_merge_discs)
     commands.add_parser("fetch-gnd-works").set_defaults(func=_fetch_gnd_works)
     commands.add_parser("load-works").set_defaults(func=_load_works)
     build_works = commands.add_parser("build-works")
