@@ -47,7 +47,10 @@ def _covers(a: list[frozenset[Identity]], b: list[frozenset[Identity]]) -> bool:
 
 def compare(a: Unit, b: Unit) -> str:
     """Return "join" or the reason why two units sharing a key stay apart."""
-    ca, cb = side_classes(a.sides), side_classes(b.sides)
+    return _compare_classes(side_classes(a.sides), side_classes(b.sides))
+
+
+def _compare_classes(ca: list[frozenset[Identity]], cb: list[frozenset[Identity]]) -> str:
     if len(ca) < 2 or len(cb) < 2 or not all(ca) or not all(cb):
         return "not_comparable"
     a_in_b, b_in_a = _covers(ca, cb), _covers(cb, ca)
@@ -98,6 +101,13 @@ def group_copies(
         for key in u.keys:
             buckets[key].append(i)
 
+    classes: dict[int, list[frozenset[Identity]]] = {}    # side classes per unit, computed once
+
+    def classes_of(i: int) -> list[frozenset[Identity]]:
+        if i not in classes:
+            classes[i] = side_classes(units[i].sides)
+        return classes[i]
+
     edges: set[tuple[int, int]] = set()
     seen: set[tuple[int, int]] = set()
     for key in sorted(buckets):
@@ -114,7 +124,7 @@ def group_copies(
                 continue
             if pair in confirmed_pairs:
                 continue  # added below as a confirmed edge
-            result = compare(units[pair[0]], units[pair[1]])
+            result = _compare_classes(classes_of(pair[0]), classes_of(pair[1]))
             if result == "join":
                 edges.add(pair)
             else:
