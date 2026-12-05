@@ -187,6 +187,8 @@ h3 { font-family: var(--text); font-weight: 600; font-size: 1.375rem; line-heigh
 .src-table { width: 100%; border-collapse: collapse; font-size: .9375rem; background: var(--surface); }
 .src-table th { font-family: var(--display); font-weight: 700; font-size: .6875rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); text-align: left; padding: .5rem .875rem; }
 .src-table td { padding: .5rem .875rem; border-top: 1px solid var(--line); vertical-align: top; }
+.src-table td p { margin: 0; }
+.src-table td p + p { margin-top: .375rem; }   /* several copies of one record */
 .rows { overflow-x: auto; }
 .cite { padding: 1rem 1.375rem; display: grid; gap: .75rem; }
 .cite__text { margin: 0; user-select: all; overflow-wrap: anywhere; }

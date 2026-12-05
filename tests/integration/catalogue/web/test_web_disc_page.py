@@ -99,8 +99,22 @@ def test_record_level_copy_listed_once(web, catalogue_db):
     for raw, key in (("Be 7123", "lindstrom|BE|7123|"), ("Be 7124", "lindstrom|BE|7124|")):
         add_statement(catalogue_db, source="bnf", external_id="d4", matrix_raw=raw, recording_key=key, copy=BNF_COPY)
     html = web.get(f"/en/disc/{disc_of(catalogue_db, 'bnf', 'd4')}").get_data(as_text=True)
-    preserved = html.split('id="h-preserved"', 1)[1].split("</section>", 1)[0]
-    assert preserved.count("SD 1") == 1
+    assert _section(html, "h-sources").count("SD 1") == 1
+
+
+def test_copy_in_row_of_its_record(web, catalogue_db):
+    add_statement(catalogue_db, source="bnf", external_id="d5", copy=BNF_COPY)
+    html = web.get(f"/en/disc/{disc_of(catalogue_db, 'bnf', 'd5')}").get_data(as_text=True)
+    row = _section(html, "h-sources").split("d5", 1)[1].split("</tr>", 1)[0]
+    assert "BnF" in row and "F-Pn" in row and "SD 1" in row and 'href="https://gallica.example/1"' in row
+    assert 'id="h-preserved"' not in html
+
+
+def test_holding_record_without_copy_says_none_named(web, catalogue_db):
+    add_statement(catalogue_db, external_id="d6")
+    html = web.get(f"/en/disc/{disc_of(catalogue_db, 'dnb', 'd6')}").get_data(as_text=True)
+    sources = _section(html, "h-sources")
+    assert "None named" in sources and "discography" not in sources
 
 
 def test_discogs_disc_shows_release_title(web, catalogue_db):
