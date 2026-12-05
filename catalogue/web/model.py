@@ -76,6 +76,7 @@ class DiscRef:
     catalog_no: str | None
     source_name: str
     other_sides: tuple[RecordingRef, ...]   # other recordings on the disc's public records
+    group_key: str = ""   # discs with equal keys are one issue on the recording page (see get_recording)
 
 
 @dataclass(frozen=True)
