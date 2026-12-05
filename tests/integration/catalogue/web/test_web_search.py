@@ -441,3 +441,13 @@ def test_registry_label_keeps_unknown_spellings_of_its_family(catalogue_db):   #
     assert results.redirect is None
     found = _disc_ids(results)
     assert _disc(catalogue_db, "p1") in found and _disc(catalogue_db, "p2", "bnf") in found
+
+
+def test_search_row_uses_joined_title(catalogue_db):
+    add_statement(catalogue_db, external_id="j1", matrix_raw="Be 1", recording_key="lindstrom|BE|1|", title="Romanze, I. Teil")
+    add_statement(catalogue_db, external_id="j2", matrix_raw="Be 2", recording_key="lindstrom|BE|2|", title="Romanze, II. Teil")
+    disc = _disc(catalogue_db, "j1")
+    catalogue_db.execute("update source_record set disc_id = %s where external_id = 'j2'", (disc,))
+    catalogue_db.commit()
+    (row,) = _search(catalogue_db, "Romanze").discs.items
+    assert row.title == "Romanze, I. Teil / Romanze, II. Teil"

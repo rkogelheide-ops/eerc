@@ -20,7 +20,21 @@ Order after the deploy: `migrate` (010, 011) -> `catalog-keys` -> `disc-candidat
 1. `migrate`: runs by itself with the deploy of `main`. New and changed records get their issue rows from every import from then on. The search finds catalogue numbers only through these rows: until step 2 has run, searching a catalogue number gives no exact hits (fuzzy hits on the raw number still work).
 2. `catalog-keys`, right after the deploy: mirrors `catalogue/data/labels.csv` into the label tables, then writes the issue rows of every record without current ones, in batches of 5,000 with one commit each and a progress line. Resumable: start it again if it stops.
 3. `disc-candidates` (migration 011) after `catalog-keys`: rebuilds `disc_candidate`, the scored record pairs of different sources with an equal label + catalogue key, applies the hand decisions (`disc_match_decision`) and logs a report (pairs per source pair and status, conflict examples). Nothing on the website changes; the pairs are input for the disc-merge design.
-4. Run `catalog-keys` again after **every change of `catalogue/data/labels.csv`** (and of the catalogue rules): the version stored per record contains the file's digest, so every record becomes stale and is written again. Then `disc-candidates` again.
+4. Run `catalog-keys` again after **every change of `catalogue/data/labels.csv`** (and of the catalogue rules): the version stored per record contains the file's digest, so every record becomes stale and is written again. Then `disc-candidates` and `merge-discs` again (the merge reads the labels of the records' issues).
+
+## One-time rollout: disc merge v1 (migration 013)
+
+DNB and SLUB catalogue one record per disc side; `merge-discs` puts the two side records of one physical disc on one disc. Design: `docs/superpowers/specs/2026-12-05-disc-merge-design.md`. Migration 013 adds `source_record.own_disc_id` (the disc a record had before any merge) and changes no rows.
+
+Order after the deploy: `migrate` (013) -> `merge-discs --dry-run` -> owner review -> `merge-discs`.
+
+1. `migrate`: runs by itself with the deploy of `main`.
+2. `merge-discs --dry-run` (`gh workflow run catalogue-job.yml -f command=merge-discs -f dry_run=true`; `dry_run` defaults to true, so a start without the input is a dry run): computes everything and writes nothing (it holds the pipeline lock all the same). It logs and prints a report: counts, merged discs per source, groups that stay apart by reason (`size`: not two records; `cross_label`: the two sides of a DNB pair name different registered labels, a hand `confirmed` decision overrides it; `decision`: a hand rejection) with up to 20 real rows each, and a seeded sample of merged discs with number, title, matrix and shelfmark. The owner reads the sample and the unmerged groups before step 3. `--limit N` (only with `--dry-run`) reads the first N records by id, for a runtime estimate; a real run refuses it, since groups cut at the limit would be merged or undone wrongly. Every batch commit includes the redirects of the discs it touched, so old disc URLs keep resolving during the run.
+3. `merge-discs` (`gh workflow run catalogue-job.yml -f command=merge-discs -f dry_run=false`): moves the second side of each pair onto the disc of the first, in batches of 10,000 with one commit each and a progress line. Writes only records whose disc changes, so a repeat run takes minutes; resumable. Each batch writes the `disc_redirect` rows of the discs it touched in the same transaction (the old disc id of a merged-away side answers 301 with the surviving disc); a final repair pass fixes any rest, then the public figures are refreshed on every real run, also when nothing moved. A disc that is merged away is never deleted.
+
+When to run again: after every import (new side records), after `catalog-keys` and after a change of the side-link rules. Discs stay stable: a group keeps the disc id it already has (see "Survivor stability" in the spec), and a withdrawn side keeps its pair merged.
+
+Undo a merge by hand: `record_disc_decision(conn, record_a, record_b, "rejected", "<who>", "<why>")` from `catalogue.disc_candidates` (it stores a row in `disc_match_decision`, kept across re-imports), then run `merge-discs`. Both records go back to their own discs (`own_disc_id` becomes null) and the redirect row is deleted. A `"confirmed"` decision joins two records of one source that no side link connects. Decisions on records of different sources only concern `disc-candidates`.
 
 ## One-time rollout: disc level (migration 009)
 
@@ -138,7 +152,7 @@ All Azure workflows (Start/Stop staging, Run catalogue job, `deploy-staging` in 
 
 So: start an Azure workflow only when no other one is waiting, and do not merge into `main` right after dispatching a job while something else still runs. Check with `gh run list -L 5` that nothing is "queued" or "pending".
 
-Inside the database the pipeline lock lets only one writer run (imports, `migrate`, `persons`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`, `backfill-discs`, `link-unparsed`, `catalog-keys`, `disc-candidates`); a second job started by hand in the portal fails at once with "another pipeline run ... is in progress".
+Inside the database the pipeline lock lets only one writer run (imports, `migrate`, `persons`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`, `backfill-discs`, `link-unparsed`, `catalog-keys`, `disc-candidates`, `merge-discs`); a second job started by hand in the portal fails at once with "another pipeline run ... is in progress".
 
 ## Database roles
 

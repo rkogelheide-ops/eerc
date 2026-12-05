@@ -288,3 +288,75 @@ def test_record_year_line_keeps_the_source_text(web, catalogue_db):
     html = web.get(f"/en/disc/{disc_of(catalogue_db, 'slub', 'yx')}").get_data(as_text=True)
     line = html.split('class="years"', 1)[1].split("</p>", 1)[0]
     assert "[19xx]" in line and "1900" not in line
+
+
+def _merge(conn, source, keep, *others):
+    """Put the records `others` on the disc of record `keep` (what the merge-discs job does)."""
+    disc = disc_of(conn, source, keep)
+    for other in others:
+        conn.execute("update source_record set disc_id = %s where external_id = %s"
+                     " and source_id = (select id from source where code = %s)", (disc, other, source))
+    conn.commit()
+    return disc
+
+
+def test_merged_dnb_disc_title_joins_sides(web, catalogue_db):
+    add_statement(catalogue_db, external_id="04983", matrix_raw="Be 7123", title="Romanze, I. Teil", catalog_no="E 9563")
+    add_statement(catalogue_db, external_id="04897", matrix_raw="Be 7124", recording_key="lindstrom|BE|7124|",
+                  title="Romanze, II. Teil", catalog_no="E 9563")
+    disc = _merge(catalogue_db, "dnb", "04983", "04897")
+    html = web.get(f"/en/disc/{disc}").get_data(as_text=True)
+    assert _h1(html) == "Romanze, I. Teil / Romanze, II. Teil"
+    sides = _section(html, "h-sides")
+    assert "Romanze, I. Teil" in sides and "Romanze, II. Teil" in sides
+
+
+def test_discogs_disc_title_unchanged(web, catalogue_db):
+    disc = _two_sides(catalogue_db)
+    assert _h1(web.get(f"/en/disc/{disc}").get_data(as_text=True)) == "Celeste Aida"
+
+
+def test_listen_link_only_on_its_own_side(web, catalogue_db):
+    add_statement(catalogue_db, source="slub", external_id="la", title="Side A",
+                  copy={**BNF_COPY, "listen_url": "https://slub.example/a"})
+    add_statement(catalogue_db, source="slub", external_id="lb", matrix_raw="Be 7124",
+                  recording_key="lindstrom|BE|7124|", title="Side B")
+    disc = _merge(catalogue_db, "slub", "la", "lb")
+    sides = _section(web.get(f"/en/disc/{disc}").get_data(as_text=True), "h-sides")
+    assert sides.count('class="listen"') == 1
+    first_row, second_row = sides.split('<li class="track">')[1:3]
+    assert "slub.example/a" in first_row and "Side A" in first_row and 'class="listen"' not in second_row
+
+
+def test_kicker_shows_both_side_numbers(web, catalogue_db):
+    add_statement(catalogue_db, source="slub", external_id="ka", label="Odeon", catalog_no="Rxx 76591")
+    add_statement(catalogue_db, source="slub", external_id="kb", label="Odeon", catalog_no="Rxx 76592",
+                  matrix_raw="Be 7124", recording_key="lindstrom|BE|7124|")
+    disc = _merge(catalogue_db, "slub", "ka", "kb")
+    html = web.get(f"/en/disc/{disc}").get_data(as_text=True)
+    kicker = html.split('class="kicker"', 1)[1].split("</p>", 1)[0]
+    assert "Rxx 76591 / Rxx 76592" in kicker
+
+
+def test_joined_title_matches_the_disc_page_title(catalogue_db):
+    """The list (joined_titles) and the page (DiscPage.title) give one title for a merged disc, also with
+    several mentions per record, empty record titles and a manual link on a later mention."""
+    from catalogue.web.queries.discs import get_disc, joined_titles
+    # record "p": first mention sorts last by catalog number, a later one first; empty record title
+    add_statement(catalogue_db, external_id="p", matrix_raw="Be 1", recording_key="k|BE|1|", title="P first",
+                  catalog_no="Z 9")
+    add_statement(catalogue_db, external_id="p", matrix_raw="Be 2", recording_key="k|BE|2|", title="P second",
+                  catalog_no="A 1")
+    # record "q": a manual link on the second mention makes it the anchor mention
+    add_statement(catalogue_db, external_id="q", matrix_raw="Be 3", recording_key="k|BE|3|", title="Q first",
+                  catalog_no="M 5")
+    add_statement(catalogue_db, external_id="q", matrix_raw="Be 4", recording_key="k|BE|4|", title="Q second",
+                  catalog_no="B 2", link_method="manual")
+    # record "r": own record title, no catalog number, matrix needs code point order
+    add_statement(catalogue_db, external_id="r", matrix_raw="be 5", recording_key="k|BE|5|", title="R mention")
+    catalogue_db.execute("update source_record set title = '' where external_id = 'p'")
+    catalogue_db.execute("update source_record set title = 'R record' where external_id = 'r'")
+    disc = _merge(catalogue_db, "dnb", "p", "q", "r")
+    page_title = get_disc(catalogue_db, disc).title
+    assert " / " in page_title
+    assert joined_titles(catalogue_db, [disc])[disc] == page_title

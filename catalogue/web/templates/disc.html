@@ -14,18 +14,17 @@
 <h1>{{ _("Record") }}</h1>
 <p class="note">{{ _("The source names no side of this record.") }}</p>
 {% else %}
-{% set issue = [anchor.label, anchor.catalog_no] | select | join(" · ") %}
+{% set numbers = page.statements | map(attribute="catalog_no") | select | unique | list %}
+{% set issue = [anchor.label, numbers | join(" / ")] | select | join(" · ") %}
 {{ kicker("record", issue) }}
 <h1>{{ page.title or issue }}</h1>
 {% set people = layout.performers + layout.composers %}
 {{ meta_line(people) }}
-{% set numbers = page.statements | map(attribute="catalog_no") | select | unique | list %}
 {#- The date as the source writes it ("[19xx]" is stored as year 1900; showing the year would invent a date). -#}
 {% set year = page.statements | map(attribute="date_text") | select | first | default(page.year_from, true) %}
-{% if numbers | length > 1 or year is not none %}
+{% if year is not none %}
 <p class="years">
   {%- if year is not none %}{{ _("Year") }} {{ year }}{% endif %}
-  {%- if numbers | length > 1 %}{% if year is not none %} · {% endif %}{{ _("Cat. no.") }} {{ numbers | join(", ") }}{% endif -%}
 </p>
 {% endif %}
 
@@ -51,7 +50,7 @@
         </p>
         {% if s.performers or s.composers %}<p class="track__credits">{{ credits_inline(s.performers + s.composers) }}</p>{% endif %}
       </div>
-      {% if page.listen %}<div class="track__listen">{{ listen_link(*page.listen) }}</div>{% endif %}
+      {% if s.listen %}<div class="track__listen">{{ listen_link(*s.listen) }}</div>{% endif %}
     </li>
     {% endfor %}
   </ol>

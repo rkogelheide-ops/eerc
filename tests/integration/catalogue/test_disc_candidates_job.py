@@ -127,3 +127,12 @@ def test_report_lists_counts_and_conflicts(db):
     dc.build(db)
     text = dc.report(db)
     assert "bnf / dnb" in text and "candidate" in text and "Zweiter Titel" in text
+
+
+def test_same_source_decision_not_in_candidates(db):
+    a = record(db, "dnb", "d1", "Odeon", "O-100")
+    b = record(db, "dnb", "d2", "Odeon", "O-101")
+    dc.build(db)
+    dc.record_disc_decision(db, a, b, "confirmed", "owner")
+    dc.build(db)
+    assert rows(db) == []

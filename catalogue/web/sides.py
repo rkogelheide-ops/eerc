@@ -17,6 +17,7 @@ class SideBlock:
     date: str | None            # first full date of the side's entries, else the first year
     performers: list[dict]      # credit entries (credits.credit_entries) only this side has
     composers: list[dict]
+    listen: tuple[str, str | None] | None = None   # (listen_url, access_note) of the side's own copy
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,13 @@ def _date(block: list[Statement]) -> str | None:
         return full
     year = next((s.year_from for s in block if s.year_from is not None), None)
     return str(year) if year is not None else None
+
+
+def _listen(block: list[Statement]) -> tuple[str, str | None] | None:
+    """First copy with a listen URL among the block's statements, unrestricted copies first."""
+    copies = [c for s in block for c in s.copies if c.listen_url]
+    copies.sort(key=lambda c: c.access_note is not None)    # stable: statement order otherwise
+    return (copies[0].listen_url, copies[0].access_note) if copies else None
 
 
 def _identity(entry: dict) -> tuple:
@@ -73,10 +81,16 @@ def record_layout(statements: Sequence[Statement]) -> RecordLayout:
     blocks = list(groups.values())
     performers, side_performers = _split([credit_entries(b, performing) for b in blocks])
     composers, side_composers = _split([credit_entries(b, authoring) for b in blocks])
+    # A digitised copy holds the whole record, so every side offers the first copy of its record
+    # (a merged disc's other record has its own copies and its own sides).
+    by_record: dict[tuple[str, str], list[Statement]] = {}
+    for s in statements:
+        by_record.setdefault((s.source_code, s.external_id), []).append(s)
+    listen = [_listen(by_record[(b[0].source_code, b[0].external_id)]) for b in blocks]
     sides = [
         SideBlock(side=b[0].side, matrix_raw=b[0].matrix_raw, recording_id=b[0].recording_id,
                   matrix_uncertain=b[0].matrix_uncertain, title=b[0].title, date=_date(b),
-                  performers=p, composers=c)
-        for b, p, c in zip(blocks, side_performers, side_composers)
+                  performers=p, composers=c, listen=ln)
+        for b, p, c, ln in zip(blocks, side_performers, side_composers, listen)
     ]
     return RecordLayout(performers=performers, composers=composers, sides=sides)
