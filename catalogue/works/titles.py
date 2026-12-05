@@ -1,0 +1,120 @@
+"""Parse a side title, as the source writes it, into segments that may name a work.
+
+Conventions handled (coarse v1, refined from samples later):
+
+- " / " separates the sides of a disc in BnF and Discogs titles (Discogs falls back to the
+  release title when the side is unknown); in SLUB it starts the statement of
+  responsibility, which is dropped; DNB catalogues one side per record.
+- "Work : Part", "Part : aus \"Work\"", "Title : fox trot", "Fantasie : aus \"Traviata\"".
+- "Part (Translation)", "Part = Translation".
+- Catalogue numbers (op., KV, BWV, D, Hob.) and recording-part markers ("II. Teil",
+  "Part 2", "1. Fortsetzung"), which describe the side, not the work.
+"""
+
+import re
+
+from catalogue.works.model import TitleSegment
+
+FORMS = ("fantasie", "potpourri", "selection", "fox trot", "fox-trot", "foxtrot", "slowfox", "slow fox",
+         "marsch", "march", "marche", "walzer", "waltz", "valse", "tango", "polka", "rumba", "one-step",
+         "one step", "lied", "volkslied", "schlager", "couplet", "chanson", "duett", "arie", "aria",
+         "romanze")
+_FORM = "|".join(re.escape(f) for f in FORMS)
+_FORM_ONLY = re.compile(rf"^(?:{_FORM})$", re.I)
+# "aus \"Tosca\"", "from \"Show\"", "aus der Operette: \"X\"", optionally after a form word.
+_FROM = re.compile(rf"^(?:(?P<form>{_FORM})\s+)?(?:(?:aus|from|de|du|di|dalla|dal)\b|a\.\s*d\.)(?P<rest>.*)$", re.I)
+_QUOTED = re.compile(r"[\"“„«»]\s*([^\"“”„«»]+?)\s*[\"“”«»]")
+_PART = re.compile(r"[,:;]?\s*\b((?:[IVX]+|\d+)\.\s*Teil|Part\s+\d+|\d+\.\s*Fortsetzung|parte\s+\d+)\b", re.I)
+_CATNO = re.compile(r"[,;]?\s*\b((?:[Oo]p\.?\s*\d+(?:,?\s*(?:no|nr|n°)\.?\s*\d+)?)|KV\s*\d+|K\.\s*\d+|BWV\s*\d+|D\s*\d+|Hob\.\s*[IVX]+:\d+)\b")
+_FULLY_QUOTED = re.compile(r"^[\"“„«]\s*([^\"“”„«»]+?)\s*[\"“”«»]$")
+# Sources that write a subtitle after " : " (MARC 245 $b) rather than "Work : Part".
+SUBTITLE_SOURCES = frozenset({"dnb", "slub"})
+_TRAILING_BRACKET = re.compile(r"^(?P<head>.+?)\s*\((?P<inner>[^()]+)\)\s*$")
+
+
+def _clean(s: str) -> str:
+    return s.strip().strip("\"“”„«»").strip(" ,;:.").strip()
+
+
+def parse_title(title: str | None, source: str) -> list[TitleSegment]:
+    """Segments of one side title; [] for an empty title. source is source.code."""
+    if not title or not title.strip():
+        return []
+    title = title.strip()
+    if source == "slub":
+        title = title.split(" / ", 1)[0]
+        parts = [title]
+    elif source in ("bnf", "discogs"):
+        parts = [p for p in title.split(" / ") if p.strip()]
+    else:
+        parts = [title]
+    many = len(parts) > 1
+    segments = [_segment(p, i if many else None, source) for i, p in enumerate(parts)]
+    return [s for s in segments if s is not None]
+
+
+def _from_clause(text: str) -> tuple[str | None, str | None] | None:
+    """(form, parent) of an "aus \"X\"" clause, parent None if nothing is quoted; None if no clause."""
+    m = _FROM.match(text.strip())
+    if not m:
+        return None
+    quoted = _QUOTED.search(m.group("rest"))
+    form = m.group("form").lower() if m.group("form") else None
+    return form, (_clean(quoted.group(1)) if quoted else None)
+
+
+def _segment(text: str, side: int | None, source: str) -> TitleSegment | None:
+    recording_part = catalogue_no = form = parent = subtitle = None
+    m = _PART.search(text)
+    if m:
+        recording_part = m.group(1)
+        text = text[:m.start()] + text[m.end():]
+    m = _CATNO.search(text)
+    if m:
+        catalogue_no = m.group(1)
+        text = text[:m.start()] + text[m.end():]
+    text = text.strip(" ,;:")
+
+    if " : " in text:
+        head, tail = (s.strip() for s in text.split(" : ", 1))
+        clause = _from_clause(tail)
+        if clause is not None:
+            form, parent = clause
+            if _FORM_ONLY.match(head):
+                form = head.lower()
+                head = ""
+            text = head
+        elif _FORM_ONLY.match(tail):
+            form, text = tail.lower(), head
+        elif _FORM_ONLY.match(head):
+            form, text = head.lower(), tail
+        elif _FULLY_QUOTED.match(tail):          # 'È il sol dell'anima : "Rigoletto"'
+            parent, text = _FULLY_QUOTED.match(tail).group(1), head
+        elif source in SUBTITLE_SOURCES:         # subtitle: often a translation, kept as one
+            subtitle, text = tail, head
+        else:
+            parent, text = head, tail
+    else:
+        clause = _from_clause(text)
+        if clause is not None and clause[1]:      # "Fantasie aus \"Traviata\""
+            form, parent = clause
+            text = ""
+
+    translations: tuple[str, ...] = ()
+    if " = " in text:
+        first, *rest = text.split(" = ")
+        text, translations = first, tuple(_clean(r) for r in rest if _clean(r))
+    else:
+        m = _TRAILING_BRACKET.match(text)
+        if m and _clean(m.group("inner")):
+            text, translations = m.group("head"), (_clean(m.group("inner")),)
+    if subtitle and _clean(subtitle):
+        translations += (_clean(subtitle),)
+
+    text = _clean(text)
+    parent = _clean(parent) if parent else None
+    if not text:                                  # only form + parent: the parent is the work
+        text, parent = parent or "", None
+    if not text:
+        return None
+    return TitleSegment(side, text, parent or None, translations, catalogue_no, form, recording_part)
