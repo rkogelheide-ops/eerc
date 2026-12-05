@@ -149,19 +149,28 @@ def _write_state(conn, states: list[tuple[int, str, list[str]]]) -> None:
                         " unmatched_keys = excluded.unmatched_keys", states)
 
 
-def _local_work(conn, plan) -> tuple[int, bool]:
-    """(id, created) of the local work with plan.work_key."""
-    row = conn.execute("insert into work (title, composer_key, origin, status, work_key)"
-                       " values (%s, %s, 'local', 'candidate', %s) on conflict (work_key) do nothing returning id",
-                       (plan.title, plan.composer_key, plan.work_key)).fetchone()
-    if row is None:
-        return conn.execute("select id from work where work_key = %s", (plan.work_key,)).fetchone()["id"], False
-    titles = [(row["id"], plan.title, normalize(plan.title), "as_recorded")]
-    titles += [(row["id"], v, normalize(v), "variant") for v in plan.variants]
+def _local_works(conn, plans) -> tuple[dict[str, int], int]:
+    """work_key -> id of the plans' local works, creating missing ones; returns (ids, created)."""
+    keys = [p.work_key for p in plans]
+    new: set[int] = set()
     with conn.cursor() as cur:
-        cur.executemany("insert into work_title (work_id, title, normalized, kind, source)"
-                        " values (%s, %s, %s, %s, 'local') on conflict do nothing", titles)
-    return row["id"], True
+        cur.executemany("insert into work (title, composer_key, origin, status, work_key)"
+                        " values (%s, %s, 'local', 'candidate', %s) on conflict (work_key) do nothing returning id",
+                        [(p.title, p.composer_key, p.work_key) for p in plans], returning=True)
+        while True:
+            new.update(r["id"] for r in cur.fetchall())
+            if not cur.nextset():
+                break
+    ids = {r["work_key"]: r["id"] for r in conn.execute("select id, work_key from work where work_key = any(%s)",
+                                                         (keys,))}
+    titles = [(ids[p.work_key], t, normalize(t), kind) for p in plans if ids[p.work_key] in new
+              for t, kind in [(p.title, "as_recorded")] + [(v, "variant") for v in p.variants]]
+    if titles:
+        with conn.cursor() as cur:
+            cur.executemany("insert into work_title (work_id, title, normalized, kind, source)"
+                            " values (%s, %s, %s, %s, 'local') on conflict do nothing", titles)
+    created = len(new)
+    return ids, created
 
 
 def _cluster(conn, keys: list[str]) -> tuple[int, int]:
@@ -169,25 +178,26 @@ def _cluster(conn, keys: list[str]) -> tuple[int, int]:
     created = written = 0
     for start in range(0, len(keys), KEY_CHUNK):
         chunk = keys[start:start + KEY_CHUNK]
-        sides, uncertain = [], {}
+        sides, uncertain, chunk_keys = [], {}, set(chunk)
         for r in conn.execute(
                 "select st.mention_id, st.unmatched_keys, m.title, m.side, s.code"
                 " from mention_work_state st join mention m on m.id = st.mention_id"
                 " join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
                 " where st.unmatched_keys && %s::text[] and s.publishable and r.withdrawn_at is null", (chunk,)):
             segments, uncertain[r["mention_id"]] = select_segments(parse_title(r["title"], r["code"]), r["side"])
-            for key in set(r["unmatched_keys"]) & set(chunk):
+            for key in chunk_keys.intersection(r["unmatched_keys"]):
                 composer, _ = split_key(key)
                 for seg in segments:
                     if local_work_key(composer, seg.title) == key:
                         sides.append(UnmatchedSide(r["mention_id"], seg, composer))
                         break
         wanted = {}
-        for plan in plan_local_works(sides):
-            work_id, new = _local_work(conn, plan)
-            created += new
+        plans = plan_local_works(sides)
+        ids, new = _local_works(conn, plans) if plans else ({}, 0)
+        created += new
+        for plan in plans:
             for mid in plan.mention_ids:
-                wanted[(mid, work_id)] = ("candidate", "local", None, plan.title, "original", uncertain[mid])
+                wanted[(mid, ids[plan.work_key])] = ("candidate", "local", None, plan.title, "original", uncertain[mid])
         # The local links of the chunk's keys (links of keys a side lost went in the batch loop).
         written += _sync_links(conn, sorted({s.mention_id for s in sides}), wanted,
                                "method = 'local' and work_id in (select id from work where work_key = any(%s))",

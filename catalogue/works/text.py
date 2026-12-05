@@ -36,8 +36,13 @@ def composer_key(name: str) -> str | None:
 
 def trigrams(s: str) -> frozenset[str]:
     """Padded word trigrams of fold(s), as pg_trgm builds them."""
+    return trigrams_folded(fold(s))
+
+
+def trigrams_folded(s: str) -> frozenset[str]:
+    """trigrams() of a string that is already folded (normalize() output)."""
     grams = set()
-    for word in fold(s).split():
+    for word in s.split():
         padded = f"  {word} "
         grams.update(padded[i:i + 3] for i in range(len(padded) - 2))
     return frozenset(grams)
