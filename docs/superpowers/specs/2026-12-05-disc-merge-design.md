@@ -205,7 +205,7 @@ come from all records of the disc. One change is needed:
 - **Disc title** (claude's call): today the disc title is the anchor record's title. For
   DNB and SLUB that is one side's title, so a merged disc would show only side A in its
   heading and in lists. When a disc has several records of the same source and that
-  source catalogues per side (DNB, SLUB), the title is the side titles joined by " / "
+  source catalogues per side (DNB, SLUB), the title is the side titles joined by " · " (owner, 2026-12-05: " / " clashed with the slash in the titles)
   in side order (order: catalogue number, then matrix, then record id). BnF and Discogs
   titles stay as they are.
 - The kicker's catalogue number shows both side numbers when they differ

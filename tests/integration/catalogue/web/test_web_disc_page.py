@@ -306,7 +306,7 @@ def test_merged_dnb_disc_title_joins_sides(web, catalogue_db):
                   title="Romanze, II. Teil", catalog_no="E 9563")
     disc = _merge(catalogue_db, "dnb", "04983", "04897")
     html = web.get(f"/en/disc/{disc}").get_data(as_text=True)
-    assert _h1(html) == "Romanze, I. Teil / Romanze, II. Teil"
+    assert _h1(html) == "Romanze, I. Teil · Romanze, II. Teil"
     sides = _section(html, "h-sides")
     assert "Romanze, I. Teil" in sides and "Romanze, II. Teil" in sides
 
@@ -358,5 +358,5 @@ def test_joined_title_matches_the_disc_page_title(catalogue_db):
     catalogue_db.execute("update source_record set title = 'R record' where external_id = 'r'")
     disc = _merge(catalogue_db, "dnb", "p", "q", "r")
     page_title = get_disc(catalogue_db, disc).title
-    assert " / " in page_title
+    assert " · " in page_title
     assert joined_titles(catalogue_db, [disc])[disc] == page_title

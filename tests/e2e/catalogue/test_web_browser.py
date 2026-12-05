@@ -207,6 +207,6 @@ def test_merged_disc_shows_both_sides(page, catalogue_url, catalogue_db):
     catalogue_db.commit()
     page.goto(f"{catalogue_url}/en/disc/{old}")
     expect(page).to_have_url(f"{catalogue_url}/en/disc/{disc}")
-    expect(page.locator("h1")).to_have_text("Merged side one / Merged side two")
+    expect(page.locator("h1")).to_have_text("Merged side one · Merged side two")
     expect(page.locator("#h-sides ~ ol").get_by_text("Merged side one")).to_be_visible()
     expect(page.locator("#h-sides ~ ol").get_by_text("Merged side two")).to_be_visible()
