@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-05 11:24+0000\n"
+"POT-Creation-Date: 2026-12-05 11:46+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -245,8 +245,7 @@ msgstr "Mitwirkende"
 msgid "Copy"
 msgstr "Exemplar"
 
-#: catalogue/web/templates/macros.html:21
-#: catalogue/web/templates/macros.html:28
+#: catalogue/web/templates/macros.html:22
 #: catalogue/web/templates/recording.html:13
 #: catalogue/web/templates/recording.html:24
 #: catalogue/web/templates/sources.html:29 catalogue/web/views.py:314
@@ -257,10 +256,9 @@ msgstr "Aufnahme"
 msgid "Entry withdrawn"
 msgstr "Eintrag zurückgezogen"
 
-#: catalogue/web/templates/disc.html:14 catalogue/web/templates/macros.html:21
-#: catalogue/web/templates/macros.html:28
-#: catalogue/web/templates/macros.html:121
-#: catalogue/web/templates/macros.html:124
+#: catalogue/web/templates/disc.html:14 catalogue/web/templates/macros.html:22
+#: catalogue/web/templates/macros.html:115
+#: catalogue/web/templates/macros.html:118
 #: catalogue/web/templates/recording.html:19
 #: catalogue/web/templates/sources.html:27 catalogue/web/views.py:366
 msgid "Record"
@@ -312,12 +310,12 @@ msgstr "Die Quelle stellt diesen Eintrag nicht mehr bereit."
 msgid "The source names no side of this record."
 msgstr "Die Quelle nennt keine Seite dieses Tonträgers."
 
-#: catalogue/web/templates/disc.html:25 catalogue/web/templates/macros.html:104
+#: catalogue/web/templates/disc.html:25 catalogue/web/templates/macros.html:98
 #: catalogue/web/templates/recording.html:38
 msgid "Year"
 msgstr "Jahr"
 
-#: catalogue/web/templates/disc.html:26 catalogue/web/templates/macros.html:107
+#: catalogue/web/templates/disc.html:26 catalogue/web/templates/macros.html:101
 msgid "Cat. no."
 msgstr "Kat.-Nr."
 
@@ -341,7 +339,7 @@ msgid "The sources name no other side."
 msgstr "Die Quellen nennen keine weitere Seite."
 
 #: catalogue/web/templates/disc.html:61
-#: catalogue/web/templates/recording.html:79
+#: catalogue/web/templates/recording.html:80
 msgid "People"
 msgstr "Personen"
 
@@ -349,9 +347,9 @@ msgstr "Personen"
 msgid "Where to find it"
 msgstr "Wo zu finden"
 
-#: catalogue/web/templates/disc.html:74 catalogue/web/templates/macros.html:62
-#: catalogue/web/templates/macros.html:64
-#: catalogue/web/templates/macros.html:109
+#: catalogue/web/templates/disc.html:74 catalogue/web/templates/macros.html:56
+#: catalogue/web/templates/macros.html:58
+#: catalogue/web/templates/macros.html:103
 msgid "Listen"
 msgstr "Anhören"
 
@@ -380,12 +378,12 @@ msgid "Cite this record"
 msgstr "Diesen Tonträger zitieren"
 
 #: catalogue/web/templates/disc.html:97
-#: catalogue/web/templates/recording.html:131
+#: catalogue/web/templates/recording.html:132
 msgid "Copied"
 msgstr "Kopiert"
 
 #: catalogue/web/templates/disc.html:97
-#: catalogue/web/templates/recording.html:131
+#: catalogue/web/templates/recording.html:132
 msgid "Copy citation"
 msgstr "Zitat kopieren"
 
@@ -393,71 +391,70 @@ msgstr "Zitat kopieren"
 msgid "Start page"
 msgstr "Startseite"
 
-#: catalogue/web/templates/macros.html:21
-#: catalogue/web/templates/macros.html:28
+#: catalogue/web/templates/macros.html:22
 #: catalogue/web/templates/sources.html:31
 msgid "Person"
 msgstr "Person"
 
-#: catalogue/web/templates/macros.html:69
-#: catalogue/web/templates/recording.html:104
+#: catalogue/web/templates/macros.html:63
+#: catalogue/web/templates/recording.html:105
 msgid "Catalogue"
 msgstr "Katalog"
 
-#: catalogue/web/templates/macros.html:81
-#: catalogue/web/templates/macros.html:86
+#: catalogue/web/templates/macros.html:75
+#: catalogue/web/templates/macros.html:80
 msgid "Pages"
 msgstr "Seiten"
 
-#: catalogue/web/templates/macros.html:82
+#: catalogue/web/templates/macros.html:76
 msgid "Back to the last page"
 msgstr "Zurück zur letzten Seite"
 
-#: catalogue/web/templates/macros.html:88
+#: catalogue/web/templates/macros.html:82
 msgid "Previous"
 msgstr "Zurück"
 
-#: catalogue/web/templates/macros.html:91
+#: catalogue/web/templates/macros.html:85
 msgid "Next"
 msgstr "Weiter"
 
-#: catalogue/web/templates/macros.html:105
+#: catalogue/web/templates/macros.html:99
 msgid "Title as on the record"
 msgstr "Titel wie auf dem Tonträger"
 
-#: catalogue/web/templates/macros.html:105
+#: catalogue/web/templates/macros.html:99
 msgid "Performer(s)"
 msgstr "Interpret(en)"
 
-#: catalogue/web/templates/macros.html:106
+#: catalogue/web/templates/macros.html:100
 #: catalogue/web/templates/recording.html:29
 msgid "Matrix"
 msgstr "Matrize"
 
-#: catalogue/web/templates/macros.html:108
-#: catalogue/web/templates/recording.html:101
+#: catalogue/web/templates/macros.html:102
+#: catalogue/web/templates/recording.html:102
 #: catalogue/web/templates/search.html:15
 msgid "Label"
 msgstr "Label"
 
-#: catalogue/web/templates/macros.html:141
+#: catalogue/web/templates/macros.html:135
 msgid "[to be filled before going live]"
 msgstr "[vor der Veröffentlichung auszufüllen]"
 
-#: catalogue/web/templates/macros.html:146
+#: catalogue/web/templates/macros.html:140
 msgid "draft, legal review pending"
 msgstr "Entwurf, rechtliche Prüfung ausstehend"
 
-#: catalogue/web/templates/person.html:19
+#: catalogue/web/templates/person.html:17
 msgid "Credited as"
 msgstr "Genannt als"
 
-#: catalogue/web/templates/person.html:25
+#: catalogue/web/templates/person.html:21
 #: catalogue/web/templates/search.html:66
 msgid "Records"
 msgstr "Tonträger"
 
-#: catalogue/web/templates/person.html:29
+#: catalogue/web/templates/person.html:25
 msgid "No published catalogue entry credits this person."
 msgstr "Kein veröffentlichter Katalogeintrag nennt diese Person."
 
@@ -484,74 +481,81 @@ msgstr "Jahr: Quellen uneinig."
 msgid "Issued on"
 msgstr "Erschienen auf"
 
-#: catalogue/web/templates/recording.html:54
+#: catalogue/web/templates/recording.html:55
 #, python-format
 msgid "%(num)s entry"
 msgid_plural "%(num)s entries"
 msgstr[0] "%(num)s Eintrag"
 msgstr[1] "%(num)s Einträge"
 
-#: catalogue/web/templates/recording.html:70
+#: catalogue/web/templates/recording.html:61
+#, python-format
+msgid "and %(num)s more side"
+msgid_plural "and %(num)s more sides"
+msgstr[0] "und %(num)s weitere Seite"
+msgstr[1] "und %(num)s weitere Seiten"
+
+#: catalogue/web/templates/recording.html:71
 msgid "Digitised copy"
 msgstr "Digitalisiertes Exemplar"
 
-#: catalogue/web/templates/recording.html:84
+#: catalogue/web/templates/recording.html:85
 #, python-format
 msgid "%(num)s more name from one discography only"
 msgid_plural "%(num)s more names from one discography only"
 msgstr[0] "%(num)s weiterer Name nur aus einer Diskografie"
 msgstr[1] "%(num)s weitere Namen nur aus einer Diskografie"
 
-#: catalogue/web/templates/recording.html:88
+#: catalogue/web/templates/recording.html:89
 msgid "No performers recorded."
 msgstr "Keine Mitwirkenden verzeichnet."
 
-#: catalogue/web/templates/recording.html:92
+#: catalogue/web/templates/recording.html:93
 msgid "What each source says"
 msgstr "Was jede Quelle sagt"
 
-#: catalogue/web/templates/recording.html:94
+#: catalogue/web/templates/recording.html:95
 msgid "Also written as"
 msgstr "Auch geschrieben als"
 
-#: catalogue/web/templates/recording.html:100
+#: catalogue/web/templates/recording.html:101
 #: catalogue/web/templates/start.html:87
 msgid "Source"
 msgstr "Quelle"
 
-#: catalogue/web/templates/recording.html:102
+#: catalogue/web/templates/recording.html:103
 msgid "Matrix as recorded"
 msgstr "Matrize wie verzeichnet"
 
-#: catalogue/web/templates/recording.html:103
+#: catalogue/web/templates/recording.html:104
 msgid "Contributes"
 msgstr "Liefert"
 
-#: catalogue/web/templates/recording.html:105
+#: catalogue/web/templates/recording.html:106
 msgid "Title check"
 msgstr "Titelabgleich"
 
-#: catalogue/web/templates/recording.html:117
+#: catalogue/web/templates/recording.html:118
 msgid "matches the title"
 msgstr "passt zum Titel"
 
-#: catalogue/web/templates/recording.html:117
+#: catalogue/web/templates/recording.html:118
 msgid "different title"
 msgstr "abweichender Titel"
 
-#: catalogue/web/templates/recording.html:117
+#: catalogue/web/templates/recording.html:118
 msgid "linked by hand"
 msgstr "von Hand zugeordnet"
 
-#: catalogue/web/templates/recording.html:128
+#: catalogue/web/templates/recording.html:129
 msgid "Cite this recording"
 msgstr "Diese Aufnahme zitieren"
 
-#: catalogue/web/templates/recording.html:137
+#: catalogue/web/templates/recording.html:138
 msgid "Technical details"
 msgstr "Technische Angaben"
 
-#: catalogue/web/templates/recording.html:138
+#: catalogue/web/templates/recording.html:139
 msgid "Matrix key"
 msgstr "Matrizenschlüssel"
 
