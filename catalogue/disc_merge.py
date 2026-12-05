@@ -15,15 +15,29 @@ This module reads the records (load_sides) and the links between them (load_link
 records are included, so the discs stay stable. A record's own disc is
 coalesce(own_disc_id, disc_id). The links are extracted in SQL; the pairs are built in Python.
 
-Usage: python -m catalogue.disc_merge [--dry-run] [--limit N]   (the command line follows
-with the merge job; uses CATALOGUE_DATABASE_URL)
+build() puts the records of a merged group on one disc (assign_discs) and keeps the disc a
+record was imported with in own_disc_id, so a hand rejection or a changed rule moves it back.
+Old disc ids of merged-away discs resolve through disc_redirect (sync_redirects). Discs are
+never deleted. The job is rerunnable: it writes only records whose disc changes, in batches
+with one commit each.
+
+Hand decisions: disc_match_decision rows of two records of the same source ('rejected' keeps
+a group apart, 'confirmed' joins two records without a link).
+
+Usage: python -m catalogue.disc_merge [--dry-run] [--limit N] [--batch-size N]
+(job `merge-discs`; uses CATALOGUE_DATABASE_URL; prints the report)
 """
 
 import logging
-from collections import defaultdict
+import random
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from itertools import combinations
+
+from catalogue.db import connect, pipeline_lock
+from catalogue.figures import refresh_figures
+from catalogue.progress import Progress
 
 log = logging.getLogger("catalogue.disc_merge")
 
@@ -185,3 +199,197 @@ def assign_discs(sides: Mapping[int, Side], merged: Iterable[tuple[int, ...]]) -
         for r in group:
             result[r] = survivor
     return result
+
+
+# --- The job --------------------------------------------------------------------
+
+DECISIONS_SQL = """
+  select ra.id a, rb.id b, d.status
+  from disc_match_decision d
+  join source_record ra on ra.source_id = d.source_a and ra.external_id = d.external_a
+  join source_record rb on rb.source_id = d.source_b and rb.external_id = d.external_b
+  where d.source_a = d.source_b and ra.id <> rb.id"""
+
+MOVE_SQL = """
+  update source_record r set disc_id = v.disc_id, own_disc_id = v.own_disc_id
+  from unnest(%s::bigint[], %s::bigint[], %s::bigint[]) v(id, disc_id, own_disc_id)
+  where r.id = v.id"""
+
+# Own disc o of a record that is no record's disc_id points to the disc of the record owning o.
+REDIRECTS_SET_SQL = """
+  insert into disc_redirect (old_id, new_id)
+  select distinct on (o) o, disc_id from (
+    select coalesce(own_disc_id, disc_id) o, disc_id from source_record where disc_id is not null) x
+  where o <> disc_id and not exists (select 1 from source_record y where y.disc_id = x.o)
+  order by o, disc_id
+  on conflict (old_id) do update set new_id = excluded.new_id, merged_at = now()
+  where disc_redirect.new_id <> excluded.new_id"""
+
+REDIRECTS_DELETE_SQL = """
+  delete from disc_redirect where old_id in (select disc_id from source_record where disc_id is not null)"""
+
+
+def load_decisions(conn) -> tuple[set[frozenset[int]], set[frozenset[int]]]:
+    """(rejected, confirmed) record-id pairs of hand decisions between two records of one source."""
+    rejected: set[frozenset[int]] = set()
+    confirmed: set[frozenset[int]] = set()
+    for r in conn.execute(DECISIONS_SQL):
+        (rejected if r["status"] == "rejected" else confirmed).add(frozenset((r["a"], r["b"])))
+    return rejected, confirmed
+
+
+def sync_redirects(conn) -> tuple[int, int]:
+    """Make disc_redirect match the discs of the records; commits. Returns (set, deleted)."""
+    deleted = conn.execute(REDIRECTS_DELETE_SQL).rowcount
+    set_ = conn.execute(REDIRECTS_SET_SQL).rowcount
+    conn.commit()
+    return set_, deleted
+
+
+@dataclass(frozen=True)
+class Plan:
+    sides: dict[int, Side]
+    grouping: Grouping
+    desired: dict[int, int]
+    missing_target: int
+
+
+def plan(conn, limit: int | None = None) -> Plan:
+    """Read the records, links and decisions and work out the desired disc of every record."""
+    sides = load_sides(conn, limit)
+    links, missing = load_links(conn, sides)
+    rejected, confirmed = load_decisions(conn)
+    grouping = group_sides(sides, links, rejected, confirmed)
+    return Plan(sides, grouping, assign_discs(sides, grouping.merged), missing)
+
+
+def _dry_run_redirects(conn, p: Plan) -> tuple[int, int]:
+    """Redirect changes a real run would make, computed from the plan (sides of DNB and SLUB only)."""
+    discs = {r: p.desired[r] for r in p.sides}
+    used = set(discs.values())
+    wanted: dict[int, int] = {}
+    for r, s in sorted(p.sides.items()):
+        if s.own_disc != discs[r] and s.own_disc not in used:
+            wanted.setdefault(s.own_disc, discs[r])
+    current = {r["old_id"]: r["new_id"] for r in conn.execute("select old_id, new_id from disc_redirect")}
+    set_ = sum(1 for old, new in wanted.items() if current.get(old) != new)
+    deleted = sum(1 for old in current if old in used)
+    return set_, deleted
+
+
+def build(conn, dry_run: bool = False, limit: int | None = None, batch_size: int = 10_000,
+          plan_: Plan | None = None) -> dict:
+    """Merge the side records into discs; commits per batch. Returns counts.
+
+    dry_run computes the same counts and writes nothing. refresh_figures runs only if a record moved.
+    """
+    p = plan_ or plan(conn, limit)
+    moves = []     # (record id, disc_id, own_disc_id)
+    moved = returned = 0
+    for r, s in sorted(p.sides.items()):
+        want = p.desired[r]
+        if want == s.disc:
+            continue
+        if want == s.own_disc:
+            returned += 1
+            moves.append((r, want, None))
+        else:
+            moved += 1
+            moves.append((r, want, s.own_disc))
+    counts: dict = {
+        "records": len(p.sides), "records_moved": moved, "records_returned": returned,
+        "merged_groups": dict(Counter(p.sides[g[0]].source for g in p.grouping.merged)),
+        "unmerged": {k: len(v) for k, v in p.grouping.unmerged.items()},
+        "missing_target": p.missing_target,
+    }
+    if dry_run:
+        counts["redirects_set"], counts["redirects_deleted"] = _dry_run_redirects(conn, p)
+        return counts
+    progress = Progress("merge-discs", len(moves))
+    for start in range(0, len(moves), batch_size):
+        chunk = moves[start:start + batch_size]
+        conn.execute(MOVE_SQL, ([m[0] for m in chunk], [m[1] for m in chunk], [m[2] for m in chunk]))
+        conn.commit()
+        progress.advance(len(chunk))
+    log.info("%s", progress.line())
+    counts["redirects_set"], counts["redirects_deleted"] = sync_redirects(conn)
+    if moves:
+        refresh_figures(conn)
+    return counts
+
+
+# --- Report ---------------------------------------------------------------------
+
+def _cell(value) -> str:
+    return str(value if value is not None else "").replace("|", "\\|").replace("\n", " ")
+
+
+def _details(conn, ids: Iterable[int]) -> dict[int, dict]:
+    ids = list(ids)
+    out = {r["id"]: dict(r) for r in conn.execute(
+        "select r.id, s.code source, r.external_id, r.title, r.disc_id,"
+        " (select string_agg(coalesce(label_raw, '') || ' ' || coalesce(catalog_raw, ''), '; ' order by position)"
+        "  from record_issue where source_record_id = r.id and kind = 'disc') number,"
+        " (select string_agg(distinct matrix_raw, '; ') from mention"
+        "  where source_record_id = r.id and matrix_raw <> '') matrix,"
+        " (select string_agg(v, '; ') from jsonb_array_elements_text(case when jsonb_typeof(r.payload -> 'view') = 'array'"
+        "  then r.payload -> 'view' else '[]'::jsonb end) v where v like %s || '%%') shelfmark"
+        " from source_record r join source s on s.id = r.source_id where r.id = any(%s)",
+        (SHELFMARK_PREFIX, ids))}
+    return out
+
+
+def _rows(conn, groups: list[tuple[int, ...]]) -> list[str]:
+    details = _details(conn, [r for g in groups for r in g])
+    lines = []
+    for g in groups:
+        for r in g:
+            d = details[r]
+            lines.append(f"| {d['source']} {_cell(d['external_id'])} | {_cell(d['number'])} | {_cell(d['title'])} "
+                         f"| {_cell(d['matrix'])} | {_cell(d['shelfmark'])} | {d['disc_id']} |")
+        lines.append("| | | | | | |")
+    return lines
+
+
+TABLE_HEAD = ["| Record | Label / number | Title | Matrix | Shelfmark | Disc |", "|---|---|---|---|---|---:|"]
+
+
+def report(conn, counts: dict, grouping: Grouping, sides: dict[int, Side], examples: int = 20) -> str:
+    """Counts, merged discs per source, unmerged groups by reason with examples, a seeded sample (Markdown)."""
+    out = ["# Disc merge", "", "| Count | Value |", "|---|---:|"]
+    for key in ("records", "records_moved", "records_returned", "missing_target", "redirects_set",
+                "redirects_deleted"):
+        out.append(f"| {key} | {counts.get(key, 0):,} |")
+    out += ["", "## Merged discs per source", "", "| Source | Discs |", "|---|---:|"]
+    out += [f"| {source} | {n:,} |" for source, n in sorted(counts["merged_groups"].items())] or ["| none | 0 |"]
+    out += ["", "## Not merged, by reason", "", "| Reason | Groups |", "|---|---:|"]
+    out += [f"| {reason} | {len(groups):,} |" for reason, groups in sorted(grouping.unmerged.items())] \
+        or ["| none | 0 |"]
+    for reason, groups in sorted(grouping.unmerged.items()):
+        out += ["", f"### {reason} (first {min(examples, len(groups))} of {len(groups):,})", ""] + TABLE_HEAD
+        out += _rows(conn, groups[:examples])
+    sample = random.Random(1).sample(grouping.merged, min(examples, len(grouping.merged)))
+    out += ["", f"## Sample of merged discs ({len(sample)} of {len(grouping.merged):,})", ""] + TABLE_HEAD
+    out += _rows(conn, sorted(sample))
+    return "\n".join(out) + "\n"
+
+
+def main(argv: list[str] | None = None) -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser(prog="python -m catalogue.disc_merge")
+    parser.add_argument("--dry-run", action="store_true", help="compute and report, write nothing")
+    parser.add_argument("--limit", type=int, help="only the first N records by id (runtime estimate)")
+    parser.add_argument("--batch-size", type=int, default=10_000)
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # A dry run holds the lock too: it reads a consistent state and no import changes the records meanwhile.
+    with connect() as conn, pipeline_lock(conn):
+        p = plan(conn, args.limit)
+        counts = build(conn, args.dry_run, args.limit, args.batch_size, plan_=p)
+        log.info("%s", counts)
+        print(report(conn, counts, p.grouping, p.sides))
+
+
+if __name__ == "__main__":
+    main()

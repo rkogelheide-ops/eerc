@@ -235,3 +235,9 @@ def test_load_and_build_works_jobs_run(catalogue_db, fake_harvest, tmp_path):
 
 def test_load_works_without_snapshot_fails(catalogue_db, fake_harvest):
     assert jobs.main(["load-works"]) == 1
+
+
+def test_jobs_merge_discs_command():
+    args = jobs._parser().parse_args(["merge-discs", "--dry-run", "--limit", "5"])
+    assert (args.dry_run, args.limit) == (True, 5)
+    assert jobs._parser().parse_args(["merge-discs"]).dry_run is False
