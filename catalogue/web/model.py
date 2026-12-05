@@ -152,6 +152,9 @@ class RecordingPage:
 
 # Sources whose records describe one side of a disc each; two of them can sit on one disc.
 PER_SIDE_SOURCES = frozenset({"dnb", "slub"})
+# Joins the side titles of a merged disc; " / " would clash with the slash that DNB and SLUB
+# titles already use before the statement of responsibility ("Prolog / (Leoncavallo)").
+SIDE_TITLE_SEPARATOR = " · "
 
 
 @dataclass(frozen=True)
@@ -191,7 +194,7 @@ class DiscPage:
                 if title and title not in titles:
                     titles.append(title)
             if titles:
-                return " / ".join(titles)
+                return SIDE_TITLE_SEPARATOR.join(titles)
         return anchor.record_title or anchor.title
 
     @property

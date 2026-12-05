@@ -222,4 +222,4 @@ def test_person_row_uses_joined_title(catalogue_db):
                          (disc_of(catalogue_db, "dnb", "j1"),))
     catalogue_db.commit()
     (row,) = get_person(catalogue_db, pid).rows.items
-    assert row.title == "Romanze, I. Teil / Romanze, II. Teil"
+    assert row.title == "Romanze, I. Teil · Romanze, II. Teil"
