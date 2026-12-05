@@ -9,14 +9,14 @@ records of the same source:
     DNB    MARC 777 "Erscheint mit", subfield w "(DE-101)<external_id>", names the other side
            (counted in both directions, also when the other record has no 777 back)
     SLUB   two records share a shelfmark: the payload.view entry starting "Fon-SNP-", split
-           on " & ", trimmed (a range "Fon-SNP-A 246 - Fon-SNP-A 261" is one value)
+           on " & ", trimmed, a trailing " (...)" such as " (Signatur)" removed (a range "Fon-SNP-A 246 - Fon-SNP-A 261" is one value)
 
 This module reads the records (load_sides) and the links between them (load_links). Withdrawn
 records are included, so the discs stay stable. A record's own disc is
 coalesce(own_disc_id, disc_id). The links are extracted in SQL; the pairs are built in Python.
 
-build() puts the records of a merged group on one disc (assign_discs) and keeps the disc a
-record was imported with in own_disc_id, so a hand rejection or a changed rule moves it back.
+build() puts the records of a merged group on one disc (assign_discs) and keeps the disc the
+record had before any merge in own_disc_id, so a hand rejection or a changed rule moves it back.
 Old disc ids of merged-away discs resolve through disc_redirect (sync_redirects). Discs are
 never deleted. The job is rerunnable: it writes only records whose disc changes, in batches
 with one commit each.
@@ -50,7 +50,7 @@ class Side:
     record_id: int
     source: str                  # 'dnb' or 'slub'
     own_disc: int                # coalesce(own_disc_id, disc_id)
-    disc: int                    # disc_id: the disc the record was imported with
+    disc: int                    # disc_id: the record's current disc
     label_ids: frozenset[int]    # registered labels of its disc issues (unregistered ones left out)
     order_no: str | None         # SLUB "Bestellnummer"; None for DNB
     external_id: str
@@ -84,13 +84,14 @@ DNB_LINKS_SQL = """
     and f ->> 0 = '777' and sub ->> 0 = 'w' and (sub ->> 1) ~ '^\\(DE-101\\)'"""
 
 SLUB_SHELFMARKS_SQL = """
-  select distinct r.id, btrim(m) shelfmark
+  select distinct r.id, shelfmark
   from source_record r
   cross join lateral jsonb_array_elements_text(case when jsonb_typeof(r.payload -> 'view') = 'array'
                                                     then r.payload -> 'view' else '[]'::jsonb end) v
   cross join lateral regexp_split_to_table(v, ' & ') m
+  cross join lateral (select regexp_replace(btrim(m), '\\s*\\([^()]*\\)$', '') shelfmark) x
   where r.source_id = (select id from source where code = 'slub')
-    and v like %(prefix)s || '%%' and btrim(m) like %(prefix)s || '%%'"""
+    and v like %(prefix)s || '%%' and shelfmark like %(prefix)s || '%%'"""
 
 
 def load_sides(conn, limit: int | None = None) -> dict[int, Side]:
@@ -146,16 +147,29 @@ def _components(ids: Iterable[int], edges: Iterable[tuple[int, int]]) -> list[tu
 
 def group_sides(sides: Mapping[int, Side], links: Iterable[tuple[int, int]],
                 rejected: set[frozenset[int]], confirmed: set[frozenset[int]]) -> Grouping:
-    """Decide which records become one disc: pairs of the same source, linked or confirmed."""
+    """Decide which records become one disc: pairs of the same source, linked or confirmed.
+
+    A confirmed pair joins only records that no link group holds (or that are each other's link
+    partner), and it skips the label check; a confirmed pair that would bridge or extend a group
+    is ignored and reported under 'decision'."""
     edges = [(a, b) for a, b in links if a in sides and b in sides and sides[a].source == sides[b].source]
-    for pair in confirmed:
-        if len(pair) == 2:
-            a, b = sorted(pair)
-            if a in sides and b in sides and sides[a].source == sides[b].source:
-                edges.append((a, b))
-    merged: list[tuple[int, ...]] = []
+    comps: list[tuple[tuple[int, ...], bool]] = [(c, False) for c in _components(sides, edges)]
+    taken = {r: c for c, _ in comps for r in c}      # record -> its link group
     unmerged: dict[str, list[tuple[int, ...]]] = defaultdict(list)
-    for comp in _components(sides, edges):
+    for pair in sorted(tuple(sorted(p)) for p in confirmed if len(p) == 2):
+        a, b = pair
+        if a not in sides or b not in sides or sides[a].source != sides[b].source:
+            continue
+        if taken.get(a) == pair and taken.get(b) == pair:     # a link pair, now confirmed by hand
+            comps = [(c, c == pair or flag) for c, flag in comps]
+        elif a in taken or b in taken:
+            unmerged["decision"].append(pair)
+        else:
+            comps.append((pair, True))
+            taken[a] = taken[b] = pair
+    comps.sort(key=lambda c: c[0][0])
+    merged: list[tuple[int, ...]] = []
+    for comp, is_confirmed in comps:
         members = set(comp)
         if any(pair <= members for pair in rejected):
             unmerged["decision"].append(comp)
@@ -176,7 +190,8 @@ def group_sides(sides: Mapping[int, Side], links: Iterable[tuple[int, int]],
                 unmerged["size"].append(part)
                 continue
             a, b = (sides[r].label_ids for r in part)
-            if a and b and not a & b:
+            # Rule 2 (different registered labels) is DNB only; a hand confirmation overrides it.
+            if sides[part[0]].source == "dnb" and not is_confirmed and a and b and not a & b:
                 unmerged["cross_label"].append(part)
             else:
                 merged.append(part)
@@ -298,7 +313,7 @@ def build(conn, dry_run: bool = False, limit: int | None = None, batch_size: int
           plan_: Plan | None = None) -> dict:
     """Merge the side records into discs; commits per batch. Returns counts.
 
-    dry_run computes the same counts and writes nothing. refresh_figures runs only if a record moved.
+    dry_run computes the same counts and writes nothing. A real run always ends with refresh_figures.
     """
     if limit is not None and not dry_run:
         # A limited read cuts groups: links to records beyond the limit are lost, so a real run would
@@ -353,8 +368,7 @@ def build(conn, dry_run: bool = False, limit: int | None = None, batch_size: int
     # Repair pass (also after an interrupted run); counts only what the batches did not already write.
     s_, d_ = sync_redirects(conn)
     counts["redirects_set"], counts["redirects_deleted"] = set_total + s_, deleted_total + d_
-    if moves:
-        refresh_figures(conn)
+    refresh_figures(conn)      # always: a crash before the refresh is repaired by the next run
     return counts
 
 

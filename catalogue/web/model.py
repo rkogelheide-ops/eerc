@@ -156,7 +156,7 @@ PER_SIDE_SOURCES = frozenset({"dnb", "slub"})
 
 @dataclass(frozen=True)
 class DiscPage:
-    """A disc: the public statements of its records (one record per disc in v1).
+    """A disc: the public statements of its records (one record, or the side records of one physical disc).
 
     withdrawn: the disc has records of publishable sources, but none is public any more;
     statements are empty then.
@@ -203,16 +203,6 @@ class DiscPage:
     def sides(self) -> tuple[Statement, ...]:
         """One line per mention, in anchor order."""
         return self.statements
-
-    @property
-    def listen(self) -> tuple[str, str | None] | None:
-        """(listen_url, access_note) of the first copy that can be listened to. A digitised copy
-        holds the whole record, so the record page offers it on every side."""
-        for _s, copies in self.sources:
-            for c in copies:
-                if c.listen_url:
-                    return c.listen_url, c.access_note
-        return None
 
     @property
     def sources(self) -> tuple[tuple[Statement, tuple[CopyInfo, ...]], ...]:

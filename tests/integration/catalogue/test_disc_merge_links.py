@@ -48,6 +48,14 @@ def test_slub_shared_shelfmark_links(catalogue_db):
     assert sides[s1].order_no == "85063" and sides[s2].order_no is None
 
 
+def test_slub_shelfmark_suffix_is_stripped(catalogue_db):
+    a = slub(catalogue_db, "s1", ["Fon-SNP-B 38655 (Signatur)"])
+    b = slub(catalogue_db, "s2", ["Fon-SNP-B 38655"])
+    c = slub(catalogue_db, "s3", ["Fon-SNP-B 1 & Fon-SNP-B 38655 (Signatur)"])
+    pairs, _ = dm.load_links(catalogue_db, dm.load_sides(catalogue_db))
+    assert pairs == {(a, b), (a, c), (b, c)}
+
+
 def test_slub_range_shelfmark_is_one_value(catalogue_db):
     a = slub(catalogue_db, "s1", ["Fon-SNP-A 246 - Fon-SNP-A 261"])
     b = slub(catalogue_db, "s2", ["Fon-SNP-A 246 - Fon-SNP-A 261"])
