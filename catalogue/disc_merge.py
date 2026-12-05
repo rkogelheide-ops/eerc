@@ -221,12 +221,14 @@ REDIRECTS_SET_SQL = """
   select distinct on (o) o, disc_id from (
     select coalesce(own_disc_id, disc_id) o, disc_id from source_record where disc_id is not null) x
   where o <> disc_id and not exists (select 1 from source_record y where y.disc_id = x.o)
+    and (%(discs)s::bigint[] is null or o = any(%(discs)s))
   order by o, disc_id
   on conflict (old_id) do update set new_id = excluded.new_id, merged_at = now()
   where disc_redirect.new_id <> excluded.new_id"""
 
 REDIRECTS_DELETE_SQL = """
-  delete from disc_redirect where old_id in (select disc_id from source_record where disc_id is not null)"""
+  delete from disc_redirect where old_id in (select disc_id from source_record where disc_id is not null)
+    and (%(discs)s::bigint[] is null or old_id = any(%(discs)s))"""
 
 
 def load_decisions(conn) -> tuple[set[frozenset[int]], set[frozenset[int]]]:
@@ -238,11 +240,16 @@ def load_decisions(conn) -> tuple[set[frozenset[int]], set[frozenset[int]]]:
     return rejected, confirmed
 
 
-def sync_redirects(conn) -> tuple[int, int]:
-    """Make disc_redirect match the discs of the records; commits. Returns (set, deleted)."""
-    deleted = conn.execute(REDIRECTS_DELETE_SQL).rowcount
-    set_ = conn.execute(REDIRECTS_SET_SQL).rowcount
-    conn.commit()
+def sync_redirects(conn, discs: list[int] | None = None, commit: bool = True) -> tuple[int, int]:
+    """Make disc_redirect match the discs of the records. Returns (set, deleted).
+
+    discs: only the redirects of these disc ids (a batch's own, old and new discs); None = all.
+    commit=False leaves the commit to the caller, so a batch and its redirects land together."""
+    params = {"discs": discs}
+    deleted = conn.execute(REDIRECTS_DELETE_SQL, params).rowcount
+    set_ = conn.execute(REDIRECTS_SET_SQL, params).rowcount
+    if commit:
+        conn.commit()
     return set_, deleted
 
 
@@ -283,6 +290,10 @@ def build(conn, dry_run: bool = False, limit: int | None = None, batch_size: int
 
     dry_run computes the same counts and writes nothing. refresh_figures runs only if a record moved.
     """
+    if limit is not None and not dry_run:
+        # A limited read cuts groups: links to records beyond the limit are lost, so a real run would
+        # merge or undo pairs wrongly.
+        raise ValueError("limit needs dry_run: a limited run would merge groups cut at the limit")
     p = plan_ or plan(conn, limit)
     moves = []     # (record id, disc_id, own_disc_id)
     moved = returned = 0
@@ -306,13 +317,21 @@ def build(conn, dry_run: bool = False, limit: int | None = None, batch_size: int
         counts["redirects_set"], counts["redirects_deleted"] = _dry_run_redirects(conn, p)
         return counts
     progress = Progress("merge-discs", len(moves))
+    set_total = deleted_total = 0
     for start in range(0, len(moves), batch_size):
         chunk = moves[start:start + batch_size]
         conn.execute(MOVE_SQL, ([m[0] for m in chunk], [m[1] for m in chunk], [m[2] for m in chunk]))
+        # The redirects of the touched discs go in the same transaction: every commit is consistent.
+        touched = sorted({d for m in chunk for d in (m[1], p.sides[m[0]].disc, p.sides[m[0]].own_disc)})
+        s_, d_ = sync_redirects(conn, touched, commit=False)
         conn.commit()
+        set_total += s_
+        deleted_total += d_
         progress.advance(len(chunk))
     log.info("%s", progress.line())
-    counts["redirects_set"], counts["redirects_deleted"] = sync_redirects(conn)
+    # Repair pass (also after an interrupted run); counts only what the batches did not already write.
+    s_, d_ = sync_redirects(conn)
+    counts["redirects_set"], counts["redirects_deleted"] = set_total + s_, deleted_total + d_
     if moves:
         refresh_figures(conn)
     return counts
@@ -382,6 +401,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--limit", type=int, help="only the first N records by id (runtime estimate)")
     parser.add_argument("--batch-size", type=int, default=10_000)
     args = parser.parse_args(argv)
+    if args.limit is not None and not args.dry_run:
+        parser.error("--limit needs --dry-run (a limited run would merge groups cut at the limit)")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     # A dry run holds the lock too: it reads a consistent state and no import changes the records meanwhile.
     with connect() as conn, pipeline_lock(conn):

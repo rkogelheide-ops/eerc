@@ -1,5 +1,6 @@
 # Disc merge job: sides of one disc end up on one disc, reversibly (reference cases from the spec).
 
+import pytest
 from psycopg.types.json import Jsonb
 
 from catalogue import disc_merge as dm
@@ -142,8 +143,47 @@ def test_dry_run_writes_nothing(catalogue_db):
 
 def test_limit_restricts_records(catalogue_db):
     pair(catalogue_db)
-    counts = dm.build(catalogue_db, limit=1)
+    counts = dm.build(catalogue_db, limit=1, dry_run=True)
     assert counts["records_moved"] == 0
+
+
+def test_limit_without_dry_run_is_refused(catalogue_db):
+    pair(catalogue_db)
+    with pytest.raises(ValueError, match="dry_run"):
+        dm.build(catalogue_db, limit=1)
+    with pytest.raises(SystemExit):
+        dm.main(["--limit", "1"])
+
+
+def test_every_batch_commit_leaves_redirects_consistent(catalogue_db, monkeypatch):
+    for i in range(3):
+        dnb(catalogue_db, f"a{i}", [f"b{i}"])
+        dnb(catalogue_db, f"b{i}")
+    catalogue_db.commit()
+    real = dm.sync_redirects
+    calls = []
+
+    def flaky(conn, discs=None, commit=True):
+        if discs is not None:
+            calls.append(1)
+            if len(calls) == 2:
+                raise RuntimeError("interrupted")
+        return real(conn, discs, commit)
+
+    monkeypatch.setattr(dm, "sync_redirects", flaky)
+    with pytest.raises(RuntimeError):
+        dm.build(catalogue_db, batch_size=1)
+    catalogue_db.rollback()
+    moved = catalogue_db.execute("select count(*) n from source_record where own_disc_id is not null").fetchone()["n"]
+    assert moved == 1
+    assert catalogue_db.execute(
+        "select count(*) n from source_record o where coalesce(o.own_disc_id, o.disc_id) <> o.disc_id"
+        " and not exists (select 1 from source_record u where u.disc_id = coalesce(o.own_disc_id, o.disc_id))"
+        " and not exists (select 1 from disc_redirect where old_id = coalesce(o.own_disc_id, o.disc_id))"
+    ).fetchone()["n"] == 0
+    assert catalogue_db.execute(
+        "select count(*) n from disc_redirect where old_id in (select disc_id from source_record)").fetchone()["n"] == 0
+    assert catalogue_db.execute("select count(*) n from disc_redirect").fetchone()["n"] == 1
 
 
 def test_figures_refreshed_only_when_moved(catalogue_db):
