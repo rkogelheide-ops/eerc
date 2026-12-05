@@ -57,7 +57,7 @@
       {%- else -%}
       <span class="fact__source">{{ _("Matrix not given (no source names it)") }}</span>
       {%- endif %}
-      {% if s.title %} <span class="main">{{ s.title }}</span>{% endif %}
+      {% if s.title %} {% if s.recording_id is not none %}<a class="main" href="{{ url_for('views.recording', id=s.recording_id) }}">{{ s.title }}</a>{% else %}<span class="main">{{ s.title }}</span>{% endif %}{% endif %}
       {%- if s.date %} <span class="fact__source">{{ s.date }}</span>{% endif %}</p>
       {% if s.performers or s.composers %}{{ credit_list(s.performers + s.composers) }}{% endif %}
     </li>
