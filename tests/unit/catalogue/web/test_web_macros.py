@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 from flask import g, render_template_string
 
-IMPORT = '{% from "macros.html" import matrix_chip, listen_link, catalogue_link, source_note, pager, row_list, kicker, people_list, meta_line with context %}'
+IMPORT = '{% from "macros.html" import matrix_chip, listen_link, catalogue_link, source_note, pager, row_list, year_span, kicker, people_list, meta_line with context %}'
 
 
 def _render(client, body, lang="en", query="q=x", **ctx):
@@ -35,7 +35,7 @@ def test_links_and_note(client):
 
 
 def _row(**kw):
-    base = dict(disc_id=7, year_from=1929, date_text=None, title="T", performers=("P1", "P2"),
+    base = dict(disc_id=7, year_from=1929, year_to=None, title="T", performers=("P1", "P2"),
                 matrices=(("M1", False), ("M2", True)), catalog_no="C1", label="L",
                 listen_url="https://x.example/l", access_note=None, categories=())
     base.update(kw)
@@ -43,13 +43,20 @@ def _row(**kw):
 
 
 def test_row_list_links_discs(client):
-    rows = [_row(), _row(disc_id=8, year_from=None, date_text="um 1930", listen_url=None, matrices=())]
+    rows = [_row(), _row(disc_id=8, year_from=None, listen_url=None, matrices=())]
     html = _render(client, "{{ row_list(rows, 'title') }}", rows=rows)
     assert html.count("mx--uncertain") == 1 and "Status" not in html and "pill" not in html
-    assert "1929" in html and "um 1930" in html and "P1; P2" in html and "C1" in html and "Listen" in html
+    assert "1929" in html and "P1; P2" in html and "C1" in html and "Listen" in html
     assert 'href="/en/disc/7"' in html and 'href="/en/disc/8"' in html
     assert "M1" in html and "M2" in html
     assert "/recording/" not in html and "/entry/" not in html
+
+
+def test_year_span(client):
+    body = "{% for a, b in spans %}[{{ year_span(a, b) }}]{% endfor %}"
+    spans = [(None, None), (1929, None), (1929, 1929), (1930, 1939), (1911, 1937), (1925, 1934)]
+    assert _render(client, body, spans=spans) == "[][1929][1929][1930s][1911–1937][1925–1934]"
+    assert _render(client, body, lang="de", spans=[(1930, 1939)]) == "[1930er]"
 
 
 def test_pager(client):

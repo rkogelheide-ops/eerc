@@ -21,6 +21,16 @@ MIN_LIKE_LENGTH = 3
 
 RANK_EXACT, RANK_NUMBER, RANK_TITLE, RANK_NAME = 0, 1, 2, 3
 
+# year_to - year_from of a date that names only the century ("19xx", "[19..]"): such a
+# date gives no year, so disc lists leave it out of the years they show and sort by.
+CENTURY_SPAN = 99
+
+
+def dated_sql(alias: str = "m.") -> str:
+    """Condition: the mention's date says more than the century."""
+    return (f"{alias}year_from is not null"
+            f" and coalesce({alias}year_to, {alias}year_from) - {alias}year_from < {CENTURY_SPAN}")
+
 PUBLIC_MENTIONS = (
     "from mention m join source_record r on r.id = m.source_record_id"
     f" join source s on s.id = r.source_id where {PUBLIC_SQL}"
@@ -138,11 +148,13 @@ def _in_period(row, filters: SearchFilters) -> bool:
 
 def _disc_rows(conn, ranks: dict[int, int], filters: SearchFilters) -> list[dict]:
     """Matched discs that pass the filters, in result order. Per disc over its public
-    mentions: year range, anchor (ANCHOR_ORDER), whether any copy is listenable."""
+    mentions: year range, earliest year that says more than the century (sort_year),
+    anchor (ANCHOR_ORDER), whether any copy is listenable."""
     if not ranks:
         return []
     rows = conn.execute(
         "select r.disc_id, min(m.year_from) year_from, max(coalesce(m.year_to, m.year_from)) year_to,"
+        f" min(m.year_from) filter (where {dated_sql()}) sort_year,"
         f" (array_agg(m.id order by {ANCHOR_ORDER}))[1] anchor_id,"
         f" (array_agg(m.label order by {ANCHOR_ORDER}))[1] label,"
         f" (array_agg(m.matrix_raw order by {ANCHOR_ORDER}))[1] matrix_raw,"
@@ -155,13 +167,14 @@ def _disc_rows(conn, ranks: dict[int, int], filters: SearchFilters) -> list[dict
             if (filters.family is None or matrix_family(row["label"]) == filters.family)
             and (not filters.listenable or row["listenable"])
             and _in_period(row, filters)]
-    kept.sort(key=lambda row: (ranks[row["disc_id"]], row["year_from"] is None, row["year_from"] or 0,
+    kept.sort(key=lambda row: (ranks[row["disc_id"]], row["sort_year"] is None, row["sort_year"] or 0,
                                row["matrix_raw"], row["record_id"], row["disc_id"]))
     return kept
 
 
 def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | None = None) -> tuple[DiscRow, ...]:
-    """DiscRows for one page of rows with disc_id, anchor_id and year_from (anchor values;
+    """DiscRows for one page of rows with disc_id and anchor_id (anchor values; years over
+    the disc's public mentions, see DiscRow;
     title is the anchor record's title, or the joined side titles of a merged disc). The listen link is the first listenable copy of
     the disc's public mentions, unrestricted copies and the anchor first. categories:
     per disc, the role categories of a list's subject (person page)."""
@@ -170,7 +183,7 @@ def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | N
     ids = [row["anchor_id"] for row in rows]
     disc_ids = [row["disc_id"] for row in rows]
     details = {d["id"]: d for d in conn.execute(
-        "select m.id, m.date_text, coalesce(r.title, m.title) title, m.catalog_no, m.label,"
+        "select m.id, coalesce(r.title, m.title) title, m.catalog_no, m.label,"
         " c.listen_url, c.access_note"
         " from mention m join source_record r on r.id = m.source_record_id"
         " left join lateral (select c.listen_url, c.access_note from copy c"
@@ -188,13 +201,18 @@ def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | N
         reading = (side["matrix_raw"], side["matrix_uncertain"])
         if all(raw != reading[0] for raw, _u in matrices[side["disc_id"]]):
             matrices[side["disc_id"]].append(reading)
+    years = {y["disc_id"]: (y["year_from"], y["year_to"]) for y in conn.execute(
+        "select r.disc_id, min(m.year_from) year_from, max(coalesce(m.year_to, m.year_from)) year_to "
+        + PUBLIC_MENTIONS + f" and r.disc_id = any(%s) and {dated_sql()} group by r.disc_id",
+        (disc_ids,))}
     joined = joined_titles(conn, disc_ids)
     credits = credits_by_mention(conn, ids)
     items = []
     for row in rows:
         d = details[row["anchor_id"]]
+        year_from, year_to = years.get(row["disc_id"], (None, None))
         items.append(DiscRow(
-            disc_id=row["disc_id"], year_from=row["year_from"], date_text=d["date_text"],
+            disc_id=row["disc_id"], year_from=year_from, year_to=year_to,
             title=joined.get(row["disc_id"], d["title"]),
             performers=performer_names(credits[d["id"]]), matrices=tuple(matrices[row["disc_id"]]),
             catalog_no=d["catalog_no"], label=d["label"], listen_url=d["listen_url"],
