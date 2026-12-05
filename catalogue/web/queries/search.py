@@ -7,6 +7,7 @@ from catalogue.web.model import DiscRow, Page, PersonHit, SearchFilters, SearchR
 from catalogue.web.queries.common import (
     PUBLIC_SQL, credits_by_mention, like_pattern, performer_names,
 )
+from catalogue.web.queries.discs import joined_titles
 from catalogue.web.queries.recordings import ANCHOR_ORDER
 from catalogue.web.search_input import ParsedQuery
 
@@ -161,7 +162,7 @@ def _disc_rows(conn, ranks: dict[int, int], filters: SearchFilters) -> list[dict
 
 def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | None = None) -> tuple[DiscRow, ...]:
     """DiscRows for one page of rows with disc_id, anchor_id and year_from (anchor values;
-    title is the anchor record's title). The listen link is the first listenable copy of
+    title is the anchor record's title, or the joined side titles of a merged disc). The listen link is the first listenable copy of
     the disc's public mentions, unrestricted copies and the anchor first. categories:
     per disc, the role categories of a list's subject (person page)."""
     if not rows:
@@ -187,12 +188,14 @@ def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | N
         reading = (side["matrix_raw"], side["matrix_uncertain"])
         if all(raw != reading[0] for raw, _u in matrices[side["disc_id"]]):
             matrices[side["disc_id"]].append(reading)
+    joined = joined_titles(conn, disc_ids)
     credits = credits_by_mention(conn, ids)
     items = []
     for row in rows:
         d = details[row["anchor_id"]]
         items.append(DiscRow(
-            disc_id=row["disc_id"], year_from=row["year_from"], date_text=d["date_text"], title=d["title"],
+            disc_id=row["disc_id"], year_from=row["year_from"], date_text=d["date_text"],
+            title=joined.get(row["disc_id"], d["title"]),
             performers=performer_names(credits[d["id"]]), matrices=tuple(matrices[row["disc_id"]]),
             catalog_no=d["catalog_no"], label=d["label"], listen_url=d["listen_url"],
             access_note=d["access_note"], categories=(categories or {}).get(row["disc_id"], ())))

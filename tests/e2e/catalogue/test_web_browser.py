@@ -193,3 +193,19 @@ def test_record_page_listen_is_visible_without_scrolling_on_desktop(page, catalo
     page.goto(f"{catalogue_url}/en/disc/{disc}")
     box = page.locator(".track .listen").first.bounding_box()
     assert box is not None and box["y"] + box["height"] <= 800, box
+
+
+def test_merged_disc_shows_both_sides(page, catalogue_url, catalogue_db):
+    from tests.catalogue_web_data import add_statement, disc_of
+    add_statement(catalogue_db, external_id="e2e-m1", matrix_raw="Be 8801", recording_key="lindstrom|BE|8801|",
+                  title="Merged side one", catalog_no="E 1")
+    add_statement(catalogue_db, external_id="e2e-m2", matrix_raw="Be 8802", recording_key="lindstrom|BE|8802|",
+                  title="Merged side two", catalog_no="E 1")
+    disc, old = disc_of(catalogue_db, "dnb", "e2e-m1"), disc_of(catalogue_db, "dnb", "e2e-m2")
+    catalogue_db.execute("update source_record set disc_id = %s where external_id = 'e2e-m2'", (disc,))
+    catalogue_db.execute("insert into disc_redirect (old_id, new_id) values (%s, %s)", (old, disc))
+    catalogue_db.commit()
+    page.goto(f"{catalogue_url}/en/disc/{old}")
+    expect(page).to_have_url(f"{catalogue_url}/en/disc/{disc}")
+    expect(page.locator("#h-sides ~ ol").get_by_text("Merged side one")).to_be_visible()
+    expect(page.locator("#h-sides ~ ol").get_by_text("Merged side two")).to_be_visible()

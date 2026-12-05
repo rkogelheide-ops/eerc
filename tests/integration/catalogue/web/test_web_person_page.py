@@ -210,3 +210,16 @@ def test_person_page_starts_with_kicker_without_card(web, catalogue_db):
     html = web.get(f"/en/person/{pid}").get_data(as_text=True)
     head = html.split("<h1", 1)[0]
     assert 'class="kicker"' in head and 'class="card"' not in head and 'class="type-line"' not in head
+
+
+def test_person_row_uses_joined_title(catalogue_db):
+    pid = add_person(catalogue_db, "Singer, A")
+    add_statement(catalogue_db, external_id="j1", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
+                  title="Romanze, I. Teil", credits=(("A", "Tenor", pid),))
+    add_statement(catalogue_db, external_id="j2", matrix_raw="Be 2", recording_key="lindstrom|BE|2|",
+                  title="Romanze, II. Teil", credits=(("A", "Tenor", pid),))
+    catalogue_db.execute("update source_record set disc_id = %s where external_id = 'j2'",
+                         (disc_of(catalogue_db, "dnb", "j1"),))
+    catalogue_db.commit()
+    (row,) = get_person(catalogue_db, pid).rows.items
+    assert row.title == "Romanze, I. Teil / Romanze, II. Teil"

@@ -150,6 +150,10 @@ class RecordingPage:
         return tuple(s for s in self.statements if s.source_kind == "discography")
 
 
+# Sources whose records describe one side of a disc each; two of them can sit on one disc.
+PER_SIDE_SOURCES = frozenset({"dnb", "slub"})
+
+
 @dataclass(frozen=True)
 class DiscPage:
     """A disc: the public statements of its records (one record per disc in v1).
@@ -169,7 +173,26 @@ class DiscPage:
     @property
     def title(self) -> str | None:
         anchor = self.anchor
-        return (anchor.record_title or anchor.title) if anchor else None
+        if anchor is None:
+            return None
+        first: dict[tuple[str, str], Statement] = {}
+        for s in self.statements:
+            if s.source_code in PER_SIDE_SOURCES:
+                first.setdefault((s.source_code, s.external_id), s)
+        per_source: dict[str, int] = {}
+        for code, _external_id in first:
+            per_source[code] = per_source.get(code, 0) + 1
+        if any(n > 1 for n in per_source.values()):
+            # Several side records of one disc: their titles, in the order of the sides.
+            ordered = sorted(first.values(), key=lambda s: (s.catalog_no or "", s.matrix_raw, s.external_id))
+            titles = []
+            for s in ordered:
+                title = s.record_title or s.title
+                if title and title not in titles:
+                    titles.append(title)
+            if titles:
+                return " / ".join(titles)
+        return anchor.record_title or anchor.title
 
     @property
     def year_from(self) -> int | None:
