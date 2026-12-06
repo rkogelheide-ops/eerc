@@ -188,7 +188,7 @@ below.
 | Decca F 43098 (DNB 179473, Discogs 530924) | stays separate (`different`: the Discogs sides have only raw-keyed recordings, which agree by recording id only); merges once the parser is fixed |
 | Columbia `|39750|` (Discogs 467053, 655155) | stays separate (`one_side`) |
 | Odeon O 4745 / Odeon 281175 / Parlophon R 2372 | three discs |
-| v1 cases (12366→685, 13216 stays, 8017→7233, 9809→9755) | unchanged |
+| v1 cases (12366→685, 13216 stays, 8017→7233, 9809→9755) | 685 and 13216 unchanged; the pairs on 7233 and 9755 are copies of the pair on 1409 (Battistini Prologo, same side numbers and recordings) and join it |
 
 ### Rollout
 
