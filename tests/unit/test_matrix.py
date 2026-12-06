@@ -13,7 +13,7 @@
 
 import pytest
 
-from catalogue.matrix import MatrixKey, matrix_family, normalize_matrix
+from catalogue.matrix import MatrixKey, matrix_family, normalize_matrix, scope_free_key
 
 
 # --- Which rule set ("family") applies to a label ----------------------------
@@ -590,3 +590,19 @@ def test_linkable(raw, linkable):
 def test_partial_values_get_no_recording(raw):
     # Elided or guessed values are not matrix numbers: "LX2[...]" would join unrelated sides.
     assert normalize_matrix("Columbia", raw).linkable is False
+
+
+@pytest.mark.parametrize(
+    "matrix_key, expected",
+    [
+        ("lindstrom|KI|1067|", "KI|1067|"),
+        ("generic:odéon parlophon|KI|1067|", "KI|1067|"),
+        ("decca|raw:SideABSWS551", None),
+        ("no-scope", None),
+        (None, None),
+        ("", None),
+    ],
+)
+def test_scope_free_key(matrix_key, expected):
+    # The disc merge and the disc page compare sides on the key without the label scope.
+    assert scope_free_key(matrix_key) == expected

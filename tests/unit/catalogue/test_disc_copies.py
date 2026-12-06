@@ -1,4 +1,4 @@
-from catalogue.disc_copies import MAX_KEY_UNITS, Unit, compare, group_copies, side_classes
+from catalogue.disc_copies import MAX_KEY_UNITS, Unit, compare, doubtful_joins, group_copies, join_doubt, side_classes
 
 
 def u(records, keys, *sides):
@@ -66,7 +66,23 @@ def test_rejected_pair_keeps_group_apart():
     units = [u([1], ["x"], A, B), u([2], ["x"], A, B), u([3], ["x"], A, B)]
     g = group_copies(units, {frozenset((1, 3))}, set())
     assert g.merged == []
-    assert (0, 1, 2) in g.unmerged["decision"]
+    # Reported once: the group, not also the rejected pair inside it.
+    assert g.unmerged["decision"] == [(0, 1, 2)]
+
+
+def test_rejected_pair_outside_a_group_is_reported_as_pair():
+    units = [u([1], ["x"], A, B), u([2], ["x"], A, B)]
+    g = group_copies(units, {frozenset((1, 2))}, set())
+    assert g.merged == []
+    assert g.unmerged["decision"] == [(0, 1)]
+
+
+def test_confirmed_edge_does_not_waive_common_key_of_rule_chain():
+    # The rule chain x / x+y / y shares no key; a confirmation from a fourth unit does not save it.
+    units = [u([1], ["x"], A, B), u([2], ["x", "y"], A, B), u([3], ["y"], A, B), u([4], ["z"], A)]
+    g = group_copies(units, set(), {frozenset((1, 4))})
+    assert g.unmerged["several_numbers"] == [(0, 1, 2)]
+    assert g.merged == [(0, 3)]
 
 
 def test_confirmed_pair_joins_without_rule():
@@ -84,3 +100,28 @@ def test_oversized_key_is_reported():
 def test_pair_reasons_are_reported():
     g = group_copies([u([1], ["x"], A, B), u([2], ["x"], A, {("r", 9)})], set(), set())
     assert g.unmerged["one_side"] == [(0, 1)]
+
+
+def test_join_on_disc_number_in_matrix_key_is_doubtful():
+    # Discogs often lists the catalogue number with a side letter as the matrix.
+    col = ["columbia#|39750|"]
+    sides = ({("r", 1), ("k", "|39750|A")}, {("r", 2), ("k", "|39750|B")})
+    assert join_doubt(u([1], col, *sides), u([2], col, *sides)) == "number_in_matrix"
+
+
+def test_join_on_raw_recordings_only_is_doubtful():
+    sides = ({("r", 5)}, {("r", 6)})
+    assert join_doubt(u([1], ["decca#F|43098|"], *sides), u([2], ["decca#F|43098|"], *sides)) == "raw_only"
+
+
+def test_join_with_one_sound_side_is_not_doubtful():
+    sides = ({("r", 5)}, {("r", 2), ("k", "KI|1068|")})
+    assert join_doubt(u([1], ["k#|1|"], *sides), u([2], ["k#|1|"], *sides)) is None
+    assert join_doubt(u([1], ["k#|1|"], A, B), u([2], ["k#|1|"], A, B)) is None
+
+
+def test_doubtful_joins_lists_merged_groups_by_reason():
+    raw = ({("r", 5)}, {("r", 6)})
+    units = [u([1], ["x#|1|"], A, B), u([2], ["x#|1|"], A, B), u([3], ["y#|2|"], *raw), u([4], ["y#|2|"], *raw)]
+    g = group_copies(units, set(), set())
+    assert doubtful_joins(units, g.merged) == {"raw_only": [(2, 3)]}

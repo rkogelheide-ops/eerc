@@ -2,22 +2,13 @@
 
 from collections import defaultdict
 
-from catalogue.matrix import normalize_matrix
+from catalogue.matrix import normalize_matrix, scope_free_key
 from catalogue.web.model import CopyInfo, Credit, DiscRef, RecordingPage, RecordingRef, Statement
 from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention, resolve_id
 
 # Anchor rule of catalogue.linking.choose_anchor: hand-confirmed first, then
 # holding sources, then the lowest source record id.
 ANCHOR_ORDER = "(m.link_method = 'manual') desc nulls last, (s.kind = 'holding') desc, r.id, m.id"
-
-
-def scope_free_key(matrix_key: str | None) -> str | None:
-    """The matrix key without its scope ("lindstrom|KI|1067|" -> "KI|1067|"); None for a raw
-    (unparsed) key. The rule of catalogue.disc_merge.side_identities."""
-    if not matrix_key or "|" not in matrix_key:
-        return None
-    key = matrix_key.split("|", 1)[1]
-    return None if key.startswith("raw:") else key
 
 
 def load_statements(conn, where_sql: str, params: tuple) -> list[Statement]:

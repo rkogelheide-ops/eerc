@@ -35,8 +35,8 @@ with one commit each.
 
 Hand decisions: disc_match_decision rows of two records of the same source ('rejected' keeps
 a group apart, 'confirmed' joins two records without a link) apply to stage 1. In stage 2 a
-rejection of any source pair keeps two units apart, and a confirmation across sources joins
-two units without the rule.
+rejection of any source pair keeps two units apart, and a confirmation between records of two
+units (across sources, or of one source when stage 1 did not join them) joins them without the rule.
 
 Usage: python -m catalogue.disc_merge [--dry-run] [--limit N] [--batch-size N]
 (job `merge-discs`; uses CATALOGUE_DATABASE_URL; prints the report)
@@ -50,8 +50,9 @@ from dataclasses import dataclass
 from itertools import combinations
 
 from catalogue.db import connect, pipeline_lock
-from catalogue.disc_copies import CopyGrouping, Identity, Unit, group_copies
+from catalogue.disc_copies import CopyGrouping, Identity, Unit, doubtful_joins, group_copies
 from catalogue.figures import refresh_figures
+from catalogue.matrix import scope_free_key
 from catalogue.progress import Progress
 
 log = logging.getLogger("catalogue.disc_merge")
@@ -303,10 +304,9 @@ def side_identities(recording_id: int | None, matrix_key: str | None) -> frozens
     if recording_id is None:
         return frozenset()
     ids: set[Identity] = {("r", recording_id)}
-    if matrix_key and "|" in matrix_key:
-        scope_free = matrix_key.split("|", 1)[1]
-        if not scope_free.startswith("raw:"):
-            ids.add(("k", scope_free))
+    key = scope_free_key(matrix_key)
+    if key is not None:
+        ids.add(("k", key))
     return frozenset(ids)
 
 
@@ -391,9 +391,13 @@ def plan(conn, limit: int | None = None) -> Plan:
     rejected, confirmed = load_decisions(conn)
     grouping = group_sides(sides, links, rejected, confirmed)
     cross_rejected, cross_confirmed = load_cross_decisions(conn)
-    units = load_units(conn, sides, grouping, keep={r for pair in cross_confirmed for r in pair})
-    # Same-source confirmations belong to stage 1 (which ignores a bridging one on purpose).
-    copies = group_copies(units, rejected | cross_rejected, cross_confirmed)
+    # A same-source confirmation between records of two stage-1 units (stage 1 ignores a bridging
+    # one) joins those units in stage 2, as a cross-source one does.
+    group_of = {r: g for g in grouping.merged for r in g}
+    bridging = {p for p in confirmed if len({group_of.get(r, (r,)) for r in p}) == 2}
+    stage2_confirmed = cross_confirmed | bridging
+    units = load_units(conn, sides, grouping, keep={r for pair in stage2_confirmed for r in pair})
+    copies = group_copies(units, rejected | cross_rejected, stage2_confirmed)
     groups = combine_groups(grouping.merged, units, copies)
     return Plan(sides, grouping, assign_discs(sides, groups), missing, units, copies, groups)
 
@@ -567,6 +571,21 @@ def _reference_rows(conn, desired: Mapping[int, int] | None) -> list[str]:
     return lines
 
 
+def _copy_sample(conn, sides: dict[int, Side], units: list[Unit], copies: CopyGrouping,
+                 per_mix: int) -> list[str]:
+    """A seeded sample of the stage-2 merged discs, up to per_mix per source mix."""
+    by_mix: dict[str, list[tuple[int, ...]]] = defaultdict(list)
+    for g in copies.merged:
+        by_mix[_mix(sides, (r for i in g for r in units[i].records))].append(g)
+    rng = random.Random(1)
+    out = ["", f"## Sample of merged discs across copies (up to {per_mix} per source mix)"]
+    for mix, groups in sorted(by_mix.items()):
+        sample = sorted(rng.sample(groups, min(per_mix, len(groups))))
+        out += ["", f"### {mix} ({len(sample)} of {len(groups):,})", ""] + TABLE_HEAD
+        out += _rows(conn, [tuple(r for i in g[:EXAMPLE_UNITS] for r in units[i].records) for g in sample])
+    return out if by_mix else out + ["", "None."]
+
+
 def report(conn, counts: dict, grouping: Grouping, sides: dict[int, Side], examples: int = 20, *,
            units: list[Unit] | None = None, copies: CopyGrouping | None = None,
            desired: Mapping[int, int] | None = None) -> str:
@@ -601,6 +620,16 @@ def report(conn, counts: dict, grouping: Grouping, sides: dict[int, Side], examp
         out += [f"| {reason} | {len(groups):,} |" for reason, groups in sorted(copies.unmerged.items())] \
             or ["| none | 0 |"]
         for reason, groups in sorted(copies.unmerged.items()):
+            out += ["", f"### {reason} (first {min(examples, len(groups))} of {len(groups):,})", ""] + TABLE_HEAD
+            out += _rows(conn, [records(g) for g in groups[:examples]])
+        out += _copy_sample(conn, sides, units, copies, examples)
+        doubtful = doubtful_joins(units, copies.merged)
+        out += ["", "## Joins to check by hand", "",
+                "Merged groups with a rule join that rests only on matrix keys holding the disc's"
+                " catalogue number (number_in_matrix) or on raw-keyed recordings (raw_only).", "",
+                "| Reason | Discs |", "|---|---:|"]
+        out += [f"| {reason} | {len(groups):,} |" for reason, groups in sorted(doubtful.items())] or ["| none | 0 |"]
+        for reason, groups in sorted(doubtful.items()):
             out += ["", f"### {reason} (first {min(examples, len(groups))} of {len(groups):,})", ""] + TABLE_HEAD
             out += _rows(conn, [records(g) for g in groups[:examples]])
         out += ["", "## Reference cases", ""] + _reference_rows(conn, desired)
