@@ -625,8 +625,9 @@ def report(conn, counts: dict, grouping: Grouping, sides: dict[int, Side], examp
         out += _copy_sample(conn, sides, units, copies, examples)
         doubtful = doubtful_joins(units, copies.merged)
         out += ["", "## Joins to check by hand", "",
-                "Merged groups with a rule join that rests only on matrix keys holding the disc's"
-                " catalogue number (number_in_matrix) or on raw-keyed recordings (raw_only).", "",
+                "Merged groups with a rule join where at least one side agrees only on a matrix key"
+                " holding the disc's catalogue number (number_in_matrix) or only on raw-keyed recordings"
+                " (raw_only; raw_or_number for both): such a join may rest on one side only.", "",
                 "| Reason | Discs |", "|---|---:|"]
         out += [f"| {reason} | {len(groups):,} |" for reason, groups in sorted(doubtful.items())] or ["| none | 0 |"]
         for reason, groups in sorted(doubtful.items()):
