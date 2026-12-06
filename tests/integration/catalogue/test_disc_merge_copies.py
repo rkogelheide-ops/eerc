@@ -168,4 +168,34 @@ def test_report_lists_copy_reasons(catalogue_db):
     assert "## Merged across copies and sources" in text and "| dnb+discogs | 1 |" in text
     assert "## Not merged across copies, by reason" in text
     assert "### one_side" in text and "Walkin' two" in text
+    assert "## Sample of merged discs across copies" in text and "### dnb+discogs (1 of 1)" in text
     assert "## Reference cases" in text
+
+
+def test_same_source_confirmation_joins_two_v1_pairs(catalogue_db):
+    # Two DNB copies of one disc, each a v1 pair, without a shared disc key: a hand confirmation
+    # between one record of each joins them in stage 2.
+    a = dnb(catalogue_db, "d1", ["d2"], sides=["gramophone|0RA|1309|"])
+    dnb(catalogue_db, "d2", sides=["gramophone|0RA|1310|"])
+    b = dnb(catalogue_db, "d3", ["d4"], sides=["gramophone|0RA|1309|"])
+    dnb(catalogue_db, "d4", sides=["gramophone|0RA|1310|"])
+    record_disc_decision(catalogue_db, a, b, "confirmed", "test")
+    counts = dm.build(catalogue_db)
+    d = discs(catalogue_db)
+    assert d["d1"][0] == d["d2"][0] == d["d3"][0] == d["d4"][0]
+    assert counts["merged_groups"] == {"dnb": 1}
+
+
+def test_report_lists_joins_to_check_by_hand(catalogue_db):
+    # The sides agree only on matrix keys that are the catalogue number plus a side letter.
+    col = dict(family="columbia", body="|39750|")
+    record(catalogue_db, "discogs", "c1", sides=["columbia||39750|A", "columbia||39750|B"], title="Copy one", **col)
+    record(catalogue_db, "discogs", "c2", sides=["columbia||39750|A", "columbia||39750|B"], title="Copy two", **col)
+    da_1488(catalogue_db)
+    p = dm.plan(catalogue_db)
+    counts = dm.build(catalogue_db, dry_run=True, plan_=p)
+    text = dm.report(catalogue_db, counts, p.grouping, p.sides, units=p.units, copies=p.copies)
+    section = text.split("## Joins to check by hand", 1)[1].split("\n## ", 1)[0]
+    assert "| number_in_matrix | 1 |" in section
+    assert "Copy one" in section and "Copy two" in section
+    assert "0RA" not in section     # DA 1488 agrees on real matrix keys
