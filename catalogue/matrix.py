@@ -398,3 +398,15 @@ def normalize_matrix(label: str | None, raw: str) -> MatrixKey:
         size_hint=size_hint,
         uncertain=uncertain,
     )
+
+
+def scope_free_key(matrix_key: str | None) -> str | None:
+    """A recording's matrix key without its label scope ("lindstrom|KI|1067|" -> "KI|1067|").
+
+    None for a raw (unparsed) key such as "decca|raw:SideABSWS551", for a key without a scope
+    and for no key. The disc merge (catalogue.disc_merge.side_identities) and the disc page's
+    side blocks compare sides on it."""
+    if not matrix_key or "|" not in matrix_key:
+        return None
+    key = matrix_key.split("|", 1)[1]
+    return None if key.startswith("raw:") else key

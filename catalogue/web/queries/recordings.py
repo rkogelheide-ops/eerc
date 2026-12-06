@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 
-from catalogue.matrix import normalize_matrix
+from catalogue.matrix import normalize_matrix, scope_free_key
 from catalogue.web.model import CopyInfo, Credit, DiscRef, RecordingPage, RecordingRef, Statement
 from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention, resolve_id
 
@@ -17,9 +17,10 @@ def load_statements(conn, where_sql: str, params: tuple) -> list[Statement]:
         "select m.id, s.code, s.name source_name, s.kind, r.external_id, m.label, m.matrix_raw,"
         " m.matrix_variants, m.side, m.catalog_no, m.take, m.title, m.date_text, m.year_from,"
         " m.year_to, m.catalog_url, m.recording_id, m.link_status, m.link_method, m.matrix_uncertain,"
-        " r.disc_id, r.title record_title"
+        " r.disc_id, r.title record_title, rec.matrix_key"
         " from mention m join source_record r on r.id = m.source_record_id"
         " join source s on s.id = r.source_id"
+        " left join recording rec on rec.id = m.recording_id"
         f" where {PUBLIC_SQL} and ({where_sql}) order by {ANCHOR_ORDER}", params).fetchall()
     if not rows:
         return []
@@ -47,7 +48,8 @@ def load_statements(conn, where_sql: str, params: tuple) -> list[Statement]:
         year_from=row["year_from"], year_to=row["year_to"], catalog_url=row["catalog_url"],
         recording_id=row["recording_id"], link_status=row["link_status"], link_method=row["link_method"],
         matrix_uncertain=row["matrix_uncertain"], credits=tuple(credits.get(row["id"], ())), copies=tuple(copies[row["id"]]),
-        disc_id=row["disc_id"], record_title=row["record_title"])
+        disc_id=row["disc_id"], record_title=row["record_title"],
+        side_key=scope_free_key(row["matrix_key"]))
         for row in rows]
 
 

@@ -34,7 +34,44 @@ Order after the deploy: `migrate` (013) -> `merge-discs --dry-run` -> owner revi
 
 When to run again: after every import (new side records), after `catalog-keys` and after a change of the side-link rules. Discs stay stable: a group keeps the disc id it already has (see "Survivor stability" in the spec), and a withdrawn side keeps its pair merged.
 
-Undo a merge by hand: `record_disc_decision(conn, record_a, record_b, "rejected", "<who>", "<why>")` from `catalogue.disc_candidates` (it stores a row in `disc_match_decision`, kept across re-imports), then run `merge-discs`. Both records go back to their own discs (`own_disc_id` becomes null) and the redirect row is deleted. A `"confirmed"` decision joins two records of one source that no side link connects. Decisions on records of different sources only concern `disc-candidates`.
+Undo a merge by hand: `record_disc_decision(conn, record_a, record_b, "rejected", "<who>", "<why>")` from `catalogue.disc_candidates` (it stores a row in `disc_match_decision`, kept across re-imports), then run `merge-discs`. A rejection between the two records of a v1 pair sends both back to their own discs (`own_disc_id` becomes null) and deletes the redirect row. Since v2 the job has two stages (next section): a rejection between two records of one v2 group (copies joined across stage-1 units) keeps that whole v2 group apart, while the v1 pairs inside it stay merged, so their records go back to their v1 pair's disc, not to their own. A `"confirmed"` decision joins two records of one source that no side link connects (stage 1); a `"confirmed"` decision between records of two different units, across sources or of one source (for example one record of each of two v1 pairs), joins those units in stage 2 without the rule. Stage 1 ignores such a bridging same-source confirmation, so the report still counts it under the stage-1 reason `decision` although stage 2 acts on it. Decisions also feed `disc-candidates`.
+
+## One-time rollout: disc merge v2
+
+v2 adds a second stage to `merge-discs`: copies of one disc (within a source and across DNB, SLUB, BnF and Discogs) that share a disc key and whose sides agree completely become one disc. Design: `docs/superpowers/specs/2026-12-05-disc-merge-v2-design.md`. No migration; the job is the same (`merge-discs`, same workflow inputs), it now reads the records of all sources.
+
+Order: local dry run -> PR -> staging dry run -> staging real run -> local real run. Each run only after the owner's OK.
+
+1. Local dry run: `docker compose run --rm catalogue python -m catalogue.jobs merge-discs --dry-run`. The report goes into `docs/catalogue-disc-merge-v2-report.md`.
+2. PR, review, merge; the deploy of `main` brings the code to staging.
+3. Staging dry run: `gh workflow run catalogue-job.yml -f command=merge-discs -f dry_run=true`.
+4. Staging real run: `gh workflow run catalogue-job.yml -f command=merge-discs -f dry_run=false`. Writes only records whose disc changes, in batches of 10,000, resumable, then refreshes the public figures (as v1).
+5. Local real run: `docker compose run --rm catalogue python -m catalogue.jobs merge-discs`.
+
+What to check in each dry-run report before the next step:
+
+- The reference cases section: each case as the spec's table "Reference cases" expects (DA 1488 one disc except the `DAN|1488|` copies; Odeon 165049 one disc; Decca F 43098 and Columbia `|39750|` apart; Odeon O 4745 / Odeon 281175 / Parlophon R 2372 three discs; the v1 cases: 12366 -> 685 and 13216 unchanged; the SLUB pairs 7233 and 9755 are copies of the Battistini Prologo pair on disc 1409 (same side numbers 052305/052306, same recordings), so v2 joins all three on 1409).
+- The stage-1 unmerged reasons (`size`, `cross_label`, `decision`) as after v1 (the v1 groups do not change; "Merged discs per source" mixes both stages).
+- Stage 2: merged discs by source mix (`dnb+discogs`, ...) and the section "Sample of merged discs across copies" (seeded, up to 20 per source mix): read each sampled disc; the unmerged pairs by reason (`not_comparable`, `one_side`, `different`, `side_count`, `decision`, `several_numbers`, `key_too_large`) with their examples. On the sample below `not_comparable` (a side without a recording) is by far the largest reason; `key_too_large` should be empty (the largest key, `gramophone#DQ|102|`, holds 40 records; the limit is 200 units).
+- The section "Joins to check by hand": merged discs with a join where at least one side agrees only on a matrix key that holds the disc's catalogue number (`number_in_matrix`, e.g. `|39750|A` under `columbia#|39750|`) or only on raw-keyed recordings (`raw_only`; `raw_or_number` for both), so the join may rest on one side only; count and up to 20 examples each. Check the examples; a wrong one gets a hand rejection (above). The rule does not change.
+- Staging numbers close to the local ones (same data, other import dates).
+
+`--limit N` (dry run only) reads the first N records by id of all sources. Ids follow the import order (local: SLUB 1-14,118, DNB to 341,884, BnF to 428,758, Discogs to 909,772), so a small limit samples SLUB and DNB only and stage 2 sees almost no cross-source copies. The link and disc-key scans read the whole tables also with a limit, so a limited run is not proportionally shorter (locally 10,000 records (first run, cold cache): 37 s; 50,000: 26 s).
+
+Runtime estimate (measured 2026-12-06 on the local full DB, 909,772 records, 826,519 disc-key rows, 1,339,042 mentions; read-only samples, extrapolated):
+
+| Step | Sample | Full data, local |
+|---|---|---|
+| Read records (`load_sides`), scales with records | 100,000 records in 3-5 s warm, 50,000 in 15 s cold | 30 s warm, up to 4.5 min cold |
+| Side links (`load_links`), full DNB/SLUB scans as in v1 | - | 15-35 s |
+| Disc keys (`KEYS_SQL`), full scan of `record_issue` | - | 5-15 s |
+| Sides of the units with a shared key (`MENTIONS_SQL`), scales with those units | 10 % of the keys (47,808 records): 10 s | about 100 s (upper bound; about 457,000 records hold a shared key) |
+| Comparison (`group_copies`), scales with pairs per key | 10 % of the keys: 1 s, 50,000 pairs | about 10 s (about 540,000 pairs; keys: 115,903 with 2 records, 60,641 with 3-5, 5,749 with 6-20, 28 with 21-200, none larger) |
+| Report and redirects | - | under 1 min |
+
+- Local dry run: about 4-8 min. Local real run: dry run plus the writes; after v1 only the stage-2 moves are new (sample: about 2,300 merged discs per 10 % of the keys, so roughly 20,000-25,000 discs and some 50,000 records), about 1-2 min more, so about 5-10 min. v1 took about 3 min locally for 163,357 moves.
+- Staging: v1 took 433 s dry and 866 s real there, about 2.4 times local (range 2-5 times). v2, local times 2-5: about 8-40 min dry, 10-50 min real, far below half of the 6-hour limit.
+- Memory: peak RSS of the job process estimated at about 2 GB (records about 0.9 KB each, 0.8 GB for all; disc-key rows and the key index about 0.5 GB; units, sides, the unmerged pair lists and the desired discs a few hundred MB). The staging job container has 4 GiB. The limited dry runs peaked at 111 MB (10,000) and 156 MB (50,000). Record the real peak during the owner-approved local dry run (step 1), for example with the run wrapped so it prints the peak in MB at the end (the image has no `/usr/bin/time`): `docker compose run --rm catalogue python -c "import resource, subprocess, sys; subprocess.run([sys.executable, '-m', 'catalogue.jobs', 'merge-discs', '--dry-run']); print('peak MB', resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024)"`. Write it here before the staging run. Measured 2026-12-06 (local full dry run): 265 s, peak RSS 1,315 MB; report in `docs/catalogue-disc-merge-v2-report.md`.
 
 ## One-time rollout: disc level (migration 009)
 

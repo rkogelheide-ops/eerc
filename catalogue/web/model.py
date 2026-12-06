@@ -57,6 +57,7 @@ class Statement:
     copies: tuple[CopyInfo, ...]
     disc_id: int | None = None           # disc of the statement's record (None before the backfill)
     record_title: str | None = None      # the record's own title (Discogs: release title)
+    side_key: str | None = None          # the recording's matrix key without its scope (None: raw key)
 
 
 @dataclass(frozen=True)

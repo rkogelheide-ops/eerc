@@ -360,3 +360,25 @@ def test_joined_title_matches_the_disc_page_title(catalogue_db):
     page_title = get_disc(catalogue_db, disc).title
     assert " · " in page_title
     assert joined_titles(catalogue_db, [disc])[disc] == page_title
+
+
+def test_merged_multi_copy_disc_title_and_sides(web, catalogue_db):
+    """Copies of one disc from DNB and Discogs: the sources' recordings differ only in the scope of
+    their matrix key, the page shows each side once."""
+    from catalogue.web.queries.discs import joined_titles
+    for ext, matrix, key, title in (("a1", "KI 1067", "generic:odéon|KI|1067|", "A"),
+                                    ("a2", "KI 1067", "generic:odéon|KI|1067|", "A"),
+                                    ("b1", "KI 1068", "generic:odéon|KI|1068|", "B"),
+                                    ("b2", "KI 1068", "generic:odéon|KI|1068|", "B")):
+        add_statement(catalogue_db, external_id=ext, matrix_raw=matrix, recording_key=key, title=title)
+    add_statement(catalogue_db, source="discogs", external_id="rel", matrix_raw="KI 1067",
+                  recording_key="lindstrom|KI|1067|", title="A")
+    add_statement(catalogue_db, source="discogs", external_id="rel", matrix_raw="KI 1068",
+                  recording_key="lindstrom|KI|1068|", title="B")
+    disc = _merge(catalogue_db, "dnb", "a1", "a2", "b1", "b2")
+    catalogue_db.execute("update source_record set disc_id = %s where external_id = 'rel'", (disc,))
+    catalogue_db.commit()
+    html = web.get(f"/en/disc/{disc}").get_data(as_text=True)
+    assert _h1(html) == "A · B"
+    assert joined_titles(catalogue_db, [disc])[disc] == "A · B"
+    assert _section(html, "h-sides").count('<li class="track">') == 2

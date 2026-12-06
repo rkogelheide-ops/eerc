@@ -74,11 +74,39 @@ def _split(per_side: list[list[dict]]) -> tuple[list[dict], list[list[dict]]]:
     return list(shared.values()), rest
 
 
-def record_layout(statements: Sequence[Statement]) -> RecordLayout:
+def _blocks(statements: Sequence[Statement]) -> list[list[Statement]]:
+    """Statements sharing a recording id or a scope-free matrix key form one block (chains join);
+    the others group by _side_key. Blocks are ordered by their first statement."""
+    parent: dict[tuple, tuple] = {}
+
+    def find(x: tuple) -> tuple:
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def identities(s: Statement) -> list[tuple]:
+        ids = []
+        if s.recording_id is not None:
+            ids.append(("r", s.recording_id))
+        if s.side_key is not None:
+            ids.append(("k", s.side_key))
+        return ids or [_side_key(s)]
+
+    for s in statements:
+        ids = identities(s)
+        for other in ids[1:]:
+            parent[find(other)] = find(ids[0])
+        find(ids[0])
     groups: dict[tuple, list[Statement]] = {}
     for s in statements:
-        groups.setdefault(_side_key(s), []).append(s)
-    blocks = list(groups.values())
+        groups.setdefault(find(identities(s)[0]), []).append(s)
+    return list(groups.values())
+
+
+def record_layout(statements: Sequence[Statement]) -> RecordLayout:
+    blocks = _blocks(statements)
     performers, side_performers = _split([credit_entries(b, performing) for b in blocks])
     composers, side_composers = _split([credit_entries(b, authoring) for b in blocks])
     # A digitised copy holds the whole record, so every side offers the first copy of its record
