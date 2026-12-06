@@ -130,3 +130,19 @@ def test_side_date_is_first_given_date_or_year():
 def test_record_without_statements_has_empty_layout():
     layout = record_layout([])
     assert (layout.performers, layout.composers, layout.sides) == ([], [], [])
+
+
+def test_sides_join_on_scope_free_matrix_key():
+    layout = record_layout([
+        statement(recording_id=10, side_key="KI|1067|"), statement(recording_id=11, side_key="KI|1067|"),
+        statement(recording_id=12, side_key="KI|1068|"), statement(recording_id=13, side_key="KI|1068|"),
+    ])
+    assert len(layout.sides) == 2
+
+
+def test_side_key_chains_recordings():
+    layout = record_layout([
+        statement(recording_id=10, side_key="a"), statement(recording_id=11, side_key="a"),
+        statement(recording_id=11, side_key=None),
+    ])
+    assert len(layout.sides) == 1
