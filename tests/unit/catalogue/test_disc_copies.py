@@ -114,9 +114,25 @@ def test_join_on_raw_recordings_only_is_doubtful():
     assert join_doubt(u([1], ["decca#F|43098|"], *sides), u([2], ["decca#F|43098|"], *sides)) == "raw_only"
 
 
-def test_join_with_one_sound_side_is_not_doubtful():
+def test_join_with_one_raw_side_is_doubtful():
+    # One genuine side and one raw side: the join rests on one side only.
     sides = ({("r", 5)}, {("r", 2), ("k", "KI|1068|")})
-    assert join_doubt(u([1], ["k#|1|"], *sides), u([2], ["k#|1|"], *sides)) is None
+    assert join_doubt(u([1], ["k#|1|"], *sides), u([2], ["k#|1|"], *sides)) == "raw_only"
+
+
+def test_join_with_one_number_side_is_doubtful():
+    col = ["columbia#|39750|"]
+    sides = ({("r", 1), ("k", "W|1234|")}, {("r", 2), ("k", "|39750|B")})
+    assert join_doubt(u([1], col, *sides), u([2], col, *sides)) == "number_in_matrix"
+
+
+def test_join_with_raw_and_number_sides_mixes_reasons():
+    col = ["columbia#|39750|"]
+    sides = ({("r", 5)}, {("r", 2), ("k", "|39750|B")})
+    assert join_doubt(u([1], col, *sides), u([2], col, *sides)) == "raw_or_number"
+
+
+def test_join_with_genuine_sides_is_not_doubtful():
     assert join_doubt(u([1], ["k#|1|"], A, B), u([2], ["k#|1|"], A, B)) is None
 
 

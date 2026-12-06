@@ -79,8 +79,10 @@ def join_doubt(a: Unit, b: Unit) -> str | None:
     A pair of agreeing side classes is doubtful when it agrees by recording id only (raw-keyed
     recordings, no "k" identity) or when every scope-free key it agrees on holds the number of a
     disc key both units share as a digit run ("|39750|A" under "columbia#|39750|": the matrix is
-    likely the catalogue number). The join is doubtful when all its agreeing pairs are:
-    "raw_only", "number_in_matrix", or "raw_or_number" for a mix. No rule change: report only."""
+    likely the catalogue number). The join is doubtful when any of its agreeing pairs is: a join
+    with one genuine and one doubtful side rests on one side only. Reasons: "raw_only",
+    "number_in_matrix", or "raw_or_number" when its doubtful pairs mix both. No rule change:
+    report only."""
     numbers = {n for n in map(_number, a.keys & b.keys) if n}
     kinds = set()
     for x in side_classes(a.sides):
@@ -93,8 +95,6 @@ def join_doubt(a: Unit, b: Unit) -> str | None:
                 kinds.add("raw_only")
             elif all(numbers & {d.lstrip("0") for d in re.findall(r"\d+", k)} for k in keys):
                 kinds.add("number_in_matrix")
-            else:
-                return None
     if not kinds:
         return None
     return kinds.pop() if len(kinds) == 1 else "raw_or_number"

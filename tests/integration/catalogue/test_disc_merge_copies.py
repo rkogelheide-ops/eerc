@@ -191,11 +191,16 @@ def test_report_lists_joins_to_check_by_hand(catalogue_db):
     col = dict(family="columbia", body="|39750|")
     record(catalogue_db, "discogs", "c1", sides=["columbia||39750|A", "columbia||39750|B"], title="Copy one", **col)
     record(catalogue_db, "discogs", "c2", sides=["columbia||39750|A", "columbia||39750|B"], title="Copy two", **col)
+    # Mixed: one side agrees on a real matrix key, the other only on the catalogue number.
+    mixed = dict(family="columbia", body="|4711|")
+    record(catalogue_db, "discogs", "m1", sides=["columbia|W|1234|", "columbia||4711|B"], title="Mixed one", **mixed)
+    record(catalogue_db, "discogs", "m2", sides=["columbia|W|1234|", "columbia||4711|B"], title="Mixed two", **mixed)
     da_1488(catalogue_db)
     p = dm.plan(catalogue_db)
     counts = dm.build(catalogue_db, dry_run=True, plan_=p)
     text = dm.report(catalogue_db, counts, p.grouping, p.sides, units=p.units, copies=p.copies)
     section = text.split("## Joins to check by hand", 1)[1].split("\n## ", 1)[0]
-    assert "| number_in_matrix | 1 |" in section
+    assert "| number_in_matrix | 2 |" in section
     assert "Copy one" in section and "Copy two" in section
-    assert "0RA" not in section     # DA 1488 agrees on real matrix keys
+    assert "Mixed one" in section and "Mixed two" in section
+    assert "0RA" not in section     # DA 1488 agrees on real matrix keys on both sides
