@@ -44,13 +44,17 @@ def list_sources(conn) -> list[SourceInfo]:
     return _cached("sources", lambda: _list_sources(conn))
 
 
+# Also timed by catalogue.db_health (the start page's own query).
+SOURCES_SQL = (
+    "select s.id, s.code, s.name, s.kind, s.licence, s.attribution,"
+    " (select max(i.finished_at)::date from import_run i"
+    "   where i.source_id = s.id and i.status = 'done') last_import"
+    " from source s where s.publishable order by s.id")
+
+
 def _list_sources(conn) -> list[SourceInfo]:
     figures = _figures(conn)
-    rows = conn.execute(
-        "select s.id, s.code, s.name, s.kind, s.licence, s.attribution,"
-        " (select max(i.finished_at)::date from import_run i"
-        "   where i.source_id = s.id and i.status = 'done') last_import"
-        " from source s where s.publishable order by s.id").fetchall()
+    rows = conn.execute(SOURCES_SQL).fetchall()
     return [SourceInfo(code=r["code"], name=r["name"], kind=r["kind"], licence=r["licence"],
                        attribution=r["attribution"], last_import=r["last_import"],
                        n_statements=figures.get(r["id"], {}).get("statements", 0),

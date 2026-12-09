@@ -97,3 +97,81 @@ resource "azurerm_container_app_job" "pipeline" {
     ignore_changes = [template[0].container[0].image, template[0].container[0].args]
   }
 }
+
+# ---------------------------------------------------------------------------
+# Diagnose job (read-only)
+# ---------------------------------------------------------------------------
+#
+# Runs "python -m catalogue.jobs db-health": a read-only report on sessions,
+# locks, vacuum state and query timings of the database (catalogue/db_health.py),
+# started by the Diagnose workflow (.github/workflows/diagnose.yml).
+#
+# A job of its own instead of a command of eerc-job-<env>, so a diagnosis never
+# changes that job's definition (run_job.sh sets image and args there before each
+# run), never waits for a running import and needs no workflow concurrency group
+# (docs/superpowers/specs/2026-12-09-observability-design.md, section 1).
+# Small on purpose: it only reads catalog views and times two tiny queries.
+
+resource "azurerm_container_app_job" "diag" {
+  name                         = "eerc-diag-${var.environment}"
+  location                     = azurerm_resource_group.env.location
+  resource_group_name          = azurerm_resource_group.env.name
+  container_app_environment_id = azurerm_container_app_environment.env.id
+
+  # db-health stops itself after 5 minutes (time budget); 10 minutes is the hard limit.
+  replica_timeout_in_seconds = 600
+  replica_retry_limit        = 0
+
+  manual_trigger_config {
+    parallelism              = 1
+    replica_completion_count = 1
+  }
+
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.apps.id]
+  }
+
+  registry {
+    server   = var.acr_login_server
+    identity = azurerm_user_assigned_identity.apps.id
+  }
+
+  # The owner's URL like the pipeline job: reading other sessions' query texts
+  # needs pg_read_all_stats, which the website's read-only role does not have.
+  # The report's connection is read-only (default_transaction_read_only).
+  secret {
+    name                = "catalogue-database-url"
+    key_vault_secret_id = azurerm_key_vault_secret.catalogue_database_url.versionless_id
+    identity            = azurerm_user_assigned_identity.apps.id
+  }
+
+  template {
+    container {
+      name    = "job"
+      image   = var.app_image
+      command = ["python", "-m", "catalogue.jobs"]
+      args    = ["db-health"]
+      cpu     = 0.5
+      memory  = "1Gi"
+
+      env {
+        name  = "APP_ENV"
+        value = local.app_env
+      }
+
+      env {
+        name        = "CATALOGUE_DATABASE_URL"
+        secret_name = "catalogue-database-url"
+      }
+    }
+  }
+
+  depends_on = [time_sleep.apps_rbac_propagation]
+
+  lifecycle {
+    # The Diagnose workflow sets the image before each start. The arguments stay
+    # under Terraform's control: this job only ever runs db-health.
+    ignore_changes = [template[0].container[0].image]
+  }
+}

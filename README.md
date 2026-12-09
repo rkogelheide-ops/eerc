@@ -189,7 +189,7 @@ The catalogue runs in Azure (region Sweden Central) as a **staging** environment
 | Where | What |
 |---|---|
 | `rg-eerc-shared` (permanent, `infra/bootstrap`, applied by hand) | Storage account with containers `tfstate` (Terraform state), `harvest` (raw harvest files, one folder per date) and `wikidata-cache`; container registry; the GitHub Actions identity (OIDC, no passwords); the staging login app; budget `eerc-budget` (50 EUR, mails at 50 % and 100 %) |
-| `rg-eerc-staging` (`infra/environment`, created by "Start staging") | PostgreSQL 17 server (B1ms, 64 GB, 7 days point-in-time restore) with database `catalogue`; key vault with the database URL; website `eerc-web-staging`; job `eerc-job-staging`; Log Analytics |
+| `rg-eerc-staging` (`infra/environment`, created by "Start staging") | PostgreSQL 17 server (B1ms, 64 GB, 7 days point-in-time restore) with database `catalogue`; key vault with the database URL; website `eerc-web-staging`; jobs `eerc-job-staging` (pipeline) and `eerc-diag-staging` (read-only `db-health`); Log Analytics |
 
 The website asks for a Microsoft login; only accounts assigned to the app `eerc-staging-login` get in (add people in the Entra admin center under Enterprise applications). `/health` is open.
 
@@ -201,6 +201,7 @@ The website asks for a Microsoft login; only accounts assigned to the app `eerc-
 | Start staging (`staging-up.yml`) | by hand | Starts the database server, applies `infra/environment` (creates staging the first time, later applies merged infrastructure changes), then migrates and deploys `main`'s newest commit if the website runs an older one. |
 | Stop staging (`staging-down.yml`) | nightly 21:00 UTC (retries 23:00, 03:00) and by hand | Stops the database server. Nothing is deleted. |
 | Run catalogue job (`catalogue-job.yml`) | by hand | Runs `migrate`, `import <source> <date> [--complete]`, `persons`, `fetch-authorities`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`, `backfill-discs`, `link-unparsed`, `catalog-keys`, `disc-candidates` or `merge-discs` in Azure with the website's image, waits for it, fails red if it fails. |
+| Diagnose (`diagnose.yml`) | by hand | Read-only report: server state, resource health, metrics, job executions, errors from Log Analytics and a `db-health` report from the job `eerc-diag-<env>`. Never starts or stops anything else and waits for no other workflow. See `docs/operations.md`, "The website shows 'Something went wrong'". |
 
 ```
 gh workflow run staging-up.yml
