@@ -32,7 +32,7 @@
 
 ## Review Focus
 
-1. `db-health` cannot write: read-only transaction, no lock, survives a refused connection and still exits 0 (Task 1.1 tests `test_db_health_is_read_only`, `test_db_health_reports_unreachable_database`).
+1. `db-health` cannot write, takes no pipeline lock, does not wait on locked tables, keeps reporting after a failing section, stays within its time budget, and exits 0 when the database is unreachable (Task 1.1 tests `test_db_health_connection_cannot_write`, `test_a_failing_section_does_not_stop_the_others`, `test_db_health_does_not_wait_for_a_locked_table`, `test_db_health_reports_unreachable_database`, `test_time_budget_skips_remaining_sections`).
 2. Query texts in the `db-health` report contain no literals (Task 1.1 test `test_query_text_literals_are_masked`).
 3. `diagnose.yml` cannot cancel or wait for other Azure workflows (no `concurrency:`), cannot start a stopped server, and never runs `az containerapp job update` on `eerc-job-<env>` (Task 1.3 static checks in `tests/unit/test_workflows.py`).
 4. No client IP reaches the log: gunicorn access log off, request record without address (Task 2.2 test `test_request_record_has_no_ip`).
@@ -52,10 +52,12 @@
 
 **Interfaces:**
 - `mask_literals(query: str, limit: int = 200) -> str`: replaces string literals (`'…'`, `E'…'`, dollar-quoted) and numbers outside identifiers with `?`, collapses whitespace, cuts to `limit` characters with `…`.
-- `collect(conn) -> dict`: runs the read-only queries below, each guarded so that one failing query (e.g. missing privilege) records its error and the others still run.
-- `render(report: dict) -> str`: Markdown with one section per part.
-- `run(url: str | None = None) -> str`: connects with `connect_timeout=10`, `options="-c default_transaction_read_only=on -c statement_timeout=60000 -c application_name=eerc-db-health"`; on `psycopg.OperationalError` returns a report that names the error class and message (the URL never appears; replace it if psycopg includes host names: keep the host name, drop user and password) and the time it took.
-- `jobs._db_health(args)` prints `run()` to standard output and returns; the command exits 0 even when the database is unreachable.
+- `CONNECT_OPTIONS = "-c default_transaction_read_only=on -c statement_timeout=30000 -c lock_timeout=2000 -c application_name=eerc-db-health"`.
+- `open_connection(url) -> psycopg.Connection`: `psycopg.connect(database_url(url), row_factory=dict_row, connect_timeout=10, autocommit=True, options=CONNECT_OPTIONS)` (not `catalogue.db.connect`, which fixes `connect_timeout=5`). **Autocommit** so a failed or cancelled statement does not abort the following sections.
+- `SECTIONS`: ordered list of `(title, function(conn) -> str)`; each function returns the section's Markdown.
+- `run(url: str | None = None, out=sys.stdout, budget_s: float = 300) -> None`: opens the connection, then for each section: runs it inside `try/except psycopg.Error`, writes the section (or `"Error: <class>: <message>"`; a `LockNotAvailable` is written as "lock wait: <relation> is locked" and is itself a finding) and **flushes immediately**. Once `budget_s` is used up, remaining sections are written as "skipped: time budget used". On `psycopg.OperationalError` at connect: writes `"could not connect: <class>: <message>"` with user and password removed from the message, and the time it took. Every output line is prefixed with a sequence number `NNNN| ` (for ordering in Log Analytics, Task 1.3); the last line is `NNNN| db-health end`.
+- `render` is not needed: sections write their own Markdown.
+- `jobs._db_health(args)` calls `db_health.run()`; the command exits 0 even when the database is unreachable. It writes no `job_run` row (Part 4).
 
 Report sections (queries in `db_health.py`, one constant each):
 1. Server: `version()`, `pg_postmaster_start_time()`, `now() - pg_postmaster_start_time()`, `pg_database_size(current_database())`.
@@ -64,7 +66,7 @@ Report sections (queries in `db_health.py`, one constant each):
 4. Idle in transaction: same columns for `state like 'idle in transaction%'`, oldest first.
 5. Locks: `pg_locks` with `not granted`, joined to the waiting session; whether the advisory lock `catalogue.db.PIPELINE_LOCK` is held and by which pid.
 6. Vacuum: `pg_stat_progress_vacuum` (relation, phase, blocks scanned/total); for the 15 largest tables of `public` (`pg_total_relation_size`): size, `n_live_tup`, `n_dead_tup`, `last_vacuum`, `last_autovacuum`, `last_analyze`, `last_autoanalyze`, `n_mod_since_analyze`.
-7. Start page timings: run the SQL of `catalogue.web.queries.sources` (`_figures`, `_list_sources`; import the functions, do not copy the SQL) and time each with `time.perf_counter`; report ms, a timeout as "> 60 s".
+7. Start page timings: time `catalogue.figures.stored_figures(conn)` and the source list SQL of `catalogue.web.queries.sources._list_sources` (move that SQL into a module constant `SOURCES_SQL` there and import it) with `time.perf_counter`; report ms, a statement timeout as "> 30 s". **Never** call `_figures`/`_live_figures`: they lift the statement timeout and compute the figures live for minutes when the snapshot is empty.
 8. Settings: `shared_buffers`, `work_mem`, `effective_cache_size`, `max_connections`, `log_min_duration_statement`, `log_lock_waits`, `log_autovacuum_min_duration`, `autovacuum`.
 
 `pg_stat_activity` query texts of other roles need `pg_read_all_stats`. The job connects with the catalogue's owner URL (`CATALOGUE_DATABASE_URL`, as `eerc-job-<env>`); on Azure the admin role has it. If a query text shows `<insufficient privilege>`, the report says so.
@@ -72,7 +74,8 @@ Report sections (queries in `db_health.py`, one constant each):
 - [ ] **Step 1: Write the failing unit tests** (`tests/unit/catalogue/test_db_health.py`)
 
 ```python
-from catalogue.db_health import mask_literals, render
+import io
+from catalogue.db_health import mask_literals
 
 def test_query_text_literals_are_masked():
     q = "select * from mention where title ilike '%caruso%' and id = 42"
@@ -86,44 +89,69 @@ def test_identifiers_with_digits_stay():
 
 def test_long_queries_are_cut():
     assert len(mask_literals("select " + "x, " * 200)) <= 201
-
-def test_render_names_failed_sections():
-    text = render({"server": {"error": "permission denied"}})
-    assert "permission denied" in text
 ```
 
 - [ ] **Step 2: Run them, expect ImportError/failures:** `docker compose run --rm test pytest tests/unit/catalogue/test_db_health.py -v`
-- [ ] **Step 3: Implement `mask_literals` and `render`**, run the unit tests, expect PASS.
-- [ ] **Step 4: Write the failing integration tests** (`tests/integration/catalogue/test_db_health.py`, against the test database via the existing `catalogue_db` fixture and its URL)
+- [ ] **Step 3: Implement `mask_literals`**, run the unit tests, expect PASS.
+- [ ] **Step 4: Write the failing integration tests** (`tests/integration/catalogue/test_db_health.py`). Add a fixture `catalogue_db_url` to `tests/integration/catalogue/conftest.py` that returns `_catalogue_schema` (the test database URL).
 
 ```python
+import io
+import psycopg
+import pytest
 from catalogue import db_health, jobs
 from catalogue.db import connect, pipeline_lock
 
+def report(url, **kw):
+    out = io.StringIO()
+    db_health.run(url, out=out, **kw)
+    return out.getvalue()
+
 def test_db_health_reports_all_sections(catalogue_db_url):
-    text = db_health.run(catalogue_db_url)
+    text = report(catalogue_db_url)
     for heading in ("Server", "Connections", "Sessions", "Locks", "Vacuum", "Start page", "Settings"):
         assert heading in text
+    assert text.rstrip().endswith("db-health end")
 
-def test_db_health_is_read_only(catalogue_db_url, monkeypatch):
-    # every statement the module runs must succeed inside a read-only transaction
-    text = db_health.run(catalogue_db_url)
-    assert "read-only transaction" not in text
+def test_db_health_connection_cannot_write(catalogue_db_url):
+    with db_health.open_connection(catalogue_db_url) as conn:
+        with pytest.raises(psycopg.errors.ReadOnlySqlTransaction):
+            conn.execute("create temp table t (x int)")
 
-def test_db_health_does_not_take_the_pipeline_lock(catalogue_db_url):
+def test_a_failing_section_does_not_stop_the_others(catalogue_db_url, monkeypatch):
+    def slow(conn):
+        conn.execute("set statement_timeout = 100")
+        conn.execute("select pg_sleep(1)")
+    monkeypatch.setattr(db_health, "SECTIONS", [("Slow", slow)] + db_health.SECTIONS)
+    text = report(catalogue_db_url)
+    assert "QueryCanceled" in text and "Settings" in text
+
+def test_db_health_reports_but_does_not_take_the_pipeline_lock(catalogue_db_url):
     with connect(catalogue_db_url) as other, pipeline_lock(other):
-        assert "pipeline lock: held" in db_health.run(catalogue_db_url)
+        assert "pipeline lock: held" in report(catalogue_db_url)
+        locks = other.execute(
+            "select count(*) n from pg_locks l join pg_stat_activity a using (pid)"
+            " where l.locktype = 'advisory' and a.application_name = 'eerc-db-health'").fetchone()["n"]
+    assert locks == 0
+
+def test_db_health_does_not_wait_for_a_locked_table(catalogue_db_url):
+    with connect(catalogue_db_url) as locker:
+        locker.execute("lock table public_figures in access exclusive mode")
+        text = report(catalogue_db_url)
+        locker.rollback()
+    assert "lock wait" in text
 
 def test_db_health_reports_unreachable_database(monkeypatch, capsys):
     monkeypatch.setenv("CATALOGUE_DATABASE_URL", "postgresql://u:secret@127.0.0.1:1/x")
     assert jobs.main(["db-health"]) == 0
     out = capsys.readouterr().out
     assert "could not connect" in out and "secret" not in out
+
+def test_time_budget_skips_remaining_sections(catalogue_db_url):
+    assert "skipped: time budget used" in report(catalogue_db_url, budget_s=0)
 ```
 
-`test_db_health_is_read_only` checks that no section reports an error; the read-only setting itself is asserted by a further test that calls `collect` on a connection and checks `show default_transaction_read_only` returns `on` inside `run`'s connection (expose the options string as a module constant `CONNECT_OPTIONS` and assert it contains `default_transaction_read_only=on`). If the `catalogue_db` fixture exposes no URL, add a fixture `catalogue_db_url` next to it in `tests/integration/catalogue/conftest.py`.
-
-- [ ] **Step 5: Implement `collect`, `run`, the job command.** Run unit + integration tests: `docker compose run --rm test pytest tests/unit/catalogue/test_db_health.py tests/integration/catalogue/test_db_health.py -v`, expect PASS.
+- [ ] **Step 5: Implement `open_connection`, `SECTIONS`, `run`, the job command.** Run unit + integration tests: `docker compose run --rm test pytest tests/unit/catalogue/test_db_health.py tests/integration/catalogue/test_db_health.py -v`, expect PASS.
 - [ ] **Step 6: Run it locally against the full database** (read-only, seconds): `docker compose run --rm catalogue python -m catalogue.jobs db-health`; check the report reads well and contains no literals.
 - [ ] **Step 7: Commit** `Add read-only db-health job command`.
 
@@ -138,7 +166,7 @@ def test_db_health_reports_unreachable_database(monkeypatch, capsys):
 - `lifecycle { ignore_changes = [template[0].container[0].image] }` (the workflow sets the image); args are fixed and stay under Terraform's control.
 - Comment block explaining why it is a separate job (spec, section 1).
 
-- [ ] **Step 1:** Add the resource; `terraform -chdir=infra/environment fmt -check` and `terraform -chdir=infra/environment validate` (with `-backend=false` init) in the test container or CI. If CI has no Terraform validate step, run it locally and say so in the PR.
+- [ ] **Step 1:** Add the resource; run `terraform -chdir=infra/environment init -backend=false`, `fmt -check` and `validate` where Terraform is installed (CI has no Terraform step; "Start staging" runs the first real plan). Put the output into the PR.
 - [ ] **Step 2: Commit** `Add read-only diagnose job to the environment stack`.
 
 ### Task 1.3: Workflow "Diagnose" (`.github/workflows/diagnose.yml`) and its script
@@ -149,39 +177,69 @@ def test_db_health_reports_unreachable_database(monkeypatch, capsys):
 - Create: `tests/unit/test_workflows.py` (static checks on the YAML and script)
 
 **Interfaces:**
-- `diagnose.sh <environment> <hours> <with_db_health:true|false> <main_sha>` writes Markdown to standard output; exit 0 unless Azure sign-in fails. Every section is guarded: a failing `az` call prints its error in the section and the script goes on.
-- Sections (spec, section 1): state (`staging_state.sh <env>` without `--wait`, web app revision/image/replicas via `az containerapp show` and `az containerapp revision list`); resource health (`az rest` on `Microsoft.ResourceHealth/availabilityStatuses/current` of the server) and activity log of the resource group for the window (`az monitor activity-log list --resource-group … --offset <hours>h`, operation name, status, time); metrics (`az monitor metrics list` for the server, names verified with `az monitor metrics list-definitions` and listed in a constant at the top of the script, e.g. `cpu_percent cpu_credits_remaining cpu_credits_consumed memory_percent disk_iops_consumed_percentage disk_queue_depth active_connections storage_percent`, interval 5 min, shown as min/avg/max and last value); job executions (`az containerapp job execution list -n eerc-job-<env>`, last 10); Log Analytics (`az monitor log-analytics query -w <workspace id>` with KQL: web errors grouped by first line, counts, newest example; job errors; until Part 2 the web query matches `Traceback|ERROR in` lines; until Part 3 the database-log section prints "not collected yet").
-- `db-health` part: only if `with_db_health` and the state is `Ready`. Image: `<ACR>/catalogue:<main_sha>` if `az acr repository show-tags` lists it, otherwise the web app's image; `az containerapp job update -n eerc-diag-<env> --image <image>`; `az containerapp job start -n eerc-diag-<env>`; poll every 10 s up to 8 min; fetch the execution's console output from Log Analytics (`ContainerAppConsoleLogs_CL | where ContainerGroupName_s startswith "<execution>"`, ordered by time; allow up to 3 min ingestion delay, retrying every 20 s) and print it. If the server is not `Ready`: print "server <state>, db-health skipped (Diagnose never starts a server)".
-- `diagnose.yml`: `workflow_dispatch` inputs `environment` (choice `[staging]`), `hours` (string, default `3`, validated `^[1-9][0-9]?$`), `with_db_health` (boolean, default true); `permissions: id-token: write, contents: read`; **no `concurrency:`**; one job: checkout, `azure/login@v3`, `bash infra/scripts/diagnose.sh … | tee diagnose-report.md`, append the file to `$GITHUB_STEP_SUMMARY`, `actions/upload-artifact@v4` with `diagnose-report.md` (retention 14 days).
+- `diagnose.sh <environment> <since> <until> <with_db_health:true|false> <main_sha>` writes Markdown to standard output; exit 0 unless Azure sign-in fails. `since`/`until` are UTC timestamps; the workflow computes them (see inputs). Every section is guarded: a failing `az` call prints its error in the section and the script goes on.
+- **Sign-in:** the script calls `bash infra/scripts/az_relogin.sh` before each section and every 8 min while waiting (the azure/login token cannot be refreshed after about 10 min; same pattern as `run_job.sh`). `az config set extension.use_dynamic_install=yes_without_prompt` at the start (the `log-analytics` extension).
+- **Sections** (spec, section 1):
+  - State: `staging_state.sh <env>` without `--wait`; web app via `az containerapp show … --query "{revision: properties.latestRevisionName, image: properties.template.containers[0].image, running: properties.runningStatus}"` and `az containerapp replica list … --query "length(@)"`. Always explicit `--query`; never print a whole resource (env and secret references).
+  - Resource health of the server (`az rest` on `…/providers/Microsoft.ResourceHealth/availabilityStatuses/current`: state, summary, reason, time) and the activity log of the resource group for the window (`az monitor activity-log list --resource-group … --start-time <since> --end-time <until> --query "[].{time: eventTimestamp, operation: operationName.localizedValue, status: status.value, resource: resourceId}"`). **Never** `caller`, `claims` or `httpRequest` (identities, client IPs).
+  - Metrics: `az monitor metrics list` on the server for the window, interval 5 min, min/avg/max and last value. Metric names in one constant at the top of the script, verified first with `az monitor metrics list-definitions` on staging (candidates: `cpu_percent cpu_credits_remaining cpu_credits_consumed memory_percent disk_iops_consumed_percentage disk_queue_depth active_connections storage_percent`); a name the server does not offer is reported, not fatal.
+  - Job executions: `az containerapp job execution list -n eerc-job-<env> --query "[:10].{name: name, status: properties.status, start: properties.startTime, end: properties.endTime}"`.
+  - Log Analytics: workspace GUID from `az monitor log-analytics workspace show --query customerId`; `az monitor log-analytics query -w <guid>` for the window. Web errors grouped by the exception line (the line matching `^[a-zA-Z_.]+(Error|Exception|Canceled|Timeout)\b.*:` that ends a traceback, e.g. `psycopg.errors.QueryCanceled: …`), with count, first and last time; job error lines; until Part 3 the database-log section prints "not collected yet". Every Log Analytics section notes "ingestion delay: lines from the last few minutes may be missing".
+- **`db-health` part:** only if `with_db_health` and the state is `Ready` (otherwise "server <state>, db-health skipped: Diagnose never starts a server").
+  - Image: `<ACR>/catalogue:<main_sha>` if `az acr repository show-tags` lists it, otherwise the web app's image (report which).
+  - Only these two calls change anything, both on `eerc-diag-<env>`: `az containerapp job update -n eerc-diag-<env> --image <image>` and `az containerapp job start -n eerc-diag-<env>`.
+  - Poll the execution every 10 s, up to 9 min (job timeout 10 min, `db-health` budget 5 min).
+  - Output: first try `az containerapp job logs show -n eerc-diag-<env> --execution <name> --container job` (verify the command on staging); otherwise Log Analytics `ContainerAppConsoleLogs_CL | where ContainerGroupName_s startswith "<execution>"`, retrying every 30 s until the line `db-health end` is present, up to 10 min. Sort by the `NNNN|` prefix, strip it. If the end marker never arrives: print what arrived, "output not complete yet", and the KQL to run later.
+- `diagnose.yml`: `workflow_dispatch` inputs `environment` (choice `[staging]`), `hours` (string, default `3`, validated `^[1-9][0-9]?$`), `since` (string, optional, `YYYY-MM-DDTHH:MMZ`; if set, the window is `since` to `since + hours`, so an incident from yesterday can be looked at), `with_db_health` (boolean, default true); `permissions: id-token: write, contents: read`; **no `concurrency:`** (it never waits for or cancels other Azure workflows); `timeout-minutes: 30`; one job: checkout, `azure/login@v3`, `bash infra/scripts/diagnose.sh … | tee diagnose-report.md`, append the file to `$GITHUB_STEP_SUMMARY`, `actions/upload-artifact@v4` with `name: diagnose-report`, `path: diagnose-report.md`, `retention-days: 14`, `if: always()`.
+- Note in the script header: live state (sessions, locks) is gone after the nightly stop at 21:00 UTC; for a past incident only metrics, resource health, the activity log and Log Analytics remain.
 
-- [ ] **Step 1: Write the failing static tests** (`tests/unit/test_workflows.py`; add `pyyaml` to `requirements-dev.txt` if it is not there)
+- [ ] **Step 1: Write the failing static tests** (`tests/unit/test_workflows.py`; add `pyyaml` to `requirements-dev.txt`, it is not there)
 
 ```python
+import re
 from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "infra/scripts/diagnose.sh"
 
-def load(name):
-    return yaml.safe_load((ROOT / ".github/workflows" / name).read_text())
+def workflow():
+    return yaml.safe_load((ROOT / ".github/workflows/diagnose.yml").read_text())
+
+def script_commands():
+    """Script lines with continuations joined, comments dropped."""
+    text = re.sub(r"\\\n\s*", " ", SCRIPT.read_text())
+    return [l.strip() for l in text.splitlines() if l.strip() and not l.strip().startswith("#")]
 
 def test_diagnose_has_no_concurrency_group():
-    wf = load("diagnose.yml")
+    wf = workflow()
     assert "concurrency" not in wf and all("concurrency" not in j for j in wf["jobs"].values())
 
-def test_diagnose_only_reads():
-    script = (ROOT / "infra/scripts/diagnose.sh").read_text()
-    for forbidden in ("flexible-server start", "flexible-server stop", "eerc-job-${env}\" --image",
-                      "job update --name \"eerc-job", "terraform", "psql"):
-        assert forbidden not in script
-    assert "eerc-diag-" in script
+def test_diagnose_changes_only_the_diag_job():
+    for line in script_commands():
+        if re.search(r"containerapp job (update|start|stop|delete)", line):
+            assert "eerc-diag-" in line, line
+
+def test_diagnose_never_starts_or_stops_a_server():
+    for line in script_commands():
+        assert not re.search(r"flexible-server (start|stop|restart|update|parameter set)", line), line
+        assert "terraform" not in line and "psql" not in line
+
+def test_diagnose_never_prints_identities():
+    assert not re.search(r"\b(caller|claims|httpRequest|clientIpAddress)\b", SCRIPT.read_text())
 
 def test_diagnose_inputs_reach_the_shell_only_through_env():
-    text = (ROOT / ".github/workflows/diagnose.yml").read_text()
-    assert "${{ inputs." not in text.split("run:", 1)[1]
+    for job in workflow()["jobs"].values():
+        for step in job["steps"]:
+            assert "inputs." not in step.get("run", ""), step.get("name")
+
+def test_report_artifact_name_matches_the_runbook():
+    steps = [s for j in workflow()["jobs"].values() for s in j["steps"]]
+    upload = next(s for s in steps if s.get("uses", "").startswith("actions/upload-artifact"))
+    assert upload["with"]["name"] == "diagnose-report"
 ```
 
-(The last check mirrors the rule in `catalogue-job.yml`: inputs only through `env:`.)
+(The inputs check mirrors the rule in `catalogue-job.yml`: inputs reach the shell only through `env:`.)
 
 - [ ] **Step 2:** Run, expect failures. Implement script and workflow. Run `bash -n infra/scripts/diagnose.sh` and `shellcheck` if available, and the static tests; expect PASS.
 - [ ] **Step 3: Commit** `Add Diagnose workflow`.
@@ -200,13 +258,16 @@ Add under "Never start Azure workflows…": "Exception: the read-only workflow D
 
 ### Rollout of Part 1 (owner's OK at each step)
 
-1. PR 1 → review → merge to `main` (OIDC works only on `main`). CI deploys to staging if it runs; the Terraform job resource arrives only with "Start staging".
-2. "Start staging": applies Terraform (creates `eerc-diag-staging`), builds and deploys `main`. The deploy runs `migrate` against the troubled database; if that fails or hangs, Terraform has already been applied before it (step order in `staging-up.yml`) and the image `catalogue:<sha>` is already pushed, so Diagnose can still run.
-3. Run Diagnose, read the report (`gh run download`), write down the cause in `docs/operations.md` (runbook, known causes) and propose the fix as its own change.
+1. **Before merging**, decide with the owner how CI's deploy meets the troubled database: if staging is `Ready` at merge time, CI's `deploy-staging` (group `azure-staging`) runs `migrate`, which has no statement timeout and holds the pipeline lock, and "Start staging" would queue behind it, possibly for hours. Recommended: merge while staging is **stopped** (after 21:00 UTC or after "Stop staging", owner's OK); CI then deploys nothing.
+2. PR 1 → review → merge to `main` (OIDC works only on `main`).
+3. "Start staging" (owner's OK): applies Terraform (creates `eerc-diag-staging`; step before migrate in `staging-up.yml`), builds and pushes `catalogue:<sha>`, then migrates and deploys. If `migrate` hangs, cancel that run once Terraform is applied (owner's OK); the image is already pushed, so Diagnose can run with it.
+4. Run Diagnose and read the report (`gh run download <id> -n diagnose-report`). If the problem does not show right after the start (a fresh start clears sessions and locks), wait until the website fails again, then run Diagnose. Write the cause into `docs/operations.md` (runbook, known causes) and propose the fix as its own change.
 
 ---
 
 ## Part 2: Website records (PR 2)
+
+> Parts 2-4 are written at task level. Each part is expanded to full TDD detail (failing test code, run-and-expect-FAIL steps, interface blocks, as in Part 1) in this file, reviewed again, and approved by the owner before it is implemented, because what Part 1 finds may change them.
 
 ### Task 2.1: Shared JSON log formatter (`catalogue/obs.py`)
 
@@ -214,9 +275,10 @@ Add under "Never start Azure workflows…": "Exception: the read-only workflow D
 
 **Interfaces:**
 - `VERSION`: from env `APP_VERSION`, default `"dev"`.
-- `class JsonFormatter(logging.Formatter)`: one JSON object per record with `ts` (UTC ISO, ms), `level`, `logger`, `env` (`APP_ENV`), `version`, `message`; extra fields from `record.__dict__["obs"]` (a dict) merged in; `exc_info` rendered as `error_type`, `error` (message) and `traceback` (one string).
+- `class JsonFormatter(logging.Formatter)`: one JSON object per record with `ts` (UTC ISO, ms), `level`, `logger`, `env` (`APP_ENV`), `version`, `message`; extra fields from `record.__dict__["obs"]` (a dict) merged in; `exc_info` rendered as `error_type`, `error` (message) and `traceback` (one string, cut to 8 kB keeping the end, so a Log Analytics row is not truncated).
 - `configure_logging(level=logging.INFO)`: installs the formatter on the root logger's stdout handler (replacing existing handlers).
-- `def record(logger, type_: str, **fields)`: `logger.info(type_, extra={"obs": {"type": type_, **fields}})`.
+- `def record(logger, type_: str, message: str = "", **fields)`: `logger.info(message or type_, extra={"obs": {"type": type_, **fields}})` (callers with a human-readable text, e.g. `Progress`, pass it as `message`).
+- `configure_logging` sets the logger `flask-limiter` to WARNING and adds a filter on it that drops the rate-limit key (Flask-Limiter logs the client IP when a limit is hit).
 
 - [ ] **Step 1:** Tests: a record renders as one line of valid JSON; a traceback stays inside one JSON string; `extra` fields appear; no field named `ip`, `remote_addr`, `authorization`, `cookie` is ever written even if passed (formatter drops a deny-list of keys). **Step 2:** implement, PASS. **Step 3: Commit** `Add JSON log formatter`.
 
@@ -225,26 +287,28 @@ Add under "Never start Azure workflows…": "Exception: the read-only workflow D
 **Files:** Modify `catalogue/web/__init__.py` (hooks, `get_db` timing), `catalogue/web/views.py` (500 handler: request id), `catalogue/web/templates/error.html` (error reference), translations (`messages.po` de), `gunicorn.conf.py` (`accesslog = None`, `logconfig_dict` or `on_starting` hook calling `configure_logging`); Test `tests/unit/catalogue/web/test_web_obs.py`, `tests/unit/test_gunicorn_config.py`.
 
 **Behaviour:**
-- `before_request`: `g.request_id` = header `X-Request-Id` if it matches `^[A-Za-z0-9-]{8,64}$`, else `uuid4().hex`; `g.t0 = perf_counter()`; `g.db_ms = 0`, `g.db_queries = 0`.
+- `before_request`: `g.request_id` = header `X-Request-Id` if it is 32 hex characters or a UUID (`^[0-9a-f]{32}$|^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$`, case-insensitive), else `uuid4().hex`; `g.t0 = perf_counter()`; `g.db_ms = 0`, `g.db_queries = 0`.
 - `get_db()` returns a connection whose cursor execution is timed (a `psycopg.Connection` subclass or `cursor_factory` that adds to `g.db_ms`/`g.db_queries`); a failing `connect` sets `g.db_connect_failed = True` before re-raising.
-- `after_request`: header `X-Request-Id`; `teardown_request` (runs also on errors) writes one `request` record: method, route (`request.endpoint` or `"-"`), status, `duration_ms`, `db_ms`, `db_queries`, `lang`, `bot` (user agent matches a short crawler regex), `error_type` if any, `db_connect_failed`. Not for `static` (too noisy); `/health` only with status ≠ 200.
-- 500 handler: logs one `error` record with `exc_info`, route and request id; `error.html` shows "Error reference: <id>" (de: "Fehlerkennung: <id>").
+- `after_request`: header `X-Request-Id`, stores `g.status = response.status_code`; `teardown_request` (runs also on errors; status 500 when `after_request` did not run) writes one `request` record: method, route (`request.endpoint` or `"-"`), status, `duration_ms`, `db_ms`, `db_queries`, `lang`, `bot` (user agent matches a short crawler regex), `error_type` if any, `db_connect_failed`. Not for `static` (too noisy); `/health` only with status ≠ 200.
+- 500 handler: logs one `error` record with `exc_info`, route and request id; `error.html` shows "Error reference: <id>" (de: "Fehlerkennung: <id>"). Override `Flask.log_exception` (subclass or `app.log_exception = …`) so Flask does not log the same exception a second time as plain text.
+- A request whose database connection could not be opened (`g.db_connect_failed`) answers **503** instead of 500 (same error page). This keeps the stopped staging database at night apart from real failures in the ingress metrics too (Task 3.3).
 
-- [ ] **Step 1:** Tests: a normal page logs one request record with route and status; a forged header `X-Request-Id: bad\nvalue` is replaced; a valid one is echoed; an exception logs exactly one error record whose traceback is one field; a refused database connection logs `db_connect_failed: true`; `test_request_record_has_no_ip` (a request with `X-Forwarded-For` produces no IP anywhere in captured logs); gunicorn config has `accesslog` off. **Step 2:** implement, PASS. **Step 3: Commit** `Log one JSON record per request and per error`.
+- [ ] **Step 1:** Tests: a normal page logs one request record with route and status; a forged header `X-Request-Id: bad\nvalue` is replaced; a valid one is echoed; an exception logs exactly one error record (no second plain-text traceback) whose traceback is one field; a refused database connection logs `db_connect_failed: true` and answers 503; `test_request_record_has_no_ip` (requests with `X-Forwarded-For`, including one that exceeds the rate limit and gets 429, produce no IP anywhere in captured logs); gunicorn config has `accesslog` off. **Step 2:** implement, PASS. **Step 3: Commit** `Log one JSON record per request and per error`.
 
 ### Task 2.3: Slow-request record
 
 **Files:** Modify `catalogue/web/__init__.py`, the query modules that run named queries (wrap the public functions of `catalogue/web/queries/*.py` with a small decorator `timed("search.run_search")` that adds `(name, ms)` to `g.query_times`); config `SLOW_REQUEST_MS` (env, default 2000) and `LOG_SEARCH_TEXT` (env, default off, open question 1).
 
+- Nested timed functions (`_list_sources` calls `_figures`) are recorded by name, but only the outermost call's time counts towards the total, so times are not counted twice.
 - If `duration_ms > SLOW_REQUEST_MS`: an extra `slow_request` record with the request id, route and `queries: [[name, ms], …]`; with `LOG_SEARCH_TEXT` on, `q` cut to 100 characters.
 - [ ] Tests: slow path (monkeypatch threshold to 0) logs the record with query names and without `q`; with the switch on, `q` is cut. Commit `Log slow requests with their query times`.
 
 ### Task 2.4: `/health/db`, version in the image
 
-**Files:** Modify `catalogue/web/views.py` (route `/health/db`), `infra/environment/auth.tf` (`excludedPaths = ["/health", "/health/db"]`), `Dockerfile` (`ARG APP_VERSION=dev`, `ENV APP_VERSION=$APP_VERSION` in `runtime`), `.github/workflows/ci.yml` and `staging-up.yml` (`docker build --build-arg APP_VERSION=${{ github.sha }} …`), `compose.yaml` (nothing: default `dev`); Test in `tests/unit/catalogue/web/test_web_app.py`.
+**Files:** Modify `catalogue/web/views.py` (route `/health/db`), `infra/environment/auth.tf` (`excludedPaths = ["/health", "/health/db"]`), `Dockerfile` (`ARG APP_VERSION=dev`, `ENV APP_VERSION=$APP_VERSION` as the last lines of the `runtime` stage, so the build cache of the other layers survives a new sha), `.github/workflows/ci.yml` and `staging-up.yml` (`docker build --build-arg APP_VERSION=${{ github.sha }} …`), `compose.yaml` (nothing: default `dev`); Test in `tests/unit/catalogue/web/test_web_app.py`.
 
 - `/health/db`: own connection with `connect_timeout=2` and `statement_timeout=2000`; `select 1` and `select count(*) from public_figures`; `{"status": "ok", "db_ms": …}` 200, or `{"status": "degraded", "error": "<class>"}` 503. Rate-limited (not in `UNLIMITED_ENDPOINTS`).
-- [ ] Tests: ok with the test DB (integration) and degraded with an unreachable URL (unit), no URL in the answer. Commit `Add database health endpoint and image version`.
+- [ ] Tests: ok with the test DB (integration test in `tests/integration/catalogue/web/`), degraded with an unreachable URL (unit test; the unit conftest uses a dummy URL), no URL in the answer. Commit `Add database health endpoint and image version`.
 
 ### Rollout of Part 2
 
@@ -259,7 +323,8 @@ PR 2 → merge → CI deploy (staging running) or next "Start staging" (`auth.tf
 **Files:** Modify `infra/environment/main.tf`, `variables.tf` (`log_retention_days`, default 30).
 
 - `azurerm_postgresql_flexible_server_configuration` for `log_min_duration_statement=2000`, `log_parameter_max_length=0`, `log_parameter_max_length_on_error=0`, `log_lock_waits=on`, `log_autovacuum_min_duration=10000`. Check each parameter name and allowed value on staging first (`az postgres flexible-server parameter show`) and write the result into the PR.
-- `azurerm_monitor_diagnostic_setting` server → workspace, category `PostgreSQLLogs` only. Further categories only after checking availability and cost on B1ms (not in this plan).
+- `azurerm_monitor_diagnostic_setting` server → workspace, category `PostgreSQLLogs` only. Verify on staging which table the lines land in (`AzureDiagnostics` with `Category == "PostgreSQLLogs"` or a resource-specific table) and name it in the alert KQL and the runbook.
+- Statement logging and passwords: `ensure_web_role` (`catalogue/db/web_role.py`) sends `alter role … password '…'` with the password as a literal; with `log_min_duration_statement` such a statement is logged if it waits more than 2 s. Fix in this task: send a SCRAM verifier computed client-side (`psycopg`'s `encrypt_password` / `PQencryptPasswordConn`) instead of the plain password, so no plain password can reach a log. Test in `tests/integration/catalogue/test_web_role.py`. Further categories only after checking availability and cost on B1ms (not in this plan).
 - `retention_in_days = var.log_retention_days` on the workspace.
 - [ ] `terraform fmt -check`, `validate`. Commit `Send database server logs to Log Analytics`.
 
@@ -277,7 +342,7 @@ PR 2 → merge → CI deploy (staging running) or next "Start staging" (`auth.tf
 
 One resource per row of the spec's alert table (section 3), with `count`/conditions per environment:
 - **Website failing**: `azurerm_monitor_scheduled_query_rules_alert_v2`, every 15 min over 15 min, KQL on `request` records: `status >= 500 and db_connect_failed != true`, staging threshold ≥ 1, production ≥ 5 and ≥ 5 % (computed in KQL); plus `error_type == "QueryCanceled"`.
-- **Website unreachable for the ingress**: metric alert on the web app's `Requests` with dimension status code category `5xx` (verify the dimension name), total ≥ 3 in 15 min.
+- **Website unreachable for the ingress**: metric alert on the web app's `Requests` filtered to status codes 502 and 504 (gunicorn timeouts, crashed workers; verify the dimension name, e.g. `statusCode`), total ≥ 3 in 15 min. Not 500/503: those come from the app and are covered by its records; a stopped staging database answers 503 (Task 2.2).
 - **Database starved**: scheduled query joining `AzureMetrics` (server `cpu_credits_remaining` < 10) with ≥ 1 request record 5xx in the same 15 min. If `AzureMetrics` needs a metrics diagnostic setting, add category `AllMetrics` in Task 3.1 and note the ingestion volume.
 - **Database resources**: metric alerts `storage_percent > 80` (both); production only: `memory_percent > 90` and `cpu_percent > 90` over 30 min.
 - **Database log**: scheduled query on the server log table: `PANIC`, or > 20 lines with "still waiting for" (lock waits) in 15 min.
@@ -289,7 +354,7 @@ One resource per row of the spec's alert table (section 3), with `count`/conditi
 
 **Files:** `infra/environment/workbook.tf`, `infra/environment/workbook.json.tftpl`.
 
-- `azurerm_application_insights_workbook` (resource type of all Azure Monitor workbooks; needs no Application Insights), source the workspace; tiles: requests and 5xx per route (15-min bins), p50/p95 `duration_ms` per route, `db_ms / duration_ms`, job executions, server metrics (CPU, credits, IOPS, connections).
+- `azurerm_application_insights_workbook` (resource type of all Azure Monitor workbooks; needs no Application Insights), `name` a stable UUID (`uuidv5` from the environment name), `source_id` the workspace id in lower case; tiles: requests and 5xx per route (15-min bins), p50/p95 `duration_ms` per route, `db_ms / duration_ms`, job executions, server metrics (CPU, credits, IOPS, connections).
 - `azurerm_log_analytics_saved_search` for the same KQL plus "errors last 3 h" and "slow requests".
 - [ ] Commit `Add EERC overview workbook`.
 
@@ -303,7 +368,7 @@ PR 3 → merge → "Start staging" applies (owner's OK; `ALERT_EMAIL` secret set
 
 ### Task 4.1: Migration `014_job_run.sql`
 
-**Files:** Create `catalogue/db/migrations/014_job_run.sql`; Test `tests/integration/catalogue/test_migrations.py` (table exists, web role can select).
+**Files:** Create `catalogue/db/migrations/014_job_run.sql`; Test `tests/integration/catalogue/test_migrations.py` (table exists) and `tests/integration/catalogue/test_web_role.py` (web role can select; that file has the `web_role_url` fixture).
 
 ```sql
 -- 014_job_run.sql - one row per pipeline job execution (docs/superpowers/specs/2026-12-09-observability-design.md, section 4).
@@ -332,8 +397,9 @@ create index job_run_started on job_run (started_at desc);
 
 - `main()` calls `obs.configure_logging()`; for every command except `migrate` and `db-health`: insert a `job_run` row in its own connection and commit; run the command; update `finished_at`, `status`, `peak_rss_mb` (`resource.getrusage(RUSAGE_SELF).ru_maxrss // 1024`), `note` (error message, cut to 500); always log one `job` record.
 - Every database access of this bookkeeping is wrapped: any exception is logged as a warning and swallowed; the command's own exception and exit code stay unchanged.
-- At start, rows of this command left `running` with `started_at` older than 6 h are set to `failed`, note "no end recorded".
-- `Progress` writes `progress` records (`done`, `total`, `rate`, `eta_s`) instead of text lines; the human-readable text stays in `message`.
+- At start, any row left `running` with `started_at` older than 6 h (the replica timeout of every job) is set to `failed`, note "no end recorded".
+- Commands report counts through a small interface: `catalogue.jobs.report_counts(read: int | None = None, written: int | None = None)` sets values on the current run; commands that do not call it leave the columns null.
+- `Progress` writes `progress` records (`done`, `total`, `rate`, `eta_s`) with the current human-readable text as `message`; adjust `tests/unit/catalogue/test_progress.py` accordingly.
 - [ ] Tests: a successful import writes one `succeeded` row; a failing one (harvest missing) writes `failed` with a note and exit code 1; with the bookkeeping connection failing (monkeypatch `connect` for the bookkeeping only) the import still succeeds; `db-health` and `migrate` write no row; a stale `running` row is closed. Commit `Record every pipeline job in job_run`.
 
 ### Rollout of Part 4
