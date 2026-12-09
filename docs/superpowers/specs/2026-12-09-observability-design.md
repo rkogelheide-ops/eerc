@@ -1,7 +1,7 @@
 # EERC: observability
 
-Date: 2026-12-09. Status: draft for the owner's approval (revised after a fresh review the same
-day).
+Date: 2026-12-09. Status: approved by the owner on 2026-12-09 (after a fresh review the same
+day); open questions below still to be answered.
 Context: `docs/superpowers/specs/2026-11-30-catalogue-production-design.md` (Azure layout),
 `docs/operations.md` (how staging behaves), `docs/retros/2026-12-03-person-normalisation.md`
 (lessons on runs and progress), the staging outage of 2026-12-09 (below).
@@ -28,6 +28,16 @@ only prepares for it (the `job_run` table it will reference).
   availability tests.)
 - **Designed for staging and production**, rolled out on staging first. Production does not
   exist yet (phase 3); its stack gets the same building blocks when it is created.
+- **Everything as code:** jobs, diagnostic settings, server parameters, action groups, alerts,
+  the workbook and saved queries are Terraform in `infra/environment`; workflows, commands and
+  the log format live in the repo. Nothing is configured by hand in the portal.
+- **Dashboard: an Azure Monitor workbook now; Grafana is the planned extension.** Azure already
+  collects the platform metrics of the database and the container apps without configuration
+  (kept 93 days, free); Log Analytics plays the part of Loki, Azure Monitor metrics that of
+  Prometheus. A workbook costs nothing and needs no further service. Grafana (preferably Azure
+  Managed Grafana, after a price check) replaces it when production runs and dashboards are
+  looked at regularly; it would read the same data sources (Azure Monitor, Log Analytics) and
+  reuse the KQL queries, with dashboards as JSON in the repo.
 
 ## Findings
 
