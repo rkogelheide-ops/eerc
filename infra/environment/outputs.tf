@@ -29,3 +29,8 @@ output "web_url" {
   description = "HTTPS URL of the website."
   value       = "https://${azurerm_container_app.web.ingress[0].fqdn}"
 }
+
+output "diag_job_name" {
+  description = "Name of the read-only diagnose job (db-health)."
+  value       = azurerm_container_app_job.diag.name
+}
