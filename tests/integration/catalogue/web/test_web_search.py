@@ -393,6 +393,18 @@ def test_persons_with_every_word_in_the_name_lead(catalogue_db):
     assert [h.id for h in hits][0] == carl
 
 
+def test_persons_found_without_accents(catalogue_db):
+    # "Lehar" finds "Lehár, Franz" and "Lehár" finds "Lehar": accents are ignored both ways.
+    franz = add_person(catalogue_db, "Lehár, Franz", birth_text="1870-04-30")
+    plain = add_person(catalogue_db, "Lehar")
+    for pid in (franz, plain):
+        add_statement(catalogue_db, external_id=f"l{pid}", matrix_raw=f"Be {pid}",
+                      recording_key=f"lindstrom|BE|{pid}|", credits=(("Lehár", None, pid),))
+    for typed in ("Lehar", "Lehár", "lehar"):
+        hits = search(catalogue_db, parse_query(typed), SearchFilters()).persons
+        assert [h.id for h in hits][:2] == [franz, plain], typed
+
+
 def test_row_list_header_title_as_on_the_record(web, catalogue_db):
     add_statement(catalogue_db, external_id="h1", title="Lose Blätter")
     assert "Title as on the record" in web.get("/en/search?q=Lose+Bl%C3%A4tter").get_data(as_text=True)
