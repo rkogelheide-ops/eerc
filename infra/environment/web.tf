@@ -51,6 +51,10 @@ resource "azurerm_container_app" "web" {
     # 0 replicas = scale to zero when idle (no cost, but a cold start).
     min_replicas = 0
     max_replicas = 1
+    # Wait 30 minutes without requests before scaling to zero (Azure's default
+    # is 5). A cold start takes well over 10 seconds, and on staging the next
+    # click after a short break should not pay it again.
+    cooldown_period_in_seconds = 1800
 
     container {
       name   = "web"
