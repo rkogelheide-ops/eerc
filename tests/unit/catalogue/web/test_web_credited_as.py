@@ -23,3 +23,13 @@ def test_most_frequent_name_is_always_shown():
 def test_names_as_credited_are_capped():
     credited_as, _ = _credited(_rows(**{f"N{i:02}": 10 for i in range(20)}))
     assert credited_as == tuple(f"N{i:02}" for i in range(8))
+
+
+def test_most_frequent_name_per_other_script_is_always_shown():
+    credited_as, _ = _credited(_rows(**{"Lehár": 900, "Lehar": 100, "Ф. Легар": 2, "Легаръ": 1, "Λεχάρ": 1}))
+    assert credited_as == ("Lehár", "Lehar", "Ф. Легар", "Λεχάρ")
+
+
+def test_frequent_other_script_name_is_listed_once():
+    credited_as, _ = _credited(_rows(Легар=50, Lehár=50))
+    assert credited_as == ("Lehár", "Легар")
