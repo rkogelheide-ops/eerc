@@ -84,6 +84,10 @@ jobs:
               exit 1
             fi
             start="$(date -u -d "${SINCE%Z}" +%s)"
+            if [ "$start" -ge "$now" ]; then
+              echo "::error::since lies in the future: '${SINCE}'"
+              exit 1
+            fi
           fi
           end=$((start + HOURS * 3600))
           if [ "$end" -gt "$now" ]; then end="$now"; fi

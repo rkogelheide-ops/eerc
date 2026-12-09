@@ -152,7 +152,7 @@ gh workflow run diagnose.yml -f environment=staging -f since=2026-12-09T14:00Z -
 gh run download <run id> -n diagnose-report                                                # read it (agents)
 ```
 
-The report is also in the run's summary (readable in the GitHub app). It takes 2-10 minutes, mostly waiting for Log Analytics. Live state (sessions, locks) only exists while the problem lasts: the nightly stop and every start clear it; for a past incident only metrics, resource health, the activity log and the logs remain.
+The report is also in the run's summary (readable in the GitHub app). It takes 2-5 minutes without the database part and up to about 20 minutes with it, mostly waiting for the job and for Log Analytics. Live state (sessions, locks) only exists while the problem lasts: the nightly stop and every start clear it; for a past incident only metrics, resource health, the activity log and the logs remain.
 
 How to read it, and the known causes:
 

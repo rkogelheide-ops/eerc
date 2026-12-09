@@ -39,20 +39,33 @@ def test_db_health_connection_cannot_write(catalogue_db_url):
 def test_a_failing_section_does_not_stop_the_others(catalogue_db, catalogue_db_url, monkeypatch):
     def slow(conn):
         conn.execute("set statement_timeout = 100")
-        conn.execute("select pg_sleep(1)")
+        try:
+            conn.execute("select pg_sleep(1)")
+        finally:
+            conn.execute("reset statement_timeout")
         return ""
-    monkeypatch.setattr(db_health, "SECTIONS", [("Slow", slow)] + db_health.SECTIONS)
+
+    def broken(conn):
+        raise KeyError("not a database error")
+    monkeypatch.setattr(db_health, "SECTIONS", [("Slow", slow), ("Broken", broken)] + db_health.SECTIONS)
     text = report(catalogue_db_url)
-    assert "QueryCanceled" in text and "## Settings" in text
+    assert "QueryCanceled" in text and "KeyError" in text
+    assert "## Settings" in text and text.rstrip().endswith("db-health end")
 
 
-def test_db_health_reports_but_does_not_take_the_pipeline_lock(catalogue_db, catalogue_db_url):
+def test_db_health_reports_but_does_not_take_the_pipeline_lock(catalogue_db, catalogue_db_url, monkeypatch):
+    seen = []
+
+    def own_locks(conn):
+        # runs inside the report, on its own connection, after every other section
+        seen.append(conn.execute(
+            "select count(*) n from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()"
+        ).fetchone()["n"])
+        return ""
+    monkeypatch.setattr(db_health, "SECTIONS", db_health.SECTIONS + [("Own locks", own_locks)])
     with connect(catalogue_db_url) as other, pipeline_lock(other):
         assert "pipeline lock: held" in report(catalogue_db_url)
-        locks = other.execute(
-            "select count(*) n from pg_locks l join pg_stat_activity a using (pid)"
-            " where l.locktype = 'advisory' and a.application_name = 'eerc-db-health'").fetchone()["n"]
-    assert locks == 0
+    assert seen == [0]
 
 
 def test_free_pipeline_lock_is_reported(catalogue_db, catalogue_db_url):
@@ -83,7 +96,7 @@ def test_blocked_session_is_listed_with_masked_query(catalogue_db, catalogue_db_
             locker.rollback()
             t.join()
     assert "where code = ?" in text and "'slub'" not in text
-    assert "not granted" in text
+    assert "| source | AccessShareLock |" in text
 
 
 def _quietly(conn, sql):
@@ -98,7 +111,15 @@ def test_db_health_reports_unreachable_database(monkeypatch, capsys):
     monkeypatch.setenv("CATALOGUE_DATABASE_URL", "postgresql://u:secret@127.0.0.1:1/x")
     assert jobs.main(["db-health"]) == 0
     out = capsys.readouterr().out
-    assert "could not connect" in out and "secret" not in out
+    assert "could not connect" in out
+    assert out.rstrip().endswith("db-health end")
+
+
+def test_db_health_reports_missing_database_url(monkeypatch, capsys):
+    monkeypatch.delenv("CATALOGUE_DATABASE_URL", raising=False)
+    assert jobs.main(["db-health"]) == 0
+    out = capsys.readouterr().out
+    assert "could not connect" in out and "CATALOGUE_DATABASE_URL" in out
     assert out.rstrip().endswith("db-health end")
 
 

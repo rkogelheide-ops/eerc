@@ -59,7 +59,11 @@ maybe_relogin() {
   fi
 }
 
-az config set extension.use_dynamic_install=yes_without_prompt --only-show-errors >/dev/null 2>&1
+# Install CLI extensions (log-analytics) without asking; an environment variable, so the
+# user's own az configuration on a laptop stays unchanged.
+export AZURE_EXTENSION_USE_DYNAMIC_INSTALL=yes_without_prompt
+errf="$(mktemp)"
+trap 'rm -f "$errf"' EXIT
 
 section() {
   maybe_relogin
@@ -138,7 +142,7 @@ if [ -n "$server_id" ]; then
       --start-time "$since" --end-time "$until" --interval PT5M \
       --aggregation Minimum Average Maximum --query "value[0].timeseries[0].data" --output json 2>&1)"
     if row="$(printf '%s' "$data" | jq -r '
-        map(select(.average != null))
+        (. // []) | map(select(.average != null))
         | if length == 0 then "| no data | | | | |"
           else "| \((map(.minimum) | min * 100 | round / 100)) | \((map(.average) | add / length * 100 | round / 100)) | \((max_by(.maximum).maximum * 100 | round / 100)) | \(max_by(.maximum).timeStamp) | \((last | .average * 100 | round / 100)) |"
           end' 2>/dev/null)"; then
@@ -156,7 +160,7 @@ fi
 section "Pipeline job executions (${job}, last 10)"
 # ---------------------------------------------------------------------------
 block az containerapp job execution list --name "$job" --resource-group "$rg" --output table \
-  --query "[:10].{name: name, status: properties.status, start: properties.startTime, end: properties.endTime}"
+  --query "reverse(sort_by(@, &properties.startTime))[:10].{name: name, status: properties.status, start: properties.startTime, end: properties.endTime}"
 
 # ---------------------------------------------------------------------------
 section "Logs"
@@ -171,23 +175,23 @@ else
 | where ContainerAppName_s == '${web}'
 | where Log_s matches regex @'^[A-Za-z_][A-Za-z0-9_.]*(Error|Exception|Canceled|Timeout|Violation)[A-Za-z0-9_.]*: '
 | extend error = extract(@'^([A-Za-z0-9_.]+)', 1, Log_s)
-| summarize count = count(), first = min(TimeGenerated), last = max(TimeGenerated), example = take_any(substring(Log_s, 0, 200)) by error
-| order by last desc"
+| summarize n = count(), first_seen = min(TimeGenerated), last_seen = max(TimeGenerated), example = take_any(substring(Log_s, 0, 200)) by error
+| order by last_seen desc"
 
   printf '\n### Website requests that failed, by path\n\n'
   kql "ContainerAppConsoleLogs_CL
 | where ContainerAppName_s == '${web}'
 | where Log_s has 'Exception on '
 | extend path = extract(@'Exception on (\\S+) \\[', 1, Log_s)
-| summarize count = count(), first = min(TimeGenerated), last = max(TimeGenerated) by path
-| order by count desc
+| summarize n = count(), first_seen = min(TimeGenerated), last_seen = max(TimeGenerated) by path
+| order by n desc
 | take 20"
 
   printf '\n### Website container events (restarts, probes)\n\n'
   kql "ContainerAppSystemLogs_CL
 | where ContainerAppName_s == '${web}'
-| summarize count = count(), last = max(TimeGenerated) by Reason_s, Type_s
-| order by last desc"
+| summarize n = count(), last_seen = max(TimeGenerated) by Reason_s, Type_s
+| order by last_seen desc"
 
   printf '\n### Pipeline job error lines\n\n'
   kql "ContainerAppConsoleLogs_CL
@@ -211,6 +215,10 @@ if [ "$state" != "Ready" ]; then
   printf '_Server %s: db-health skipped. Diagnose never starts a server._\n' "$state"
   exit 0
 fi
+if [ -z "${workspace_id:-}" ]; then
+  printf '_No Log Analytics workspace: the output of db-health could not be read. Skipped._\n'
+  exit 0
+fi
 if ! az containerapp job show --name "$diag" --resource-group "$rg" --query name --output tsv >/dev/null 2>&1; then
   printf '_The job %s does not exist yet: it is created by the next "Start staging" (Terraform)._\n' "$diag"
   exit 0
@@ -230,10 +238,12 @@ if ! out="$(az containerapp job update --name "$diag" --resource-group "$rg" --i
   printf '_Setting the image failed: %s_\n' "$(printf '%s' "$out" | tail -1)"
   exit 0
 fi
-execution="$(az containerapp job start --name "$diag" --resource-group "$rg" --query name --output tsv 2>&1)" || {
-  printf '_Starting %s failed: %s_\n' "$diag" "$(printf '%s' "$execution" | tail -1)"
+# stderr apart: a warning must not become part of the execution name.
+if ! execution="$(az containerapp job start --name "$diag" --resource-group "$rg" \
+      --query name --output tsv --only-show-errors 2>"$errf")" || [ -z "$execution" ]; then
+  printf '_Starting %s failed: %s_\n' "$diag" "$(tail -1 "$errf")"
   exit 0
-}
+fi
 printf -- '- Execution: `%s`\n' "$execution"
 
 status=""
@@ -253,7 +263,11 @@ printf -- '- Status: %s after %ss\n\n' "${status:-unknown}" "$((SECONDS - starte
 # line carries a sequence number; wait until the end marker is there.
 lines=""
 waited=$SECONDS
-while [ $((SECONDS - waited)) -lt 600 ]; do
+# A failed execution (e.g. an image without db-health) may never print the end marker:
+# then wait only 3 minutes for what it did print.
+log_wait=600
+if [ "$status" != "Succeeded" ]; then log_wait=180; fi
+while [ $((SECONDS - waited)) -lt "$log_wait" ]; do
   maybe_relogin
   lines="$(az monitor log-analytics query --workspace "$workspace_id" --timespan PT2H --output tsv \
     --analytics-query "ContainerAppConsoleLogs_CL | where ContainerGroupName_s startswith '${execution}' | project Log_s" \
