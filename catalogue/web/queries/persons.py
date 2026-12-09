@@ -55,14 +55,24 @@ PERSON_PAGE_SQL = (
 )
 
 
+CREDITED_AS_MIN_SHARE = 0.02  # a name as credited is shown from this share of the person's credits on
+
+
 def _credited(credited) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Distinct names as credited (most frequent first) and role categories (in CATEGORIES order)."""
+    """Names as credited (most frequent first) and role categories (in CATEGORIES order).
+
+    Only names that make up at least CREDITED_AS_MIN_SHARE of the person's credits are
+    listed, so rare spellings and typos do not swamp the page; the most frequent name is
+    always listed. With few credits (under 1 / CREDITED_AS_MIN_SHARE) every name passes.
+    """
     names: Counter = Counter()
     categories = set()
     for row in credited:
         names[row["name"]] += row["n"]
         categories.add(row["category"] or role_category(row["role"]))
-    credited_as = tuple(name for name, _n in sorted(names.items(), key=lambda item: (-item[1], item[0])))
+    ranked = sorted(names.items(), key=lambda item: (-item[1], item[0]))
+    min_n = CREDITED_AS_MIN_SHARE * sum(names.values())
+    credited_as = tuple(name for i, (name, n) in enumerate(ranked) if i == 0 or n >= min_n)
     return credited_as, tuple(c for c in CATEGORIES if c in categories)
 
 
