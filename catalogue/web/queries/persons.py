@@ -1,5 +1,6 @@
 """Queries for the person page."""
 
+import unicodedata
 from collections import Counter
 
 from catalogue.web.model import Page, PersonPage
@@ -55,14 +56,45 @@ PERSON_PAGE_SQL = (
 )
 
 
+CREDITED_AS_MIN_SHARE = 0.02  # a name as credited is shown from this share of the person's credits on
+CREDITED_AS_MAX = 8           # and at most this many names are shown
+
+
+def _script(name: str) -> str | None:
+    """The first non-Latin script among the name's letters (e.g. 'CYRILLIC'), None for Latin only."""
+    for char in name:
+        if char.isalpha():
+            script = unicodedata.name(char, "").split(" ", 1)[0]
+            if script and script != "LATIN":
+                return script
+    return None
+
+
 def _credited(credited) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Distinct names as credited (most frequent first) and role categories (in CATEGORIES order)."""
+    """Names as credited (most frequent first) and role categories (in CATEGORIES order).
+
+    Only names that make up at least CREDITED_AS_MIN_SHARE of the person's credits are
+    listed, and at most CREDITED_AS_MAX of them, so rare spellings and typos do not swamp
+    the page; the most frequent name is always listed. With few credits (under
+    1 / CREDITED_AS_MIN_SHARE) every name passes the share. A transliteration is of
+    interest however rare: the most frequent name in each non-Latin script (Cyrillic,
+    Greek, ...) is always listed too, after the others.
+    """
     names: Counter = Counter()
     categories = set()
     for row in credited:
         names[row["name"]] += row["n"]
         categories.add(row["category"] or role_category(row["role"]))
-    credited_as = tuple(name for name, _n in sorted(names.items(), key=lambda item: (-item[1], item[0])))
+    ranked = sorted(names.items(), key=lambda item: (-item[1], item[0]))
+    min_n = CREDITED_AS_MIN_SHARE * sum(names.values())
+    shown = [name for i, (name, n) in enumerate(ranked[:CREDITED_AS_MAX]) if i == 0 or n >= min_n]
+    scripts = {_script(name) for name in shown}
+    for name, _n in ranked:
+        script = _script(name)
+        if script not in scripts:
+            shown.append(name)
+            scripts.add(script)
+    credited_as = tuple(shown)
     return credited_as, tuple(c for c in CATEGORIES if c in categories)
 
 
