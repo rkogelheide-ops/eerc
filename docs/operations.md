@@ -142,6 +142,36 @@ When to run again:
 - `fetch-gnd-works` and `load-works` about once a quarter (GND grows); `build-works` afterwards processes every side again, because the work index changed (first-run time).
 - Hand decisions (`work_link_decision`, keyed by source record and matrix) survive re-imports and rebuilds.
 
+## The website shows "Something went wrong"
+
+The error page means a request failed inside the website, almost always at the database. Find out why with the read-only workflow **Diagnose** (`diagnose.yml`): it changes nothing except starting the small job `eerc-diag-staging`, which runs `python -m catalogue.jobs db-health`. It never starts or stops the server and never waits for other Azure workflows.
+
+```
+gh workflow run diagnose.yml -f environment=staging
+gh workflow run diagnose.yml -f environment=staging -f since=2026-12-09T14:00Z -f hours=2   # a past incident
+gh run download <run id> -n diagnose-report                                                # read it (agents)
+```
+
+The report is also in the run's summary (readable in the GitHub app). It takes 2-10 minutes, mostly waiting for Log Analytics. Live state (sessions, locks) only exists while the problem lasts: the nightly stop and every start clear it; for a past incident only metrics, resource health, the activity log and the logs remain.
+
+How to read it, and the known causes:
+
+| Sign in the report | Cause | What to do |
+|---|---|---|
+| State `Stopped`; website errors `ConnectionTimeout` / `OperationalError` | the server is stopped (night, or never started) | "Start staging" |
+| State `Starting`/`Updating`; resource health not `Available` | the server is starting, or Azure maintenance | wait; check again |
+| `cpu_credits_remaining` near 0, `cpu_percent` at 100 | burstable server throttled to its baseline | wait or stop the running job; long term a larger tier |
+| `disk_iops_consumed_percentage` near 100, `disk_queue_depth` high | IO cap of the storage size | as above |
+| Sessions with long `in_query` and `blocked_by`; locks not granted; "lock wait" in a section | a session blocks the others | find the blocking pid (Sessions, Idle in transaction); cancel it with the owner's OK |
+| Sessions idle in transaction for minutes | a client holds a transaction open | as above |
+| Large `changed_since_analyze`, old `last_autoanalyze` after a big write | stale statistics, bad query plans | `analyze` of the table, with the owner's OK |
+| Running vacuum on a large table | autovacuum after a big write | wait |
+| Website errors `QueryCanceled`, start page timings in seconds | the database is slow for one of the reasons above | look at the rows above |
+| "pipeline lock: held" and a job execution `Running` | an import or another pipeline job runs | expected during jobs; pages may be slow |
+| "no stored figures" | `public_figures` is empty; the start page computes figures live (minutes) | run a job that refreshes the figures (e.g. `link-unparsed`), with the owner's OK |
+
+Write each new cause into this table once it is understood.
+
 ## Stumbling blocks
 
 ### A stopped server starts again after 7 days
