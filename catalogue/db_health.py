@@ -41,15 +41,26 @@ LARGEST_TABLES = 15
 _DOLLAR = re.compile(r"\$((?:[A-Za-z_][A-Za-z0-9_]*)?)\$.*?\$\1\$", re.S)
 _ESTRING = re.compile(r"[Ee]'(?:\\.|''|[^'\\])*'")
 _STRING = re.compile(r"'(?:''|[^'])*'")
-_NUMBER = re.compile(r"(?<![\w$.])\d+(?:\.\d+)?(?![\w.])")
+_NUMBER = re.compile(r"(?<![\w$.])(?:0[xX][0-9a-fA-F_]+|\d[\d_]*(?:\.\d*)?(?:[eE][+-]?\d+)?"
+                     r"|\.\d+(?:[eE][+-]?\d+)?)(?![\w.])")
+_COMMENT = re.compile(r"--[^\n]*|/\*.*?\*/", re.S)
+_OPEN_LITERAL = re.compile(r"'|\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$")
 _SPACE = re.compile(r"\s+")
 
 
 def mask_literals(query: str, limit: int = QUERY_CHARS) -> str:
-    """The query with string and number literals replaced by "?", on one line, cut to limit."""
+    """The query with string and number literals replaced by "?", on one line, cut to limit.
+
+    pg_stat_activity cuts long queries (track_activity_query_size), so a literal may have
+    no closing quote: the text is cut at any quote left over, never shown past it.
+    """
     text = _DOLLAR.sub("?", query or "")
     text = _ESTRING.sub("?", text)
     text = _STRING.sub("?", text)
+    text = _COMMENT.sub(" ", text)
+    leftover = _OPEN_LITERAL.search(text)
+    if leftover:
+        text = text[:leftover.start()] + "?…"
     text = _NUMBER.sub("?", text)
     text = _SPACE.sub(" ", text).strip()
     return text if len(text) <= limit else text[:limit] + "…"
@@ -159,7 +170,8 @@ def _locks(conn) -> str:
         "select l.pid, a.application_name as app,"
         " date_trunc('second', now() - a.backend_start) as connected_for"
         " from pg_locks l join pg_stat_activity a using (pid)"
-        " where l.locktype = 'advisory' and l.granted and l.classid = 0 and l.objid = %s",
+        " where l.locktype = 'advisory' and l.granted and l.classid = 0 and l.objid = %s"
+        "   and l.database = (select oid from pg_database where datname = current_database())",
         (PIPELINE_LOCK,)).fetchone()
     lines = ["Locks not granted:", "", _table(waiting), ""]
     if holder:
@@ -249,13 +261,13 @@ def _error_text(exc: Exception) -> str:
 
 
 def run(url: str | None = None, out: TextIO | None = None, budget_s: float = DEFAULT_BUDGET_S) -> None:
-    """Write the report to out (default stdout). Never raises for database errors."""
+    """Write the report to out (default stdout). Never raises; always ends with the end marker."""
     w = _NumberedWriter(out or sys.stdout)
     started = time.monotonic()
     w.write(f"# Database health ({time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime())} UTC)")
     try:
         conn = open_connection(url)
-    except psycopg.Error as exc:
+    except Exception as exc:  # also a missing CATALOGUE_DATABASE_URL: the report must end
         took = time.monotonic() - started
         w.write(f"\ncould not connect after {took:.1f} s: {type(exc).__name__}:"
                 f" {strip_credentials(str(exc).strip())}")
@@ -270,7 +282,7 @@ def run(url: str | None = None, out: TextIO | None = None, budget_s: float = DEF
             t0 = time.monotonic()
             try:
                 body = section(conn)
-            except psycopg.Error as exc:
+            except Exception as exc:  # any failure: report it and go on to the next section
                 body = _error_text(exc)
             w.write(body)
             w.write(f"\n_{time.monotonic() - t0:.1f} s_")

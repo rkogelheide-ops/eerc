@@ -42,3 +42,18 @@ def test_password_keyword_is_removed():
 def test_connection_is_read_only_and_bounded():
     assert "default_transaction_read_only=on" in CONNECT_OPTIONS
     assert "statement_timeout=" in CONNECT_OPTIONS and "lock_timeout=" in CONNECT_OPTIONS
+
+
+def test_truncated_literal_is_never_shown():
+    # pg_stat_activity cuts long queries, so the closing quote may be missing
+    assert mask_literals("select * from mention where title = 'Caruso sings and so") == \
+        "select * from mention where title = ?…"
+
+
+def test_quote_inside_a_comment_does_not_shift_the_masking():
+    q = "select 1 -- don't\nfrom t where name = 'Tauber'"
+    assert "Tauber" not in mask_literals(q)
+
+
+def test_other_number_forms_are_masked():
+    assert mask_literals("select 0x1F, 1e5, 1_000, .5, 2.5E-3") == "select ?, ?, ?, ?, ?"
