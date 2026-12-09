@@ -227,7 +227,8 @@ def _page(conn, rows: list[dict], page: int, per_page: int) -> Page:
 
 
 def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
-    """Persons whose name is similar to or contains the input, with public credits only.
+    """Persons whose name is similar to or contains the input (accents and case ignored),
+    with public credits only.
 
     Order: names that contain every typed word as a whole word (accents and case
     ignored) first, then identified persons (life dates or GND/Wikidata), then by number
@@ -238,13 +239,16 @@ def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
     # One branch per operator: with "a or b" the planner estimates the similarity test
     # as cheap and scans every person instead of using person_name_trgm.
     # identified: life dates or a GND/Wikidata ID make a person unambiguous.
-    columns = ("select id, name, name_source, birth_text, death_text, similarity(name, %s) sim,"
+    # Names are compared without accents ("Lehar" finds "Lehár"); person_name_unaccent_trgm
+    # indexes catalogue_unaccent(name) for both the similarity and the ILIKE branch.
+    columns = ("select id, name, name_source, birth_text, death_text,"
+               " similarity(catalogue_unaccent(name), catalogue_unaccent(%s)) sim,"
                " (birth_text is not null or death_text is not null or gnd is not null or wikidata is not null)"
                " identified from person")
-    matching = f"{columns} where name %% %s"
+    matching = f"{columns} where catalogue_unaccent(name) %% catalogue_unaccent(%s)"
     params: tuple = (q.text, q.text)
     if _like_source(q.text):
-        matching += f" union {columns} where name ilike %s"
+        matching += f" union {columns} where catalogue_unaccent(name) ilike catalogue_unaccent(%s)"
         params += (q.text, like_pattern(q.text))
     # Whole-word patterns (\m, \M: word start and end) of the typed words; letters and
     # digits only, so nothing in them needs regex escaping.
