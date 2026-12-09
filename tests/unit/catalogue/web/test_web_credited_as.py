@@ -18,3 +18,8 @@ def test_few_credits_show_every_name():
 def test_most_frequent_name_is_always_shown():
     credited_as, _ = _credited(_rows(**{f"N{i}": 1 for i in range(100)}))
     assert credited_as == ("N0",)
+
+
+def test_names_as_credited_are_capped():
+    credited_as, _ = _credited(_rows(**{f"N{i:02}": 10 for i in range(20)}))
+    assert credited_as == tuple(f"N{i:02}" for i in range(8))
