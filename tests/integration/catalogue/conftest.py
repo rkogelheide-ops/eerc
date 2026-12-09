@@ -25,6 +25,12 @@ def _catalogue_schema():
 
 
 @pytest.fixture
+def catalogue_db_url(_catalogue_schema):
+    """URL of the catalogue test database (schema migrated)."""
+    return _catalogue_schema
+
+
+@pytest.fixture
 def catalogue_db(_catalogue_schema):
     """An open connection to a freshly emptied catalogue test database."""
     with connect(_catalogue_schema) as conn:
