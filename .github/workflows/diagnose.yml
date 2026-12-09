@@ -1,0 +1,115 @@
+# diagnose.yml - "Diagnose": read-only report on the state of an environment
+#
+# Shows the database server's state, resource health, activity log and metrics
+# (CPU, CPU credits, IO, memory, connections), the last pipeline job executions,
+# errors from Log Analytics and, if the server runs, a db-health report (sessions,
+# locks, vacuum, query timings) from the job eerc-diag-<env>.
+#
+# Only reads. It never starts or stops the server and never touches the website or
+# the pipeline job eerc-job-<env>; the only thing it starts is the read-only job
+# eerc-diag-<env>. It has NO concurrency group on purpose: it must not wait behind a
+# running import, and as a pending run of azure-<env> it would cancel a pending
+# deploy or job.
+#
+# The report is in the run's summary, in its log, and in the artifact
+# "diagnose-report". Agents read it with:
+#   gh run download <run id> -n diagnose-report
+# Runbook: docs/operations.md, "The website shows 'Something went wrong'".
+# Design: docs/superpowers/specs/2026-12-09-observability-design.md, section 1.
+#
+# Examples: gh workflow run diagnose.yml -f environment=staging
+#           gh workflow run diagnose.yml -f environment=staging -f since=2026-12-09T14:00Z -f hours=2
+
+name: Diagnose
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment
+        type: choice
+        options: [staging]
+        default: staging
+      hours:
+        description: Hours to look at (1-99)
+        type: string
+        default: "3"
+      since:
+        description: Start of the window, YYYY-MM-DDTHH:MMZ (UTC); empty = the last <hours> hours
+        type: string
+        default: ""
+      with_db_health:
+        description: Run db-health if the server runs (starts the small read-only job)
+        type: boolean
+        default: true
+
+permissions:
+  id-token: write   # OIDC sign-in to Azure
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ENVIRONMENT: ${{ inputs.environment }}
+      HOURS: ${{ inputs.hours }}
+      SINCE: ${{ inputs.since }}
+      WITH_DB_HEALTH: ${{ inputs.with_db_health }}
+      MAIN_SHA: ${{ github.sha }}
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      # Inputs reach the shell only through environment variables, never pasted
+      # into the script, so no input can inject shell code.
+      - name: Work out the time window
+        id: window
+        run: |
+          if ! [[ "$HOURS" =~ ^[1-9][0-9]?$ ]]; then
+            echo "::error::hours must be 1-99, got '${HOURS}'"
+            exit 1
+          fi
+          now="$(date -u +%s)"
+          if [ -z "$SINCE" ]; then
+            start=$((now - HOURS * 3600))
+          else
+            if ! [[ "$SINCE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}Z$ ]]; then
+              echo "::error::since must look like 2026-12-09T14:00Z, got '${SINCE}'"
+              exit 1
+            fi
+            start="$(date -u -d "${SINCE%Z}" +%s)"
+          fi
+          end=$((start + HOURS * 3600))
+          if [ "$end" -gt "$now" ]; then end="$now"; fi
+          echo "since=$(date -u -d "@${start}" +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          echo "until=$(date -u -d "@${end}" +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Sign in to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Diagnose
+        env:
+          WINDOW_SINCE: ${{ steps.window.outputs.since }}
+          WINDOW_UNTIL: ${{ steps.window.outputs.until }}
+        run: |
+          bash infra/scripts/diagnose.sh "$ENVIRONMENT" "$WINDOW_SINCE" "$WINDOW_UNTIL" \
+            "$WITH_DB_HEALTH" "$MAIN_SHA" | tee diagnose-report.md
+          cat diagnose-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnose-report
+          path: diagnose-report.md
+          retention-days: 14
