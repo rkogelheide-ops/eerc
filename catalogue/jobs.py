@@ -16,6 +16,11 @@
     python -m catalogue.jobs fetch-gnd-works
     python -m catalogue.jobs load-works
     python -m catalogue.jobs build-works [--sample N] [--dry-run]
+    python -m catalogue.jobs db-health
+
+`db-health` only reads: it reports sessions, locks, vacuum state and timings of the
+database (catalogue/db_health.py) for the Diagnose workflow, takes no lock and exits 0
+even when the database cannot be reached.
 
 `import` downloads the named harvest folder from Blob Storage into a temporary
 folder first and imports only when every file arrived. All commands that write
@@ -169,6 +174,12 @@ def _build_works(args) -> None:
     build.main((["--sample", str(args.sample)] if args.sample else []) + (["--dry-run"] if args.dry_run else []))
 
 
+def _db_health(_args) -> None:
+    from catalogue import db_health
+
+    db_health.run()
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m catalogue.jobs")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -204,6 +215,7 @@ def _parser() -> argparse.ArgumentParser:
     build_works.add_argument("--sample", type=int, help="only N random mentions (runtime estimate)")
     build_works.add_argument("--dry-run", action="store_true", help="compute, write nothing")
     build_works.set_defaults(func=_build_works)
+    commands.add_parser("db-health").set_defaults(func=_db_health)
     return parser
 
 
