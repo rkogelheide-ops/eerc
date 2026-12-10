@@ -95,7 +95,7 @@ def test_row_values_come_from_the_anchor(catalogue_db):
     assert row.year_from == 1910 and row.catalog_no == "O-1" and row.listen_url == "https://example.org/a"
     assert row.performers == ("A Singer", "B Player")
     assert row.matrices == (("Be 7123", True), ("Be 7124", False)) and row.categories == ("vocal",)
-    assert set(page.categories) == {"vocal"} and set(page.credited_as) == {"Singer, A"}
+    assert set(page.categories) == {"vocal"} and page.credited_as == ()  # the own name is no variant
 
 
 def test_person_page_hides_unpublished(catalogue_db):
@@ -110,7 +110,7 @@ def test_person_page_hides_unpublished(catalogue_db):
                   credits=(("Hidden name", None, pid),))
     page = get_person(catalogue_db, pid)
     assert page.counts == {"discs": 1}
-    assert [r.matrices for r in page.rows.items] == [(("Be 1", False),)] and page.credited_as == ("Test",)
+    assert [r.matrices for r in page.rows.items] == [(("Be 1", False),)] and page.credited_as == ()  # "Hidden name", "Gone name" not listed
 
 
 def test_records_without_disc_are_left_out(catalogue_db):
