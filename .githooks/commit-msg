@@ -1,0 +1,14 @@
+#!/bin/sh
+# Refuse a commit message that names no GitHub issue (AGENTS.md, "Backlog and
+# ticket references"). Enable once per clone: git config core.hooksPath .githooks
+# Merge, revert, fixup and squash messages written by Git pass unchanged.
+msg_file="$1"
+first=$(head -n 1 "$msg_file")
+case "$first" in
+  Merge*|Revert*|fixup!*|squash!*|amend!*) exit 0 ;;
+esac
+if grep -v '^#' "$msg_file" | grep -Eq '(#[0-9]+|github\.com/[^/ ]+/[^/ ]+/issues/[0-9]+)'; then
+  exit 0
+fi
+echo "commit-msg: the message names no issue. Add e.g. 'Refs #42' (or 'Closes #42')." >&2
+exit 1

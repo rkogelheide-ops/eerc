@@ -19,7 +19,10 @@ Then get the code:
 ```
 git clone <repo-url>
 cd <repo-folder>
+git config core.hooksPath .githooks
 ```
+
+The last line turns on the `commit-msg` hook that refuses commit messages without an issue reference (`Refs #42`); see "Backlog and issues".
 
 ## Run locally
 
@@ -241,3 +244,7 @@ Check actual costs in the Azure portal under Cost Management. Stumbling blocks a
 | `main` | The only long-lived branch (trunk): always stable code |
 
 Work happens on short-lived feature branches that are merged into `main` via a pull request. There is no `staging` branch: staging and production are environments, not branches.
+
+## Backlog and issues
+
+Open work is tracked in the repository's GitHub issues, not in Markdown files. Every commit names its issue (`Refs #42`), every pull request too (`Closes #42` closes the issue on merge). The workflow `ticket-reference.yml` checks pull requests and their commits; details in `AGENTS.md`, "Backlog and ticket references".
