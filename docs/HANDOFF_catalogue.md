@@ -34,9 +34,10 @@ Background, if needed, in this order:
   (`FR-751131015`), no partner records; nothing to exclude.
 - Performance: `python -m catalogue.web.perfcheck`; all targets met warm (report,
   section "Performance"); name searches for well-known performers have the least margin.
-- Open items: `docs/catalogue-matrix-backlog.md` (matrix normalisation), GND `sameAs`
-  via lobid for persons missing in Wikidata, works/pseudonyms/corporate bodies
-  (design section 2 non-goals; owner requirements in the frontend design 9.5).
+- Open items are GitHub issues (see `AGENTS.md`, "Backlog and ticket references"):
+  matrix normalisation (`area: matrix`, notes in `docs/catalogue-matrix-notes.md`),
+  GND `sameAs` (#61), pseudonyms/corporate bodies (#64), owner requirements of the
+  frontend design 9.5 (#72, #73).
 
 ## Work level v1 (2026-12-05, data model only)
 
@@ -47,9 +48,8 @@ Background, if needed, in this order:
   `docs/operations.md`; local numbers and review samples: `docs/catalogue-works-v1-report.md`).
 - Local database: migration 012 applied and GND works loaded on 2026-12-05; `build-works` ran only
   as dry runs (no links stored yet). First full build: about 65 min locally, 1.5-2.2 h on staging.
-- Next: owner review of the samples and the test list (`docs/works-testlist.md`); staging rollout
-  with the owner's OK; website (work page, recording/person pages, search) in its own plan;
-  then BnF works (v2) and the Catalog of Copyright Entries (v3).
+- Next: owner review of the samples and the test list (#67); staging rollout (#68); website (#69);
+  then BnF works (v2, #70) and the Catalog of Copyright Entries (v3, #71).
 
 ## Goal in one line
 
@@ -79,9 +79,8 @@ Matrix normalisation: 1.42M matrix values in total; 471,362 (33 %) parse with a
 researched rule since v2 (was 27 %). Shape analysis per label: `D:\catalogue-data\matrix_patterns_report.md`.
 Literature research on matrix numbering per label (≈70 sources, rules with citations,
 parser implications): `D:\catalogue-data\reports\Matrizennummern Schellack nach Label.md`.
-Improving `normalize_matrix` with that research is a separate later task, not part of
-the data model plan; the concrete list (incl. three known bugs) is
-`docs/catalogue-matrix-backlog.md`.
+Improving `normalize_matrix` with that research is tracked in issues labelled
+`area: matrix`; notes and evidence in `docs/catalogue-matrix-notes.md`.
 
 ## Data on disk (not in Git)
 

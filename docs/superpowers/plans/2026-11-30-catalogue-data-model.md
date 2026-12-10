@@ -651,7 +651,7 @@ Queries and targets (median, warm, local): search by matrix fragment (trigram on
 
 ## Not in this plan
 
-- Improving `normalize_matrix` (`docs/catalogue-matrix-backlog.md`); `renormalize` (Task 10) is the tool for applying such changes later.
+- Improving `normalize_matrix` (`docs/catalogue-matrix-notes.md`); `renormalize` (Task 10) is the tool for applying such changes later.
 - GND `sameAs` lookups via lobid for persons missing in Wikidata (§9 "supplement").
 - Works, recording sets, pseudonyms, corporate-body type, review view (§2 non-goals).
 - The frontend's own compose service and query layer (frontend plan).

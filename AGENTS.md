@@ -25,6 +25,15 @@ Lessons from the person normalisation (see `docs/retros/2026-12-03-person-normal
 - **One heavy database user at a time.** Before a long write or a heavy query on the local `catalogue` database, check `pg_stat_activity` for other long-running queries and ask the user if there are any. Exploratory queries from agents set `statement_timeout` (e.g. `set statement_timeout = '60s'`) and are cancelled when no longer needed.
 - **Tests in parallel sessions.** Several sessions share `db-test` under the Compose project `eerc` and break each other's runs. In a worktree or a parallel session, run the tests under an own project name: `docker compose -p eerc-<worktree> run --rm test` (the test service only needs `db-test`, so this never touches the `catalogue` database).
 
+## Backlog and ticket references
+
+The backlog lives in GitHub issues of `rkogelheide-ops/eerc`, not in the repository. Area labels (`area: matrix`, `area: persons`, `area: works`, `area: discs`, `area: web`, `area: infra`, `area: observability`) say where an issue belongs; `owner decision` marks issues that wait for the owner.
+
+- **Every change has an issue.** Before starting work, find the issue (`gh api 'repos/rkogelheide-ops/eerc/issues?state=open&per_page=100'`) or create one with a short English title, a description of the goal and the matching labels. Ask the user if it is unclear which issue a task belongs to.
+- **Commits** name the issue in the message, e.g. `Parse Columbia US run-out matrices` plus a line `Refs #54`. **Pull requests** name it in the description: `Closes #54` when the PR finishes the issue (GitHub closes it on merge), `Refs #54` otherwise. The workflow `ticket-reference.yml` fails a pull request whose description or commits (merge commits excepted) name no issue. Locally, `git config core.hooksPath .githooks` enables the same check for commits.
+- **No open to-dos in Markdown.** Follow-ups, open questions and ideas go into new issues, not into plans, specs, reports or handoff notes. Specs and reports may say what was decided and link the issues that carry the rest. Checkboxes in plans under `docs/superpowers/plans/` are step lists for the implementer, not the backlog.
+- Progress, findings and decisions that matter later go into an issue comment, so the issue tells the whole story.
+
 ## Workflow: sync with GitHub
 
 The user works on this project from several devices. When the user says "sync", "save and upload", "hochladen", "speichern", "aktualisieren", "neuesten Stand holen", or similar, bring the current branch in line with GitHub in both directions:
@@ -37,7 +46,7 @@ The user works on this project from several devices. When the user says "sync", 
 2. **Commit local changes (if any)**
    - Review what changed: `git status --short`, `git diff`, `git diff --cached`.
    - Never commit secrets or local data: `.env`, `*.db`, `*.tfvars`, `*.tfstate` (Terraform variable files and state can contain secrets and IDs), credentials, tokens, `.venv/`. They are in `.gitignore`. If such a file shows up anyway, leave it out and tell the user.
-   - Stage with `git add -A` (after the check above), then commit with a short English message in imperative mood that says what changed, e.g. `Add delete confirmation to item list`. One commit for the whole batch is fine.
+   - Stage with `git add -A` (after the check above), then commit with a short English message in imperative mood that says what changed, e.g. `Add delete confirmation to item list`, and a line `Refs #<n>` for the issue the work belongs to (see "Backlog and ticket references"; ask the user if no issue fits). One commit for the whole batch is fine.
 
 3. **Get the latest state**
    - Run `git pull --rebase`.

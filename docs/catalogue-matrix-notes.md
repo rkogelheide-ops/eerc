@@ -1,7 +1,9 @@
-# Backlog: improvements to `normalize_matrix`
+# Notes: improvements to `normalize_matrix`
 
-Collected 2026-11-30 from two analyses that are not yet reflected in
-`catalogue/matrix.py`:
+Research notes, evidence and decisions for `catalogue/matrix.py`. Open work is tracked
+in GitHub issues with the label `area: matrix` (#54–#60), not here.
+
+Collected 2026-11-30 from two analyses:
 - shape analysis of all 1.42M matrix values per label:
   `D:\catalogue-data\matrix_patterns_report.md`
 - literature research with citations:
@@ -45,12 +47,12 @@ Gramophone `A9-A-9` (`D5-VB-1034`, 0.7 %), Decca `A9A9A` (`WL5953T12A`, 0.7 %).
 | Item | Data | Literature | Decision |
 |---|---|---|---|
 | 2 DG "½" | Title test: 163 keys, agree 65.0 % (baseline 92.3 %). Same-title cases (Euryanthe, Regenlied) next to clearly different ones (`1554 ½ BM` Moldau vs `1554 BM` Zauberflöte). | Bauschke/Lotz: issued take; Lehmann League: second take. Both imply one matrix. | **Conflict → not adopted (v5).** "½" stays in the number, value uncertain. 6,306 DG values ok → uncertain. |
-| 7 Columbia US `1-D-17` | Rank: Columbia `Ⓦ9 9-A-9`, `9 9-A-9`, `9-A-9 9`, `9-A-9  9` together ≈ 6,000 values (1.7 % of unparsed). Not yet tested. | Matrix, take, mother letter, stamper (report). | **Next** by volume: parse matrix + take, test the rest with the variant test. |
-| 8 Stamper letters | Variant test: Gramophone suffix varies in 28 % of stable groups, mostly `''`/`T` (`AMP.3056` / `AMP.3056 T 1`, 735) and `''`/`IBTR` (99). | GRAMOPHLTD / BUCKINGHAM keys (report). | Open: title-test `T`, `IBTR`, `IP` before removing them from the key. |
-| 9 Lindström signs | — | Englund, LMF. | **Done (v4)** for £, Ⓛ, Ⓟ and W/P before x or Be/Bo; plain `L` (`L-CE`, 1,226) stays open. |
-| 10 Telefunken `-U`, Homocord dates | Telefunken `9 9` (`20 392`) 686 unparsed. | Report. | Open, small volume. |
+| 7 Columbia US `1-D-17` | Rank: Columbia `Ⓦ9 9-A-9`, `9 9-A-9`, `9-A-9 9`, `9-A-9  9` together ≈ 6,000 values (1.7 % of unparsed). Not yet tested. | Matrix, take, mother letter, stamper (report). | **Next** by volume: parse matrix + take, test the rest with the variant test. #54 |
+| 8 Stamper letters | Variant test: Gramophone suffix varies in 28 % of stable groups, mostly `''`/`T` (`AMP.3056` / `AMP.3056 T 1`, 735) and `''`/`IBTR` (99). | GRAMOPHLTD / BUCKINGHAM keys (report). | Open: title-test `T`, `IBTR`, `IP` before removing them from the key. #55 |
+| 9 Lindström signs | — | Englund, LMF. | **Done (v4)** for £, Ⓛ, Ⓟ and W/P before x or Be/Bo; plain `L` (`L-CE`, 1,226) stays open (#56). |
+| 10 Telefunken `-U`, Homocord dates | Telefunken `9 9` (`20 392`) 686 unparsed. | Report. | Open, small volume. #57 |
 | 11 Take tokens | Variant test: the take varies on one pressing in 62 % (Columbia), 72 % (Gramophone), 30 % (Lindström), 99 % (Paramount) of stable groups; mostly missing vs `1`/`I`/`2`. Confirms: take is not identity. | Per family (report). | Design confirmed (take not in key). Lindström `-0`/`-00` done (v4); US Decca letter as take (v5, empirical). |
-| 12 New families | Decca UK done (v3). Decca outside UK: W missing 797 keys, 98.7 % (baseline 96.9 %); one trailing letter 5,793 keys, 99.3 % (baseline 97.6 %). | Stuart (UK); DAHR snippet only for US Decca. | **v5, empirical:** Decca `W`/`WL` → process W; outside the UK series one trailing letter = take. Values stay uncertain (meaning not researched). Victor/RCA (8.9 % of unparsed) next. |
+| 12 New families | Decca UK done (v3). Decca outside UK: W missing 797 keys, 98.7 % (baseline 96.9 %); one trailing letter 5,793 keys, 99.3 % (baseline 97.6 %). | Stuart (UK); DAHR snippet only for US Decca. | **v5, empirical:** Decca `W`/`WL` → process W; outside the UK series one trailing letter = take. Values stay uncertain (meaning not researched). Victor/RCA (8.9 % of unparsed) next (#58). |
 | 13 `xBe`/`Be` | Title test: 3,200 keys, 98.2 % (baseline 89.4 %). | LMF, GHT-O, Zwarg lists. | **Done (v4).** |
 | 14 HMV `OA`/`0A` | Title test: 452 keys, 96.7 % (baseline 93.1 %). | 0 = size digit (WIT, DAHR). | **Done (v5):** leading O before a letter → 0. |
 | 15 Columbia WAX/CAX | Title test: 46 keys, 58.7 %; control (W vs C, shifted numbers) 28.8 %. But W missing vs W present: 3,967 keys, 96.9 % (baseline 90.5 %); variant test `L`/`WL` ×65, `''`/`W` ×161. | W = Western Electric, C = Columbia's own process. | **Done (v5):** W → process attribute (`WL 2508` = `L 2508`); W vs C stay distinct. |
@@ -65,7 +67,7 @@ all 1.42M values: parsed by a researched rule 376,495 → 471,362; unparsed 496,
 shared title word 8.1 % → 7.1 % (manual sample: most are translations or typos, a few
 are source errors that the linking title check turns into candidates). Measurement
 scripts: `D:\catalogue-data\scripts\measure_normalizer.py`, `check_new_rules.py`.
-Items 7–16 remain open.
+Items 7–16: see the evidence review above and the issues it links.
 
 **Done 2026-11-30 (`NORMALIZER_VERSION = "3"`): Decca UK part of item 12.** New family
 `decca`; the UK 78rpm series from Stuart's *Decca Classical* (MA/MB … MRA/MRB, see
@@ -74,7 +76,7 @@ where Stuart states one. All other Decca values (US Decca `DLA`, plain numbers, 
 `L`, `DRX`, LP era) stay uncertain. Effect on all 1.42M values: ok 471,362 → 491,128;
 multi-source keys without a shared title word unchanged (4,338); among Decca keys
 found in several sources 129 of 2,422 (5.3 %) share no title word, all already
-present in v2. Open for Decca: US Decca series, German Decca, `DRX`.
+present in v2. Open for Decca: US Decca series, German Decca, `DRX` (#59).
 
 **Done 2026-11-30 (`NORMALIZER_VERSION = "4"`): item 13 and the Odeon part of items 9
 and 11.**
@@ -94,7 +96,7 @@ keys now merge several prefix spellings, titles agree in 3,133, disagree in 55 (
 translations, swapped sides, and source errors; spot checks against Zwarg, e.g.
 `xxB 5779`, `xxB 5586`, `Be 8296`, all confirmed the merged reading). Multi-source keys
 without a shared title word 4,338 → 4,347. Still open in 9/11: the ambiguous `L` sign
-(`L-CE`, `L-E`), Vox and Telefunken take conventions, `-O/-OL/-OP` overdub suffixes.
+(`L-CE`, `L-E`), Vox and Telefunken take conventions, `-O/-OL/-OP` overdub suffixes (#56).
 
 ## Local primary sources (added 2026-11-30)
 
@@ -142,7 +144,7 @@ Not useful for matrix rules: `Gramophones.pdf` (Wilson, playback technology),
 6. Marks to strip before parsing: Columbia circled W `Ⓦ`, triangle/Δ, "Made in
    Germany", "AUSTRIA", italic "CO" copy mark (as plain "CO" in data).
 
-## Run-out parts that are not the matrix (mostly Discogs)
+## Run-out parts that are not the matrix (mostly Discogs; #54, #55, #57)
 
 7. Columbia US `140984 1-D-17`, `49498 3-C-19`: matrix, take, mother letter,
    stamper number; keep only matrix + take. Do not convert letter O to zero there.
@@ -154,7 +156,7 @@ Not useful for matrix rules: `Gramophones.pdf` (Wilson, playback technology),
 10. Telefunken "-U" (dubbing), Homocord date codes (`A15B` = 15 Jan 1924), DG
     mastering dates: not matrix.
 
-## Take tokens per family (store raw token, map per family)
+## Take tokens per family (store raw token, map per family; #56)
 
 11. Odeon/Lindström: "-1" = take 1; "-0" dubbing, "-00" montage, "-O/-OL/-OP"
     1932–33 overdubs. Vox: plain number = take 1, "-1" = take 2. Telefunken: plain =
@@ -162,13 +164,13 @@ Not useful for matrix rules: `Gramophones.pdf` (Wilson, playback technology),
     take. Brunswick before April 1928 and early Gramophone: no take token (each
     take had its own number). Gennett: no letter = first take, A, B … later takes.
 
-## New families worth adding (by volume without rules)
+## New families worth adding (by volume without rules; #58, #59)
 
 12. Decca (89k values), Victor/RCA (47k), Polydor/DG (see 1–2), Telefunken (28k),
     Brunswick (27k), Capitol, Homocord, Kristall, Okeh, Regal (parse Regal by its
     matrix family: Columbia or Victor forms).
 
-## Open questions (check before changing behaviour)
+## Questions checked before changing behaviour (13–15 settled in v4/v5, see above)
 
 13. Lindström `xBe` and `Be`: one series per Englund/Lotz (x = size). Merging them
     in the key could be right or could merge different recordings; verify on data.
