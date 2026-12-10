@@ -40,8 +40,12 @@ provider "azurerm" {
   # namespaces below are registered:
   #   Microsoft.Storage, Microsoft.Consumption,
   #   Microsoft.ContainerRegistry               - used by this stack
-  #   the other five                            - used by the environment
+  #   Microsoft.App, OperationalInsights,
+  #   DBforPostgreSQL, KeyVault, ManagedIdentity - used by the environment
   #                                               stack
+  #   Microsoft.ResourceHealth                  - read by the Diagnose
+  #                                               workflow (availability of
+  #                                               the database server)
   resource_provider_registrations = "none"
   resource_providers_to_register = [
     "Microsoft.Storage",
@@ -52,6 +56,7 @@ provider "azurerm" {
     "Microsoft.KeyVault",
     "Microsoft.ContainerRegistry",
     "Microsoft.ManagedIdentity",
+    "Microsoft.ResourceHealth",
   ]
 
   # No subscription_id here on purpose: since azurerm 4.x the provider needs
