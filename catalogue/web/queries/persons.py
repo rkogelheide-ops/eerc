@@ -3,6 +3,7 @@
 import unicodedata
 from collections import Counter
 
+from catalogue.name_linking import compatible, name_key
 from catalogue.web.model import Page, PersonPage
 from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention
 from catalogue.web.queries.recordings import ANCHOR_ORDER
@@ -56,8 +57,8 @@ PERSON_PAGE_SQL = (
 )
 
 
-CREDITED_AS_MIN_SHARE = 0.02  # a name as credited is shown from this share of the person's credits on
-CREDITED_AS_MAX = 8           # and at most this many names are shown
+CREDITED_AS_MIN_SHARE = 0.02  # a variant is shown from this share of the person's credits on
+CREDITED_AS_MAX = 8           # and at most this many variants are shown
 
 
 def _script(name: str) -> str | None:
@@ -70,32 +71,60 @@ def _script(name: str) -> str | None:
     return None
 
 
-def _credited(credited) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Names as credited (most frequent first) and role categories (in CATEGORIES order).
+def _variants(person_name: str | None, names: Counter) -> list[tuple[str, int]]:
+    """Real name variants among the names as credited, most frequent first, with their counts.
 
-    Only names that make up at least CREDITED_AS_MIN_SHARE of the person's credits are
-    listed, and at most CREDITED_AS_MAX of them, so rare spellings and typos do not swamp
-    the page; the most frequent name is always listed. With few credits (under
-    1 / CREDITED_AS_MIN_SHARE) every name passes the share. A transliteration is of
-    interest however rare: the most frequent name in each non-Latin script (Cyrillic,
-    Greek, ...) is always listed too, after the others.
+    A name that is only another form of the person's own name is no variant: inverted
+    ("Liszt, Franz" for "Franz Liszt"), with the given name shortened or left out
+    ("F. Liszt", "Liszt"), or without accents ("Lehar" for "Lehár"). The other names
+    are grouped the same way among themselves ("Schostakowitsch" and "D. Schostakowitsch"
+    are one variant, written as its most frequent form) and counted together.
+    A variant is another spelling, transliteration or name ("Šostakovič", "Шостакович",
+    "Ferenc Liszt"). Forms are compared with catalogue.name_linking.compatible: same
+    surname (case, accents, titles and particles ignored) and agreeing first given names.
+    """
+    own = name_key(person_name) if person_name else None
+    groups: list[list] = []   # [shown name, key, count]
+    for name, n in sorted(names.items(), key=lambda item: (-item[1], item[0])):
+        key = name_key(name)
+        if own is not None and compatible(key, own):
+            continue
+        group = next((g for g in groups if compatible(key, g[1])), None)
+        if group is None:
+            groups.append([name, key, n])
+        else:
+            group[2] += n
+    return sorted(((g[0], g[2]) for g in groups), key=lambda item: -item[1])
+
+
+def _credited(credited, person_name: str | None = None) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Name variants as credited (most frequent first) and role categories (in CATEGORIES order).
+
+    Only real variants of the person's name are listed (see _variants), and of those
+    only the ones that make up at least CREDITED_AS_MIN_SHARE of the person's credits,
+    at most CREDITED_AS_MAX of them, so rare spellings and typos do not swamp the page.
+    With few credits (under 1 / CREDITED_AS_MIN_SHARE) every variant passes the share.
+    A transliteration is of interest however rare: the most frequent variant in each
+    non-Latin script (Cyrillic, Greek, ...) is always listed too, after the others.
+    Without a person name (not expected) the most frequent credited name stands in for it.
     """
     names: Counter = Counter()
     categories = set()
     for row in credited:
         names[row["name"]] += row["n"]
         categories.add(row["category"] or role_category(row["role"]))
-    ranked = sorted(names.items(), key=lambda item: (-item[1], item[0]))
+    if person_name is None and names:
+        person_name = min(names.items(), key=lambda item: (-item[1], item[0]))[0]
+    variants = _variants(person_name, names)
     min_n = CREDITED_AS_MIN_SHARE * sum(names.values())
-    shown = [name for i, (name, n) in enumerate(ranked[:CREDITED_AS_MAX]) if i == 0 or n >= min_n]
-    scripts = {_script(name) for name in shown}
-    for name, _n in ranked:
+    shown = [name for name, n in variants[:CREDITED_AS_MAX] if n >= min_n]
+    scripts = {_script(name) for name in shown} | {_script(person_name or "")}
+    for name, _n in variants:
         script = _script(name)
         if script not in scripts:
             shown.append(name)
             scripts.add(script)
-    credited_as = tuple(shown)
-    return credited_as, tuple(c for c in CATEGORIES if c in categories)
+    return tuple(shown), tuple(c for c in CATEGORIES if c in categories)
 
 
 def get_person(conn, person_id: int, page: int = 1, per_page: int = 50) -> PersonPage | None:
@@ -118,7 +147,7 @@ def get_person(conn, person_id: int, page: int = 1, per_page: int = 50) -> Perso
     counts = {"discs": result["discs"]}
     if not counts["discs"]:
         return None  # known only from closed or withdrawn sources: nothing public to show
-    credited_as, categories = _credited(result["credited"])
+    credited_as, categories = _credited(result["credited"], person["name"])
     page = result["page"]
 
     rows = result["page_rows"]
