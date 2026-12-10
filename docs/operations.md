@@ -172,6 +172,8 @@ How to read it, and the known causes:
 
 Write each new cause into this table once it is understood.
 
+The section "Resource health of the database server" needs the resource provider `Microsoft.ResourceHealth` registered in the subscription. It is in `infra/bootstrap` (`resource_providers_to_register`), which is applied by hand from the laptop (see "The login redirect URI must be added after the first start", step 3, for the commands). Until then the section shows `AuthError ... Make sure the resource provider has been registered`; the rest of the report is not affected.
+
 ## Stumbling blocks
 
 ### A stopped server starts again after 7 days
