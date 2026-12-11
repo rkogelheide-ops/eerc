@@ -94,3 +94,81 @@ def test_composer_from_person_or_text(catalogue_db):
 
 def test_unknown_work_is_none(catalogue_db):
     assert get_work(catalogue_db, 999999) is None
+
+
+# The page itself (Flask client).
+
+def _gnd_work_with_records(conn):
+    from tests.catalogue_web_data import add_person
+    pid = add_person(conn, "Puccini, Giacomo")
+    w = add_work(conn, "O mio babbino caro", gnd="300122241", composer_person_id=pid, work_type="aria")
+    link_work(conn, _side(conn, "a", 1), w)
+    link_work(conn, _side(conn, "b", 2), w, title_kind="translation")
+    return w, pid
+
+
+def test_work_page_renders(web, catalogue_db):
+    w, pid = _gnd_work_with_records(catalogue_db)
+    response = web.get(f"/en/work/{w}")
+    html = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "O mio babbino caro" in html and "https://d-nb.info/gnd/300122241" in html
+    assert f'href="/en/person/{pid}"' in html and "Translated title" in html
+    assert "made automatically" in html
+
+
+def test_local_work_labelled_without_gnd_link(web, catalogue_db):
+    w = add_work(catalogue_db, "Mein kleiner grüner Kaktus", origin="local", composer_text="Grün")
+    link_work(catalogue_db, _side(catalogue_db, "a", 1), w, method="local")
+    html = web.get(f"/en/work/{w}").get_data(as_text=True)
+    assert "Found locally" in html and "d-nb.info" not in html
+
+
+def test_weak_row_marked(web, catalogue_db):
+    w = add_work(catalogue_db, "Habanera")
+    link_work(catalogue_db, _side(catalogue_db, "a", 1), w, method="title_only")
+    assert "matched by title only" in web.get(f"/en/work/{w}").get_data(as_text=True)
+
+
+def test_parts_listed_with_counts(web, catalogue_db):
+    opera, aria = add_work(catalogue_db, "Carmen"), add_work(catalogue_db, "Habanera")
+    add_part(catalogue_db, aria, opera)
+    link_work(catalogue_db, _side(catalogue_db, "a", 1), aria)
+    html = web.get(f"/en/work/{opera}").get_data(as_text=True)
+    assert 'id="h-parts"' in html and f'href="/en/work/{aria}"' in html
+    aria_html = web.get(f"/en/work/{aria}").get_data(as_text=True)
+    assert "Part of" in aria_html and f'href="/en/work/{opera}"' in aria_html
+
+
+def test_work_without_public_records(web, catalogue_db):
+    w = add_work(catalogue_db, "Habanera")
+    response = web.get(f"/en/work/{w}")
+    assert response.status_code == 200
+    assert "No published record is linked to this work yet." in response.get_data(as_text=True)
+
+
+def test_redirected_work_301_and_cycle_404(web, catalogue_db):
+    a, b = add_work(catalogue_db, "A"), add_work(catalogue_db, "B")
+    catalogue_db.execute("insert into work_redirect (old_id, new_id) values (%s, %s)", (a + 100, b))
+    catalogue_db.commit()
+    response = web.get(f"/en/work/{a + 100}")
+    assert response.status_code == 301 and response.headers["Location"].endswith(f"/en/work/{b}")
+    catalogue_db.execute("insert into work_redirect (old_id, new_id) values (%s, %s), (%s, %s)", (a, b, b, a))
+    catalogue_db.commit()
+    assert web.get(f"/en/work/{a}").status_code == 404
+
+
+def test_neutral_work_url_redirects_to_language(web, catalogue_db):
+    w = add_work(catalogue_db, "Habanera")
+    response = web.get(f"/work/{w}")
+    assert response.status_code == 302 and f"/work/{w}" in response.headers["Location"]
+
+
+def test_unknown_work_404(web, catalogue_db):
+    assert web.get("/en/work/999999").status_code == 404
+
+
+def test_work_page_in_german(web, catalogue_db):
+    w, _pid = _gnd_work_with_records(catalogue_db)
+    html = web.get(f"/de/work/{w}").get_data(as_text=True)
+    assert "Werk" in html and "Translated title" not in html

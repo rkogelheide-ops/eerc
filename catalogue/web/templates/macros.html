@@ -8,9 +8,10 @@
 {%- endmacro %}
 
 {% macro type_icon(kind) -%}
-{#- The symbol of a page type (person, record, recording); decorative, the word or link text names it. -#}
+{#- The symbol of a page type (person, record, recording, work); decorative, the word or link text names it. -#}
 <svg class="icon icon--{{ kind }}" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
 {%- if kind == "person" -%}<circle cx="8" cy="5" r="3" fill="currentColor"/><path d="M2 15c0-3.3 2.7-5 6-5s6 1.7 6 5z" fill="currentColor"/>
+{%- elif kind == "work" -%}<path d="M5 12.5V3l8-1.5V11" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="3.5" cy="12.5" r="2" fill="currentColor"/><circle cx="11.5" cy="11" r="2" fill="currentColor"/>
 {%- elif kind == "record" -%}<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="2.5" fill="currentColor"/>
 {%- else -%}<path d="M1 8h2l1.5-5 3 10 3-10 1.5 5h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
 {%- endif -%}</svg>
@@ -19,7 +20,7 @@
 {% macro kicker(kind, facts=None) -%}
 {#- Line above a page title: the page type (linked to its glossary entry) and, optionally, key facts
     (plain text, or markup when called with a call block). -#}
-{%- set words = {"person": _("Person"), "record": _("Record"), "recording": _("Recording")} -%}
+{%- set words = {"person": _("Person"), "record": _("Record"), "recording": _("Recording"), "work": _("Work")} -%}
 <p class="kicker"><a class="type type--{{ kind }}" href="{{ url_for('views.sources') }}#term-{{ kind }}">{{ type_icon(kind) }} {{ words[kind] }}</a>
 {%- if caller is defined %} <span class="kicker__facts">· {{ caller() }}</span>{% elif facts %} <span class="kicker__facts">· {{ facts }}</span>{% endif %}</p>
 {%- endmacro %}
@@ -97,9 +98,13 @@
 {%- endif -%}
 {%- endmacro %}
 
-{% macro row_list(rows, show="performer") -%}
+{% macro row_list(rows, show="performer", groups=()) -%}
 {#- rows are DiscRow objects; every row links to its disc page. The matrix chips name
-    the record's sides and have no link of their own (the record page links the recordings). -#}
+    the record's sides and have no link of their own (the record page links the recordings).
+    groups (work page): the title kinds of the whole list; with more than one, a heading row
+    opens each kind. A row with weak set gets the weak-match note. -#}
+{%- set group_names = {"original": _("Original title"), "translation": _("Translated title"),
+                       "contained_in": _("In potpourris and medleys")} -%}
 <div class="rows">
 <table class="row-list">
   <thead>
@@ -114,6 +119,9 @@
   </thead>
   <tbody>
   {% for row in rows %}
+    {%- if groups | length > 1 and row.group and (loop.first or loop.previtem.group != row.group) %}
+    <tr class="row-group"><th scope="rowgroup" colspan="6">{{ group_names[row.group] }}</th></tr>
+    {%- endif %}
     {%- set href = url_for("views.disc", id=row.disc_id) -%}
     {%- set performers = row.performers | join("; ") -%}
     {%- set first_matrix = row.matrices[0][0] if row.matrices else "" -%}
@@ -122,6 +130,7 @@
       <td class="c-main">
         {% if show == "title" %}
         <a class="main" href="{{ href }}">{{ row.title or first_matrix or row.catalog_no or _("Record") }}</a>{% if performers %}<span class="sub">{{ performers }}</span>{% endif %}
+        {%- if row.weak %}<span class="sub weak">{{ _("matched by title only") }}</span>{% endif %}
         {%- if row.categories %}<span class="sub">{% for c in row.categories %}{{ role_label(c) }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}
         {% else %}
         <span class="main">{{ performers }}</span><a class="sub" href="{{ href }}">{{ row.title or first_matrix or row.catalog_no or _("Record") }}</a>

@@ -23,6 +23,7 @@ from catalogue.web.queries.recordings import (
 from catalogue.web.queries import search as search_queries
 from catalogue.web.queries.search import search as run_search
 from catalogue.web.queries.sources import catalogue_counts, list_sources
+from catalogue.web.queries.works import get_work
 from catalogue.roles import AUTHORING, PERFORMING
 from catalogue.web.credits import authoring, credit_entries, performing, visible_credits
 from catalogue.web.issues import issue_groups
@@ -393,6 +394,27 @@ def person(id):
         "person.html", page=page,
         counts={key: format_decimal(value) for key, value in page.counts.items()},
         authorities=person_authorities(conn, [id]).get(id, []), title=display_name(page.name, page.name_source))
+
+
+@bp.route("/work/<int:id>")
+def work_neutral(id):
+    """Language-neutral, citable URL; redirects to the visitor's language."""
+    lang = _visitor_language()
+    return redirect(url_for("views.work", lang=lang, id=id), 302)
+
+
+@bp.route("/<lang>/work/<int:id>")
+def work(id):
+    conn = get_db()
+    final = resolve_id(conn, "work_redirect", id)
+    if final is None:
+        abort(404)
+    if final != id:
+        return redirect(url_for("views.work", id=final, **query_args()), 301)
+    page = get_work(conn, id, page=page_number(request.args.get("page")))
+    if page is None:
+        abort(404)
+    return render_template("work.html", page=page, title=page.title)
 
 
 @bp.route("/entry/<source>/<path:external_id>")
