@@ -1,14 +1,20 @@
 """Queries for works: the work page, works on recording and person pages, search by work."""
 
-from catalogue.web.model import Page, WorkCount, WorkPage, WorkPart, WorkRef
+from catalogue.web.model import Page, WorkCount, WorkHit, WorkPage, WorkPart, WorkRef
 from catalogue.web.queries.common import PUBLIC_SQL
 from catalogue.web.queries.recordings import ANCHOR_ORDER
-from catalogue.web.queries.search import dated_sql, disc_rows
+from catalogue.web.queries.common import like_pattern
+from catalogue.web.queries.search import _like_source, dated_sql, disc_rows
+from catalogue.web.search_input import ParsedQuery
+from catalogue.works.text import fold
 
 # Link methods that matched without the composer: shown, but marked.
 WEAK_METHODS = ("title_only", "parent_only")
 # Groups of the work page, in display order (mention_work.title_kind; null counts as original).
 GROUP_ORDER = ("original", "translation", "contained_in")
+# Works in the search block, and candidate works compared before ordering.
+MAX_WORKS = 20
+WORK_CANDIDATES = 100
 # How far part_of chains are followed, up and down (also stops cycles).
 MAX_DEPTH = 5
 
@@ -158,3 +164,58 @@ def person_works(conn, person_id: int) -> tuple[WorkCount, ...]:
         f" where w.composer_person_id = %s and {PUBLIC_SQL} and r.disc_id is not null and mw.status <> 'rejected'"
         " group by w.id, w.title order by discs desc, w.title, w.id", (person_id,)).fetchall()
     return tuple(WorkCount(id=r["id"], title=r["title"], discs=r["discs"]) for r in rows)
+
+
+def _words(q: ParsedQuery) -> list[str]:
+    """The input's words as work titles are stored (catalogue.works.text.fold), two letters or more."""
+    return [w for w in fold(q.text or "").split() if len(w) >= 2]
+
+
+def _whole_words(words: list[str]) -> list[str]:
+    """Regex patterns matching each word as a whole word (fold leaves only a-z and 0-9)."""
+    return [rf"\m{w}\M" for w in words]
+
+
+def work_hit_condition(q: ParsedQuery) -> tuple[str, tuple] | None:
+    """Condition on mention m for the search's work branch: the side is linked (not rejected)
+    to a work one of whose titles holds every typed word as a whole word. None without words."""
+    words = _words(q)
+    if not words:
+        return None
+    return ("m.id in (select mw.mention_id from mention_work mw where mw.status <> 'rejected'"
+            " and mw.work_id in (select work_id from work_title where normalized ~ all(%s::text[])))",
+            (_whole_words(words),))
+
+
+def search_works(conn, q: ParsedQuery) -> tuple[WorkHit, ...]:
+    """Works whose titles are similar to or contain the input, with public discs only.
+
+    Order: works with a title holding every typed word as a whole word first, then GND
+    works, then by number of public discs, then by title similarity.
+    """
+    words = _words(q)
+    if not words:
+        return ()
+    text = " ".join(words)
+    matching = "select work_id, similarity(normalized, %s) sim from work_title where normalized %% %s"
+    params: tuple = (text, text)
+    longest = _like_source(text)
+    if longest:
+        matching += " union all select work_id, similarity(normalized, %s) sim from work_title where normalized like %s"
+        params += (text, like_pattern(longest))
+    rows = conn.execute(
+        f"with candidates as (select work_id, max(sim) sim from ({matching}) matched"
+        "   group by work_id order by max(sim) desc, work_id limit %s),"
+        " counts as (select mw.work_id, count(distinct r.disc_id) discs from mention_work mw"
+        "   join mention m on m.id = mw.mention_id join source_record r on r.id = m.source_record_id"
+        "   join source s on s.id = r.source_id"
+        f"   where {PUBLIC_SQL} and r.disc_id is not null and mw.status <> 'rejected'"
+        "   and mw.work_id in (select work_id from candidates) group by mw.work_id)"
+        " select w.id, w.title, w.origin, coalesce(p.name, w.composer_text) composer, n.discs,"
+        "   exists (select 1 from work_title t where t.work_id = w.id and t.normalized ~ all(%s::text[])) whole"
+        " from candidates c join counts n on n.work_id = c.work_id join work w on w.id = c.work_id"
+        " left join person p on p.id = w.composer_person_id"
+        " order by whole desc, w.origin = 'gnd' desc, n.discs desc, c.sim desc, w.title, w.id limit %s",
+        params + (WORK_CANDIDATES, _whole_words(words), MAX_WORKS)).fetchall()
+    return tuple(WorkHit(id=r["id"], title=r["title"], composer=r["composer"], origin=r["origin"], discs=r["discs"])
+                 for r in rows)

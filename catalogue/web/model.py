@@ -318,6 +318,7 @@ class SearchResults:
     persons: tuple[PersonHit, ...]
     discs: Page
     truncated: bool = False
+    works: tuple = ()            # WorkHit of the works block
 
 
 @dataclass(frozen=True)

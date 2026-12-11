@@ -23,6 +23,7 @@ from catalogue.web.queries.recordings import (
 from catalogue.web.queries import search as search_queries
 from catalogue.web.queries.search import search as run_search
 from catalogue.web.queries.sources import catalogue_counts, list_sources
+from catalogue.web.queries import works as works_queries
 from catalogue.web.queries.works import get_work, recording_works
 from catalogue.roles import AUTHORING, PERFORMING
 from catalogue.web.credits import authoring, credit_entries, performing, visible_credits
@@ -181,7 +182,7 @@ def search():
             return redirect(url_for(f"views.{kind}", id=target), 302)
     return render_template(
         "search.html", query=query, filters=filters, results=results,
-        max_persons=search_queries.MAX_PERSONS, max_hits=format_decimal(search_queries.MAX_HITS),
+        max_persons=search_queries.MAX_PERSONS, max_works=works_queries.MAX_WORKS, max_hits=format_decimal(search_queries.MAX_HITS),
         families=[(name, FAMILY_LABELS.get(name, name)) for name in FAMILY_NAMES],
         title=_("Search") if not query.text else f"{query.text} - {_('Search')}")
 

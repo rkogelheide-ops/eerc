@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-11 12:24+0000\n"
+"POT-Creation-Date: 2026-12-11 12:28+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -203,56 +203,56 @@ msgstr "Bearbeitung"
 #: catalogue/web/templates/base.html:21 catalogue/web/templates/base.html:23
 #: catalogue/web/templates/error.html:6 catalogue/web/templates/search.html:5
 #: catalogue/web/templates/search.html:36 catalogue/web/templates/start.html:11
-#: catalogue/web/templates/start.html:13 catalogue/web/views.py:186
+#: catalogue/web/templates/start.html:13 catalogue/web/views.py:187
 msgid "Search"
 msgstr "Suche"
 
 #: catalogue/web/templates/base.html:39
-#: catalogue/web/templates/legal/imprint.html:18 catalogue/web/views.py:204
+#: catalogue/web/templates/legal/imprint.html:18 catalogue/web/views.py:205
 msgid "Sources and licence"
 msgstr "Quellen und Lizenz"
 
 #: catalogue/web/templates/base.html:40
-#: catalogue/web/templates/legal/privacy.html:10 catalogue/web/views.py:209
+#: catalogue/web/templates/legal/privacy.html:10 catalogue/web/views.py:210
 msgid "Imprint"
 msgstr "Impressum"
 
-#: catalogue/web/templates/base.html:41 catalogue/web/views.py:214
+#: catalogue/web/templates/base.html:41 catalogue/web/views.py:215
 msgid "Privacy"
 msgstr "Datenschutz"
 
-#: catalogue/web/templates/base.html:42 catalogue/web/views.py:219
+#: catalogue/web/templates/base.html:42 catalogue/web/views.py:220
 msgid "Accessibility"
 msgstr "Barrierefreiheit"
 
-#: catalogue/web/views.py:232
+#: catalogue/web/views.py:233
 msgid "Title"
 msgstr "Titel"
 
-#: catalogue/web/views.py:234
+#: catalogue/web/views.py:235
 msgid "Catalogue no."
 msgstr "Katalognummer"
 
-#: catalogue/web/views.py:236
+#: catalogue/web/views.py:237
 msgid "Date"
 msgstr "Datum"
 
-#: catalogue/web/views.py:238
+#: catalogue/web/views.py:239
 msgid "Performers"
 msgstr "Mitwirkende"
 
-#: catalogue/web/views.py:240
+#: catalogue/web/views.py:241
 msgid "Copy"
 msgstr "Exemplar"
 
 #: catalogue/web/templates/macros.html:23
 #: catalogue/web/templates/recording.html:13
 #: catalogue/web/templates/recording.html:24
-#: catalogue/web/templates/sources.html:29 catalogue/web/views.py:317
+#: catalogue/web/templates/sources.html:29 catalogue/web/views.py:318
 msgid "Recording"
 msgstr "Aufnahme"
 
-#: catalogue/web/templates/disc.html:10 catalogue/web/views.py:339
+#: catalogue/web/templates/disc.html:10 catalogue/web/views.py:340
 msgid "Entry withdrawn"
 msgstr "Eintrag zurückgezogen"
 
@@ -260,15 +260,15 @@ msgstr "Eintrag zurückgezogen"
 #: catalogue/web/templates/macros.html:144
 #: catalogue/web/templates/macros.html:148
 #: catalogue/web/templates/recording.html:19
-#: catalogue/web/templates/sources.html:27 catalogue/web/views.py:369
+#: catalogue/web/templates/sources.html:27 catalogue/web/views.py:370
 msgid "Record"
 msgstr "Tonträger"
 
-#: catalogue/web/views.py:477
+#: catalogue/web/views.py:478
 msgid "Page not found"
 msgstr "Seite nicht gefunden"
 
-#: catalogue/web/views.py:478
+#: catalogue/web/views.py:479
 msgid ""
 "This address does not exist (any more). Try the search or go to the start"
 " page."
@@ -276,11 +276,11 @@ msgstr ""
 "Diese Adresse gibt es nicht (mehr). Versuch es mit der Suche oder geh zur"
 " Startseite."
 
-#: catalogue/web/views.py:486
+#: catalogue/web/views.py:487
 msgid "Something went wrong"
 msgstr "Etwas ist schiefgelaufen"
 
-#: catalogue/web/views.py:487
+#: catalogue/web/views.py:488
 msgid "The page could not be loaded. Please try again in a moment."
 msgstr ""
 "Die Seite konnte nicht geladen werden. Bitte versuch es gleich noch "
@@ -481,7 +481,8 @@ msgstr "Entwurf, rechtliche Prüfung ausstehend"
 msgid "Credited as"
 msgstr "Genannt als"
 
-#: catalogue/web/templates/person.html:21 catalogue/web/templates/start.html:80
+#: catalogue/web/templates/person.html:21
+#: catalogue/web/templates/search.html:72 catalogue/web/templates/start.html:80
 #: catalogue/web/templates/work.html:36
 #, python-format
 msgid "%(num)s record"
@@ -490,6 +491,7 @@ msgstr[0] "%(num)s Tonträger"
 msgstr[1] "%(num)s Tonträger"
 
 #: catalogue/web/templates/person.html:23
+#: catalogue/web/templates/search.html:67
 msgid "Works"
 msgstr "Werke"
 
@@ -501,7 +503,7 @@ msgstr[0] "%(num)s weiteres Werk zeigen"
 msgstr[1] "%(num)s weitere Werke zeigen"
 
 #: catalogue/web/templates/person.html:39
-#: catalogue/web/templates/search.html:66 catalogue/web/templates/work.html:43
+#: catalogue/web/templates/search.html:79 catalogue/web/templates/work.html:43
 msgid "Records"
 msgstr "Tonträger"
 
@@ -686,7 +688,7 @@ msgid_plural "%(num)s credits"
 msgstr[0] "%(num)s Nennung"
 msgstr[1] "%(num)s Nennungen"
 
-#: catalogue/web/templates/search.html:74
+#: catalogue/web/templates/search.html:87
 #, python-format
 msgid ""
 "Only the first %(num)s matches of each kind are counted. Add a word or "
@@ -695,7 +697,7 @@ msgstr ""
 "Gezählt werden nur die ersten %(num)s Treffer je Art. Mit einem weiteren "
 "Wort oder einem Label grenzt du die Suche ein."
 
-#: catalogue/web/templates/search.html:76
+#: catalogue/web/templates/search.html:89
 msgid ""
 "Results come from what the sources document (library holdings and a "
 "discography), not from everything that was ever recorded."
