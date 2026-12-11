@@ -122,3 +122,28 @@ def get_work(conn, work_id: int, page: int = 1, per_page: int = 50) -> WorkPage 
         also_known_as=tuple(also), part_of=_part_of(conn, work_id), parts=_parts(conn, work_id),
         rows=Page(items=items, page=result["page"], per_page=per_page, total=result["total"]),
         groups=tuple(GROUP_ORDER[g - 1] for g in result["granks"]))
+
+
+def recording_works(conn, recording_id: int) -> tuple[tuple[WorkRef, ...], tuple[WorkRef, ...]]:
+    """Works of the recording's public, non-rejected links: (certain, side unknown), by title.
+
+    A work with any certain link is only among the certain ones. weak: every link of the
+    work is weak. parent: the work's direct part_of parent.
+    """
+    rows = conn.execute(
+        "select w.id, w.title, w.composer_person_id, coalesce(p.name, w.composer_text) composer,"
+        " bool_and(mw.side_uncertain) uncertain, bool_and(mw.method = any(%s)) weak,"
+        " (array_agg(par.id))[1] parent_id, (array_agg(par.title))[1] parent_title"
+        " from mention_work mw join mention m on m.id = mw.mention_id"
+        " join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
+        " join work w on w.id = mw.work_id left join person p on p.id = w.composer_person_id"
+        " left join lateral (select pw.id, pw.title from work_relation wr join work pw on pw.id = wr.to_work_id"
+        "   where wr.from_work_id = w.id and wr.type = 'part_of'"
+        "   order by wr.position nulls last, pw.id limit 1) par on true"
+        f" where {PUBLIC_SQL} and m.recording_id = %s and mw.status <> 'rejected'"
+        " group by w.id, w.title, w.composer_person_id, p.name, w.composer_text order by w.title, w.id",
+        (list(WEAK_METHODS), recording_id)).fetchall()
+    refs = [(r["uncertain"], WorkRef(id=r["id"], title=r["title"], composer=r["composer"],
+                                     composer_person_id=r["composer_person_id"], parent_id=r["parent_id"],
+                                     parent_title=r["parent_title"], weak=r["weak"])) for r in rows]
+    return tuple(w for u, w in refs if not u), tuple(w for u, w in refs if u)

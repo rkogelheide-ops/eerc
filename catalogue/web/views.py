@@ -23,7 +23,7 @@ from catalogue.web.queries.recordings import (
 from catalogue.web.queries import search as search_queries
 from catalogue.web.queries.search import search as run_search
 from catalogue.web.queries.sources import catalogue_counts, list_sources
-from catalogue.web.queries.works import get_work
+from catalogue.web.queries.works import get_work, recording_works
 from catalogue.roles import AUTHORING, PERFORMING
 from catalogue.web.credits import authoring, credit_entries, performing, visible_credits
 from catalogue.web.issues import issue_groups
@@ -302,8 +302,10 @@ def recording(id):
             "identifier": anchor.matrix_raw,
             "url": neutral_url,
         }
+    works, works_uncertain = recording_works(conn, id)
     return render_template(
         "recording.html", page=page, anchor=anchor, performers=performers, composers=composers,
+        works=works, works_uncertain=works_uncertain,
         citation=citation, json_ld=json_ld,
         see_also={ref.id: ref for ref in recording_refs(conn, page.see_also)},
         contributes={s.mention_id: _contributes(s) for s in page.statements},

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import matrix_chip, listen_link, catalogue_link, type_icon, kicker, meta_line, people_list with context %}
+{% from "macros.html" import matrix_chip, listen_link, catalogue_link, type_icon, kicker, meta_line, people_list, work_line with context %}
 {% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
 {% block head_extra %}
 {% if json_ld %}<script type="application/ld+json">{{ json_ld | tojson }}</script>{% endif %}
@@ -33,6 +33,8 @@
 {%- endcall %}
 <h1>{{ anchor.title or anchor.matrix_raw }}</h1>
 {{ meta_line(people_shown) }}
+{{ work_line(works, _("Work")) }}
+{{ work_line(works_uncertain, _("On this record (side unknown)"), class="who") }}
 {% set years = page.years %}
 {% if years | length == 1 or (years and page.years_agree) %}
 <p class="years">{{ _("Year") }} {{ years[0][0] }}</p>

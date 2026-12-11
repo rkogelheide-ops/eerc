@@ -52,6 +52,18 @@
 {%- if entries %}<p class="meta">{{ credits_inline(entries, limit) }}</p>{% endif -%}
 {%- endmacro %}
 
+{% macro work_line(refs, label, class="meta") -%}
+{#- Works (WorkRef) of a recording after a label: linked title, composer's surname, the
+    direct parent work for a single work, and the weak-match note. -#}
+{%- if refs %}<p class="{{ class }}">{{ label }}: {% for w in refs -%}
+<a href="{{ url_for('views.work', id=w.id) }}">{{ w.title }}</a>
+{%- if w.composer %} ({{ w.composer | composer_short }}){% endif %}
+{%- if w.weak %} <span class="weak">{{ _("matched by title only") }}</span>{% endif %}
+{%- if refs | length == 1 and w.parent_id %} · {{ _("from") }} <a href="{{ url_for('views.work', id=w.parent_id) }}">{{ w.parent_title }}</a>{% endif %}
+{%- if not loop.last %}, {% endif %}
+{%- endfor %}</p>{% endif -%}
+{%- endmacro %}
+
 {% macro listen_link(url, access_note=None) -%}
 {%- if access_note -%}
 <a href="{{ url }}" rel="noopener">{{ _("Listen") }}</a> <span class="access-note">{{ access_note }}</span>
