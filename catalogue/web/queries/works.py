@@ -1,0 +1,124 @@
+"""Queries for works: the work page, works on recording and person pages, search by work."""
+
+from catalogue.web.model import Page, WorkPage, WorkPart, WorkRef
+from catalogue.web.queries.common import PUBLIC_SQL
+from catalogue.web.queries.recordings import ANCHOR_ORDER
+from catalogue.web.queries.search import dated_sql, disc_rows
+
+# Link methods that matched without the composer: shown, but marked.
+WEAK_METHODS = ("title_only", "parent_only")
+# Groups of the work page, in display order (mention_work.title_kind; null counts as original).
+GROUP_ORDER = ("original", "translation", "contained_in")
+# How far part_of chains are followed, up and down (also stops cycles).
+MAX_DEPTH = 5
+
+# The work's public, non-rejected links whose record has a disc. Parameters: work.
+_LINKS_SQL = (
+    "select m.id, r.disc_id, r.id record_id, m.year_from, m.year_to, m.matrix_raw,"
+    " coalesce(mw.title_kind, 'original') title_kind, mw.method,"
+    f" row_number() over (partition by r.disc_id order by {ANCHOR_ORDER}) anchor_rank"
+    " from mention_work mw join mention m on m.id = mw.mention_id"
+    " join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
+    f" where {PUBLIC_SQL} and r.disc_id is not null and mw.work_id = %(work)s and mw.status <> 'rejected'"
+)
+
+# The disc list of the work page in one statement: total, groups present, clamped page and
+# its rows. Rows: one per disc, its anchor among the linked mentions, the best group
+# (GROUP_ORDER) and whether every link is weak; ordered by group, year, matrix.
+# Parameters: work, groups, weak, page, per_page.
+WORK_PAGE_SQL = (
+    f"with links as materialized ({_LINKS_SQL}),"
+    " per_disc as (select disc_id,"
+    "   min(array_position(%(groups)s::text[], title_kind)) grank,"
+    "   bool_and(method = any(%(weak)s::text[])) weak,"
+    f"   min(year_from) filter (where {dated_sql('')}) year_from"
+    "   from links group by disc_id),"
+    " items as (select a.disc_id, a.id anchor_id, d.grank, d.weak, d.year_from, a.matrix_raw sort_key, a.record_id"
+    "   from links a join per_disc d on d.disc_id = a.disc_id where a.anchor_rank = 1),"
+    " clamped as (select least(greatest(%(page)s, 1),"
+    "   greatest(1, ceil(count(*) / %(per_page)s::numeric)::int)) page from items),"
+    " page_rows as (select * from items"
+    "   order by grank, year_from nulls last, sort_key, record_id, disc_id"
+    "   limit %(per_page)s offset ((select page from clamped) - 1) * %(per_page)s)"
+    " select (select count(*) from items) total,"
+    "   (select coalesce(array_agg(distinct grank order by grank), '{}') from items) granks,"
+    "   (select page from clamped) page,"
+    "   (select coalesce(json_agg(row_to_json(p)"
+    "     order by p.grank, p.year_from nulls last, p.sort_key, p.record_id, p.disc_id), '[]')"
+    "     from page_rows p) page_rows"
+)
+
+# Public discs per work among the given works (non-rejected links). Parameters: works.
+DISC_COUNTS_SQL = (
+    "select mw.work_id, count(distinct r.disc_id) discs from mention_work mw"
+    " join mention m on m.id = mw.mention_id join source_record r on r.id = m.source_record_id"
+    " join source s on s.id = r.source_id"
+    f" where {PUBLIC_SQL} and r.disc_id is not null and mw.status <> 'rejected'"
+    " and mw.work_id = any(%(works)s) group by mw.work_id"
+)
+
+
+def _parts(conn, work_id: int) -> tuple[WorkPart, ...]:
+    """Direct parts that have public discs themselves or somewhere below them, most discs first."""
+    tree = conn.execute(
+        "with recursive tree(root, id, depth) as ("
+        "   select from_work_id, from_work_id, 1 from work_relation where to_work_id = %s and type = 'part_of'"
+        "   union all"
+        "   select t.root, wr.from_work_id, t.depth + 1 from tree t"
+        "   join work_relation wr on wr.to_work_id = t.id and wr.type = 'part_of' where t.depth < %s)"
+        " select distinct root, id from tree", (work_id, MAX_DEPTH)).fetchall()
+    if not tree:
+        return ()
+    counts = {r["work_id"]: r["discs"] for r in conn.execute(
+        DISC_COUNTS_SQL, {"works": list({r["id"] for r in tree})})}
+    roots = {r["root"] for r in tree if counts.get(r["id"])}
+    titles = {r["id"]: r["title"] for r in conn.execute(
+        "select id, title from work where id = any(%s)", (list(roots),))}
+    parts = [WorkPart(id=root, title=titles[root], discs=counts.get(root, 0)) for root in roots if root != work_id]
+    return tuple(sorted(parts, key=lambda p: (-p.discs, p.title, p.id)))
+
+
+def _part_of(conn, work_id: int) -> tuple[WorkRef, ...]:
+    """The part_of chain above the work, direct parent first; stops at a cycle or MAX_DEPTH."""
+    chain, seen, current = [], {work_id}, work_id
+    for _ in range(MAX_DEPTH):
+        row = conn.execute(
+            "select w.id, w.title, w.composer_person_id, coalesce(p.name, w.composer_text) composer"
+            " from work_relation wr join work w on w.id = wr.to_work_id left join person p on p.id = w.composer_person_id"
+            " where wr.from_work_id = %s and wr.type = 'part_of' order by wr.position nulls last, w.id limit 1",
+            (current,)).fetchone()
+        if row is None or row["id"] in seen:
+            break
+        chain.append(WorkRef(id=row["id"], title=row["title"], composer=row["composer"],
+                             composer_person_id=row["composer_person_id"]))
+        seen.add(row["id"])
+        current = row["id"]
+    return tuple(chain)
+
+
+def get_work(conn, work_id: int, page: int = 1, per_page: int = 50) -> WorkPage | None:
+    """The work page; None if no such work (redirects: see resolve_id). A page number past
+    the end shows the last page."""
+    work = conn.execute(
+        "select w.id, w.title, w.work_type, w.catalogue_no, w.origin, w.gnd, w.composer_person_id,"
+        " coalesce(p.name, w.composer_text) composer, p.name_source composer_name_source"
+        " from work w left join person p on p.id = w.composer_person_id where w.id = %s", (work_id,)).fetchone()
+    if work is None:
+        return None
+    also = []
+    for r in conn.execute("select title from work_title where work_id = %s order by kind, title", (work_id,)):
+        if r["title"] != work["title"] and r["title"] not in also:
+            also.append(r["title"])
+
+    result = conn.execute(WORK_PAGE_SQL, {"work": work_id, "groups": list(GROUP_ORDER), "weak": list(WEAK_METHODS),
+                                          "page": page, "per_page": per_page}).fetchone()
+    rows = result["page_rows"]
+    marks = {r["disc_id"]: (GROUP_ORDER[r["grank"] - 1], r["weak"]) for r in rows}
+    items = disc_rows(conn, rows, marks=marks)
+    return WorkPage(
+        id=work["id"], title=work["title"], work_type=work["work_type"], catalogue_no=work["catalogue_no"],
+        origin=work["origin"], gnd=work["gnd"], composer=work["composer"],
+        composer_person_id=work["composer_person_id"], composer_name_source=work["composer_name_source"],
+        also_known_as=tuple(also), part_of=_part_of(conn, work_id), parts=_parts(conn, work_id),
+        rows=Page(items=items, page=result["page"], per_page=per_page, total=result["total"]),
+        groups=tuple(GROUP_ORDER[g - 1] for g in result["granks"]))

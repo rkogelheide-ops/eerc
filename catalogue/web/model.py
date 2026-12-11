@@ -267,6 +267,8 @@ class DiscRow:
     listen_url: str | None
     access_note: str | None
     categories: tuple[str, ...] = ()
+    group: str | None = None   # work page: how the work's title matched ('original', 'translation', 'contained_in')
+    weak: bool = False         # work page: every link of the disc to the work is weak (title or parent only)
 
 
 @dataclass(frozen=True)
@@ -329,3 +331,62 @@ class SourceInfo:
     last_import: date | None     # day the latest successful import run finished
     n_statements: int            # public statements of this source
     n_digitised: int             # public copies marked digitised
+
+
+@dataclass(frozen=True)
+class WorkRef:
+    """A work as named on another page; parent: its direct part_of parent, if any."""
+
+    id: int
+    title: str
+    composer: str | None
+    composer_person_id: int | None
+    parent_id: int | None = None
+    parent_title: str | None = None
+    weak: bool = False
+
+
+@dataclass(frozen=True)
+class WorkPart:
+    """A part of a work with its own public discs; discs 0: only parts below it have records."""
+
+    id: int
+    title: str
+    discs: int
+
+
+@dataclass(frozen=True)
+class WorkCount:
+    id: int
+    title: str
+    discs: int
+
+
+@dataclass(frozen=True)
+class WorkHit:
+    id: int
+    title: str
+    composer: str | None
+    origin: str
+    discs: int
+
+
+@dataclass(frozen=True)
+class WorkPage:
+    """The work page. part_of: the part_of chain from the direct parent upwards. rows: a Page
+    of DiscRow (with group and weak); groups: the title kinds present over the whole list."""
+
+    id: int
+    title: str
+    work_type: str | None
+    catalogue_no: str | None
+    origin: str
+    gnd: str | None
+    composer: str | None
+    composer_person_id: int | None
+    composer_name_source: str | None
+    also_known_as: tuple[str, ...]
+    part_of: tuple[WorkRef, ...]
+    parts: tuple[WorkPart, ...]
+    rows: Page
+    groups: tuple[str, ...]

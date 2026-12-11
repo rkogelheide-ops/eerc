@@ -122,3 +122,38 @@ def disc_of(conn, source: str, external_id: str) -> int:
     return conn.execute(
         "select r.disc_id from source_record r join source s on s.id = r.source_id"
         " where s.code = %s and r.external_id = %s", (source, external_id)).fetchone()["disc_id"]
+
+
+def add_work(conn, title: str, *, origin: str = "gnd", gnd: str | None = None, composer_person_id: int | None = None,
+             composer_text: str | None = None, work_type: str | None = None, catalogue_no: str | None = None,
+             titles: tuple[tuple[str, str], ...] = ()) -> int:
+    """Insert a work with its preferred title and further (title, kind) titles; returns its id."""
+    from catalogue.works.text import normalize
+
+    work_id = conn.execute(
+        "insert into work (title, work_type, composer_person_id, composer_text, catalogue_no, origin, status, gnd,"
+        " work_key) values (%s, %s, %s, %s, %s, %s, %s, %s, %s) returning id",
+        (title, work_type, composer_person_id, composer_text, catalogue_no, origin,
+         "authority" if origin == "gnd" else "candidate", gnd,
+         None if origin == "gnd" else f"x|{title}")).fetchone()["id"]
+    for t, kind in ((title, "preferred"), *titles):
+        conn.execute("insert into work_title (work_id, title, normalized, kind, source) values (%s, %s, %s, %s, 'test')",
+                     (work_id, t, normalize(t), kind))
+    conn.commit()
+    return work_id
+
+
+def link_work(conn, mention_id: int, work_id: int, *, method: str = "composer_exact", title_kind: str = "original",
+              status: str = "candidate", side_uncertain: bool = False) -> None:
+    """Link a side (mention) to a work as build-works does."""
+    conn.execute("insert into mention_work (mention_id, work_id, status, method, title_kind, side_uncertain,"
+                 " build_version) values (%s, %s, %s, %s, %s, %s, 'test')",
+                 (mention_id, work_id, status, method, title_kind, side_uncertain))
+    conn.commit()
+
+
+def add_part(conn, child_id: int, parent_id: int) -> None:
+    """child is part_of parent."""
+    conn.execute("insert into work_relation (from_work_id, to_work_id, type, status, method)"
+                 " values (%s, %s, 'part_of', 'confirmed', 'test')", (child_id, parent_id))
+    conn.commit()

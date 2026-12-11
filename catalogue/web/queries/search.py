@@ -172,12 +172,14 @@ def _disc_rows(conn, ranks: dict[int, int], filters: SearchFilters) -> list[dict
     return kept
 
 
-def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | None = None) -> tuple[DiscRow, ...]:
+def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | None = None,
+              marks: dict[int, tuple[str, bool]] | None = None) -> tuple[DiscRow, ...]:
     """DiscRows for one page of rows with disc_id and anchor_id (anchor values; years over
     the disc's public mentions, see DiscRow;
     title is the anchor record's title, or the joined side titles of a merged disc). The listen link is the first listenable copy of
     the disc's public mentions, unrestricted copies and the anchor first. categories:
-    per disc, the role categories of a list's subject (person page)."""
+    per disc, the role categories of a list's subject (person page). marks: per disc,
+    (group, weak) on the work page."""
     if not rows:
         return ()
     ids = [row["anchor_id"] for row in rows]
@@ -216,7 +218,9 @@ def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | N
             title=joined.get(row["disc_id"], d["title"]),
             performers=performer_names(credits[d["id"]]), matrices=tuple(matrices[row["disc_id"]]),
             catalog_no=d["catalog_no"], label=d["label"], listen_url=d["listen_url"],
-            access_note=d["access_note"], categories=(categories or {}).get(row["disc_id"], ())))
+            access_note=d["access_note"], categories=(categories or {}).get(row["disc_id"], ()),
+            group=(marks or {}).get(row["disc_id"], (None, False))[0],
+            weak=(marks or {}).get(row["disc_id"], (None, False))[1]))
     return tuple(items)
 
 
