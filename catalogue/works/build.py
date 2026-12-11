@@ -34,7 +34,7 @@ from catalogue.works.titles import parse_title
 
 log = logging.getLogger("catalogue.works.build")
 
-BUILD_VERSION = "works-3"   # works-2/3: parts before the whole, parent without composer (#105)
+BUILD_VERSION = "works-4"   # works-2..4: parts before the whole, parent without composer (#105)
 BATCH = 10_000
 KEY_CHUNK = 10_000
 PUBLIC = ("from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
