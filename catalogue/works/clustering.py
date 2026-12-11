@@ -21,6 +21,11 @@ GENERIC_TITLES = frozenset(normalize(t) for t in FORMS + (
     "elegie", "melodie", "melody", "humoreske", "medley", "instrumental", "untitled", "unbekannt",
     "titel unbekannt", "ohne titel", "unknown", "song", "valse", "polka", "mazurka", "galopp", "rheinländer",
     "schottisch", "ländler", "präludium", "prelude", "fuge", "étude", "etude", "impromptu", "rhapsodie",
+    # liturgical texts and bare genre names: set by many composers (issue #105 sample)
+    "gloria", "kyrie", "credo", "sanctus", "benedictus", "agnus dei", "stabat mater", "magnificat",
+    "te deum", "requiem", "miserere", "pater noster", "vater unser", "halleluja", "hallelujah", "sonata",
+    "sonate", "sonatine", "partita", "suite", "sinfonia", "symphonie", "symphony", "konzert", "concerto",
+    "quartett", "quartet", "trio", "chaconne", "passacaglia", "toccata", "scherzo", "rondo", "finale",
 ))
 NON_MUSICAL_WORDS = frozenset({
     "rezitation", "recitation", "vortrag", "rede", "speech", "ansprache", "gedicht", "sketch",

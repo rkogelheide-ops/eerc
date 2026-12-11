@@ -162,6 +162,36 @@ def test_local_work_does_not_hide_a_later_gnd_work(gnd_loaded):
     assert links(conn, mention_id(conn, "a")) == {(gnd, "candidate", "composer_exact")}
 
 
+def test_local_work_emptied_by_an_anchor_redirects_to_it(gnd_loaded):
+    # Issue #105: a local duplicate whose sides all moved to one anchor work keeps its public id
+    # as a redirect to that work.
+    conn = gnd_loaded
+    import_sides(conn, record("a", "Mein kleiner grüner Kaktus", GRUN), record("b", "Mein kleiner grüner Kaktus", GRUN))
+    build.build_works(conn)
+    local = conn.execute("select id from work where origin = 'local'").fetchone()["id"]
+    gnd = kaktus_with_gnd_title(conn)
+    stats = build.build_works(conn)
+    assert stats.local_works_redirected == 1
+    assert conn.execute("select new_id from work_redirect where old_id = %s", (local,)).fetchone()["new_id"] == gnd
+    again = build.build_works(conn)
+    assert again.rows_written == 0 and again.local_works_redirected == 0
+
+
+def test_local_work_split_over_two_anchors_gets_no_redirect(gnd_loaded):
+    conn = gnd_loaded
+    import_sides(conn, record("a", "Mein kleiner grüner Kaktus", GRUN), record("b", "Mein kleiner grüner Kaktus", GRUN))
+    build.build_works(conn)
+    local = conn.execute("select id from work where origin = 'local'").fetchone()["id"]
+    kaktus_with_gnd_title(conn)
+    other = gnd_work(conn, "300122241")
+    conn.execute("update work set composer_key = 'grun', updated_at = now() where id = %s", (other,))
+    conn.execute("insert into work_title (work_id, title, normalized, kind, source)"
+                 " values (%s, 'Mein kleiner grüner Kaktus', 'mein kleiner gruner kaktus', 'variant', 'gnd')", (other,))
+    conn.commit()
+    build.build_works(conn)
+    assert conn.execute("select 1 from work_redirect where old_id = %s", (local,)).fetchone() is None
+
+
 def test_merged_local_work_stays_merged_after_rebuild(gnd_loaded):
     conn = gnd_loaded
     import_sides(conn, record("a", "Mein kleiner grüner Kaktus", GRUN), record("b", "Mein kleiner grüner Kaktus", GRUN))
@@ -232,3 +262,16 @@ def test_sides_of_one_key_in_different_batches_form_one_local_work(gnd_loaded, m
     assert stats.local_works_created == 1
     work = conn.execute("select id from work where origin = 'local'").fetchone()["id"]
     assert links(conn, mention_id(conn, "a")) == links(conn, mention_id(conn, "b")) == {(work, "candidate", "local")}
+
+
+def test_rebuild_with_new_index_version_keeps_local_works_untouched(gnd_loaded):
+    # A changed anchor index re-matches every side; keys that did not change are not re-clustered.
+    conn = gnd_loaded
+    import_sides(conn, record("a", "Mein kleiner grüner Kaktus", GRUN), record("b", "Mein kleiner grüner Kaktus", GRUN))
+    build.build_works(conn)
+    local = conn.execute("select id from work where origin = 'local'").fetchone()["id"]
+    conn.execute("update work set updated_at = now() where gnd = '300122241'")
+    conn.commit()
+    stats = build.build_works(conn)
+    assert stats.skipped_unchanged == 0 and stats.rows_written == 0
+    assert links(conn, mention_id(conn, "a")) == {(local, "candidate", "local")}

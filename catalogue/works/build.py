@@ -34,7 +34,7 @@ from catalogue.works.titles import parse_title
 
 log = logging.getLogger("catalogue.works.build")
 
-BUILD_VERSION = "works-1"
+BUILD_VERSION = "works-3"   # works-2/3: parts before the whole, parent without composer (#105)
 BATCH = 10_000
 KEY_CHUNK = 10_000
 PUBLIC = ("from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
@@ -55,6 +55,7 @@ class BuildStats:
     no_work: int
     unmatched: int
     rows_written: int
+    local_works_redirected: int = 0
 
 
 def load_index(conn) -> tuple[WorkIndex, str]:
@@ -217,6 +218,42 @@ def _cluster(conn, keys: list[str]) -> tuple[int, int]:
     return created, written
 
 
+def redirect_emptied_local_works(conn, left: dict[int, set[int]]) -> int:
+    """Redirect local works that lost all their sides to the one work all of them now link to.
+
+    A local duplicate of an anchor work (issue #105) keeps its public id: once every side it
+    had links to the same other work and the local work has no link left, its id redirects
+    there, as after merge_works. Returns the number of redirects written.
+    """
+    candidates = sorted(left)
+    written = 0
+    for start in range(0, len(candidates), KEY_CHUNK):
+        chunk = candidates[start:start + KEY_CHUNK]
+        empty = [r["id"] for r in conn.execute(
+            "select w.id from work w where w.id = any(%s) and w.origin = 'local'"
+            " and not exists (select 1 from work_redirect rd where rd.old_id = w.id)"
+            " and not exists (select 1 from mention_work mw where mw.work_id = w.id)", (chunk,))]
+        if not empty:
+            continue
+        mentions = sorted({m for w in empty for m in left[w]})
+        now: dict[int, set[int]] = defaultdict(set)
+        for r in conn.execute(f"select mention_id, {RESOLVED.format('work_id')} work_id from mention_work"
+                              " where mention_id = any(%s) and status <> 'rejected'", (mentions,)):
+            now[r["mention_id"]].add(r["work_id"])
+        pairs = []
+        for work in empty:
+            common = set.intersection(*(now.get(m, set()) for m in left[work])) - {work}
+            if len(common) == 1:
+                pairs.append((work, common.pop()))
+        if pairs:
+            with conn.cursor() as cur:
+                cur.executemany("insert into work_redirect (old_id, new_id) values (%s, %s)"
+                                " on conflict (old_id) do nothing", pairs)
+                cur.executemany("update work set updated_at = now() where id = %s", [(w,) for w, _ in pairs])
+            written += len(pairs)
+    return written
+
+
 def apply_decisions(conn, mention_ids: Sequence[int] | None = None) -> int:
     """Write confirmed and remove rejected links of the hand decisions; returns rows changed."""
     scope = "" if mention_ids is None else " and m.id = any(%(ids)s)"
@@ -249,6 +286,7 @@ def build_works(conn, *, mention_ids: Sequence[int] | None = None, dry_run: bool
     total = conn.execute(f"select count(*) n {scope}", params).fetchone()["n"]
     progress = Progress("build-works", total)
     counts = defaultdict(int)
+    left_local: dict[int, set[int]] = defaultdict(set)     # local work -> sides that left it
     last = 0
     while True:
         batch = conn.execute(f"select m.id, m.title, m.side, s.code {scope} and m.id > %s order by m.id limit %s",
@@ -287,20 +325,27 @@ def build_works(conn, *, mention_ids: Sequence[int] | None = None, dry_run: bool
                     unmatched = sorted({local_work_key(primary, s.title)
                                         for s in select_segments(segments, m["side"])[0] if normalize(s.title)})
                     counts["unmatched"] += 1
-            touched_keys.update(unmatched)
-            if old is not None:
-                touched_keys.update(old["unmatched_keys"])
+            # Clustering of a key depends only on which sides carry it: re-cluster the keys a side
+            # gained or lost, not every key of a side that was re-matched (a full rebuild after a
+            # version change re-matches every side but changes few keys).
+            if old is None:
+                touched_keys.update(unmatched)
+            else:
+                touched_keys.update(set(unmatched).symmetric_difference(old["unmatched_keys"]))
             new_states.append((m["id"], digest, unmatched))
         if changed:
             counts["rows"] += _sync_links(conn, changed, wanted, "method not in ('decision', 'local')")
             counts["rows"] += _sync_no_work(conn, changed, no_work)
             _write_state(conn, new_states)
             # Local links whose key the side no longer has (title or credits changed, now matched).
-            counts["rows"] += conn.execute(
+            dropped = conn.execute(
                 "delete from mention_work mw using mention_work_state st where mw.mention_id = any(%s)"
                 " and mw.method = 'local' and st.mention_id = mw.mention_id and not exists (select 1 from work w"
-                f" where w.work_key = any(st.unmatched_keys) and {RESOLVED.format('w.id')} = mw.work_id)",
-                (changed,)).rowcount
+                f" where w.work_key = any(st.unmatched_keys) and {RESOLVED.format('w.id')} = mw.work_id)"
+                " returning mw.mention_id, mw.work_id", (changed,)).fetchall()
+            counts["rows"] += len(dropped)
+            for r in dropped:
+                left_local[r["work_id"]].add(r["mention_id"])
             counts["no_work"] += len(no_work)
         # Cluster per batch, so a run that stops half-way leaves no key unclustered.
         created, written = _cluster(conn, sorted(touched_keys))
@@ -310,8 +355,10 @@ def build_works(conn, *, mention_ids: Sequence[int] | None = None, dry_run: bool
             conn.commit()
         progress.advance(len(batch))
     counts["rows"] += apply_decisions(conn, mention_ids)
+    redirected = redirect_emptied_local_works(conn, left_local)
+    counts["rows"] += redirected
     stats = BuildStats(total, counts["skipped"], counts["linked"], counts["candidates"], counts["created"],
-                       counts["no_work"], counts["unmatched"], counts["rows"])
+                       counts["no_work"], counts["unmatched"], counts["rows"], redirected)
     if dry_run:
         conn.rollback()
     else:

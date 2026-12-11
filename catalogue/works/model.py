@@ -46,6 +46,6 @@ class WorkMatch:
     work_id: int
     segment: str
     title_kind: str          # original, translation, arrangement, contained_in
-    method: str              # composer_exact, composer_fuzzy, title_only, parent_only
+    method: str              # composer_exact, composer_fuzzy, composer_variant, parent_part, title_only, parent_only
     confidence: float
     side_uncertain: bool
