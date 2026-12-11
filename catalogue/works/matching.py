@@ -46,6 +46,7 @@ MIN_VARIANT_KEY = 5        # shorter keys ("bach"/"back") are too often other na
 GRAM_CACHE = 20_000        # composers whose trigram index is kept in memory (LRU)
 PART_CACHE = 5_000         # works whose part titles (with trigrams) are kept in memory (LRU)
 MAX_DEPTH = 4              # part_of levels searched below a work (opera > act > number)
+MIN_PARTS_BARE = 3         # a bare title without composer names a work with at least this many parts
 MAX_WORKS = 3              # a title naming more works of one composer is ambiguous ("Ouvertüre")
 # Movement and number designations ("1. Satz", "Nr. 2", "Teil 3") are no work titles of their
 # own: as GND variants they linked sides of other works (sample 2026-12-05).
@@ -315,17 +316,19 @@ def _with_parts(found, texts: list[tuple[str, bool]], index: WorkIndex):
 def _large_work(text: str | None, index: WorkIndex, preferred_only: bool) -> int | None:
     """The one work of this title that has parts (an opera, a cycle); None if none or several.
 
-    preferred_only: only the works' preferred titles count. Used when nothing on the side says
-    that the title names a larger work: a variant title ("Jalousie" for Janáček's "Žárlivost")
-    is too often another piece.
+    preferred_only: only the works' preferred titles count, and only works with MIN_PARTS_BARE
+    parts. Used when nothing on the side says that the title names a larger work: a variant
+    title ("Jalousie" for Janáček's "Žárlivost") is too often another piece.
     """
     if not text:
         return None
     norm = normalize(text)
-    if norm in GENERIC_TITLES:             # "Serenade", "Ouverture": a form, not a named work
+    if norm in GENERIC_TITLES or set(norm.split()) <= TEMPO_WORDS:   # a form or tempo, not a named work
         return None
     works = {w for w, k in index.by_title.get(norm, ())
              if index.has_parts(w) and (k == "preferred" or not preferred_only)}
+    if preferred_only:      # few parts: "Souvenir", "Le printemps" are too often other pieces (sample)
+        works = {w for w in works if len(index.children[w]) >= MIN_PARTS_BARE}
     return works.pop() if len(works) == 1 else None
 
 

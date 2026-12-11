@@ -122,6 +122,7 @@ OPERA = [
     (22, "Rigoletto", "preferred", "liszt"),               # a paraphrase: same title, no parts
     (23, "La donna e mobile", "preferred", "malipiero"),   # same title, not a part of anything
     (24, "Caro nome", "preferred", "verdi"),
+    (29, "Questa o quella", "preferred", "verdi"),
     (25, "Faust", "preferred", "gounod"), (26, "Faust", "preferred", "spohr"),
     (27, "Le veau d'or", "preferred", "gounod"), (28, "Liebe ist ein Traum", "preferred", "spohr"),
     (30, "Caprice espagnol", "preferred", "moszkowski"),
@@ -134,7 +135,7 @@ OPERA = [
 @pytest.fixture(scope="module")
 def opera():
     return WorkIndex.from_rows([(w, normalize(t), k, c) for w, t, k, c in OPERA],
-                               parents={21: 20, 24: 20, 27: 25, 28: 26})
+                               parents={21: 20, 24: 20, 29: 20, 27: 25, 28: 26})
 
 
 def one(found):
@@ -241,11 +242,13 @@ def stage():
             (70, "Žárlivost", "preferred", "janacek"), (70, "Jalousie", "variant", "janacek"),
             (71, "Ouvertura", "preferred", "janacek"),
             (80, "Mignon", "preferred", "thomas"), (81, "Connais-tu le pays", "preferred", "thomas"),
+            (84, "Je suis Titania", "preferred", "thomas"), (85, "Légères hirondelles", "preferred", "thomas"),
+            (86, "Souvenir", "preferred", "kupkovic"), (87, "Pianissimo", "preferred", "kupkovic"),
             (82, "Gloria", "preferred", "vivaldi"), (83, "Domine Deus", "preferred", "vivaldi"),
             (90, "Pagliacci", "preferred", "leoncavallo"), (90, "Paillasse", "variant", "leoncavallo"),
             (91, "Vesti la giubba", "preferred", "leoncavallo")]
     return WorkIndex.from_rows([(w, normalize(t), k, c) for w, t, k, c in rows],
-                               parents={61: 60, 62: 60, 71: 70, 81: 80, 83: 82, 91: 90})
+                               parents={61: 60, 62: 60, 71: 70, 81: 80, 84: 80, 85: 80, 83: 82, 91: 90, 87: 86})
 
 
 def test_roman_act_number_counts_as_its_digit(stage):
@@ -264,3 +267,9 @@ def test_liturgical_title_names_no_single_work(stage):
 
 def test_explicit_parent_may_use_a_variant_title(stage):
     assert one(run(stage, "Paillasse : Vesti la giubba", "bnf")) == (91, "parent_part")
+
+
+def test_bare_title_of_a_work_with_few_parts_is_too_common(stage):
+    # Real case: "Souvenir" (no composer) went to Kupkovič's "Souvenir", a work with one part.
+    assert run(stage, "Souvenir", "discogs") == []
+    assert run(stage, "Andante", "discogs") == []
