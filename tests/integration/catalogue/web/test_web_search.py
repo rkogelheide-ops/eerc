@@ -559,3 +559,25 @@ def test_search_page_shows_works_block(web, catalogue_db):
     link_work(catalogue_db, _side(catalogue_db, "a", 1, "x"), w)
     html = web.get("/en/search?q=habanera").get_data(as_text=True)
     assert 'id="h-works"' in html and f'href="/en/work/{w}"' in html and "Bizet" in html
+
+
+def test_works_block_finds_typo_by_similarity(catalogue_db):
+    conn = catalogue_db
+    w = add_work(conn, "Habanera")
+    link_work(conn, _side(conn, "a", 1, "x"), w)
+    assert [h.id for h in search_works(conn, parse_query("habanara"))] == [w]
+
+
+def test_works_block_substring_hits_skip_similarity(catalogue_db, monkeypatch):
+    # Enough substring candidates: the (slow, unselective) similarity search is not run.
+    from catalogue.web.queries import works
+    conn = catalogue_db
+    monkeypatch.setattr(works, "WORK_CANDIDATES", 2)
+    for i in range(2):
+        w = add_work(conn, f"Liebeslied {i}")
+        link_work(conn, _side(conn, f"s{i}", i + 1, "x"), w)
+    real = conn.execute
+    seen = []
+    monkeypatch.setattr(conn, "execute", lambda sql, *a, **k: (seen.append(str(sql)), real(sql, *a, **k))[1])
+    assert len(search_works(conn, parse_query("liebe"))) == 2
+    assert not any(" % " in sql or "%%" in sql for sql in seen)

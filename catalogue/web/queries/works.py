@@ -171,9 +171,13 @@ def _words(q: ParsedQuery) -> list[str]:
     return [w for w in fold(q.text or "").split() if len(w) >= 2]
 
 
-def _whole_words(words: list[str]) -> list[str]:
-    """Regex patterns matching each word as a whole word (fold leaves only a-z and 0-9)."""
-    return [rf"\m{w}\M" for w in words]
+def _whole_words(column: str, words: list[str]) -> tuple[str, tuple]:
+    """Condition: column holds every word as a whole word (fold leaves only a-z and 0-9).
+
+    One regex per word joined by "and", not "~ all(array)": only a single regex can use
+    the trigram index work_title_trgm.
+    """
+    return " and ".join(f"{column} ~ %s" for _ in words), tuple(rf"\m{w}\M" for w in words)
 
 
 def work_hit_condition(q: ParsedQuery) -> tuple[str, tuple] | None:
@@ -182,40 +186,54 @@ def work_hit_condition(q: ParsedQuery) -> tuple[str, tuple] | None:
     words = _words(q)
     if not words:
         return None
+    condition, params = _whole_words("normalized", words)
     return ("m.id in (select mw.mention_id from mention_work mw where mw.status <> 'rejected'"
-            " and mw.work_id in (select work_id from work_title where normalized ~ all(%s::text[])))",
-            (_whole_words(words),))
+            f" and mw.work_id in (select work_id from work_title where {condition}))", params)
+
+
+def _candidates(conn, sql: str, params: tuple) -> dict[int, float]:
+    """Best similarity per work among the work titles the condition selects, top WORK_CANDIDATES."""
+    return {r["work_id"]: r["sim"] for r in conn.execute(
+        f"select work_id, max(similarity(normalized, %s)) sim from work_title where {sql}"
+        " group by work_id order by sim desc, work_id limit %s", params + (WORK_CANDIDATES,))}
 
 
 def search_works(conn, q: ParsedQuery) -> tuple[WorkHit, ...]:
-    """Works whose titles are similar to or contain the input, with public discs only.
+    """Works whose titles contain or (failing that) resemble the input, with public discs only.
 
-    Order: works with a title holding every typed word as a whole word first, then GND
-    works, then by number of public discs, then by title similarity.
+    Candidates: titles containing the input's longest word; only when those are fewer than
+    WORK_CANDIDATES, also titles similar to the input (pg_trgm %), which finds typos but is
+    slow and unselective for short common words. Order: works with a title holding every
+    typed word as a whole word first, then GND works, then by number of public discs, then
+    by title similarity.
     """
     words = _words(q)
     if not words:
         return ()
     text = " ".join(words)
-    matching = "select work_id, similarity(normalized, %s) sim from work_title where normalized %% %s"
-    params: tuple = (text, text)
+    candidates: dict[int, float] = {}
     longest = _like_source(text)
     if longest:
-        matching += " union all select work_id, similarity(normalized, %s) sim from work_title where normalized like %s"
-        params += (text, like_pattern(longest))
+        candidates = _candidates(conn, "normalized like %s", (text, like_pattern(longest)))
+    if len(candidates) < WORK_CANDIDATES:
+        for work_id, sim in _candidates(conn, "normalized %% %s", (text, text)).items():
+            candidates[work_id] = max(sim, candidates.get(work_id, 0.0))
+    if not candidates:
+        return ()
+    ranked = sorted(candidates.items(), key=lambda item: (-item[1], item[0]))[:WORK_CANDIDATES]
+    whole, whole_params = _whole_words("t.normalized", words)
     rows = conn.execute(
-        f"with candidates as (select work_id, max(sim) sim from ({matching}) matched"
-        "   group by work_id order by max(sim) desc, work_id limit %s),"
+        "with candidates as (select * from unnest(%s::bigint[], %s::real[]) c(work_id, sim)),"
         " counts as (select mw.work_id, count(distinct r.disc_id) discs from mention_work mw"
         "   join mention m on m.id = mw.mention_id join source_record r on r.id = m.source_record_id"
         "   join source s on s.id = r.source_id"
         f"   where {PUBLIC_SQL} and r.disc_id is not null and mw.status <> 'rejected'"
         "   and mw.work_id in (select work_id from candidates) group by mw.work_id)"
         " select w.id, w.title, w.origin, coalesce(p.name, w.composer_text) composer, n.discs,"
-        "   exists (select 1 from work_title t where t.work_id = w.id and t.normalized ~ all(%s::text[])) whole"
+        f"   exists (select 1 from work_title t where t.work_id = w.id and {whole}) whole"
         " from candidates c join counts n on n.work_id = c.work_id join work w on w.id = c.work_id"
         " left join person p on p.id = w.composer_person_id"
         " order by whole desc, w.origin = 'gnd' desc, n.discs desc, c.sim desc, w.title, w.id limit %s",
-        params + (WORK_CANDIDATES, _whole_words(words), MAX_WORKS)).fetchall()
+        ([w for w, _ in ranked], [sim for _, sim in ranked], *whole_params, MAX_WORKS)).fetchall()
     return tuple(WorkHit(id=r["id"], title=r["title"], composer=r["composer"], origin=r["origin"], discs=r["discs"])
                  for r in rows)
