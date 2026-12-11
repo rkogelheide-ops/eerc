@@ -25,4 +25,4 @@ playwright==1.65.3
 
 # PyYAML: reads the GitHub workflow files in tests/unit/test_workflows.py, which
 # check that the Diagnose workflow only reads.
-PyYAML==6.0.3
+PyYAML==6.0.4
