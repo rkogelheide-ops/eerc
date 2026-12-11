@@ -4,14 +4,14 @@ from catalogue.web.model import Page, WorkCount, WorkHit, WorkPage, WorkPart, Wo
 from catalogue.web.queries.common import PUBLIC_SQL
 from catalogue.web.queries.recordings import ANCHOR_ORDER
 from catalogue.web.queries.common import like_pattern
-from catalogue.web.queries.search import _like_source, dated_sql, disc_rows
+from catalogue.web.queries.search import MIN_LIKE_LENGTH, _like_source, dated_sql, disc_rows
 from catalogue.web.search_input import ParsedQuery
-from catalogue.works.text import fold
+from catalogue.works.text import normalize
 
 # Link methods that matched without the composer: shown, but marked.
 WEAK_METHODS = ("title_only", "parent_only")
 # Groups of the work page, in display order (mention_work.title_kind; null counts as original).
-GROUP_ORDER = ("original", "translation", "contained_in")
+GROUP_ORDER = ("original", "translation", "arrangement", "contained_in")
 # Works in the search block, and candidate works compared before ordering.
 MAX_WORKS = 20
 WORK_CANDIDATES = 100
@@ -35,7 +35,7 @@ _LINKS_SQL = (
 WORK_PAGE_SQL = (
     f"with links as materialized ({_LINKS_SQL}),"
     " per_disc as (select disc_id,"
-    "   min(array_position(%(groups)s::text[], title_kind)) grank,"
+    "   min(coalesce(array_position(%(groups)s::text[], title_kind), 1)) grank,"
     "   bool_and(method = any(%(weak)s::text[])) weak,"
     f"   min(year_from) filter (where {dated_sql('')}) year_from"
     "   from links group by disc_id),"
@@ -167,12 +167,15 @@ def person_works(conn, person_id: int) -> tuple[WorkCount, ...]:
 
 
 def _words(q: ParsedQuery) -> list[str]:
-    """The input's words as work titles are stored (catalogue.works.text.fold), two letters or more."""
-    return [w for w in fold(q.text or "").split() if len(w) >= 2]
+    """The input's words as work titles are stored (catalogue.works.text.normalize: accents and
+    case folded, a leading article dropped), two letters or more; none unless one word has
+    MIN_LIKE_LENGTH letters, the shortest a trigram index can use."""
+    words = [w for w in normalize(q.text or "").split() if len(w) >= 2]
+    return words if any(len(w) >= MIN_LIKE_LENGTH for w in words) else []
 
 
 def _whole_words(column: str, words: list[str]) -> tuple[str, tuple]:
-    """Condition: column holds every word as a whole word (fold leaves only a-z and 0-9).
+    """Condition: column holds every word as a whole word (normalize leaves only a-z, 0-9 and spaces).
 
     One regex per word joined by "and", not "~ all(array)": only a single regex can use
     the trigram index work_title_trgm.

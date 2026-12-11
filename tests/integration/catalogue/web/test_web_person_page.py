@@ -277,3 +277,9 @@ def test_person_page_folds_works_after_20(web, catalogue_db):
     section = html.split('id="h-works"')[1].split("</section>")[0]
     shown, folded = section.split("<details")
     assert shown.count('href="/en/work/') == 20 and folded.count('href="/en/work/') == 1
+
+
+def test_composer_works_lookup_is_indexed(catalogue_db):
+    # Every person page asks for the person's works; without the index that is a full scan of work.
+    assert catalogue_db.execute(
+        "select 1 from pg_indexes where tablename = 'work' and indexdef like '%%(composer_person_id)%%'").fetchone()

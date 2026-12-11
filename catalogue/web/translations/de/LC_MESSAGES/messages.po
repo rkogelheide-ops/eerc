@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-11 12:28+0000\n"
+"POT-Creation-Date: 2026-12-11 13:25+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -441,6 +441,10 @@ msgstr "Originaltitel"
 #: catalogue/web/templates/macros.html:118
 msgid "Translated title"
 msgstr "Übersetzter Titel"
+
+#: catalogue/web/templates/macros.html:118
+msgid "Arrangements"
+msgstr "Bearbeitungen"
 
 #: catalogue/web/templates/macros.html:119
 msgid "In potpourris and medleys"

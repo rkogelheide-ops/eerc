@@ -581,3 +581,22 @@ def test_works_block_substring_hits_skip_similarity(catalogue_db, monkeypatch):
     monkeypatch.setattr(conn, "execute", lambda sql, *a, **k: (seen.append(str(sql)), real(sql, *a, **k))[1])
     assert len(search_works(conn, parse_query("liebe"))) == 2
     assert not any(" % " in sql or "%%" in sql for sql in seen)
+
+
+def test_leading_article_matches_stored_titles(catalogue_db):
+    # Stored titles drop a leading article (catalogue.works.text.normalize); so must the input.
+    conn = catalogue_db
+    w = add_work(conn, "La traviata")
+    link_work(conn, _side(conn, "a", 1, "Libiamo ne' lieti calici"), w)
+    results = _search(conn, "La traviata")
+    assert _disc_ids(results) == [_disc(conn, "a")] and [h.id for h in results.works] == [w]
+
+
+def test_short_words_only_skip_work_search(catalogue_db):
+    # No word of three letters: no trigram to use, so neither the branch nor the works block runs.
+    from catalogue.web.queries.works import work_hit_condition
+    conn = catalogue_db
+    w = add_work(conn, "Op 9")
+    link_work(conn, _side(conn, "a", 1, "x"), w)
+    assert work_hit_condition(parse_query("Op 9")) is None
+    assert search_works(conn, parse_query("la du")) == ()

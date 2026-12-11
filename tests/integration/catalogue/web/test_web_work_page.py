@@ -172,3 +172,13 @@ def test_work_page_in_german(web, catalogue_db):
     w, _pid = _gnd_work_with_records(catalogue_db)
     html = web.get(f"/de/work/{w}").get_data(as_text=True)
     assert "Werk" in html and "Translated title" not in html
+
+
+def test_arrangement_links_get_their_own_group(web, catalogue_db):
+    conn = catalogue_db
+    w = add_work(conn, "Habanera")
+    link_work(conn, _side(conn, "a", 1), w)
+    link_work(conn, _side(conn, "b", 2), w, title_kind="arrangement")
+    page = get_work(conn, w)
+    assert [r.group for r in page.rows.items] == ["original", "arrangement"]
+    assert "Arrangements" in web.get(f"/en/work/{w}").get_data(as_text=True)
