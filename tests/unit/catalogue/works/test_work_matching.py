@@ -111,3 +111,98 @@ def test_movement_designation_is_not_a_work_title():
 def test_exact_title_shared_by_many_works_of_the_composer_is_ambiguous():
     index = WorkIndex.from_rows([(w, normalize("Ouvertüre"), "variant", "suppe") for w in range(20, 25)], parents={})
     assert match(parse_title("Ouvertüre", "dnb"), {"suppe"}, index, None) == []
+
+
+# Issue #105: sides that land on the opera instead of the aria, and local duplicates of anchors.
+OPERA = [
+    (20, "Rigoletto", "preferred", "verdi"),
+    (21, "La donna è mobile", "preferred", "verdi"),
+    (21, "O wie so trügerisch", "variant", "verdi"),
+    (21, "Rigoletto. La donna è mobile", "preferred", "verdi"),
+    (22, "Rigoletto", "preferred", "liszt"),               # a paraphrase: same title, no parts
+    (23, "La donna e mobile", "preferred", "malipiero"),   # same title, not a part of anything
+    (24, "Caro nome", "preferred", "verdi"),
+    (25, "Faust", "preferred", "gounod"), (26, "Faust", "preferred", "spohr"),
+    (27, "Le veau d'or", "preferred", "gounod"), (28, "Liebe ist ein Traum", "preferred", "spohr"),
+    (30, "Caprice espagnol", "preferred", "moszkowski"),
+    (31, "Ich harre des Herrn", "preferred", "krieger"),
+    (32, "Ich harre des Herrn", "preferred", "mendelssohn"),
+    (33, "Ein ganz anderes Lied", "preferred", "meyer"),
+]
+
+
+@pytest.fixture(scope="module")
+def opera():
+    return WorkIndex.from_rows([(w, normalize(t), k, c) for w, t, k, c in OPERA],
+                               parents={21: 20, 24: 20, 27: 25, 28: 26})
+
+
+def one(found):
+    [m] = found
+    return m.work_id, m.method
+
+
+def test_work_colon_part_lands_on_the_part(opera):
+    # DNB "Rigoletto : La donna è mobile": the subtitle names the aria, the aria wins.
+    assert one(run(opera, "Rigoletto : La donna è mobile", keys={"verdi"})) == (21, "parent_part")
+    assert run(opera, "Rigoletto : La donna è mobile", keys={"verdi"})[0].title_kind == "original"
+
+
+def test_opera_without_a_part_named_stays_on_the_opera(opera):
+    assert one(run(opera, "Rigoletto", keys={"verdi"})) == (20, "composer_exact")
+
+
+def test_from_clause_finds_the_part_by_similarity(opera):
+    m = run(opera, "Ach wie so trügerisch : aus \"Rigoletto\"", keys={"verdi"})
+    assert one(m) == (21, "composer_fuzzy") or one(m) == (21, "parent_part")
+
+
+def test_part_named_inside_a_longer_title(opera):
+    found = run(opera, "Canzone des Herzogs: O wie so trügerisch : aus \"Rigoletto\"", keys={"verdi"})
+    assert one(found) == (21, "parent_part")
+
+
+def test_parent_names_the_opera_when_no_composer_is_credited(opera):
+    # Only Verdi's "Rigoletto" has parts; Liszt's paraphrase of the same title has none.
+    assert one(run(opera, "Ach wie so trügerisch : aus \"Rigoletto\"")) == (21, "parent_part")
+    assert one(run(opera, "Rigoletto : O wie so trügerisch")) == (21, "parent_part")
+
+
+def test_parent_without_known_part_links_the_opera_weakly(opera):
+    assert one(run(opera, "Arie der Maddalena : aus \"Rigoletto\"")) == (20, "parent_only")
+
+
+def test_bare_opera_title_without_composer(opera):
+    assert one(run(opera, "Rigoletto", "discogs")) == (20, "title_only")
+
+
+def test_two_operas_of_one_title_stay_ambiguous(opera):
+    assert run(opera, "Faust", "discogs") == []
+    assert run(opera, "Arie : aus \"Faust\"") == []
+
+
+def test_shared_title_without_composer_prefers_the_part_of_an_opera(opera):
+    # "La donna è mobile": Verdi's aria and Malipiero's comedy; only the aria is a part.
+    assert one(run(opera, "La donna è mobile", "discogs")) == (21, "title_only")
+
+
+def test_composer_spelling_variant(opera):
+    assert one(run(opera, "Caprice espagnol", keys={"moszowski"})) == (30, "composer_variant")
+
+
+def test_spelling_variant_only_for_a_composer_without_works():
+    # "mayer" has works of its own: no fall-back to "meyer".
+    index = WorkIndex.from_rows([(1, "ein ganz anderes lied", "preferred", "meyer"),
+                                 (2, "ganz was anderes", "preferred", "mayer")], parents={})
+    assert match(parse_title("Ein ganz anderes Lied", "dnb"), {"mayer"}, index, None) == []
+
+
+def test_short_composer_keys_get_no_variant(opera):
+    index = WorkIndex.from_rows([(1, "the blue train", "preferred", "bach")], parents={})
+    assert match(parse_title("The blue train", "dnb"), {"back"}, index, None) == []
+
+
+def test_same_title_other_composer_is_no_variant(opera):
+    assert run(opera, "Ich harre des Herrn", keys={"mendelsohn"}) != [] and \
+        one(run(opera, "Ich harre des Herrn", keys={"mendelsohn"})) == (32, "composer_variant")
+    assert run(opera, "Ich harre des Herrn", keys={"brahms"}) == []

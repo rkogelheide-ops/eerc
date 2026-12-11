@@ -7,6 +7,21 @@ the parent is linked (parent_only). Without a composer only a long title that na
 exactly one work links (title_only). Recall over precision: every link is stored as a
 candidate; the confidence and method tell how it was found.
 
+Parts before the whole (issue #105): when the matched work has parts (an opera, a
+cycle) and the title names more than the work ("Rigoletto : La donna è mobile", "Arie :
+aus \"Rigoletto\""), the rest of the title is looked up among the work's parts first:
+equal title, a part title contained in it, or a similar one (parent_part). Only when no
+part fits does the side stay on the whole work.
+
+Without a composer, a parent title still names a work when exactly one work of that title
+has parts ("Rigoletto": Verdi's opera, not Liszt's paraphrase); its parts are searched
+the same way. A bare title equal to such a work, or shared by several works of which
+exactly one is a part of a larger work ("La donna è mobile"), links as title_only.
+
+A composer key that names no anchor work at all is compared with the anchor composer keys
+one letter apart ("moszowski" -> "moszkowski"); only an equal title links then
+(composer_variant).
+
 title_kind: 'translation' when the matched work title is a translation or only the side's
 translation part matched; 'contained_in' for a fantasy / potpourri / selection on a work;
 else 'original'.
@@ -18,32 +33,42 @@ from itertools import chain
 from typing import Iterable
 
 from catalogue.works.model import TitleSegment, WorkMatch
-from catalogue.works.text import normalize, trigrams, trigrams_folded
+from catalogue.works.text import normalize, set_similarity, trigrams, trigrams_folded
 
 FUZZY_THRESHOLD = 0.6
+PART_FUZZY_THRESHOLD = 0.5  # among one work's parts only, so a looser bar than over all works
 TITLE_ONLY_MIN_WORDS = 3
 TITLE_ONLY_MIN_CHARS = 15
 EXACT, PARENT, TITLE_ONLY = 0.9, 0.5, 0.4
+PART_EXACT, PART_CONTAINED, VARIANT = 0.85, 0.75, 0.8
+MIN_VARIANT_KEY = 5        # shorter keys ("bach"/"back") are too often other names
 GRAM_CACHE = 20_000        # composers whose trigram index is kept in memory (LRU)
+PART_CACHE = 5_000         # works whose part titles (with trigrams) are kept in memory (LRU)
+MAX_DEPTH = 4              # part_of levels searched below a work (opera > act > number)
 MAX_WORKS = 3              # a title naming more works of one composer is ambiguous ("Ouvertüre")
 # Movement and number designations ("1. Satz", "Nr. 2", "Teil 3") are no work titles of their
 # own: as GND variants they linked sides of other works (sample 2026-12-05).
 _DESIGNATION = re.compile(r"^(?:(?:\d+|[ivx]+) )?(?:satz|teil|akt|aufzug|szene|bild|nr|no|part|movement|scene|act)"
                           r"(?: (?:\d+|[ivx]+))?$|^(?:\d+|[ivx]+)$")
+_QUOTED = re.compile(r"[\"“„«»]\s*([^\"“”„«»]+?)\s*[\"“”«»]")
 CONTAINED_FORMS = frozenset({"fantasie", "potpourri", "selection"})
 _SIDES = {"a": 0, "1": 0, "side 1": 0, "seite 1": 0, "b": 1, "2": 1, "side 2": 1, "seite 2": 1}
 
 
 class WorkIndex:
     """Work titles by normalised title and by composer key; trigram sets for fuzzy matching
-    are built per composer on first use and kept for GRAM_CACHE composers."""
+    are built per composer (and per work for its parts) on first use and kept in an LRU."""
 
     def __init__(self):
         self.by_title: dict[str, list[tuple[int, str]]] = defaultdict(list)        # norm -> (work, kind)
         self.by_composer: dict[str, list[tuple[int, str, str]]] = defaultdict(list)
         self.composer_of: dict[int, str] = {}
         self.parents: dict[int, int] = {}
+        self.children: dict[int, list[int]] = defaultdict(list)
+        self.part_titles: dict[int, list[tuple[str, str]]] = defaultdict(list)    # part -> (norm, kind)
         self._grams: OrderedDict[str, "_ComposerGrams"] = OrderedDict()
+        self._parts: OrderedDict[int, list[tuple[int, str, str, frozenset[str]]]] = OrderedDict()
+        self._deletions: dict[str, set[str]] | None = None
 
     def composer_grams(self, key: str) -> "_ComposerGrams":
         """The trigram index of one composer's titles."""
@@ -56,10 +81,56 @@ class WorkIndex:
             self._grams.move_to_end(key)
         return found
 
+    def has_parts(self, work_id: int) -> bool:
+        return work_id in self.children
+
+    def ancestors(self, work_id: int) -> set[int]:
+        found, current = set(), work_id
+        for _ in range(MAX_DEPTH):
+            current = self.parents.get(current)
+            if current is None or current in found or current == work_id:
+                break
+            found.add(current)
+        return found
+
+    def parts_of(self, work_id: int) -> list[tuple[int, str, str, frozenset[str]]]:
+        """(part, normalised title, kind, trigrams) of every title of the work's parts, all levels."""
+        found = self._parts.get(work_id)
+        if found is not None:
+            self._parts.move_to_end(work_id)
+            return found
+        found, seen, level = [], {work_id}, [work_id]
+        for _ in range(MAX_DEPTH):
+            level = [c for w in level for c in self.children.get(w, ()) if c not in seen]
+            seen.update(level)
+            found.extend((c, norm, kind, trigrams_folded(norm)) for c in level for norm, kind in self.part_titles[c])
+            if not level:
+                break
+        if len(self._parts) >= PART_CACHE:
+            self._parts.popitem(last=False)
+        self._parts[work_id] = found
+        return found
+
+    def variant_keys(self, key: str) -> set[str]:
+        """Anchor composer keys one edit (letter added, dropped or changed) away from key."""
+        if len(key) < MIN_VARIANT_KEY:
+            return set()
+        if self._deletions is None:
+            self._deletions = defaultdict(set)
+            for k in self.by_composer:
+                if len(k) >= MIN_VARIANT_KEY - 1:
+                    for d in _deletions(k):
+                        self._deletions[d].add(k)
+        return {k for d in _deletions(key) for k in self._deletions.get(d, ())
+                if k != key and len(k) >= MIN_VARIANT_KEY}
+
     @classmethod
     def from_rows(cls, titles: Iterable[tuple[int, str, str, str | None]], parents: dict[int, int]) -> "WorkIndex":
         """titles: (work_id, normalized title, kind, composer_key); parents: work -> part_of parent."""
         index = cls()
+        index.parents = dict(parents)
+        for child, parent in index.parents.items():
+            index.children[parent].append(child)
         for work_id, norm, kind, key in titles:
             if not norm or _DESIGNATION.match(norm):
                 continue
@@ -67,8 +138,14 @@ class WorkIndex:
             if key:
                 index.by_composer[key].append((work_id, norm, kind))
                 index.composer_of[work_id] = key
-        index.parents = dict(parents)
+            if work_id in index.parents:
+                index.part_titles[work_id].append((norm, kind))
         return index
+
+
+def _deletions(key: str) -> set[str]:
+    """key itself and key with one letter dropped: two keys one edit apart share one of these."""
+    return {key} | {key[:i] + key[i + 1:] for i in range(len(key))}
 
 
 class _ComposerGrams:
@@ -106,7 +183,7 @@ def _kind(work_kind: str, from_translation: bool) -> str:
 def _composer_match(texts: list[tuple[str, bool]], keys: set[str], index: WorkIndex):
     """Best matches among the composers' works: list of (work, text, kind, method, confidence)."""
     if not any(key in index.by_composer for key in keys):
-        return []
+        return _variant_match(texts, keys, index)
     for text, from_translation in texts:                       # exact, main title first
         hits = {w: k for w, k in index.by_title.get(normalize(text), ()) if index.composer_of.get(w) in keys}
         if len(hits) > MAX_WORKS:
@@ -129,27 +206,127 @@ def _composer_match(texts: list[tuple[str, bool]], keys: set[str], index: WorkIn
     return found if len(found) <= MAX_WORKS else []
 
 
+def _variant_match(texts: list[tuple[str, bool]], keys: set[str], index: WorkIndex):
+    """Equal title among the works of composer keys spelled one letter differently."""
+    variants = set().union(*(index.variant_keys(k) for k in keys)) if keys else set()
+    if not variants:
+        return []
+    for text, from_translation in texts:
+        hits = {w: k for w, k in index.by_title.get(normalize(text), ()) if index.composer_of.get(w) in variants}
+        if len(hits) > MAX_WORKS:
+            return []
+        if hits:
+            return [(w, text, _kind(k, from_translation), "composer_variant", VARIANT) for w, k in sorted(hits.items())]
+    return []
+
+
+def _pieces(texts: list[tuple[str, bool]]) -> list[tuple[str, bool]]:
+    """The texts and the quoted phrases inside them ('Canzone d. Herzogs "La donna é mobile"')."""
+    out = []
+    for text, from_translation in texts:
+        out.append((text, from_translation))
+        out.extend((q, from_translation) for q in _QUOTED.findall(text))
+    return out
+
+
+def _find_part(work_id: int, texts: list[tuple[str, bool]], index: WorkIndex):
+    """The parts of work_id the texts name: [(part, text, kind, 'parent_part', confidence)]."""
+    parts = index.parts_of(work_id)
+    if not parts or not texts:
+        return []
+    exact: dict[int, tuple[str, str]] = {}
+    contained: dict[int, tuple[int, str, str]] = {}
+    similar: dict[int, tuple[float, str, str]] = {}
+    for text, _ in _pieces(texts):
+        norm = normalize(text)
+        if not norm:
+            continue
+        padded, grams = f" {norm} ", trigrams_folded(norm)
+        for part, title, kind, title_grams in parts:
+            if title == norm:
+                exact.setdefault(part, (text, kind))
+            elif " " in title and f" {title} " in padded:
+                if len(title) > contained.get(part, (0,))[0]:
+                    contained[part] = (len(title), text, kind)
+            else:
+                sim = set_similarity(grams, title_grams)
+                if sim >= PART_FUZZY_THRESHOLD and sim > similar.get(part, (0.0,))[0]:
+                    similar[part] = (sim, text, kind)
+    if exact:
+        found = {p: (t, k, PART_EXACT) for p, (t, k) in exact.items()}
+    elif contained:
+        longest = max(n for n, _, _ in contained.values())
+        found = {p: (t, k, PART_CONTAINED) for p, (n, t, k) in contained.items() if n == longest}
+    elif similar:
+        top = max(s for s, _, _ in similar.values())
+        found = {p: (t, k, round(min(s, PART_CONTAINED), 2)) for p, (s, t, k) in similar.items() if s == top}
+    else:
+        return []
+    # A part and its own sub-part both named: keep the deeper one.
+    above = set().union(*(index.ancestors(p) for p in found))
+    found = {p: v for p, v in found.items() if p not in above}
+    if len(found) > MAX_WORKS:
+        return []
+    return [(p, t, _kind(k, False), "parent_part", c) for p, (t, k, c) in sorted(found.items())]
+
+
+def _with_parts(found, texts: list[tuple[str, bool]], index: WorkIndex):
+    """Replace a matched work that has parts by the parts the other texts name."""
+    out = []
+    for hit in found:
+        work_id, text = hit[0], hit[1]
+        parts = _find_part(work_id, [t for t in texts if t[0] != text], index) if index.has_parts(work_id) else []
+        out.extend(parts or [hit])
+    return out
+
+
+def _large_work(text: str | None, index: WorkIndex) -> int | None:
+    """The one work of this title that has parts (an opera, a cycle); None if none or several."""
+    if not text:
+        return None
+    works = {w for w, _ in index.by_title.get(normalize(text), ()) if index.has_parts(w)}
+    return works.pop() if len(works) == 1 else None
+
+
 def _title_only(texts: list[tuple[str, bool]], index: WorkIndex):
     for text, from_translation in texts:
         norm = normalize(text)
         if len(norm.split()) < TITLE_ONLY_MIN_WORDS and len(norm) < TITLE_ONLY_MIN_CHARS:
             continue
         works = {w: k for w, k in index.by_title.get(norm, ())}
+        if len(works) > 1:                    # several works: the one that is a part of a larger work
+            works = {w: k for w, k in works.items() if w in index.parents}
         if len(works) == 1:
             [(w, k)] = works.items()
             return [(w, text, _kind(k, from_translation), "title_only", TITLE_ONLY)]
     return []
 
 
+def _match_without_composer(seg: TitleSegment, texts: list[tuple[str, bool]], index: WorkIndex):
+    parent_text = seg.parent or (seg.title if seg.translations else None)
+    large = _large_work(parent_text, index)
+    if large is not None:
+        rest = texts if seg.parent else texts[1:]
+        return _find_part(large, rest, index) or [(large, parent_text, "original", "parent_only", PARENT)]
+    found = _title_only(texts, index)
+    if not found and not seg.parent:
+        large = _large_work(seg.title, index)
+        if large is not None:
+            found = [(large, seg.title, "original", "title_only", TITLE_ONLY)]
+    return found
+
+
 def _match_segment(seg: TitleSegment, keys: set[str], index: WorkIndex):
     texts = [(seg.title, False)] + [(t, True) for t in seg.translations]
-    if keys:
-        found = _composer_match(texts, keys, index)
-        if not found and seg.parent:
-            found = [(w, t, k, "parent_only", PARENT)
-                     for w, t, k, _, _ in _composer_match([(seg.parent, False)], keys, index)]
-        return found
-    return _title_only(texts, index)
+    if not keys:
+        return _match_without_composer(seg, texts, index)
+    found = _with_parts(_composer_match(texts, keys, index), texts, index)
+    if not found and seg.parent:
+        parents = _composer_match([(seg.parent, False)], keys, index)
+        for work_id, text, kind, _, _ in parents:
+            parts = _find_part(work_id, texts, index)
+            found.extend(parts or [(work_id, text, kind, "parent_only", PARENT)])
+    return found
 
 
 def select_segments(segments: list[TitleSegment], side: str | None) -> tuple[list[TitleSegment], bool]:

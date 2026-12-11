@@ -62,3 +62,26 @@ DNB_SUBTITLES = [
 @pytest.mark.parametrize("title,expected", DNB_SUBTITLES, ids=[c[0][:30] for c in DNB_SUBTITLES])
 def test_dnb_subtitle(title, expected):
     assert parse_title(title, "dnb") == [expected]
+
+
+# Real DNB titles behind local duplicates in the #100 baseline (issue #105).
+BASELINE_TITLES = [
+    # opening quote missing: the parent must not be lost
+    ("Ach wie so trügerisch : aus Rigoletto\"",
+     TitleSegment(None, "Ach wie so trügerisch", "Rigoletto", (), None, None, None)),
+    # a leading quoted title followed by a description; the part marker keeps the " : "
+    ("\"Eine kleine Nachtmusik\". Serenade, G-Dur, Werk 525, für Violinen, Viola, Violoncello und Contrabaß : "
+     "II. Teil, Romanze andante",
+     TitleSegment(None, "Eine kleine Nachtmusik", None, ("Romanze andante",), None, None, "II. Teil")),
+]
+
+
+@pytest.mark.parametrize("title,expected", BASELINE_TITLES, ids=[c[0][:30] for c in BASELINE_TITLES])
+def test_baseline_titles(title, expected):
+    assert parse_title(title, "dnb") == [expected]
+
+
+def test_unquoted_from_clause_without_closing_quote_keeps_no_parent():
+    # "aus der Operette Wiener Blut" has no quote at all: too unsure to name a parent.
+    [seg] = parse_title("Wiener Blut : aus der Operette Wiener Blut", "dnb")
+    assert seg.parent is None

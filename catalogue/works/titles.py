@@ -30,6 +30,10 @@ _FULLY_QUOTED = re.compile(r"^[\"“„«]\s*([^\"“”„«»]+?)\s*[\"“”�
 # Sources that write a subtitle after " : " (MARC 245 $b) rather than "Work : Part".
 SUBTITLE_SOURCES = frozenset({"dnb", "slub"})
 _TRAILING_BRACKET = re.compile(r"^(?P<head>.+?)\s*\((?P<inner>[^()]+)\)\s*$")
+# '"Eine kleine Nachtmusik". Serenade, G-Dur, ...': a quoted title, then a description of it.
+_LEADING_QUOTED = re.compile(r"^[\"“„«]\s*([^\"“”„«»]+?)\s*[\"“”«»]\s*[.,]\s+\S")
+# 'aus Rigoletto"': the opening quote is missing, the closing one is there.
+_UNOPENED = re.compile(r"^\s*([^\"“”„«»]+?)\s*[\"“”«»]\s*$")
 
 
 def _clean(s: str) -> str:
@@ -58,7 +62,7 @@ def _from_clause(text: str) -> tuple[str | None, str | None] | None:
     m = _FROM.match(text.strip())
     if not m:
         return None
-    quoted = _QUOTED.search(m.group("rest"))
+    quoted = _QUOTED.search(m.group("rest")) or _UNOPENED.match(m.group("rest"))
     form = m.group("form").lower() if m.group("form") else None
     return form, (_clean(quoted.group(1)) if quoted else None)
 
@@ -68,7 +72,9 @@ def _segment(text: str, side: int | None, source: str) -> TitleSegment | None:
     m = _PART.search(text)
     if m:
         recording_part = m.group(1)
-        text = text[:m.start()] + text[m.end():]
+        # "Work : II. Teil, Romanze": keep the " : " that separated the marker from the work
+        keep = " : " if m.group(0).lstrip().startswith(":") and text[m.end():].strip(" ,;") else ""
+        text = text[:m.start()] + keep + text[m.end():].lstrip(" ,;")
     m = _CATNO.search(text)
     if m:
         catalogue_no = m.group(1)
@@ -99,6 +105,10 @@ def _segment(text: str, side: int | None, source: str) -> TitleSegment | None:
         if clause is not None and clause[1]:      # "Fantasie aus \"Traviata\""
             form, parent = clause
             text = ""
+
+    m = _LEADING_QUOTED.match(text)
+    if m:
+        text = m.group(1)
 
     translations: tuple[str, ...] = ()
     if " = " in text:
