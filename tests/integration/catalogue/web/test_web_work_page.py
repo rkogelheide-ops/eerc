@@ -1,0 +1,184 @@
+# Work page: discs linked to a work, grouping, weak marks, parts, publication filter.
+
+from catalogue.web.queries.works import get_work
+from tests.catalogue_web_data import add_part, add_statement, add_work, closed_source, disc_of, link_work
+
+
+def _side(conn, ext, n, **kw):
+    """One public statement on its own record (disc); returns the mention id."""
+    return add_statement(conn, external_id=ext, matrix_raw=f"Be {n}", recording_key=f"lindstrom|BE|{n}|", **kw)[1]
+
+
+def test_work_lists_public_discs_grouped_by_kind(catalogue_db):
+    conn = catalogue_db
+    w = add_work(conn, "O mio babbino caro", titles=(("O mein teures Väterchen", "variant"),))
+    link_work(conn, _side(conn, "a", 1, year_from=1920), w)
+    link_work(conn, _side(conn, "b", 2, year_from=1910), w, title_kind="translation")
+    page = get_work(conn, w)
+    assert [(r.disc_id, r.group) for r in page.rows.items] == [
+        (disc_of(conn, "dnb", "a"), "original"), (disc_of(conn, "dnb", "b"), "translation")]
+    assert page.groups == ("original", "translation") and page.rows.total == 2
+    assert page.also_known_as == ("O mein teures Väterchen",)
+
+
+def test_disc_counted_once_best_kind_weak_only_if_all_weak(catalogue_db):
+    conn = catalogue_db
+    w = add_work(conn, "Habanera")
+    m1 = _side(conn, "a", 1)
+    m2 = _side(conn, "a", 2)    # second side of the same record
+    link_work(conn, m1, w, method="title_only", title_kind="translation", side_uncertain=True)
+    link_work(conn, m2, w, method="composer_exact", side_uncertain=True)
+    page = get_work(conn, w)
+    assert page.rows.total == 1
+    assert (page.rows.items[0].group, page.rows.items[0].weak) == ("original", False)
+
+
+def test_weak_disc_marked(catalogue_db):
+    conn = catalogue_db
+    w = add_work(conn, "Habanera")
+    link_work(conn, _side(conn, "a", 1), w, method="title_only")
+    link_work(conn, _side(conn, "b", 2), w, method="parent_only")
+    assert [r.weak for r in get_work(conn, w).rows.items] == [True, True]
+
+
+def test_rejected_closed_and_withdrawn_not_shown(catalogue_db):
+    conn = catalogue_db
+    w = add_work(conn, "Habanera")
+    link_work(conn, _side(conn, "a", 1), w, status="rejected")
+    link_work(conn, _side(conn, "b", 2, source=closed_source(conn)), w)
+    link_work(conn, _side(conn, "c", 3, withdrawn=True), w)
+    page = get_work(conn, w)
+    assert page is not None and page.rows.total == 0 and page.rows.items == () and page.groups == ()
+
+
+def test_parts_with_counts_and_parts_only_child(catalogue_db):
+    conn = catalogue_db
+    opera, act, aria = add_work(conn, "Opera"), add_work(conn, "Act 1"), add_work(conn, "Aria")
+    overture, empty = add_work(conn, "Overture"), add_work(conn, "Empty")
+    for child, parent in ((act, opera), (aria, act), (overture, opera), (empty, opera)):
+        add_part(conn, child, parent)
+    link_work(conn, _side(conn, "a", 1), aria)
+    link_work(conn, _side(conn, "b", 2), overture)
+    assert [(p.title, p.discs) for p in get_work(conn, opera).parts] == [("Overture", 1), ("Act 1", 0)]
+    assert [r.title for r in get_work(conn, aria).part_of] == ["Act 1", "Opera"]
+
+
+def test_part_of_cycle_terminates(catalogue_db):
+    conn = catalogue_db
+    a, b = add_work(conn, "A"), add_work(conn, "B")
+    add_part(conn, a, b)
+    add_part(conn, b, a)
+    page = get_work(conn, a)
+    assert [r.title for r in page.part_of] == ["B"]
+
+
+def test_paging_runs_over_groups(catalogue_db):
+    conn = catalogue_db
+    w = add_work(conn, "Habanera")
+    for i in range(3):
+        link_work(conn, _side(conn, f"o{i}", i + 1, year_from=1900 + i), w)
+    for i in range(2):
+        link_work(conn, _side(conn, f"t{i}", i + 10, year_from=1900 + i), w, title_kind="translation")
+    page2 = get_work(conn, w, page=2, per_page=2)
+    assert [r.group for r in page2.rows.items] == ["original", "translation"]
+    assert page2.rows.total == 5 and page2.groups == ("original", "translation")
+
+
+def test_composer_from_person_or_text(catalogue_db):
+    from tests.catalogue_web_data import add_person
+    conn = catalogue_db
+    pid = add_person(conn, "Puccini, Giacomo")
+    assert get_work(conn, add_work(conn, "Tosca", composer_person_id=pid)).composer == "Puccini, Giacomo"
+    assert get_work(conn, add_work(conn, "Lied", origin="local", composer_text="Grün")).composer == "Grün"
+
+
+def test_unknown_work_is_none(catalogue_db):
+    assert get_work(catalogue_db, 999999) is None
+
+
+# The page itself (Flask client).
+
+def _gnd_work_with_records(conn):
+    from tests.catalogue_web_data import add_person
+    pid = add_person(conn, "Puccini, Giacomo")
+    w = add_work(conn, "O mio babbino caro", gnd="300122241", composer_person_id=pid, work_type="aria")
+    link_work(conn, _side(conn, "a", 1), w)
+    link_work(conn, _side(conn, "b", 2), w, title_kind="translation")
+    return w, pid
+
+
+def test_work_page_renders(web, catalogue_db):
+    w, pid = _gnd_work_with_records(catalogue_db)
+    response = web.get(f"/en/work/{w}")
+    html = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "O mio babbino caro" in html and "https://d-nb.info/gnd/300122241" in html
+    assert f'href="/en/person/{pid}"' in html and "Translated title" in html
+    assert "made automatically" in html
+
+
+def test_local_work_labelled_without_gnd_link(web, catalogue_db):
+    w = add_work(catalogue_db, "Mein kleiner grüner Kaktus", origin="local", composer_text="Grün")
+    link_work(catalogue_db, _side(catalogue_db, "a", 1), w, method="local")
+    html = web.get(f"/en/work/{w}").get_data(as_text=True)
+    assert "Found locally" in html and "d-nb.info" not in html
+
+
+def test_weak_row_marked(web, catalogue_db):
+    w = add_work(catalogue_db, "Habanera")
+    link_work(catalogue_db, _side(catalogue_db, "a", 1), w, method="title_only")
+    assert "matched by title only" in web.get(f"/en/work/{w}").get_data(as_text=True)
+
+
+def test_parts_listed_with_counts(web, catalogue_db):
+    opera, aria = add_work(catalogue_db, "Carmen"), add_work(catalogue_db, "Habanera")
+    add_part(catalogue_db, aria, opera)
+    link_work(catalogue_db, _side(catalogue_db, "a", 1), aria)
+    html = web.get(f"/en/work/{opera}").get_data(as_text=True)
+    assert 'id="h-parts"' in html and f'href="/en/work/{aria}"' in html
+    aria_html = web.get(f"/en/work/{aria}").get_data(as_text=True)
+    assert "Part of" in aria_html and f'href="/en/work/{opera}"' in aria_html
+
+
+def test_work_without_public_records(web, catalogue_db):
+    w = add_work(catalogue_db, "Habanera")
+    response = web.get(f"/en/work/{w}")
+    assert response.status_code == 200
+    assert "No published record is linked to this work yet." in response.get_data(as_text=True)
+
+
+def test_redirected_work_301_and_cycle_404(web, catalogue_db):
+    a, b = add_work(catalogue_db, "A"), add_work(catalogue_db, "B")
+    catalogue_db.execute("insert into work_redirect (old_id, new_id) values (%s, %s)", (a + 100, b))
+    catalogue_db.commit()
+    response = web.get(f"/en/work/{a + 100}")
+    assert response.status_code == 301 and response.headers["Location"].endswith(f"/en/work/{b}")
+    catalogue_db.execute("insert into work_redirect (old_id, new_id) values (%s, %s), (%s, %s)", (a, b, b, a))
+    catalogue_db.commit()
+    assert web.get(f"/en/work/{a}").status_code == 404
+
+
+def test_neutral_work_url_redirects_to_language(web, catalogue_db):
+    w = add_work(catalogue_db, "Habanera")
+    response = web.get(f"/work/{w}")
+    assert response.status_code == 302 and f"/work/{w}" in response.headers["Location"]
+
+
+def test_unknown_work_404(web, catalogue_db):
+    assert web.get("/en/work/999999").status_code == 404
+
+
+def test_work_page_in_german(web, catalogue_db):
+    w, _pid = _gnd_work_with_records(catalogue_db)
+    html = web.get(f"/de/work/{w}").get_data(as_text=True)
+    assert "Werk" in html and "Translated title" not in html
+
+
+def test_arrangement_links_get_their_own_group(web, catalogue_db):
+    conn = catalogue_db
+    w = add_work(conn, "Habanera")
+    link_work(conn, _side(conn, "a", 1), w)
+    link_work(conn, _side(conn, "b", 2), w, title_kind="arrangement")
+    page = get_work(conn, w)
+    assert [r.group for r in page.rows.items] == ["original", "arrangement"]
+    assert "Arrangements" in web.get(f"/en/work/{w}").get_data(as_text=True)

@@ -137,6 +137,12 @@ h3 { font-family: var(--text); font-weight: 600; font-size: 1.375rem; line-heigh
    so one long reading does not leave a wide empty matrix column on every other row. */
 .row-list .c-mx .mx { white-space: normal; overflow-wrap: anywhere; }
 @media (min-width: 40rem) { .row-list .c-mx { width: 10rem; } }
+.row-list .row-group th { padding-top: 1.25rem; color: var(--fg); }
+.weak { color: var(--muted); }
+.weak::before { content: "⚠ "; }
+.work-list { list-style: none; padding: 0; margin: .5rem 0 0; }
+.work-list li { padding: .375rem 0; border-top: 1px solid var(--line); }
+.work-list .who { display: inline; margin-left: .5rem; }
 @media (max-width: 39.99rem) {
   .row-list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .row-list, .row-list tbody, .row-list tr, .row-list td { display: block; }
@@ -146,6 +152,8 @@ h3 { font-family: var(--text); font-weight: 600; font-size: 1.375rem; line-heigh
   .row-list .c-year { grid-column: 2; grid-row: 1; text-align: right; color: var(--muted); }
   .row-list .c-main { grid-column: 1 / -1; grid-row: 2; }
   .row-list .c-label, .row-list .c-cat, .row-list .c-go { grid-column: 1 / -1; }
+  .row-list .row-group { display: block; padding: 1rem 1rem .25rem; }
+  .row-list .row-group th { display: block; padding: 0; }
   .row-list .c-label, .row-list .c-cat { color: var(--muted); }
 }
 

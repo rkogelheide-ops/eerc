@@ -23,6 +23,8 @@ from catalogue.web.queries.recordings import (
 from catalogue.web.queries import search as search_queries
 from catalogue.web.queries.search import search as run_search
 from catalogue.web.queries.sources import catalogue_counts, list_sources
+from catalogue.web.queries import works as works_queries
+from catalogue.web.queries.works import get_work, recording_works
 from catalogue.roles import AUTHORING, PERFORMING
 from catalogue.web.credits import authoring, credit_entries, performing, visible_credits
 from catalogue.web.issues import issue_groups
@@ -180,7 +182,7 @@ def search():
             return redirect(url_for(f"views.{kind}", id=target), 302)
     return render_template(
         "search.html", query=query, filters=filters, results=results,
-        max_persons=search_queries.MAX_PERSONS, max_hits=format_decimal(search_queries.MAX_HITS),
+        max_persons=search_queries.MAX_PERSONS, max_works=works_queries.MAX_WORKS, max_hits=format_decimal(search_queries.MAX_HITS),
         families=[(name, FAMILY_LABELS.get(name, name)) for name in FAMILY_NAMES],
         title=_("Search") if not query.text else f"{query.text} - {_('Search')}")
 
@@ -301,8 +303,10 @@ def recording(id):
             "identifier": anchor.matrix_raw,
             "url": neutral_url,
         }
+    works, works_uncertain = recording_works(conn, id)
     return render_template(
         "recording.html", page=page, anchor=anchor, performers=performers, composers=composers,
+        works=works, works_uncertain=works_uncertain,
         citation=citation, json_ld=json_ld,
         see_also={ref.id: ref for ref in recording_refs(conn, page.see_also)},
         contributes={s.mention_id: _contributes(s) for s in page.statements},
@@ -393,6 +397,27 @@ def person(id):
         "person.html", page=page,
         counts={key: format_decimal(value) for key, value in page.counts.items()},
         authorities=person_authorities(conn, [id]).get(id, []), title=display_name(page.name, page.name_source))
+
+
+@bp.route("/work/<int:id>")
+def work_neutral(id):
+    """Language-neutral, citable URL; redirects to the visitor's language."""
+    lang = _visitor_language()
+    return redirect(url_for("views.work", lang=lang, id=id), 302)
+
+
+@bp.route("/<lang>/work/<int:id>")
+def work(id):
+    conn = get_db()
+    final = resolve_id(conn, "work_redirect", id)
+    if final is None:
+        abort(404)
+    if final != id:
+        return redirect(url_for("views.work", id=final, **query_args()), 301)
+    page = get_work(conn, id, page=page_number(request.args.get("page")))
+    if page is None:
+        abort(404)
+    return render_template("work.html", page=page, title=page.title)
 
 
 @bp.route("/entry/<source>/<path:external_id>")

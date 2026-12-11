@@ -62,17 +62,44 @@ def test_copy_button_copies_citation_and_announces(page, context, catalogue_url,
     assert copied
 
 
+def _work_on_fixture_recording(conn, recording_id):
+    """A work linked to every mention of the fixture recording, plus a translation-linked side."""
+    from tests.catalogue_web_data import add_statement, add_work, link_work
+    w = add_work(conn, "Testwerk Habanera", composer_text="Bizet, Georges")
+    for row in conn.execute("select id from mention where recording_id = %s", (recording_id,)).fetchall():
+        link_work(conn, row["id"], w)
+    _, mid = add_statement(conn, external_id="work-translation", matrix_raw="Be 1", recording_key="lindstrom|BE|1|")
+    link_work(conn, mid, w, title_kind="translation", method="title_only")
+    return w
+
+
+def test_search_work_recording_journey(page, catalogue_url, catalogue_data, catalogue_db):
+    work_id = _work_on_fixture_recording(catalogue_db, catalogue_data["recording"])
+    page.goto(f"{catalogue_url}/en/")
+    page.fill("input[name=q]", "Testwerk")
+    page.keyboard.press("Enter")
+    page.locator("#h-works ~ ul a", has_text="Testwerk Habanera").click()
+    expect(page).to_have_url(re.compile(rf"/en/work/{work_id}$"))
+    expect(page.locator("table.row-list .row-group").first).to_be_visible()
+    page.locator("table.row-list a.main").first.click()
+    expect(page).to_have_url(re.compile(r"/en/disc/\d+$"))
+    page.locator(f'#h-sides ~ ol .track__title a[href$="/recording/{catalogue_data['recording']}"]').first.click()
+    expect(page.locator("main")).to_contain_text("Work:")
+    expect(page.locator(f'main a[href="/en/work/{work_id}"]').first).to_be_visible()
+
+
 @pytest.fixture
 def mobile(page):
     page.set_viewport_size({"width": 375, "height": 740})
     return page
 
 
-def test_mobile_layout_has_no_horizontal_scroll(mobile, catalogue_url, catalogue_data):
+def test_mobile_layout_has_no_horizontal_scroll(mobile, catalogue_url, catalogue_data, catalogue_db):
     urls = [
         f"{catalogue_url}/en/search?q=Tauber",
         f"{catalogue_url}/en/person/{catalogue_data['tauber']}",
         f"{catalogue_url}/en/recording/{catalogue_data['recording']}",
+        f"{catalogue_url}/en/work/{_work_on_fixture_recording(catalogue_db, catalogue_data['recording'])}",
     ]
     for url in urls:
         mobile.goto(url)

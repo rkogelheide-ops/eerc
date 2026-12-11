@@ -38,7 +38,7 @@
 
 {% if results is none %}
 <p class="who">{{ _("Search by title, performer, matrix number (e.g. xPh 1855, G&T 2181h) or catalogue number (e.g. Odeon O-2181).") }}</p>
-{% elif not results.persons and not results.discs.total %}
+{% elif not results.persons and not results.works and not results.discs.total %}
 <section aria-labelledby="h-none">
   <h2 id="h-none">{{ _("No results") }}</h2>
   <ul class="hints">
@@ -57,6 +57,19 @@
     <li><a href="{{ url_for('views.person', id=p.id) }}">{{ p.name | display_name(p.name_source) }}</a>
       {%- if p.birth_text or p.death_text %} <span class="who">{{ p.birth_text or "?" }} – {{ p.death_text or "" }}</span>{% endif %}
       <span class="who">{{ ngettext("%(num)s credit", "%(num)s credits", p.n_credits, num=(p.n_credits) | decimalformat) }}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if results.works %}
+<section aria-labelledby="h-works">
+  <h2 id="h-works">{{ type_icon("work") }} {{ _("Works") }} ({% if results.works | length >= max_works %}{{ max_works | decimalformat }}+{% else %}{{ (results.works | length) | decimalformat }}{% endif %})</h2>
+  <ul class="person-hits">
+    {% for w in results.works %}
+    <li><a href="{{ url_for('views.work', id=w.id) }}">{{ w.title }}</a>
+      {%- if w.composer %} <span class="who">{{ w.composer }}</span>{% endif %}
+      <span class="who">{{ ngettext("%(num)s record", "%(num)s records", w.discs, num=w.discs | decimalformat) }}</span></li>
     {% endfor %}
   </ul>
 </section>

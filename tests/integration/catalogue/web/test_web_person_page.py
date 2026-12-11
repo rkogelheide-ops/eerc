@@ -234,3 +234,52 @@ def test_person_row_uses_joined_title(catalogue_db):
     catalogue_db.commit()
     (row,) = get_person(catalogue_db, pid).rows.items
     assert row.title == "Romanze, I. Teil · Romanze, II. Teil"
+
+
+# Works of a composer (catalogue.web.queries.works.person_works).
+
+from catalogue.web.queries.works import person_works  # noqa: E402
+from tests.catalogue_web_data import add_work, link_work  # noqa: E402
+
+
+def _linked_side(conn, ext, n):
+    return add_statement(conn, external_id=ext, matrix_raw=f"Be {n}", recording_key=f"lindstrom|BE|{n}|")[1]
+
+
+def test_person_works_ordered_by_disc_count(catalogue_db):
+    conn = catalogue_db
+    pid = add_person(conn, "Puccini, Giacomo")
+    tosca, boheme = add_work(conn, "Tosca", composer_person_id=pid), add_work(conn, "La bohème", composer_person_id=pid)
+    link_work(conn, _linked_side(conn, "a", 1), tosca)
+    link_work(conn, _linked_side(conn, "b", 2), tosca)
+    link_work(conn, _linked_side(conn, "c", 3), boheme)
+    assert [(w.title, w.discs) for w in person_works(conn, pid)] == [("Tosca", 2), ("La bohème", 1)]
+
+
+def test_person_works_skip_unlinked_and_text_only_composers(catalogue_db):
+    conn = catalogue_db
+    pid = add_person(conn, "Puccini, Giacomo")
+    add_work(conn, "Tosca", composer_person_id=pid)                          # no link
+    text_only = add_work(conn, "Turandot", origin="local", composer_text="Puccini, Giacomo")
+    link_work(conn, _linked_side(conn, "a", 1), text_only)
+    rejected = add_work(conn, "Edgar", composer_person_id=pid)
+    link_work(conn, _linked_side(conn, "b", 2), rejected, status="rejected")
+    assert person_works(conn, pid) == ()
+
+
+def test_person_page_folds_works_after_20(web, catalogue_db):
+    conn = catalogue_db
+    pid = add_person(conn, "Puccini, Giacomo")
+    _, mid = add_statement(conn, external_id="p", credits=(("Puccini", "Komponist", pid),))
+    for i in range(21):
+        link_work(conn, mid, add_work(conn, f"Work {i:02d}", composer_person_id=pid))
+    html = web.get(f"/en/person/{pid}").get_data(as_text=True)
+    section = html.split('id="h-works"')[1].split("</section>")[0]
+    shown, folded = section.split("<details")
+    assert shown.count('href="/en/work/') == 20 and folded.count('href="/en/work/') == 1
+
+
+def test_composer_works_lookup_is_indexed(catalogue_db):
+    # Every person page asks for the person's works; without the index that is a full scan of work.
+    assert catalogue_db.execute(
+        "select 1 from pg_indexes where tablename = 'work' and indexdef like '%%(composer_person_id)%%'").fetchone()

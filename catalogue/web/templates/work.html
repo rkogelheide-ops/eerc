@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "macros.html" import row_list, pager, type_icon, kicker, source_note with context %}
+{% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
+{% macro work_link(w) -%}<a href="{{ url_for('views.work', id=w.id) }}">{{ w.title }}</a>{%- endmacro %}
+{% block content %}
+{% if page.origin == "gnd" %}{{ kicker("work", "GND") }}{% else %}{{ kicker("work", _("Found locally, no authority record")) }}{% endif %}
+<h1>{{ page.title }}</h1>
+{%- set facts = [page.work_type, page.catalogue_no] | select | list %}
+{% if page.composer or facts %}
+<p class="who">
+  {%- if page.composer_person_id %}<a href="{{ url_for('views.person', id=page.composer_person_id) }}">{{ page.composer | display_name(page.composer_name_source) }}</a>
+  {%- elif page.composer %}{{ page.composer }}{% endif %}
+  {%- if page.composer and facts %} · {% endif %}{{ facts | join(" · ") }}</p>
+{% endif %}
+{% if page.part_of %}
+<p class="who">{{ _("Part of") }}: {% for w in page.part_of %}{{ work_link(w) }}{% if not loop.last %} › {% endif %}{% endfor %}</p>
+{% endif %}
+{% if page.gnd %}
+<p class="ids"><a href="https://d-nb.info/gnd/{{ page.gnd }}" rel="noopener">GND</a></p>
+{% endif %}
+{% if page.also_known_as %}
+<p class="who">{{ _("Also known as") }}: {{ page.also_known_as[:8] | join("; ") }}</p>
+{% if page.also_known_as | length > 8 %}
+<details class="tech-details">
+  <summary>{{ ngettext("%(num)s more title", "%(num)s more titles", page.also_known_as | length - 8, num=page.also_known_as | length - 8) }}</summary>
+  <p class="who">{{ page.also_known_as[8:] | join("; ") }}</p>
+</details>
+{% endif %}
+{% endif %}
+
+{% if page.parts %}
+<section aria-labelledby="h-parts">
+  <h2 id="h-parts">{{ type_icon("work") }} {{ _("Parts") }} <span class="count">{{ page.parts | length | decimalformat }}</span></h2>
+  <ul class="work-list">
+    {% for p in page.parts %}
+    <li>{{ work_link(p) }} <span class="who">{% if p.discs %}{{ ngettext("%(num)s record", "%(num)s records", p.discs, num=p.discs | decimalformat) }}{% else %}{{ _("records in its parts only") }}{% endif %}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section aria-labelledby="h-discs">
+  <h2 id="h-discs">{{ type_icon("record") }} {{ _("Records") }} <span class="count">{{ page.rows.total | decimalformat }}</span></h2>
+  {% if page.rows.items %}
+  {{ row_list(page.rows.items, show="title", groups=page.groups) }}
+  {% elif page.rows.total == 0 %}
+  <p class="who">{{ _("No published record is linked to this work yet.") }}</p>
+  {% endif %}
+  {{ pager(page.rows) }}
+</section>
+{{ source_note(_("Links between records and works are made automatically and may contain errors.")) }}
+{% endblock %}

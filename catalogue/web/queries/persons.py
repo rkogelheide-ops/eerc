@@ -8,6 +8,7 @@ from catalogue.web.model import Page, PersonPage
 from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention
 from catalogue.web.queries.recordings import ANCHOR_ORDER
 from catalogue.web.queries.search import dated_sql, disc_rows
+from catalogue.web.queries.works import person_works
 from catalogue.roles import CATEGORIES, role_category
 
 ID_COLUMNS = ("gnd", "wikidata", "viaf", "musicbrainz", "discogs", "bnf")
@@ -159,4 +160,5 @@ def get_person(conn, person_id: int, page: int = 1, per_page: int = 50) -> Perso
     return PersonPage(
         id=person["id"], name=person["name"], name_source=person["name_source"], birth_text=person["birth_text"],
         death_text=person["death_text"], ids=ids, credited_as=credited_as, categories=categories,
-        counts=counts, rows=Page(items=items, page=page, per_page=per_page, total=counts["discs"]))
+        counts=counts, rows=Page(items=items, page=page, per_page=per_page, total=counts["discs"]),
+        works=person_works(conn, person_id))

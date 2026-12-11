@@ -482,3 +482,121 @@ def test_search_row_uses_joined_title(catalogue_db):
     catalogue_db.commit()
     (row,) = _search(catalogue_db, "Romanze").discs.items
     assert row.title == "Romanze, I. Teil · Romanze, II. Teil"
+
+
+# Search by work: the works block and the work-title branch of the record list.
+
+from catalogue.web.queries.works import search_works  # noqa: E402
+from tests.catalogue_web_data import add_work, link_work  # noqa: E402
+
+
+def _side(conn, ext, n, title):
+    return add_statement(conn, external_id=ext, matrix_raw=f"Be {n}", recording_key=f"lindstrom|BE|{n}|",
+                         title=title)[1]
+
+
+def test_translation_title_found_via_work(catalogue_db):
+    conn = catalogue_db
+    w = add_work(conn, "Gianni Schicchi. O mio babbino caro", titles=(("O mio babbino caro", "variant"),))
+    link_work(conn, _side(conn, "a", 1, "O du mein lieber Vater"), w, title_kind="translation")
+    assert _disc_ids(_search(conn, "babbino")) == [_disc(conn, "a")]
+
+
+def test_work_hits_rank_after_title_hits(catalogue_db):
+    conn = catalogue_db
+    w = add_work(conn, "O mio babbino caro")
+    link_work(conn, _side(conn, "b", 2, "O du mein lieber Vater"), w)
+    _side(conn, "a", 1, "Babbino")
+    assert _disc_ids(_search(conn, "babbino")) == [_disc(conn, "a"), _disc(conn, "b")]
+
+
+def test_works_block_fuzzy_gnd_first(catalogue_db):
+    conn = catalogue_db
+    local = add_work(conn, "Habanera", origin="local")
+    gnd = add_work(conn, "Habanera", gnd="1")
+    add_work(conn, "Habanera", gnd="2")                    # no public link: not listed
+    link_work(conn, _side(conn, "a", 1, "x"), local)
+    link_work(conn, _side(conn, "b", 2, "y"), gnd)
+    hits = search_works(conn, parse_query("habaner"))
+    assert [(h.id, h.origin, h.discs) for h in hits] == [(gnd, "gnd", 1), (local, "local", 1)]
+
+
+def test_works_block_whole_word_first(catalogue_db):
+    conn = catalogue_db
+    partial = add_work(conn, "Liebesträume", gnd="1")
+    whole = add_work(conn, "Liebe", origin="local")
+    for i, w in enumerate((partial, partial, whole)):
+        link_work(conn, _side(conn, f"s{i}", i + 1, "x"), w)
+    assert [h.id for h in search_works(conn, parse_query("liebe"))][0] == whole
+
+
+def test_partial_word_does_not_hit_branch(catalogue_db):
+    conn = catalogue_db
+    w = add_work(conn, "Habanera")
+    link_work(conn, _side(conn, "a", 1, "L'amour est un oiseau rebelle"), w)
+    results = _search(conn, "habaner")
+    assert [h.id for h in results.works] == [w] and _disc_ids(results) == []
+
+
+def test_punctuation_only_input_has_no_works(catalogue_db):
+    conn = catalogue_db
+    w = add_work(conn, "Habanera")
+    link_work(conn, _side(conn, "a", 1, "x"), w)
+    assert _search(conn, "--").works == () and search_works(conn, parse_query("a")) == ()
+
+
+def test_rejected_and_closed_links_not_found(catalogue_db):
+    conn = catalogue_db
+    w = add_work(conn, "Habanera")
+    link_work(conn, _side(conn, "a", 1, "x"), w, status="rejected")
+    link_work(conn, add_statement(conn, source=closed_source(conn), external_id="b", title="y")[1], w)
+    results = _search(conn, "habanera")
+    assert results.works == () and _disc_ids(results) == []
+
+
+def test_search_page_shows_works_block(web, catalogue_db):
+    w = add_work(catalogue_db, "Habanera", composer_text="Bizet, Georges")
+    link_work(catalogue_db, _side(catalogue_db, "a", 1, "x"), w)
+    html = web.get("/en/search?q=habanera").get_data(as_text=True)
+    assert 'id="h-works"' in html and f'href="/en/work/{w}"' in html and "Bizet" in html
+
+
+def test_works_block_finds_typo_by_similarity(catalogue_db):
+    conn = catalogue_db
+    w = add_work(conn, "Habanera")
+    link_work(conn, _side(conn, "a", 1, "x"), w)
+    assert [h.id for h in search_works(conn, parse_query("habanara"))] == [w]
+
+
+def test_works_block_substring_hits_skip_similarity(catalogue_db, monkeypatch):
+    # Enough substring candidates: the (slow, unselective) similarity search is not run.
+    from catalogue.web.queries import works
+    conn = catalogue_db
+    monkeypatch.setattr(works, "WORK_CANDIDATES", 2)
+    for i in range(2):
+        w = add_work(conn, f"Liebeslied {i}")
+        link_work(conn, _side(conn, f"s{i}", i + 1, "x"), w)
+    real = conn.execute
+    seen = []
+    monkeypatch.setattr(conn, "execute", lambda sql, *a, **k: (seen.append(str(sql)), real(sql, *a, **k))[1])
+    assert len(search_works(conn, parse_query("liebe"))) == 2
+    assert not any(" % " in sql or "%%" in sql for sql in seen)
+
+
+def test_leading_article_matches_stored_titles(catalogue_db):
+    # Stored titles drop a leading article (catalogue.works.text.normalize); so must the input.
+    conn = catalogue_db
+    w = add_work(conn, "La traviata")
+    link_work(conn, _side(conn, "a", 1, "Libiamo ne' lieti calici"), w)
+    results = _search(conn, "La traviata")
+    assert _disc_ids(results) == [_disc(conn, "a")] and [h.id for h in results.works] == [w]
+
+
+def test_short_words_only_skip_work_search(catalogue_db):
+    # No word of three letters: no trigram to use, so neither the branch nor the works block runs.
+    from catalogue.web.queries.works import work_hit_condition
+    conn = catalogue_db
+    w = add_work(conn, "Op 9")
+    link_work(conn, _side(conn, "a", 1, "x"), w)
+    assert work_hit_condition(parse_query("Op 9")) is None
+    assert search_works(conn, parse_query("la du")) == ()

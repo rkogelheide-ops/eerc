@@ -415,3 +415,62 @@ def test_year_line_does_not_claim_disagreement_for_one_year(web, catalogue_db):
     add_statement(catalogue_db, source="discogs", external_id="yb", date_text="1937-05-00", year_from=1937)
     line = web.get(f"/en/recording/{rid}").get_data(as_text=True).split('class="years"', 1)[1].split("</p>", 1)[0]
     assert "disagree" not in line and "1937" in line
+
+
+# Works of the recording (catalogue.web.queries.works.recording_works).
+
+from catalogue.web.queries.works import recording_works  # noqa: E402
+from tests.catalogue_web_data import add_part, add_work, closed_source, link_work  # noqa: E402
+
+
+def test_recording_shows_work_and_parent(web, catalogue_db):
+    conn = catalogue_db
+    opera = add_work(conn, "Gianni Schicchi")
+    aria = add_work(conn, "O mio babbino caro", composer_text="Puccini, Giacomo")
+    add_part(conn, aria, opera)
+    rid, mid = add_statement(conn, external_id="a")
+    link_work(conn, mid, aria)
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    assert "Work:" in html and f'href="/en/work/{aria}"' in html
+    assert "from" in html and f'href="/en/work/{opera}"' in html and "(Puccini)" in html
+
+
+def test_side_unknown_works_in_second_line(web, catalogue_db):
+    conn = catalogue_db
+    a, b = add_work(conn, "Habanera"), add_work(conn, "Seguidilla")
+    rid, mid = add_statement(conn, external_id="a")
+    link_work(conn, mid, a, side_uncertain=True)
+    link_work(conn, mid, b, side_uncertain=True)
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    assert "On this record (side unknown):" in html and "Work:" not in html
+    assert f'href="/en/work/{a}"' in html and f'href="/en/work/{b}"' in html
+
+
+def test_certain_wins_over_uncertain(catalogue_db):
+    conn = catalogue_db
+    w = add_work(conn, "Habanera")
+    rid, m1 = add_statement(conn, external_id="a")
+    _, m2 = add_statement(conn, source="bnf", external_id="b")
+    link_work(conn, m1, w)
+    link_work(conn, m2, w, side_uncertain=True)
+    certain, uncertain = recording_works(conn, rid)
+    assert [r.id for r in certain] == [w] and uncertain == ()
+
+
+def test_weak_only_work_marked(catalogue_db):
+    conn = catalogue_db
+    w = add_work(conn, "Habanera")
+    rid, mid = add_statement(conn, external_id="a")
+    link_work(conn, mid, w, method="title_only")
+    certain, _ = recording_works(conn, rid)
+    assert certain[0].weak is True
+
+
+def test_rejected_and_closed_links_not_shown(catalogue_db):
+    conn = catalogue_db
+    w, v = add_work(conn, "Habanera"), add_work(conn, "Seguidilla")
+    rid, m1 = add_statement(conn, external_id="a")
+    _, m2 = add_statement(conn, source=closed_source(conn), external_id="b")
+    link_work(conn, m1, w, status="rejected")
+    link_work(conn, m2, v)
+    assert recording_works(conn, rid) == ((), ())

@@ -19,7 +19,7 @@ PERSON_CANDIDATES = 100
 # so that the trigram index can be used (see _like_source).
 MIN_LIKE_LENGTH = 3
 
-RANK_EXACT, RANK_NUMBER, RANK_TITLE, RANK_NAME = 0, 1, 2, 3
+RANK_EXACT, RANK_NUMBER, RANK_TITLE, RANK_WORK, RANK_NAME = 0, 1, 2, 3, 4
 
 # year_to - year_from of a date that names only the century ("19xx", "[19..]"): such a
 # date gives no year, so disc lists leave it out of the years they show, sort and filter by.
@@ -104,6 +104,10 @@ def _hit_branches(q: ParsedQuery) -> list[tuple[str, tuple]]:
         fuzzy.format(rank=RANK_TITLE)
         + f" and {TITLE_TSVECTOR} @@ plainto_tsquery('simple', catalogue_unaccent(%s)) limit %s",
         (q.text, MAX_HITS)))
+    from catalogue.web.queries.works import work_hit_condition  # works imports this module
+    work = work_hit_condition(q)
+    if work is not None:
+        branches.append((fuzzy.format(rank=RANK_WORK) + f" and {work[0]} limit %s", work[1] + (MAX_HITS,)))
     if _like_source(q.text):
         branches.append((
             fuzzy.format(rank=RANK_NAME) + " and m.id in (select mention_id from mention_person"
@@ -172,12 +176,14 @@ def _disc_rows(conn, ranks: dict[int, int], filters: SearchFilters) -> list[dict
     return kept
 
 
-def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | None = None) -> tuple[DiscRow, ...]:
+def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | None = None,
+              marks: dict[int, tuple[str, bool]] | None = None) -> tuple[DiscRow, ...]:
     """DiscRows for one page of rows with disc_id and anchor_id (anchor values; years over
     the disc's public mentions, see DiscRow;
     title is the anchor record's title, or the joined side titles of a merged disc). The listen link is the first listenable copy of
     the disc's public mentions, unrestricted copies and the anchor first. categories:
-    per disc, the role categories of a list's subject (person page)."""
+    per disc, the role categories of a list's subject (person page). marks: per disc,
+    (group, weak) on the work page."""
     if not rows:
         return ()
     ids = [row["anchor_id"] for row in rows]
@@ -216,7 +222,9 @@ def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | N
             title=joined.get(row["disc_id"], d["title"]),
             performers=performer_names(credits[d["id"]]), matrices=tuple(matrices[row["disc_id"]]),
             catalog_no=d["catalog_no"], label=d["label"], listen_url=d["listen_url"],
-            access_note=d["access_note"], categories=(categories or {}).get(row["disc_id"], ())))
+            access_note=d["access_note"], categories=(categories or {}).get(row["disc_id"], ()),
+            group=(marks or {}).get(row["disc_id"], (None, False))[0],
+            weak=(marks or {}).get(row["disc_id"], (None, False))[1]))
     return tuple(items)
 
 
@@ -272,7 +280,8 @@ def search(conn, q: ParsedQuery, filters: SearchFilters, page: int = 1, per_page
     """Search results for a parsed query; an empty query gives empty results without a query.
 
     Exact matches (matrix key, normalised catalogue number) rank first, then matrix and
-    catalogue substrings, then title words, then names as credited; within a rank by
+    catalogue substrings, then title words, then work titles (sides linked to a work whose
+    title holds the words), then names as credited; within a rank by
     year, then the anchor's matrix. Direct jump, only without filters (filters are
     applied after matching): exact catalogue-number hits decide first (exactly one disc
     -> that disc, several -> the list; context hits only count towards "several");
@@ -295,5 +304,7 @@ def search(conn, q: ParsedQuery, filters: SearchFilters, page: int = 1, per_page
             redirect = ("recording", next(iter(matrix_recordings)))
 
     discs = _disc_rows(conn, disc_ranks, filters)
+    from catalogue.web.queries.works import search_works  # works imports this module
     return SearchResults(query=q, redirect=redirect, persons=_persons(conn, q),
-                         discs=_page(conn, discs, page, per_page), truncated=truncated)
+                         discs=_page(conn, discs, page, per_page), truncated=truncated,
+                         works=search_works(conn, q))
