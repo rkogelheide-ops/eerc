@@ -17,6 +17,24 @@
 <p class="who">{{ _("Credited as") }}: {{ page.credited_as | join("; ") }}</p>
 {% endif %}
 
+{% if page.works %}
+{%- macro work_item(w) %}<li><a href="{{ url_for('views.work', id=w.id) }}">{{ w.title }}</a> <span class="who">{{ ngettext("%(num)s record", "%(num)s records", w.discs, num=w.discs | decimalformat) }}</span></li>{% endmacro %}
+<section aria-labelledby="h-works">
+  <h2 id="h-works">{{ type_icon("work") }} {{ _("Works") }} <span class="count">{{ page.works | length | decimalformat }}</span></h2>
+  <ul class="work-list">
+    {% for w in page.works[:20] %}{{ work_item(w) }}{% endfor %}
+  </ul>
+  {% if page.works | length > 20 %}
+  <details class="tech-details">
+    <summary>{{ ngettext("Show %(num)s more work", "Show %(num)s more works", page.works | length - 20, num=page.works | length - 20) }}</summary>
+    <ul class="work-list">
+      {% for w in page.works[20:] %}{{ work_item(w) }}{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>
+{% endif %}
+
 <section aria-labelledby="h-discs">
   <h2 id="h-discs">{{ type_icon("record") }} {{ _("Records") }} <span class="count">{{ page.rows.total | decimalformat }}</span></h2>
   {% if page.rows.items %}

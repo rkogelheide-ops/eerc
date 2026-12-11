@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-11 12:21+0000\n"
+"POT-Creation-Date: 2026-12-11 12:24+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -481,12 +481,31 @@ msgstr "Entwurf, rechtliche Prüfung ausstehend"
 msgid "Credited as"
 msgstr "Genannt als"
 
-#: catalogue/web/templates/person.html:21
+#: catalogue/web/templates/person.html:21 catalogue/web/templates/start.html:80
+#: catalogue/web/templates/work.html:36
+#, python-format
+msgid "%(num)s record"
+msgid_plural "%(num)s records"
+msgstr[0] "%(num)s Tonträger"
+msgstr[1] "%(num)s Tonträger"
+
+#: catalogue/web/templates/person.html:23
+msgid "Works"
+msgstr "Werke"
+
+#: catalogue/web/templates/person.html:29
+#, python-format
+msgid "Show %(num)s more work"
+msgid_plural "Show %(num)s more works"
+msgstr[0] "%(num)s weiteres Werk zeigen"
+msgstr[1] "%(num)s weitere Werke zeigen"
+
+#: catalogue/web/templates/person.html:39
 #: catalogue/web/templates/search.html:66 catalogue/web/templates/work.html:43
 msgid "Records"
 msgstr "Tonträger"
 
-#: catalogue/web/templates/person.html:25
+#: catalogue/web/templates/person.html:43
 msgid "No published catalogue entry credits this person."
 msgstr "Kein veröffentlichter Katalogeintrag nennt diese Person."
 
@@ -980,13 +999,6 @@ msgid "%(num)s recording"
 msgid_plural "%(num)s recordings"
 msgstr[0] "%(num)s Aufnahme"
 msgstr[1] "%(num)s Aufnahmen"
-
-#: catalogue/web/templates/start.html:80 catalogue/web/templates/work.html:36
-#, python-format
-msgid "%(num)s record"
-msgid_plural "%(num)s records"
-msgstr[0] "%(num)s Tonträger"
-msgstr[1] "%(num)s Tonträger"
 
 #: catalogue/web/templates/start.html:81
 #, python-format

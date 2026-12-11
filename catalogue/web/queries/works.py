@@ -1,6 +1,6 @@
 """Queries for works: the work page, works on recording and person pages, search by work."""
 
-from catalogue.web.model import Page, WorkPage, WorkPart, WorkRef
+from catalogue.web.model import Page, WorkCount, WorkPage, WorkPart, WorkRef
 from catalogue.web.queries.common import PUBLIC_SQL
 from catalogue.web.queries.recordings import ANCHOR_ORDER
 from catalogue.web.queries.search import dated_sql, disc_rows
@@ -147,3 +147,14 @@ def recording_works(conn, recording_id: int) -> tuple[tuple[WorkRef, ...], tuple
                                      composer_person_id=r["composer_person_id"], parent_id=r["parent_id"],
                                      parent_title=r["parent_title"], weak=r["weak"])) for r in rows]
     return tuple(w for u, w in refs if not u), tuple(w for u, w in refs if u)
+
+
+def person_works(conn, person_id: int) -> tuple[WorkCount, ...]:
+    """Works the person composed (composer_person_id) that have public discs, most discs first."""
+    rows = conn.execute(
+        "select w.id, w.title, count(distinct r.disc_id) discs from work w"
+        " join mention_work mw on mw.work_id = w.id join mention m on m.id = mw.mention_id"
+        " join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
+        f" where w.composer_person_id = %s and {PUBLIC_SQL} and r.disc_id is not null and mw.status <> 'rejected'"
+        " group by w.id, w.title order by discs desc, w.title, w.id", (person_id,)).fetchall()
+    return tuple(WorkCount(id=r["id"], title=r["title"], discs=r["discs"]) for r in rows)

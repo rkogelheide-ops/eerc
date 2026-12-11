@@ -283,6 +283,7 @@ class PersonPage:
     categories: tuple[str, ...]      # role categories over all public statements
     counts: dict[str, int]           # {'discs': n}
     rows: Page
+    works: tuple = ()                # WorkCount of the works the person composed, most discs first
 
 
 @dataclass(frozen=True)
