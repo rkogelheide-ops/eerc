@@ -25,7 +25,7 @@ _FORM_ONLY = re.compile(rf"^(?:{_FORM})$", re.I)
 _FROM = re.compile(rf"^(?:(?P<form>{_FORM})\s+)?(?:(?:aus|from|de|du|di|dalla|dal)\b|a\.\s*d\.)(?P<rest>.*)$", re.I)
 _QUOTED = re.compile(r"[\"“„«»]\s*([^\"“”„«»]+?)\s*[\"“”«»]")
 _PART = re.compile(r"[,:;]?\s*\b((?:[IVX]+|\d+)\.\s*Teil|Part\s+\d+|\d+\.\s*Fortsetzung|parte\s+\d+)\b", re.I)
-_CATNO = re.compile(r"[,;]?\s*\b((?:[Oo]p\.?\s*\d+(?:,?\s*(?:no|nr|n°)\.?\s*\d+)?)|KV\s*\d+|K\.\s*\d+|BWV\s*\d+|D\s*\d+|Hob\.\s*[IVX]+:\d+)\b")
+_CATNO = re.compile(r"[,;]?\s*\b((?:[Oo]p\.?\s*\d+(?:,?\s*(?:no|nr|n°)\.?\s*\d+)?)|KV\.?\s*\d+|K\.?\s*\d{2,3}|BWV\s*\d+|D\s*\d+|Hob\.\s*[IVX]+:\d+)\b")
 _FULLY_QUOTED = re.compile(r"^[\"“„«]\s*([^\"“”„«»]+?)\s*[\"“”«»]$")
 # Sources that write a subtitle after " : " (MARC 245 $b) rather than "Work : Part".
 SUBTITLE_SOURCES = frozenset({"dnb", "slub"})

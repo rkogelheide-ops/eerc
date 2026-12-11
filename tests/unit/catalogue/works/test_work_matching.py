@@ -206,3 +206,61 @@ def test_same_title_other_composer_is_no_variant(opera):
     assert run(opera, "Ich harre des Herrn", keys={"mendelsohn"}) != [] and \
         one(run(opera, "Ich harre des Herrn", keys={"mendelsohn"})) == (32, "composer_variant")
     assert run(opera, "Ich harre des Herrn", keys={"brahms"}) == []
+
+
+@pytest.fixture(scope="module")
+def serenade():
+    rows = [(40, "Eine kleine Nachtmusik", "preferred", "mozart"), (41, "Allegro", "preferred", "mozart"),
+            (41, "1. Satz", "variant", "mozart"), (42, "Menuetto, 4. Satz", "preferred", "mozart"),
+            (50, "Serenade", "preferred", "kreuder"), (51, "Liebeslied", "preferred", "kreuder")]
+    return WorkIndex.from_rows([(w, normalize(t), k, c) for w, t, k, c in rows], parents={41: 40, 42: 40, 51: 50})
+
+
+@pytest.mark.parametrize("title", ["Eine kleine Nachtmusik : 1. Satz: \"Allegro\"",
+                                   "Eine kleine Nachtmusik : I. Satz: Allegro",
+                                   "\"Eine kleine Nachtmusik\". Serenade, G-Dur : I. Teil, Allegro"])
+def test_tempo_movement_with_designation_only(serenade, title):
+    assert one(run(serenade, title, keys={"mozart"})) == (41, "parent_part")
+
+
+def test_tempo_word_after_another_movement_name_is_not_that_movement(serenade):
+    # Real case: "IV. Teil. Rondo - Allegro" went to the first movement "Allegro".
+    found = run(serenade, "\"Eine kleine Nachtmusik\". Serenade, G-Dur : IV. Teil. Rondo - Allegro", keys={"mozart"})
+    assert one(found) == (40, "composer_exact")
+
+
+def test_generic_parent_title_names_no_work(serenade):
+    # Real case (BnF, no composer): "Serenade : Eine Kleine Nachtmusik K 525" went to Kreuder's "Serenade".
+    assert one(run(serenade, "Serenade : Eine Kleine Nachtmusik K 525", "bnf")) == (40, "title_only")
+
+
+@pytest.fixture(scope="module")
+def stage():
+    rows = [(60, "Carmen", "preferred", "bizet"), (61, "Prélude", "preferred", "bizet"),
+            (61, "Vorspiel 1. Akt", "variant", "bizet"), (62, "Vorspiel 3. Akt", "preferred", "bizet"),
+            (70, "Žárlivost", "preferred", "janacek"), (70, "Jalousie", "variant", "janacek"),
+            (71, "Ouvertura", "preferred", "janacek"),
+            (80, "Mignon", "preferred", "thomas"), (81, "Connais-tu le pays", "preferred", "thomas"),
+            (82, "Gloria", "preferred", "vivaldi"), (83, "Domine Deus", "preferred", "vivaldi"),
+            (90, "Pagliacci", "preferred", "leoncavallo"), (90, "Paillasse", "variant", "leoncavallo"),
+            (91, "Vesti la giubba", "preferred", "leoncavallo")]
+    return WorkIndex.from_rows([(w, normalize(t), k, c) for w, t, k, c in rows],
+                               parents={61: 60, 62: 60, 71: 70, 81: 80, 83: 82, 91: 90})
+
+
+def test_roman_act_number_counts_as_its_digit(stage):
+    assert one(run(stage, "\"Carmen\" : Vorspiel zum I. Akt", keys={"bizet"})) == (61, "parent_part")
+
+
+def test_bare_variant_title_without_composer_is_no_stage_work(stage):
+    # Real cases: "Jalousie" (Gade's tango) went to Janáček's "Žárlivost" through a GND variant.
+    assert run(stage, "Jalousie", "discogs") == []
+    assert one(run(stage, "Mignon", "discogs")) == (80, "title_only")
+
+
+def test_liturgical_title_names_no_single_work(stage):
+    assert run(stage, "Gloria", "discogs") == []
+
+
+def test_explicit_parent_may_use_a_variant_title(stage):
+    assert one(run(stage, "Paillasse : Vesti la giubba", "bnf")) == (91, "parent_part")

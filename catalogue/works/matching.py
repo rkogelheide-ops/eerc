@@ -32,8 +32,9 @@ from collections import Counter, OrderedDict, defaultdict
 from itertools import chain
 from typing import Iterable
 
+from catalogue.works.clustering import GENERIC_TITLES
 from catalogue.works.model import TitleSegment, WorkMatch
-from catalogue.works.text import normalize, set_similarity, trigrams, trigrams_folded
+from catalogue.works.text import fold, normalize, set_similarity, trigrams, trigrams_folded
 
 FUZZY_THRESHOLD = 0.6
 PART_FUZZY_THRESHOLD = 0.5  # among one work's parts only, so a looser bar than over all works
@@ -51,6 +52,16 @@ MAX_WORKS = 3              # a title naming more works of one composer is ambigu
 _DESIGNATION = re.compile(r"^(?:(?:\d+|[ivx]+) )?(?:satz|teil|akt|aufzug|szene|bild|nr|no|part|movement|scene|act)"
                           r"(?: (?:\d+|[ivx]+))?$|^(?:\d+|[ivx]+)$")
 _QUOTED = re.compile(r"[\"“„«»]\s*([^\"“”„«»]+?)\s*[\"“”«»]")
+# A movement titled only by its tempo ("Allegro") is named by a side only when the rest of
+# the text is movement numbering ("1. Satz: Allegro"), not after another name ("Rondo -
+# Allegro": GND may lack the rondo, the first movement is not it). Sample 2026-12-11, KV 525.
+TEMPO_WORDS = frozenset(
+    "allegro allegretto andante andantino adagio adagietto largo larghetto lento grave presto prestissimo"
+    " vivace moderato maestoso sostenuto molto assai non troppo ma con brio moto".split())
+NUMBERING_WORDS = frozenset(
+    "satz teil part movement mvt nr no first second third fourth fifth erster zweiter dritter vierter"
+    " funfter i ii iii iv v vi vii viii".split())
+_ROMAN = {r: str(i) for i, r in enumerate("i ii iii iv v vi vii viii ix x xi xii".split(), 1)}
 CONTAINED_FORMS = frozenset({"fantasie", "potpourri", "selection"})
 _SIDES = {"a": 0, "1": 0, "side 1": 0, "seite 1": 0, "b": 1, "2": 1, "side 2": 1, "seite 2": 1}
 
@@ -103,7 +114,8 @@ class WorkIndex:
         for _ in range(MAX_DEPTH):
             level = [c for w in level for c in self.children.get(w, ()) if c not in seen]
             seen.update(level)
-            found.extend((c, norm, kind, trigrams_folded(norm)) for c in level for norm, kind in self.part_titles[c])
+            found.extend((c, norm, kind, trigrams_folded(_numbered(norm)))
+                         for c in level for norm, kind in self.part_titles[c])
             if not level:
                 break
         if len(self._parts) >= PART_CACHE:
@@ -229,6 +241,15 @@ def _pieces(texts: list[tuple[str, bool]]) -> list[tuple[str, bool]]:
     return out
 
 
+def _numbered(norm: str) -> str:
+    """Roman numerals as digits ("vorspiel zum i akt" -> "vorspiel zum 1 akt")."""
+    return " ".join(_ROMAN.get(w, w) for w in norm.split())
+
+
+def _numbers(norm: str) -> set[str]:
+    return {w for w in norm.split() if w.isdigit()}
+
+
 def _find_part(work_id: int, texts: list[tuple[str, bool]], index: WorkIndex):
     """The parts of work_id the texts name: [(part, text, kind, 'parent_part', confidence)]."""
     parts = index.parts_of(work_id)
@@ -241,14 +262,25 @@ def _find_part(work_id: int, texts: list[tuple[str, bool]], index: WorkIndex):
         norm = normalize(text)
         if not norm:
             continue
-        padded, grams = f" {norm} ", trigrams_folded(norm)
+        numbered = _numbered(norm)
+        padded, grams, numbers = f" {norm} ", trigrams_folded(numbered), _numbers(numbered)
+        words = set(fold(text).split())
         for part, title, kind, title_grams in parts:
+            title_words = set(title.split())
+            if title_words <= TEMPO_WORDS:            # a tempo-only movement title: see TEMPO_WORDS
+                if title_words <= words and all(w in TEMPO_WORDS or w in NUMBERING_WORDS or w.isdigit()
+                                                for w in words):
+                    exact.setdefault(part, (text, kind))
+                continue
             if title == norm:
                 exact.setdefault(part, (text, kind))
             elif " " in title and f" {title} " in padded:
                 if len(title) > contained.get(part, (0,))[0]:
                     contained[part] = (len(title), text, kind)
             else:
+                title_numbers = _numbers(_numbered(title))
+                if numbers and title_numbers and not numbers & title_numbers:
+                    continue                          # "1. Akt" is not "3. Akt"
                 sim = set_similarity(grams, title_grams)
                 if sim >= PART_FUZZY_THRESHOLD and sim > similar.get(part, (0.0,))[0]:
                     similar[part] = (sim, text, kind)
@@ -280,11 +312,20 @@ def _with_parts(found, texts: list[tuple[str, bool]], index: WorkIndex):
     return out
 
 
-def _large_work(text: str | None, index: WorkIndex) -> int | None:
-    """The one work of this title that has parts (an opera, a cycle); None if none or several."""
+def _large_work(text: str | None, index: WorkIndex, preferred_only: bool) -> int | None:
+    """The one work of this title that has parts (an opera, a cycle); None if none or several.
+
+    preferred_only: only the works' preferred titles count. Used when nothing on the side says
+    that the title names a larger work: a variant title ("Jalousie" for Janáček's "Žárlivost")
+    is too often another piece.
+    """
     if not text:
         return None
-    works = {w for w, _ in index.by_title.get(normalize(text), ()) if index.has_parts(w)}
+    norm = normalize(text)
+    if norm in GENERIC_TITLES:             # "Serenade", "Ouverture": a form, not a named work
+        return None
+    works = {w for w, k in index.by_title.get(norm, ())
+             if index.has_parts(w) and (k == "preferred" or not preferred_only)}
     return works.pop() if len(works) == 1 else None
 
 
@@ -304,13 +345,13 @@ def _title_only(texts: list[tuple[str, bool]], index: WorkIndex):
 
 def _match_without_composer(seg: TitleSegment, texts: list[tuple[str, bool]], index: WorkIndex):
     parent_text = seg.parent or (seg.title if seg.translations else None)
-    large = _large_work(parent_text, index)
+    large = _large_work(parent_text, index, preferred_only=seg.parent is None)
     if large is not None:
         rest = texts if seg.parent else texts[1:]
         return _find_part(large, rest, index) or [(large, parent_text, "original", "parent_only", PARENT)]
     found = _title_only(texts, index)
     if not found and not seg.parent:
-        large = _large_work(seg.title, index)
+        large = _large_work(seg.title, index, preferred_only=True)
         if large is not None:
             found = [(large, seg.title, "original", "title_only", TITLE_ONLY)]
     return found

@@ -85,3 +85,8 @@ def test_unquoted_from_clause_without_closing_quote_keeps_no_parent():
     # "aus der Operette Wiener Blut" has no quote at all: too unsure to name a parent.
     [seg] = parse_title("Wiener Blut : aus der Operette Wiener Blut", "dnb")
     assert seg.parent is None
+
+
+def test_koechel_number_without_dot():
+    [seg] = parse_title("Serenade : Eine Kleine Nachtmusik K 525", "bnf")
+    assert (seg.title, seg.parent, seg.catalogue_no) == ("Eine Kleine Nachtmusik", "Serenade", "K 525")
