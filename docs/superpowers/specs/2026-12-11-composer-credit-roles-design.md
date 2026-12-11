@@ -82,6 +82,10 @@ A new data step `classify-composer-credits` (`python -m catalogue.jobs …`, mod
   `role_basis = 'work_composer'`; rederive on a mention drops and rebuilds credits, so the
   step must be run again afterwards (note in the step's docstring and `docs/operations.md`).
 
+`build-works` reads composer credits to find works (`catalogue/works/build.py`, `_credits`).
+It must ignore rows with `role_basis` set, otherwise the rule would change the build's
+input and the build the rule's (feedback loop). Inferred credits are output only.
+
 ## Website
 
 Uses `role_category` as today, so composers drop out of performer lists without query
