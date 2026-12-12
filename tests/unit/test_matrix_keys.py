@@ -154,3 +154,10 @@ def test_letters_before_a_bare_number_are_its_prefix():
 def test_unparseable_letters_before_a_bare_number_keep_the_value_raw():
     # The letters may be the prefix: dropping them would key a different matrix.
     assert split("7-52002 T M 52462", "Homocord", "7-52002") is None
+
+
+def test_letters_after_the_only_number_keep_the_value_raw():
+    # "AG" may be a mark or a suffix: neither reading is safe, so the value stays raw
+    # (not keyed "A|8346|AG", which would split A 8346).
+    assert split("A 8346  AG  7-52002", "His Master's Voice", "7-52002") is None
+    assert split("7-52002 1630 b", "Gramophone", "7-52002") is None

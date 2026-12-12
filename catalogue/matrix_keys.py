@@ -91,10 +91,11 @@ def split_combined(raw: str, *, label: str | None, catalog_no: str | None, famil
     """The one matrix in a combined value (rule 3), or None if it is not clear.
 
     Only a value that had marks or a catalogue-number token removed counts as combined
-    ("T. M 52462" is one unparsed matrix and stays raw). The rest is parsed as a whole
-    ("7903 ½ GR 8"), else the single token with digits that is left: a bare number
-    together with the letters-only tokens right before it, which may be its prefix
-    ("A 8346"); a token with its own letters alone ("A8346" after an engineer mark "GT")."""
+    ("T. M 52462" is one unparsed matrix and stays raw). With several numbers left, only
+    a reading of the whole rest counts ("7903 ½ GR 8"). With one, the number is read
+    with the letters-only tokens right before it, which may be its prefix ("A 8346"), or
+    alone if it has its own letters ("A8346" after an engineer mark "GT"); if letters
+    after it would change the key ("A 8346 AG", "1630 b"), the value stays raw."""
     text = MARKS.sub(" ", SIDE_PREFIX.sub(" ", unicodedata.normalize("NFC", raw)))
     all_tokens = text.split()
     tokens = [t for t in all_tokens if not is_catalog_number(t, catalog_no)]
@@ -103,17 +104,23 @@ def split_combined(raw: str, *, label: str | None, catalog_no: str | None, famil
     with_digits = [i for i, t in enumerate(tokens) if any(c.isdigit() for c in t)]
     if not with_digits:
         return None
-    candidates = [" ".join(tokens)]
-    if len(with_digits) == 1:
-        i = start = with_digits[0]
-        while start > 0 and tokens[start - 1].replace(".", "").isalpha():
-            start -= 1
-        candidates.append(" ".join(tokens[start:i + 1]) if tokens[i][0].isdigit() else tokens[i])
-    for candidate in candidates:
-        k = normalize_matrix(label, candidate, family=family, scope=scope)
-        if _found(k):
-            return replace(k, raw=raw, uncertain=True)
-    return None
+    whole = normalize_matrix(label, " ".join(tokens), family=family, scope=scope)
+    if len(with_digits) > 1 or whole.family == "dg":
+        # Several numbers: only a reading of all of them ("7903 ½ GR 8"); DG's letter
+        # series after the number belongs to the matrix.
+        return replace(whole, raw=raw, uncertain=True) if _found(whole) else None
+    i = start = with_digits[0]
+    while start > 0 and tokens[start - 1].replace(".", "").isalpha():
+        start -= 1
+    alone = normalize_matrix(label, " ".join(tokens[start:i + 1]) if tokens[i][0].isdigit() else tokens[i],
+                             family=family, scope=scope)
+    if not _found(alone):
+        return None
+    if _found(whole) and whole.key != alone.key:
+        # Letters around the number may be a suffix ("1630 b") or a mark ("A 8346 AG"):
+        # not clear, so the value keeps its raw key.
+        return None
+    return replace(alone, raw=raw, uncertain=True)
 
 
 # SQL expression (mention alias "m") for the registry label ID of a stored mention's label:

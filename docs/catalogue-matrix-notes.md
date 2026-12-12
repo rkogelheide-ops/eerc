@@ -205,7 +205,9 @@ Not useful for matrix rules: `Gramophones.pdf` (Wilson, playback technology),
   (`7903 ½ GR 8`, DG); else, if exactly one token with digits is left: a bare number
   together with the letters-only tokens right before it, which may be its prefix
   (`A 8346`; if that does not parse, the value stays raw), or a token with its own
-  letters alone (`A8346` after the engineer mark `GT`). The matrix needs at least
+  letters alone (`A8346` after the engineer mark `GT`). Letters after the number that
+  would change the key (`A 8346 AG`, `1630 b`: mark or suffix?) keep the value raw; with
+  several numbers only a reading of the whole rest counts. The matrix needs at least
   3 digits. The key is marked uncertain. Examples: `7-52002 GT A8346` →
   `gramophone|A|8346|`; `16493B 9956` (Starr 16493) → `9956`. Values with two or more
   numbers left (`A8346 87044`, `Side A: 7-*52002P A8346 2S8`) keep their raw key.
