@@ -614,3 +614,55 @@ def test_name_branch_finds_credits_of_a_common_word(catalogue_db):
     found = _disc_ids(_search(catalogue_db, "lieb"))
     assert _disc(catalogue_db, "l1") in found and _disc(catalogue_db, "l2") in found
     assert _disc(catalogue_db, "l3") not in found
+
+
+# The persons and works blocks read their counts from the search figures once the pipeline
+# has stored them (#98), and count live only before that.
+
+from catalogue.figures import refresh_figures  # noqa: E402
+
+
+def _hugos_and_works(conn) -> None:
+    for pid, n in {add_person(conn, "Hugo"): 3, add_person(conn, "Hugo Frey"): 2,
+                   add_person(conn, "Wolf, Hugo", birth_text="1860-03-13"): 1}.items():
+        for i in range(n):
+            add_statement(conn, external_id=f"h{pid}-{i}", matrix_raw=f"Be {pid}{i}",
+                          recording_key=f"lindstrom|BE|{pid}0{i}|", credits=(("Hugo", None, pid),))
+    partial = add_work(conn, "Hugos Liebesträume", gnd="1")
+    whole = add_work(conn, "Hugo", origin="local")
+    for i, w in enumerate((partial, partial, whole)):
+        link_work(conn, _side(conn, f"w{i}", 900 + i, "x"), w)
+
+
+def test_persons_and_works_same_from_snapshot(catalogue_db):
+    conn = catalogue_db
+    load_fixtures(conn)
+    _hugos_and_works(conn)
+    queries = ("Hugo", "Tauber", "liebe")
+    live = [(_search(conn, q).persons, _search(conn, q).works) for q in queries]
+    refresh_figures(conn)
+    assert [(_search(conn, q).persons, _search(conn, q).works) for q in queries] == live
+    assert any(persons for persons, _works in live) and any(works for _persons, works in live)
+
+
+def test_new_person_waits_for_the_next_refresh(catalogue_db):   # Review Focus 5
+    conn = catalogue_db
+    _hugos_and_works(conn)
+    refresh_figures(conn)
+    late = add_person(conn, "Hugo Late")
+    add_statement(conn, external_id="late", matrix_raw="Be 999", recording_key="lindstrom|BE|999|",
+                  credits=(("Hugo", None, late),))
+    assert late not in [h.id for h in _search(conn, "Hugo").persons]
+    refresh_figures(conn)
+    assert late in [h.id for h in _search(conn, "Hugo").persons]
+
+
+def test_snapshot_rows_of_withdrawn_credits_vanish_after_refresh(catalogue_db):
+    conn = catalogue_db
+    _hugos_and_works(conn)
+    refresh_figures(conn)
+    wolf = person_id(conn, name="Wolf, Hugo")
+    conn.execute("update source_record set withdrawn_at = now() where external_id = %s", (f"h{wolf}-0",))
+    conn.commit()
+    refresh_figures(conn)
+    assert wolf not in [h.id for h in _search(conn, "Hugo").persons]

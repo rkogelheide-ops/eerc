@@ -13,6 +13,13 @@ REDIRECT_TABLES = ("recording_redirect", "person_redirect", "disc_redirect", "wo
 MAX_HOPS = 10
 
 
+def search_figures_stored(conn) -> bool:
+    """Whether the pipeline has stored the search figures (person_figures, work_figures).
+    Until then the search counts credits and discs live (fresh database, tests)."""
+    return conn.execute("select exists (select 1 from person_figures) or exists (select 1 from work_figures) stored"
+                        ).fetchone()["stored"]
+
+
 def like_pattern(text: str) -> str:
     """A LIKE/ILIKE pattern matching text anywhere, with wildcards escaped."""
     escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
