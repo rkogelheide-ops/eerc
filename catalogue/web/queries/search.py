@@ -111,9 +111,12 @@ def _hit_branches(q: ParsedQuery) -> list[tuple[str, tuple]]:
     if work is not None:
         branches.append((fuzzy.format(rank=RANK_WORK) + f" and {work[0]} limit %s", work[1] + (MAX_HITS,)))
     if _like_source(q.text):
+        # array(...) is evaluated once, through mention_person_credited_trgm. As "m.id in
+        # (select ...)" with the limit, the planner chose a merge join that read the whole
+        # primary key of mention_person (14 s for "liebe", #98).
         branches.append((
-            fuzzy.format(rank=RANK_NAME) + " and m.id in (select mention_id from mention_person"
-            " where name_as_credited ilike %s) limit %s",
+            fuzzy.format(rank=RANK_NAME) + " and m.id = any(array(select mention_id from mention_person"
+            " where name_as_credited ilike %s)) limit %s",
             (like_pattern(q.text), MAX_HITS)))
     return branches
 

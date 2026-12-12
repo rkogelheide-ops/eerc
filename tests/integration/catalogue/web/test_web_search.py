@@ -600,3 +600,17 @@ def test_short_words_only_skip_work_search(catalogue_db):
     link_work(conn, _side(conn, "a", 1, "x"), w)
     assert work_hit_condition(parse_query("Op 9")) is None
     assert search_works(conn, parse_query("la du")) == ()
+
+
+def test_name_branch_finds_credits_of_a_common_word(catalogue_db):
+    # The name branch is rewritten so the planner uses the trigram index (#98); it must
+    # still find every credit that contains the typed text.
+    add_statement(catalogue_db, external_id="l1", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
+                  title="A", credits=(("Liebermann, Max", None, None),))
+    add_statement(catalogue_db, external_id="l2", matrix_raw="Be 2", recording_key="lindstrom|BE|2|",
+                  title="B", credits=(("Lieber, Hans", None, None),))
+    add_statement(catalogue_db, external_id="l3", matrix_raw="Be 3", recording_key="lindstrom|BE|3|",
+                  title="C", credits=(("Müller", None, None),))
+    found = _disc_ids(_search(catalogue_db, "lieb"))
+    assert _disc(catalogue_db, "l1") in found and _disc(catalogue_db, "l2") in found
+    assert _disc(catalogue_db, "l3") not in found
