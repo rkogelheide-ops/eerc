@@ -99,6 +99,14 @@ def test_persons_and_renormalize_jobs_run(catalogue_db, fake_harvest):
     assert jobs.main(["renormalize"]) == 0
 
 
+def test_renormalize_job_dry_run_writes_nothing(catalogue_db, fake_harvest):
+    assert jobs.main(["import", "dnb", "2026-11-30", "--complete"]) == 0
+    catalogue_db.execute("update mention set normalizer_version = 'old'")
+    catalogue_db.commit()
+    assert jobs.main(["renormalize", "--dry-run", "--limit", "5", "--batch-size", "2"]) == 0
+    n = catalogue_db.execute("select count(*) n from mention where normalizer_version <> 'old'").fetchone()["n"]
+    assert n == 0
+
 
 
 def test_azure_sdk_logs_only_warnings(catalogue_db):

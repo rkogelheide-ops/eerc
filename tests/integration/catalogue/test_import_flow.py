@@ -101,7 +101,7 @@ def test_unparsed_matrix_gets_raw_recording(catalogue_db):      # Review Focus 4
     assert len(ms) == 4
     assert all(r["recording_id"] is None for r in ms[:3])
     rec = catalogue_db.execute("select * from recording where id = %s", (ms[3]["recording_id"],)).fetchone()
-    assert rec["matrix_key"] == "generic:homocord|raw:TM52462" and rec["number"] == ""
+    assert rec["matrix_key"] == "label:21|raw:TM52462" and rec["number"] == ""
     assert ms[3]["matrix_uncertain"]
 
 
@@ -262,3 +262,23 @@ def test_reimport_with_changed_payload_replaces_issue_rows(catalogue_db):
     changed = SourceRecord("re-1", {"mentions": [dict(mention("Be 1"), catalog_no="O-101")]})
     run_import(catalogue_db, Synthetic, [changed], complete=False)
     assert [r["catalog_key"] for r in _issues(catalogue_db, "re-1")] == ["label:3|O|101|"]
+
+
+def test_registry_label_spellings_share_one_recording(catalogue_db):
+    # Issue #104: the label registry decides the key scope, not the label text.
+    run_import(catalogue_db, Synthetic, [
+        SourceRecord("v1", {"mentions": [mention("EV 87044", label="Victor (LC 0038)")]}),
+        SourceRecord("v2", {"mentions": [dict(mention("EV 87044", label="Victor"), discogs_label_id=61808)]}),
+    ], complete=False)
+    [a], [b] = mentions_of(catalogue_db, "v1"), mentions_of(catalogue_db, "v2")
+    assert a["recording_id"] == b["recording_id"]
+    assert recording_by_key(catalogue_db, "label:14|EV|87044|")["id"] == a["recording_id"]
+    assert a["normalizer_version"].startswith("6.")
+
+
+def test_catalogue_number_value_gets_no_recording(catalogue_db):
+    run_import(catalogue_db, Synthetic, [
+        SourceRecord("b1", {"mentions": [dict(mention("3196-B", label="Brunswick"), catalog_no="3196")]}),
+    ], complete=False)
+    [m] = mentions_of(catalogue_db, "b1")
+    assert m["recording_id"] is None

@@ -6,7 +6,10 @@ from catalogue.importers import bnf, discogs, dnb, slub
 from catalogue.importers.flow import run_import, write_issues
 from catalogue.importers.model import IssueData
 from catalogue.labels import default_registry, sync_labels
-from catalogue.matrix import NORMALIZER_VERSION
+from catalogue.labels import default_registry
+from catalogue.matrix_keys import matrix_normalizer_version
+
+NORMALIZER_VERSION = matrix_normalizer_version(default_registry())
 from catalogue.persons import create_persons_from_hints, resolve_credits
 from tests.catalogue_helpers import FIXTURES
 

@@ -564,7 +564,7 @@ def test_decca_label_variants_share_a_key():
 
 def test_normalizer_version_is_exposed():
     from catalogue.matrix import NORMALIZER_VERSION
-    assert NORMALIZER_VERSION == "5"
+    assert NORMALIZER_VERSION == "6"
 
 
 # --- Unparsed values: compact raw key, recording only with a digit ------------

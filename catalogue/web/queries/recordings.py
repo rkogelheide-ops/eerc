@@ -2,7 +2,9 @@
 
 from collections import defaultdict
 
-from catalogue.matrix import normalize_matrix, scope_free_key
+from catalogue.labels import default_registry
+from catalogue.matrix import scope_free_key
+from catalogue.matrix_keys import derive_key
 from catalogue.web.model import CopyInfo, Credit, DiscRef, RecordingPage, RecordingRef, Statement
 from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention, resolve_id
 
@@ -124,7 +126,7 @@ def recording_refs(conn, ids) -> list[RecordingRef]:
 
 def recording_by_matrix(conn, label: str, matrix: str) -> int | None:
     """Recording id for a label and matrix as typed, following merge redirects."""
-    key = normalize_matrix(label, matrix).key
+    key = derive_key(matrix, label=label, catalog_no=None, match=default_registry().resolve(label)).key
     row = conn.execute("select id from recording where matrix_key = %s", (key,)).fetchone()
     if row is None:
         return None

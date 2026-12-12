@@ -128,3 +128,8 @@ def test_registry_label_adds_family_context_for_unknown_spellings():
     pathe = default_registry().resolve("Pathé").label_id
     assert q.catalog_keys == {f"label:{pathe}||1234|"} and q.catalog_context == {"|1234|"}
     assert q.family == "pathe"
+
+
+def test_registry_label_search_key_matches_stored_key():
+    # Issue #104: "Victor" has no family; its keys live in the scope label:14.
+    assert "label:14|EV|87044|" in parse_query("Victor EV 87044").matrix_keys

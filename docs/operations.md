@@ -20,7 +20,17 @@ Order after the deploy: `migrate` (010, 011) -> `catalog-keys` -> `disc-candidat
 1. `migrate`: runs by itself with the deploy of `main`. New and changed records get their issue rows from every import from then on. The search finds catalogue numbers only through these rows: until step 2 has run, searching a catalogue number gives no exact hits (fuzzy hits on the raw number still work).
 2. `catalog-keys`, right after the deploy: mirrors `catalogue/data/labels.csv` into the label tables, then writes the issue rows of every record without current ones, in batches of 5,000 with one commit each and a progress line. Resumable: start it again if it stops.
 3. `disc-candidates` (migration 011) after `catalog-keys`: rebuilds `disc_candidate`, the scored record pairs of different sources with an equal label + catalogue key, applies the hand decisions (`disc_match_decision`) and logs a report (pairs per source pair and status, conflict examples). Nothing on the website changes; the pairs are input for the disc-merge design.
-4. Run `catalog-keys` again after **every change of `catalogue/data/labels.csv`** (and of the catalogue rules): the version stored per record contains the file's digest, so every record becomes stale and is written again. Then `disc-candidates` and `merge-discs` again (the merge reads the labels of the records' issues).
+4. Run `catalog-keys` again after **every change of `catalogue/data/labels.csv`** (and of the catalogue rules): the version stored per record contains the file's digest, so every record becomes stale and is written again. Then `renormalize` (matrix keys depend on the registry too, next section), `disc-candidates` and `merge-discs` again (the merge reads the labels of the records' issues).
+
+## One-time rollout: matrix keys from the label registry (issue #104)
+
+Matrix keys (normaliser version 6) take their scope from `labels.csv`, ignore the record's own catalogue number and key combined run-outs by the one matrix left (`docs/catalogue-matrix-notes.md`, "Context rules"). No migration. The mention version contains the `labels.csv` digest, so this deploy and every later `labels.csv` change make all mentions stale.
+
+Order after the deploy: `catalog-keys` -> `renormalize` -> `disc-candidates` -> `merge-discs`.
+
+1. `catalog-keys`: brings `record_issue` up to date. `renormalize` reads each mention's registry label from these rows and refuses to start while any is stale.
+2. `renormalize`: re-keys every stale mention in batches (2,000 recordings per commit, progress line), merges recordings that now share a key (redirects), splits off mentions whose key changed (`recording_split`), unlinks mentions whose value is only the catalogue number, relinks and refreshes the figures. Resumable: start it again if it stops. `--dry-run --limit N` rolls every batch back (runtime estimate; it counts only merges inside one batch). Local full run 2026-12-12: see #104. `python -m catalogue.matrix_keys_report OUT_DIR` shows read-only what a rule change would do.
+3. `disc-candidates` and `merge-discs`: the side identities compare matrix keys (without their scope), so the discs follow the new keys.
 
 ## One-time rollout: disc merge v1 (migration 013)
 

@@ -4,7 +4,8 @@ from dataclasses import dataclass
 
 from catalogue.catalog import CatalogKey, normalize_catalog
 from catalogue.labels import LabelMatch, default_registry
-from catalogue.matrix import FAMILIES, matrix_family, normalize_matrix
+from catalogue.matrix import FAMILIES, matrix_family
+from catalogue.matrix_keys import derive_key
 
 MAX_LENGTH = 200
 
@@ -106,6 +107,11 @@ def _label_prefix(tokens: list[str]) -> tuple[str | None, int]:
     return None, 0
 
 
+def _typed_key(label: str, text: str):
+    """The matrix key of typed input, built like a stored mention's (no catalogue number)."""
+    return derive_key(text, label=label, catalog_no=None, match=default_registry().resolve(label))
+
+
 def parse_query(text: str | None) -> ParsedQuery:
     text = " ".join((text or "").split())[:MAX_LENGTH].strip()
     tokens = text.split()
@@ -116,9 +122,9 @@ def parse_query(text: str | None) -> ParsedQuery:
     keys = []
     if number_like:
         if label:
-            keys = [normalize_matrix(label, rest)]
+            keys = [_typed_key(label, rest)]
         else:
-            keys = [normalize_matrix(name, text) for name in REPRESENTATIVE_LABELS]
+            keys = [_typed_key(name, text) for name in REPRESENTATIVE_LABELS]
     family = matrix_family(label) if label else None
     family = family if family != "generic" else None
     catalog_keys, catalog_bodies, catalog_context = set(), set(), set()

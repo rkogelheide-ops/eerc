@@ -1,26 +1,63 @@
-"""Re-normalise mentions after a normalize_matrix change (data model design, section 8).
+"""Re-normalise mentions after a matrix key rule change (data model design, section 8).
 
 Recordings whose mentions now share a key are merged (lowest ID survives, the
 others redirect to it). When the mentions of one recording get different keys,
 the group holding the anchor keeps the ID and the others move to their own
 recording, with a "see also" row in recording_split. No ID stops resolving.
 
-Usage: python -m catalogue.renormalize   (uses CATALOGUE_DATABASE_URL)
+A mention is stale when its normalizer_version differs from the current one
+(catalogue.matrix_keys.matrix_normalizer_version: rules version + labels.csv digest).
+The job works in batches with one commit each: a batch is a set of recordings that
+still have stale mentions (all their stale mentions together), then stale mentions
+without a recording. A stopped run resumes where it stopped; a repeat run finds
+nothing. --dry-run rolls every batch back (runtime estimate), --limit caps the
+mentions looked at.
+
+Usage: python -m catalogue.renormalize [--batch-size N] [--limit N] [--dry-run]
+       (uses CATALOGUE_DATABASE_URL)
 """
 
+import argparse
+import logging
 from collections import defaultdict
+from collections.abc import Callable
 
+from catalogue.catalog import catalog_normalizer_version
 from catalogue.db import connect, pipeline_lock
 from catalogue.figures import refresh_figures
-from catalogue.importers.flow import apply_decisions, relink_recordings
+from catalogue.importers.flow import _get_recordings, apply_decisions, relink_recordings
+from catalogue.labels import Registry, default_registry
 from catalogue.linking import LinkInput, choose_anchor
-from catalogue.matrix import NORMALIZER_VERSION, MatrixKey, normalize_matrix
+from catalogue.matrix import MatrixKey
+from catalogue.matrix_keys import MENTION_LABEL_ID_SQL, derive_key, matrix_normalizer_version, stored_match
+from catalogue.progress import Progress
+
+log = logging.getLogger("catalogue.renormalize")
 
 
-def _get_or_create(conn, key: MatrixKey) -> int:
-    conn.execute("insert into recording (matrix_key, family, prefix, number, suffix) values (%s, %s, %s, %s, %s)"
-                 " on conflict (matrix_key) do nothing", (key.key, key.family, key.prefix, key.number, key.suffix))
-    return conn.execute("select id from recording where matrix_key = %s", (key.key,)).fetchone()["id"]
+class StaleIssuesError(RuntimeError):
+    """record_issue rows are older than labels.csv: run catalog-keys first."""
+
+# Merge/split notes kept in the result and the import_run note.
+MAX_NOTES = 1000
+
+STALE_COLUMNS = ("m.id, m.recording_id, m.matrix_raw, m.label, m.catalog_no, m.matrix_variants, m.link_status,"
+                 " m.take, m.matrix_uncertain,"
+                 f" r.source_id, r.external_id, {MENTION_LABEL_ID_SQL} label_id")
+
+
+def stored_key_for(registry: Registry) -> Callable[[dict], MatrixKey]:
+    """The key of a stored mention row (STALE_COLUMNS), as the import would build it."""
+    def key_for(row: dict) -> MatrixKey:
+        return derive_key(row["matrix_raw"], label=row["label"], catalog_no=row["catalog_no"],
+                          match=stored_match(registry, row["label"], row["label_id"]),
+                          variants=row["matrix_variants"] or ())
+    return key_for
+
+
+def _note(result: dict, text: str) -> None:
+    if len(result["notes"]) < MAX_NOTES:
+        result["notes"].append(text)
 
 
 def _merge(conn, loser: int, survivor: int) -> None:
@@ -72,19 +109,19 @@ def _plan(members, keys, current):
     return plans
 
 
-def renormalize(conn, normalize=normalize_matrix, version: str = NORMALIZER_VERSION) -> dict:
-    result = {"renormalised": 0, "merged": 0, "split": 0, "notes": []}
-    stale = conn.execute(
-        "select m.id, m.recording_id, m.matrix_raw, m.label, m.link_status, r.source_id, r.external_id"
-        " from mention m join source_record r on r.id = m.source_record_id"
-        " where m.normalizer_version <> %s", (version,)).fetchall()
-    if not stale:
-        return result
-    keys = {m["id"]: normalize(m["label"], m["matrix_raw"]) for m in stale}
-    with conn.cursor() as cur:
-        cur.executemany("update mention set normalizer_version = %s, take = %s, matrix_uncertain = %s where id = %s",
-                        [(version, k.take, k.uncertain, mid) for mid, k in keys.items()])
-    result["renormalised"] = len(stale)
+def _rekey(conn, stale: list[dict], key_for: Callable[[dict], MatrixKey], version: str, result: dict) -> None:
+    """Give these stale mentions their keys; merge and split their recordings. No commit."""
+    keys = {m["id"]: key_for(m) for m in stale}
+    # One set-based statement each: the version for all, take and flag only where they changed.
+    conn.execute("update mention set normalizer_version = %s where id = any(%s)", (version, list(keys)))
+    changed = [(m["id"], keys[m["id"]]) for m in stale
+               if (m["take"], m["matrix_uncertain"]) != (keys[m["id"]].take, keys[m["id"]].uncertain)]
+    if changed:
+        conn.execute("update mention m set take = u.take, matrix_uncertain = u.uncertain"
+                     " from unnest(%s::bigint[], %s::smallint[], %s::boolean[]) u(id, take, uncertain)"
+                     " where m.id = u.id",
+                     ([mid for mid, _ in changed], [k.take for _, k in changed], [k.uncertain for _, k in changed]))
+    result["renormalised"] += len(stale)
 
     old_ids = sorted({m["recording_id"] for m in stale if m["recording_id"] is not None})
     rows = conn.execute("select id, matrix_key, family, prefix, number, suffix from recording"
@@ -107,53 +144,73 @@ def renormalize(conn, normalize=normalize_matrix, version: str = NORMALIZER_VERS
     plans = _plan(members, keys, current)
 
     # Free the keys of recordings that move, then give every claimed key one survivor.
-    for rid, (anchor_key, _) in plans.items():
-        if anchor_key is not None and anchor_key != current[rid]:
-            conn.execute("update recording set matrix_key = %s where id = %s", (f"renorm:{rid}", rid))
+    # Set-based statements: a re-key of all data moves most recordings (scope change).
+    moving = [rid for rid, (anchor_key, _) in plans.items() if anchor_key is not None and anchor_key != current[rid]]
+    if moving:
+        conn.execute("update recording set matrix_key = 'renorm:' || id where id = any(%s)", (moving,))
     claims = defaultdict(set)
     for rid, (anchor_key, _) in plans.items():
         if anchor_key is not None:
             claims[anchor_key].add(rid)
+    holders = {r["matrix_key"]: r["id"] for r in conn.execute(
+        "select id, matrix_key from recording where matrix_key = any(%s)", (sorted(claims),))}
     survivor_of = {}
     for key, rids in sorted(claims.items()):
-        holder = conn.execute("select id from recording where matrix_key = %s", (key,)).fetchone()
-        candidates = set(rids) | ({holder["id"]} if holder else set())
+        candidates = set(rids) | ({holders[key]} if key in holders else set())
         survivor = min(candidates)
         for loser in sorted(candidates - {survivor}):
             _merge(conn, loser, survivor)
             result["merged"] += 1
-            result["notes"].append(f"merged recording {loser} into {survivor} ({key})")
-        k = key_objects.get(key)
-        if k is not None:
-            conn.execute("update recording set matrix_key = %s, family = %s, prefix = %s, number = %s, suffix = %s"
-                         " where id = %s", (k.key, k.family, k.prefix, k.number, k.suffix, survivor))
+            _note(result, f"merged recording {loser} into {survivor} ({key})")
         survivor_of[key] = survivor
+    renamed = [(survivor_of[key], key_objects[key]) for key in survivor_of if key in key_objects]
+    if renamed:
+        conn.execute("update recording r set matrix_key = u.key, family = u.family, prefix = u.prefix,"
+                     " number = u.number, suffix = u.suffix"
+                     " from unnest(%s::bigint[], %s::text[], %s::text[], %s::text[], %s::text[], %s::text[])"
+                     " u(id, key, family, prefix, number, suffix) where r.id = u.id",
+                     ([rid for rid, _ in renamed], [k.key for _, k in renamed], [k.family for _, k in renamed],
+                      [k.prefix for _, k in renamed], [k.number for _, k in renamed], [k.suffix for _, k in renamed]))
+
+    # Recordings for keys no recording holds yet: the split groups and newly linked mentions.
+    new_keys = {key: key_objects[key] for _, (_, groups) in plans.items() for key in groups
+                if key is not None and key not in survivor_of}
+    newly_linked = [m for m in stale if m["recording_id"] is None and keys[m["id"]].linkable
+                    and m["link_status"] != "rejected"]
+    new_keys.update({keys[m["id"]].key: keys[m["id"]] for m in newly_linked if keys[m["id"]].key not in survivor_of})
+    target_of = {**_get_recordings(conn, new_keys), **survivor_of}
 
     # Put every group where its key says; groups other than the anchor's are splits.
     touched = set(old_ids) | set(survivor_of.values())
+    moves, unlinked, splits = [], [], []
     for rid, (anchor_key, groups) in plans.items():
         home = survivor_of.get(anchor_key, rid)
         for key, mids in groups.items():
             if key is None:
-                conn.execute("update mention set recording_id = null, link_status = null, link_method = null,"
-                             " link_confidence = null where id = any(%s)", (mids,))
+                unlinked += mids
                 continue
-            target = survivor_of.get(key) or _get_or_create(conn, key_objects[key])
-            conn.execute("update mention set recording_id = %s where id = any(%s)", (target, mids))
+            target = target_of[key]
+            moves += [(mid, target) for mid in mids]
             touched.add(target)
             if key != anchor_key and target != home:
-                conn.execute("insert into recording_split (from_id, to_id, run_note) values (%s, %s, %s)"
-                             " on conflict do nothing", (home, target, f"normalizer {version}"))
+                splits.append((home, target, f"normalizer {version}"))
                 result["split"] += 1
-                result["notes"].append(f"split recording {home}: mentions with key {key} moved to {target}")
-
+                _note(result, f"split recording {home}: mentions with key {key} moved to {target}")
     # Mentions that had no recording and now have a key get one (rejected ones stay unlinked).
-    for m in stale:
-        k = keys[m["id"]]
-        if m["recording_id"] is None and k.linkable and m["link_status"] != "rejected":
-            target = _get_or_create(conn, k)
-            conn.execute("update mention set recording_id = %s where id = %s", (target, m["id"]))
-            touched.add(target)
+    for m in newly_linked:
+        moves.append((m["id"], target_of[keys[m["id"]].key]))
+        touched.add(target_of[keys[m["id"]].key])
+    if unlinked:
+        conn.execute("update mention set recording_id = null, link_status = null, link_method = null,"
+                     " link_confidence = null where id = any(%s)", (unlinked,))
+    if moves:
+        conn.execute("update mention m set recording_id = u.target from unnest(%s::bigint[], %s::bigint[])"
+                     " u(id, target) where m.id = u.id and m.recording_id is distinct from u.target",
+                     ([mid for mid, _ in moves], [t for _, t in moves]))
+    if splits:
+        with conn.cursor() as cur:
+            cur.executemany("insert into recording_split (from_id, to_id, run_note) values (%s, %s, %s)"
+                            " on conflict do nothing", splits)
 
     by_source = defaultdict(set)
     for m in stale:
@@ -162,17 +219,81 @@ def renormalize(conn, normalize=normalize_matrix, version: str = NORMALIZER_VERS
         touched |= apply_decisions(conn, source_id, sorted(external_ids))
     existing = {r["id"] for r in conn.execute("select id from recording where id = any(%s)", (sorted(touched),))}
     relink_recordings(conn, existing)
-    conn.execute("insert into import_run (source_id, finished_at, status, n_changed, note)"
-                 " values (null, now(), 'done', %s, %s)",
-                 (result["renormalised"], "\n".join([f"re-normalised to {version}"] + result["notes"])))
-    conn.commit()
+
+
+def _next_batch(conn, version: str, batch_size: int, after: tuple[int, int] | None) -> list[dict]:
+    """Stale mentions of the next recordings, else the next stale mentions without one.
+
+    after is a cursor (recording id, mention id) for dry runs, which roll back and so
+    would find the same rows again; a real run selects afresh, because merges move stale
+    mentions to recordings with lower IDs."""
+    rec_after, mention_after = after or (-1, -1)
+    rids = [r["recording_id"] for r in conn.execute(
+        "select distinct recording_id from mention where normalizer_version <> %s and recording_id is not null"
+        " and recording_id > %s order by recording_id limit %s", (version, rec_after, batch_size))]
+    if rids:
+        return conn.execute(f"select {STALE_COLUMNS} from mention m join source_record r on r.id = m.source_record_id"
+                            " where m.normalizer_version <> %s and m.recording_id = any(%s)",
+                            (version, rids)).fetchall()
+    return conn.execute(f"select {STALE_COLUMNS} from mention m join source_record r on r.id = m.source_record_id"
+                        " where m.normalizer_version <> %s and m.recording_id is null and m.id > %s"
+                        " order by m.id limit %s", (version, mention_after, batch_size)).fetchall()
+
+
+def renormalize(conn, *, registry: Registry | None = None, version: str | None = None, batch_size: int = 2000,
+                limit: int | None = None, dry_run: bool = False,
+                key_for: Callable[[dict], MatrixKey] | None = None) -> dict:
+    """Re-key every stale mention in batches (see top of file); returns the totals."""
+    registry = registry or default_registry()
+    version = version or matrix_normalizer_version(registry)
+    key_for = key_for or stored_key_for(registry)
+    # Keys read the registry label ID of a mention from record_issue (MENTION_LABEL_ID_SQL),
+    # which only catalog-keys brings up to date after a labels.csv change.
+    stale_issues = conn.execute("select count(*) n from record_issue where normalizer_version <> %s",
+                                (catalog_normalizer_version(registry),)).fetchone()["n"]
+    if stale_issues:
+        raise StaleIssuesError(f"{stale_issues} record_issue rows are older than labels.csv:"
+                               " run catalog-keys first (python -m catalogue.jobs catalog-keys)")
+    result = {"renormalised": 0, "merged": 0, "split": 0, "batches": 0, "notes": []}
+    total = conn.execute("select count(*) n from mention where normalizer_version <> %s", (version,)).fetchone()["n"]
+    if limit is not None:
+        total = min(total, limit)
+    progress = Progress("renormalize", total)
+    after = (-1, -1) if dry_run else None
+    while result["renormalised"] < total:
+        stale = _next_batch(conn, version, batch_size, after)
+        if not stale:
+            break
+        _rekey(conn, stale, key_for, version, result)
+        result["batches"] += 1
+        if dry_run:
+            conn.rollback()
+            # A batch holds either recordings' mentions or unlinked ones (see _next_batch).
+            linked = [m["recording_id"] for m in stale if m["recording_id"] is not None]
+            after = (max(linked), after[1]) if linked else (after[0], max(m["id"] for m in stale))
+        else:
+            conn.commit()
+        progress.advance(len(stale))
+        log.info("%s", progress.line())
+    if result["renormalised"] and not dry_run:
+        conn.execute("insert into import_run (source_id, finished_at, status, n_changed, note)"
+                     " values (null, now(), 'done', %s, %s)",
+                     (result["renormalised"], "\n".join([f"re-normalised to {version}"] + result["notes"])))
+        conn.commit()
     return result
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="catalogue.renormalize")
+    parser.add_argument("--batch-size", type=int, default=2000)
+    parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     with connect() as conn, pipeline_lock(conn):
-        result = renormalize(conn)
-        refresh_figures(conn)
+        result = renormalize(conn, batch_size=args.batch_size, limit=args.limit, dry_run=args.dry_run)
+        if not args.dry_run:
+            refresh_figures(conn)
     print({k: v for k, v in result.items() if k != "notes"})
     for note in result["notes"]:
         print(note)

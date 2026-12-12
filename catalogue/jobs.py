@@ -6,7 +6,7 @@
     python -m catalogue.jobs fetch-authorities [--kinds K ...] [--limit N]
     python -m catalogue.jobs wikidata
     python -m catalogue.jobs person-names
-    python -m catalogue.jobs renormalize
+    python -m catalogue.jobs renormalize [--batch-size N] [--limit N] [--dry-run]
     python -m catalogue.jobs rederive-credits <dnb|discogs> [...]
     python -m catalogue.jobs backfill-discs
     python -m catalogue.jobs link-unparsed
@@ -108,10 +108,11 @@ def _person_names(_args) -> None:
         person_names.main(Path(tmp))
 
 
-def _renormalize(_args) -> None:
+def _renormalize(args) -> None:
     from catalogue import renormalize
 
-    renormalize.main()
+    argv = ["--batch-size", str(args.batch_size)] + (["--limit", str(args.limit)] if args.limit else [])
+    renormalize.main(argv + (["--dry-run"] if args.dry_run else []))
 
 
 def _rederive_credits(args) -> None:
@@ -197,7 +198,11 @@ def _parser() -> argparse.ArgumentParser:
     fetch.set_defaults(func=_fetch_authorities)
     commands.add_parser("wikidata").set_defaults(func=_wikidata)
     commands.add_parser("person-names").set_defaults(func=_person_names)
-    commands.add_parser("renormalize").set_defaults(func=_renormalize)
+    renorm = commands.add_parser("renormalize")
+    renorm.add_argument("--batch-size", type=int, default=2000, help="recordings per commit")
+    renorm.add_argument("--limit", type=int, help="only N stale mentions (runtime estimate)")
+    renorm.add_argument("--dry-run", action="store_true", help="roll every batch back, write nothing")
+    renorm.set_defaults(func=_renormalize)
     rederive = commands.add_parser("rederive-credits")
     rederive.add_argument("sources", nargs="+", choices=["dnb", "discogs"])
     rederive.set_defaults(func=_rederive_credits)

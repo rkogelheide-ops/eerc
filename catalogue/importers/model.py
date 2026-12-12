@@ -63,3 +63,5 @@ class MentionData:
     matrix_variants: list[str] = field(default_factory=list)
     persons: list[PersonCredit] = field(default_factory=list)
     copies: list[CopyData] = field(default_factory=list)
+    # Discogs label ID of `label`: lets the label registry tell same-named labels apart.
+    discogs_label_id: int | None = None

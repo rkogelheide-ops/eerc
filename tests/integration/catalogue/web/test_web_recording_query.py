@@ -125,6 +125,12 @@ def test_recording_by_matrix(catalogue_db):
     assert recording_by_matrix(catalogue_db, "Odeon", "xxB 9999") is None
 
 
+def test_recording_by_matrix_uses_registry_scope(catalogue_db):
+    rid, _ = add_statement(catalogue_db, external_id="v", matrix_raw="EV 87044", label="Victor",
+                           recording_key="label:14|EV|87044|")
+    assert recording_by_matrix(catalogue_db, "Victor", "EV 87044") == rid
+
+
 def test_like_pattern_escapes():
     assert like_pattern("50%_\\") == "%50\\%\\_\\\\%"
 
