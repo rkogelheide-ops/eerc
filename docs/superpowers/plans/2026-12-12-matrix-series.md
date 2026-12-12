@@ -114,6 +114,40 @@ def test_lindstrom_dubbing_alone_unchanged():
 - [ ] **Step 4: Run** `tests/unit/test_matrix.py tests/unit/test_matrix_keys.py`, expected PASS.
 - [ ] **Step 5: Commit** `Read Lindström take plus dubbing mark (-4-0)`.
 
+### Task 2b: "Side A" prefix without colon (#60)
+
+**Files:**
+- Modify: `catalogue/matrix_keys.py` (`SIDE_PREFIX`)
+- Test: `tests/unit/test_matrix_keys.py`
+- Modify: `docs/catalogue-matrix-notes.md` ("Combined values")
+
+**Interfaces:**
+- Produces: `SIDE_PREFIX` also removes `Side <1-2 letters or digits>` followed by `-` (`Side A - 10127-2`, `Side 2 - CA22681-5A`) or by whitespace and a digit (`side B 2554`). A side token glued to the matrix (`Side A5941`) is not removed: the `A` may be the matrix prefix. The colon form (`Side A:`) is unchanged. As before, this applies only when the whole value does not parse (rule 3).
+
+Context: Odéon and Capitol from #60 are already fixed by part (b) (`Odéon` -> `lindstrom`, Capitol spellings -> `label:16`); 1,427 raw keys still start with "Side" (local DB, 2026-12-12).
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+def test_side_prefix_with_dash():
+    k = derive_key("Side A - 10127-2", label="Victor", catalog_no=None, match=REG.resolve("Victor"))
+    assert (k.key, k.take) == ("label:14||10127|", 2)
+
+def test_side_prefix_with_space_before_number():
+    assert derive_key("side B 2554", label="Victor", catalog_no=None, match=REG.resolve("Victor")).key == "label:14||2554|"
+
+def test_side_glued_to_matrix_stays_raw():
+    assert "|raw:" in derive_key("Side A5941", label="Victor", catalog_no=None, match=REG.resolve("Victor")).key
+
+def test_side_prefix_with_colon_unchanged():
+    assert derive_key("Side A: A 8346", label="Victor", catalog_no=None, match=REG.resolve("Victor")).key == "label:14|A|8346|"
+```
+
+- [ ] **Step 2: Run to verify they fail** — `docker compose run --rm test pytest tests/unit/test_matrix_keys.py -k side_ -v`, expected FAIL for the first two.
+- [ ] **Step 3: Implement** the wider `SIDE_PREFIX`; update the notes section.
+- [ ] **Step 4: Run** `tests/unit/test_matrix_keys.py tests/unit/test_matrix.py`, expected PASS.
+- [ ] **Step 5: Commit** `Remove "Side A -" prefixes without colon from combined values` with `Refs #60` and `Refs #104`.
+
 ### Task 3: Schema for reversible recording merges
 
 **Files:**
@@ -265,7 +299,7 @@ No code; results go into a comment on #104 (`Refs #104`), files under `D:\catalo
 - [ ] **Step 1: Baseline before**: `D:\catalogue-data\reference\baseline-2026-12-11\v6\baseline.py` → `issue-104a-before`; Caruso "E lucevan le stelle" keys/recordings; Die tote Stadt keys; recordings total.
 - [ ] **Step 2: Part-1 measurement**: Task 1 rule per label and series (count, title test) on a sample; Task 2 counts. Owner OK.
 - [ ] **Step 3: Runtime**: `renormalize --dry-run --limit 10000` and `merge-recordings --dry-run --limit 10000`, extrapolated (local and staging ×2.3), in the issue. Check `pg_stat_activity` first.
-- [ ] **Step 4: Calibration**: `merge_recordings_report` (on the current keys) — strong/weak per scope pair vs the n+1 control; 50-row strong sample to the owner. Owner OK on thresholds.
-- [ ] **Step 5: Local run** (with the owner's OK): `catalog-keys` if `labels.csv` changed, `renormalize`, `merge-recordings`, then `disc-candidates` and `merge-discs` if the owner wants them now.
+- [ ] **Step 4: Calibration**: `merge_recordings_report` (on the current keys) — strong/weak per scope pair vs the n+1 control; 50-row strong sample to the owner. Also count strong pairs that are strong only through a role-less Discogs credit (risk from #109: release-level artists credited on every track); if they are more than a few percent, propose to exclude role-less Discogs credits from performer evidence. Owner OK on thresholds.
+- [ ] **Step 5: Local run** (with the owner's OK): `catalog-keys` if `labels.csv` changed, `renormalize`, `merge-recordings`, then `person-names` (more recording context after the merges links more credited names; count `mention_person` rows by `link_method` before/after and note the gain in #62/#90), then `disc-candidates` and `merge-discs` if the owner wants them now. Count the raw keys starting with "Side" before/after (Task 2b, #60).
 - [ ] **Step 6: Baseline after** → `issue-104a-after`; Die tote Stadt expected 3 recordings (2 matrices plus the `H.1` key, #132); Caruso keys/recordings; comment on #104 with the before/after table.
-- [ ] **Step 7: Fresh whole-branch review**, fix findings, PR `Refs #104` (staging rollout of (b) and (a) together, per `docs/operations.md`).
+- [ ] **Step 7: Fresh whole-branch review**, fix findings, PR with `Refs #104` and `Closes #60` (staging rollout of (b) and (a) together, per `docs/operations.md`). Comment on #103 with the strong pairs per scope pair (which labels share recordings) as input for the company list.
