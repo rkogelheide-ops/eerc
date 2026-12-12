@@ -169,21 +169,27 @@ def _get_recordings(conn, keys: dict[str, MatrixKey]) -> dict[str, int]:
     return {r["matrix_key"]: r["id"] for r in rows}
 
 
-def _insert_mentions(conn, pending: list[_Pending], recordings: dict[str, int], version: str) -> list[int]:
+def _insert_mentions(conn, pending: list[_Pending], recordings: dict[str, int], version: str,
+                     linked: dict[int, int] | None = None) -> list[int]:
+    """Insert the mentions; one whose key row is merged into another recording (linked:
+    row -> into_id, see merge_recordings.linked_target) goes on into_id and keeps its own row."""
+    linked = linked or {}
     params = []
     for p in pending:
         d, k = p.data, p.key
+        own = recordings.get(k.key) if k.linkable else None
         params.append((
             p.source_record_id, d.matrix_raw, list(d.matrix_variants) + p.variants, d.side, d.label,
             d.catalog_no, k.take, k.uncertain, version, d.title, d.date_text,
-            d.year_from, d.year_to, d.catalog_url, recordings.get(k.key) if k.linkable else None,
+            d.year_from, d.year_to, d.catalog_url, linked.get(own, own), own if own in linked else None,
         ))
     ids = []
     with conn.cursor() as cur:
         cur.executemany(
             "insert into mention (source_record_id, matrix_raw, matrix_variants, side, label, catalog_no,"
             " take, matrix_uncertain, normalizer_version, title, date_text, year_from, year_to,"
-            " catalog_url, recording_id) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+            " catalog_url, recording_id, own_recording_id)"
+            " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
             " returning id", params, returning=True)
         while True:
             ids.append(cur.fetchone()["id"])
@@ -220,30 +226,39 @@ def insert_details(conn, pending: list[_Pending], mention_ids: list[int]) -> Non
 
 
 def apply_decisions(conn, source_id: int, external_ids: list[str]) -> set[int]:
-    """Re-apply hand decisions to the mentions of these records; returns touched recordings."""
+    """Re-apply hand decisions to the mentions of these records; returns touched recordings.
+
+    A decision names a recording row. When that row is merged into another recording
+    (recording_link), the mention goes on into_id with own_recording_id = the decided row,
+    so it follows the merge and comes back to the row with an undo."""
     if not external_ids:
         return set()
+    from catalogue.merge_recordings import linked_target   # merge_recordings imports this module
+
     rows = conn.execute(
         "select d.external_id, d.matrix_raw, d.recording_id, d.status, m.id mention_id,"
-        " m.recording_id current from link_decision d"
+        " m.recording_id current, coalesce(m.own_recording_id, m.recording_id) own from link_decision d"
         " join source_record r on r.source_id = d.source_id and r.external_id = d.external_id"
         " join mention m on m.source_record_id = r.id and m.matrix_raw = d.matrix_raw"
         " where d.source_id = %s and d.external_id = any(%s)", (source_id, external_ids)).fetchall()
+    linked = linked_target(conn, (r["recording_id"] for r in rows if r["status"] == "confirmed"))
     touched = set()
     by_mention = defaultdict(list)
     for r in rows:
         by_mention[r["mention_id"]].append(r)
     for mention_id, decisions in by_mention.items():
-        current = decisions[0]["current"]
+        current, own = decisions[0]["current"], decisions[0]["own"]
         confirmed = [d for d in decisions if d["status"] == "confirmed"]
         if current is not None:
             touched.add(current)
         if confirmed:
-            target = min(d["recording_id"] for d in confirmed)
-            conn.execute("update mention set recording_id = %s where id = %s", (target, mention_id))
+            decided = min(d["recording_id"] for d in confirmed)
+            target = linked.get(decided, decided)
+            conn.execute("update mention set recording_id = %s, own_recording_id = %s where id = %s",
+                         (target, decided if decided in linked else None, mention_id))
             touched.add(target)
-        elif any(d["status"] == "rejected" and d["recording_id"] == current for d in decisions):
-            conn.execute("update mention set recording_id = null, link_status = 'rejected',"
+        elif any(d["status"] == "rejected" and d["recording_id"] in (current, own) for d in decisions):
+            conn.execute("update mention set recording_id = null, own_recording_id = null, link_status = 'rejected',"
                          " link_method = 'manual', link_confidence = null where id = %s", (mention_id,))
     return touched
 
@@ -270,7 +285,8 @@ def relink_recordings(conn, recording_ids: set[int]) -> None:
             " m.link_status, m.link_method, m.link_confidence,"
             " exists (select 1 from link_decision d where d.source_id = r.source_id"
             "   and d.external_id = r.external_id and d.matrix_raw = m.matrix_raw"
-            "   and d.recording_id = m.recording_id and d.status = 'confirmed') hand_confirmed"
+            "   and d.recording_id = coalesce(m.own_recording_id, m.recording_id) and d.status = 'confirmed')"
+            " hand_confirmed"
             " from mention m join source_record r on r.id = m.source_record_id"
             " join source s on s.id = r.source_id where m.recording_id = any(%s)", (chunk,)).fetchall()
         groups = defaultdict(list)
@@ -398,10 +414,12 @@ def _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats, 
         pending += derive_pending(importer, rid, rec.external_id, rec.payload, registry)
     if pending:
         keys = {p.key.key: p.key for p in pending if p.key.linkable}
+        from catalogue.merge_recordings import linked_target   # merge_recordings imports this module
         recordings = _get_recordings(conn, keys)
-        mention_ids = _insert_mentions(conn, pending, recordings, matrix_normalizer_version(registry))
+        linked = linked_target(conn, recordings.values())
+        mention_ids = _insert_mentions(conn, pending, recordings, matrix_normalizer_version(registry), linked)
         insert_details(conn, pending, mention_ids)
-        affected |= set(recordings.values())
+        affected |= {linked.get(rid, rid) for rid in recordings.values()}
     write_issues(conn, registry, [(rid, issues_of(importer, rec.payload)) for rid, rec in to_derive])
     affected |= apply_decisions(conn, source_id, [rec.external_id for _, rec in to_derive])
     return affected

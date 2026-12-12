@@ -1,9 +1,13 @@
 # The merge-recordings job (issue #104 part a): recordings with the same matrix in different
 # label scopes are merged on strong evidence, reversibly (recording_link, own_recording_id).
 
+import pytest
+
 from catalogue.importers.flow import run_import
 from catalogue.merge_recordings import merge_recordings
-from tests.integration.catalogue.test_recording_evidence_db import Holding, credit, mention_of, rec, tosca
+from tests.integration.catalogue.test_recording_evidence_db import (
+    Holding, credit, mention_of, rec, recording_of, tosca,
+)
 
 
 def caruso(conn):
@@ -198,3 +202,162 @@ def test_target_change_moves_group_without_redirect_cycle(catalogue_db):
         "select from_id, into_id from recording_link")] == [(a, b)]
     assert [(r["old_id"], r["new_id"]) for r in catalogue_db.execute(
         "select old_id, new_id from recording_redirect")] == [(a, b)]
+
+
+# Task 7: import, hand decisions, search and renormalize follow the links.
+
+def merged_side(conn, b):
+    """(external id, label) of the tosca record whose key b was merged away."""
+    return ("h", "HMV") if tosca_id(conn, "h") == b else ("v", "Victor")
+
+
+def mention_row(conn, external_id):
+    return conn.execute("select m.recording_id, m.own_recording_id, m.link_status, m.link_method from mention m"
+                        " join source_record r on r.id = m.source_record_id where r.external_id = %s",
+                        (external_id,)).fetchone()
+
+
+def test_import_after_merge_lands_on_target(catalogue_db):
+    a, b = strong_tosca(catalogue_db)
+    merge_recordings(catalogue_db)
+    _, label = merged_side(catalogue_db, b)
+    run_import(catalogue_db, Holding, [rec("x", label, "A 8346", "E lucevan le stelle")], complete=False)
+    catalogue_db.commit()
+
+    row = mention_row(catalogue_db, "x")
+    assert (row["recording_id"], row["own_recording_id"]) == (a, b)
+    assert row["link_status"] is not None
+
+
+def test_hand_confirmed_mention_follows_merge_and_undo(catalogue_db):
+    from catalogue.decisions import record_decision
+    from catalogue.importers.model import SourceRecord
+
+    a, b = strong_tosca(catalogue_db)
+    ext, label = merged_side(catalogue_db, b)
+    record_decision(catalogue_db, mention_of(catalogue_db, ext), b, "confirmed", "test")
+    merge_recordings(catalogue_db)
+    row = mention_row(catalogue_db, ext)
+    assert (row["recording_id"], row["own_recording_id"]) == (a, b)
+    assert (row["link_status"], row["link_method"]) == ("confirmed", "manual")
+
+    # A changed record is derived again: the decision puts it on the target, as b's.
+    title = catalogue_db.execute("select title from mention where id = %s",
+                                 (mention_of(catalogue_db, ext),)).fetchone()["title"]
+    changed = SourceRecord(ext, {"mentions": [{
+        "matrix_raw": "A 8346", "label": label, "catalog_no": None, "title": title, "date_text": "1910",
+        "year_from": 1910, "year_to": 1910, "catalog_url": None}]})
+    run_import(catalogue_db, Holding, [changed], complete=False)
+    catalogue_db.commit()
+    row = mention_row(catalogue_db, ext)
+    assert (row["recording_id"], row["own_recording_id"]) == (a, b)
+    assert (row["link_status"], row["link_method"]) == ("confirmed", "manual")
+
+    # The re-derived mention lost its credit: the pair is weak, the merge is undone.
+    result = merge_recordings(catalogue_db)
+    assert result["undone"] == 1
+    row = mention_row(catalogue_db, ext)
+    assert (row["recording_id"], row["own_recording_id"]) == (b, None)
+    assert (row["link_status"], row["link_method"]) == ("confirmed", "manual")
+
+
+def test_hand_rejected_link_holds_after_merge(catalogue_db):
+    from catalogue.decisions import record_decision
+
+    a, b = strong_tosca(catalogue_db)
+    ext, label = merged_side(catalogue_db, b)
+    merge_recordings(catalogue_db)
+    run_import(catalogue_db, Holding, [rec("x", label, "A 8346", "E lucevan le stelle")], complete=False)
+    record_decision(catalogue_db, mention_of(catalogue_db, "x"), b, "rejected", "test")
+
+    row = mention_row(catalogue_db, "x")
+    assert (row["recording_id"], row["own_recording_id"], row["link_status"]) == (None, None, "rejected")
+
+
+def test_matrix_search_finds_merged_key(catalogue_db):
+    from catalogue.web.queries.search import _hits
+    from catalogue.web.search_input import ParsedQuery
+
+    a, b = strong_tosca(catalogue_db)
+    merge_recordings(catalogue_db)
+    key_b = catalogue_db.execute("select matrix_key from recording where id = %s", (b,)).fetchone()["matrix_key"]
+    q = ParsedQuery(text="zzzq", label=None, family=None, rest="", number_like=False,
+                    matrix_keys=frozenset({key_b}))
+
+    discs, _, _, matrix_recordings, _ = _hits(catalogue_db, q)
+    assert matrix_recordings == {a}
+    assert len(discs) == 2               # both records of the merged recording
+
+
+def test_renormalize_then_merge_keeps_groups_and_ids(catalogue_db):
+    from catalogue.renormalize import renormalize
+
+    a, b = strong_tosca(catalogue_db)
+    merge_recordings(catalogue_db)
+    merged = mentions_by_recording(catalogue_db)
+    links = catalogue_db.execute("select from_id, into_id, origin from recording_link").fetchall()
+    catalogue_db.execute("update mention set normalizer_version = 'old'")
+    catalogue_db.commit()
+
+    result = renormalize(catalogue_db)
+    assert result["unmerged"] == 1
+    # The mentions are back on their own recordings; the links stay for merge-recordings.
+    assert {r["recording_id"] for r in catalogue_db.execute("select recording_id from mention")} == {a, b}
+    assert catalogue_db.execute("select count(*) n from mention where own_recording_id is not null"
+                                ).fetchone()["n"] == 0
+    assert catalogue_db.execute("select from_id, into_id, origin from recording_link").fetchall() == links
+
+    result = merge_recordings(catalogue_db)
+    assert (result["merged"], result["undone"], result["moved_mentions"]) == (0, 0, 1)
+    assert mentions_by_recording(catalogue_db) == merged
+    assert catalogue_db.execute("select from_id, into_id, origin from recording_link").fetchall() == links
+    assert [(r["old_id"], r["new_id"]) for r in catalogue_db.execute(
+        "select old_id, new_id from recording_redirect")] == [(b, a)]
+
+
+def links_are_consistent(conn):
+    rows = conn.execute("select l.from_id, l.into_id, f.id f, i.id i from recording_link l"
+                        " left join recording f on f.id = l.from_id left join recording i on i.id = l.into_id"
+                        ).fetchall()
+    return all(r["f"] is not None and r["i"] is not None and r["from_id"] != r["into_id"] for r in rows)
+
+
+@pytest.mark.parametrize("side", ["from", "into"])
+def test_renormalize_merge_of_linked_rows_keeps_links_valid(catalogue_db, side):
+    # Ruling 6: renormalize deletes the losing row of a merge; links must not point at it.
+    from catalogue.labels import default_registry
+    from catalogue.renormalize import renormalize, stored_key_for
+
+    # Keys 'A 8347' first, so their recordings have the lowest ids and survive the merge.
+    run_import(catalogue_db, Holding, [rec("cv", "Victor", "A 8347", "Celeste Aida"),
+                                       rec("ch", "HMV", "A 8347", "Vesti la giubba")], complete=False)
+    run_import(catalogue_db, Holding, [rec("v", "Victor", "A 8346", "E lucevan le stelle"),
+                                       rec("h", "HMV", "A 8346", "Tosca: E lucevan le stelle")], complete=False)
+    p = caruso(catalogue_db)
+    credit(catalogue_db, "v", p, "authority", role="vocal")
+    credit(catalogue_db, "h", p, "unique_name")
+    catalogue_db.commit()
+    merge_recordings(catalogue_db)
+    [link] = catalogue_db.execute("select from_id, into_id from recording_link").fetchall()
+    loser = link["from_id"] if side == "from" else link["into_id"]
+    ext = "h" if tosca_id(catalogue_db, "h") == loser else "v"
+    label = "HMV" if ext == "h" else "Victor"
+    survivor = recording_of(catalogue_db, "c" + ext)
+    base = stored_key_for(default_registry())
+
+    def key_for(row):
+        # The loser's 'A 8346' now keys as 'A 8347' of its label: it merges into that recording.
+        moved = row["matrix_raw"] == "A 8346" and row["label"] == label
+        return base({**row, "matrix_raw": "A 8347"} if moved else row)
+
+    result = renormalize(catalogue_db, key_for=key_for, version="next")
+
+    assert result["merged"] == 1
+    assert catalogue_db.execute("select count(*) n from recording where id = %s", (loser,)).fetchone()["n"] == 0
+    assert links_are_consistent(catalogue_db)
+    stored = [(r["from_id"], r["into_id"]) for r in catalogue_db.execute("select from_id, into_id from recording_link")]
+    assert stored == ([] if side == "from" else [(link["from_id"], survivor)])
+    assert catalogue_db.execute("select count(*) n from mention where own_recording_id is not null"
+                                ).fetchone()["n"] == 0
+    merge_recordings(catalogue_db)
+    assert links_are_consistent(catalogue_db)

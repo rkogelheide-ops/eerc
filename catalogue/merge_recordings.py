@@ -31,6 +31,7 @@ Usage: python -m catalogue.merge_recordings [--batch-size N] [--limit N] [--dry-
 import argparse
 import json
 import logging
+from collections.abc import Iterable
 
 from catalogue.db import connect, pipeline_lock
 from catalogue.figures import refresh_figures
@@ -44,6 +45,17 @@ log = logging.getLogger("catalogue.merge_recordings")
 EVIDENCE_BATCH = 1000
 # Notes kept for the import_run row.
 MAX_NOTES = 1000
+
+
+def linked_target(conn, ids: Iterable[int]) -> dict[int, int]:
+    """{recording id: into_id} for those of these recordings that are merged into another one
+    (recording_link, any origin). A mention whose own recording is linked belongs on into_id,
+    with own_recording_id = its own recording; import, hand decisions and renormalize use this."""
+    ids = sorted({i for i in ids if i is not None})
+    if not ids:
+        return {}
+    return {r["from_id"]: r["into_id"] for r in conn.execute(
+        "select from_id, into_id from recording_link where from_id = any(%s)", (ids,))}
 
 
 def _pair_json(p: PairEvidence) -> dict:
