@@ -197,3 +197,22 @@ def test_lindstrom_take_and_dubbing_on_decca():
 def test_lindstrom_label_unchanged():
     k = key("xxB 6993", "Odeon", "O-8613")
     assert (k.key, k.uncertain) == ("lindstrom|B|6993|", False)
+
+
+# --- Rule 3: "Side A" prefix without colon (#60) ------------------------------------
+
+def test_side_prefix_with_dash():
+    k = key("Side A - 10127-2", "Victor")
+    assert (k.key, k.take) == ("label:14||10127|", 2)
+
+
+def test_side_prefix_with_space_before_number():
+    assert key("side B 2554", "Victor").key == "label:14||2554|"
+
+
+def test_side_glued_to_matrix_stays_raw():
+    assert "|raw:" in key("Side A5941", "Victor").key
+
+
+def test_side_prefix_with_colon_unchanged():
+    assert key("Side A: A 8346", "Victor").key == "label:14|A|8346|"

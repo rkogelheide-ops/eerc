@@ -72,7 +72,9 @@ def is_catalog_number(value: str, catalog_no: str | None) -> bool:
 
 
 # Rule 3: parts of a combined value that are not the matrix.
-SIDE_PREFIX = re.compile(r"^\s*side\s+\w{1,2}\s*:", re.IGNORECASE)
+# "Side A:", "Side A - ", "side B 2554"; a side token glued to the matrix ("Side A5941") stays,
+# its letter may be the matrix prefix.
+SIDE_PREFIX = re.compile(r"^\s*side\s+\w{1,2}(?:\s*:|\s+-|\s+(?=\d))", re.IGNORECASE)
 MARKS = re.compile(
     r"[▽✲*~☆△▲Δ]"
     r"|\bmade\s+in\s+\w+"

@@ -198,7 +198,8 @@ Not useful for matrix rules: `Gramophones.pdf` (Wilson, playback technology),
   its parent's id); a label unknown to the registry `generic:<cleaned name>`; a placeholder
   or empty label keeps `generic:<raw text>`. The normaliser version includes the
   registry digest, so a `labels.csv` change re-keys all mentions.
-- **Combined values.** Only when the whole value does not parse: a leading `Side A:`,
+- **Combined values.** Only when the whole value does not parse: a leading `Side A:`, `Side A - ` or `side B ` before a digit (not `Side A5941`: the
+  letter may be the matrix prefix),
   the marks `▽ ✲ * ~ ☆ △ ▲ Δ`, `Made in <country>` and `Mechan. Copt. <year>` are
   removed, then tokens that are the catalogue number. If nothing was removed, the value
   is not combined and keeps its raw key (`T. M 52462`). The rest is parsed as a whole
