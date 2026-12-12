@@ -5,8 +5,8 @@
 -- mention.own_recording_id in batches.
 -- recording_link: one row per merged recording (from_id) and the recording it was merged
 -- into (into_id); deleting the row undoes the merge. origin says why: 'evidence' or 'decision'.
--- mention.own_recording_id: the recording the mention had before any merge. null means the
--- mention has not been through a merge run yet; recording_id alone applies.
+-- mention.own_recording_id: the recording the mention had before a merge moved it. null means
+-- the mention was not moved: recording_id is its own recording.
 create table recording_link (
   from_id    bigint primary key references recording(id),
   into_id    bigint not null references recording(id),
