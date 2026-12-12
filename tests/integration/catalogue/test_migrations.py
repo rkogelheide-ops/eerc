@@ -206,3 +206,21 @@ def test_013_adds_own_disc_id(catalogue_db):
             "insert into source_record (source_id, external_id, payload, payload_hash, own_disc_id)"
             " values (1, 'own-disc-fk', '{}', 'h', -1)")
     catalogue_db.rollback()
+
+
+def test_recording_link_schema(catalogue_db):
+    import psycopg
+    a, b = (catalogue_db.execute(
+        "insert into recording (matrix_key, family, number) values (%s, 'f', '1') returning id",
+        (k,)).fetchone()["id"] for k in ("rl|a", "rl|b"))
+    catalogue_db.execute(
+        "insert into recording_link (from_id, into_id, origin) values (%s, %s, 'evidence')", (a, b))
+    rec = catalogue_db.execute("insert into source_record (source_id, external_id, payload, payload_hash)"
+                               " values (1, 'rl1', '{}', 'h') returning id").fetchone()["id"]
+    catalogue_db.execute(
+        "insert into mention (source_record_id, normalizer_version, recording_id, own_recording_id)"
+        " values (%s, 'v', %s, %s)", (rec, b, a))
+    with pytest.raises(psycopg.errors.CheckViolation):
+        catalogue_db.execute(
+            "insert into recording_link (from_id, into_id, origin) values (%s, %s, 'decision')", (a, a))
+    catalogue_db.rollback()
