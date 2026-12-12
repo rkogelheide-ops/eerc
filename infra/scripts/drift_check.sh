@@ -22,6 +22,8 @@ here="$(dirname "$0")"
 tf="${here}/../environment"
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
 
+# The state check before may have waited for minutes; the sign-in lasts ~10 min.
+bash "$here/az_relogin.sh"
 image="$(az containerapp show --name "eerc-web-${env}" --resource-group "rg-eerc-${env}" \
   --query "properties.template.containers[0].image" --output tsv)"
 

@@ -7,7 +7,7 @@ Which job runs when, in which order and what it depends on: `docs/pipeline.md`. 
 ## Daily use
 
 - "Start staging" runs every morning at 05:00 UTC (06:00 CET, 07:00 CEST; GitHub may start it late). To start at another time: `gh workflow run staging-up.yml`. It starts the database server (a few minutes) and deploys `main`'s newest commit, also when staging runs it already (see "Deploy").
-- "Check drift" runs at 06:30 UTC (see "Deploy"). A red run means Azure differs from `infra/environment`.
+- "Check drift" runs at 20:00 UTC (see "Deploy"). A red run means Azure differs from `infra/environment`.
 - At night "Stop staging" stops the server again. To stop earlier: `gh workflow run staging-down.yml`.
 - Imports: "Run catalogue job", one source after the other: `slub`, `dnb`, `bnf`, `discogs` (each with `complete=true` for a finished harvest), then `fetch-authorities`, `wikidata`, `person-names`. A job on a stopped environment starts the server first.
 - `fetch-authorities` is the only job that asks lobid and Wikidata. After an import it asks only the new persons' IDs (minutes). It saves to the authority store every 10 minutes; if it ends early (6-hour limit, error), start it again and it continues. GND IDs that lobid keeps answering with errors (49 on 2026-12-03) are marked in `gnd-failures` and asked again only after 7 days, so they do not cost minutes of retries in every run; `person-names` reports them as not in the store. Option `fetch_kinds` runs single steps (`gnd bnf isni discogs names labels`), `fetch_limit` caps the IDs per step for a runtime measurement. `wikidata` and `person-names` read the store and report IDs that are not in it yet.
@@ -23,7 +23,7 @@ Every deploy runs `infra/scripts/deploy.sh <environment> <image>` (CI job `deplo
 3. `migrate` as a job execution with the new image. A failing migration stops before the website changes.
 4. Switch the website to the image; wait until the new revision is ready.
 5. `/health` answers 200 (the app runs; no database).
-6. `/health/smoke` answers `ok` (`infra/scripts/smoke.py`, up to 3 tries 30 s apart). The route (`catalogue/web/smoke.py`) runs in the website container and answers one word per check, no data:
+6. `/health/smoke` answers `ok` (`infra/scripts/smoke.py`, up to 4 tries 30 s apart; each statement of the route may take 4 s, so the route stays below gunicorn's 30 s worker timeout, and a first try on a cold cache may time out). The route (`catalogue/web/smoke.py`) runs in the website container and answers one word per check, no data:
 
 | Check | `fail` means |
 |---|---|
@@ -36,7 +36,7 @@ Every deploy runs `infra/scripts/deploy.sh <environment> <image>` (CI job `deplo
 
 ### Drift check
 
-"Check drift" (`drift-check.yml`) runs every morning at 06:30 UTC and by hand (`gh workflow run drift-check.yml`). It plans `infra/environment` against staging with the website's current image and changes nothing. Red means Azure differs from the code: a setting changed in the portal, or an apply that broke off. The run's summary lists the resources Terraform would change. Fix it by changing the code (if the portal change should stay) or by applying (`gh workflow run staging-up.yml`, which reapplies). Fields Azure fills in by itself (`workload_profile_name`, the environment's `workload_profile`) are ignored in Terraform so they do not show up. When staging is stopped the check is skipped (green, notice).
+"Check drift" (`drift-check.yml`) runs every evening at 20:00 UTC, before "Stop staging", and by hand (`gh workflow run drift-check.yml`). Not in the morning: "Start staging" applies Terraform at 05:00 and so reverts portal changes of the day before without reporting them. It has its own concurrency group (`drift-staging`), so it never replaces a waiting run of `azure-staging`; the plan waits for a running apply through the Terraform state lock. It plans `infra/environment` against staging with the website's current image and changes nothing. Red means Azure differs from the code: a setting changed in the portal, or an apply that broke off. The run's summary lists the resources Terraform would change. Fix it by changing the code (if the portal change should stay) or by applying (`gh workflow run staging-up.yml`, which reapplies). Fields Azure fills in by itself (`workload_profile_name`, the environment's `workload_profile`) are ignored in Terraform so they do not show up. When staging is stopped the check is skipped (green, notice).
 
 ## Label and catalogue-number keys (migrations 010 and 011)
 
@@ -255,7 +255,7 @@ Azure only allows `create extension` for extensions listed in the server paramet
 
 ### Only one Azure workflow can wait
 
-All Azure workflows (Start/Stop staging, Run catalogue job, Check drift, `deploy-staging` in CI) share the concurrency group `azure-staging`: one runs, the others wait. But GitHub keeps only **one** waiting run per group; when another one is queued, the waiting one is cancelled without ever starting (status "cancelled"). Seen on 2026-12-01: a Wikidata job waited behind "Start staging", then merging two PRs queued `deploy-staging`, which cancelled the Wikidata job.
+All Azure workflows that change something (Start/Stop staging, Run catalogue job, `deploy-staging` in CI) share the concurrency group `azure-staging`: one runs, the others wait. But GitHub keeps only **one** waiting run per group; when another one is queued, the waiting one is cancelled without ever starting (status "cancelled"). Seen on 2026-12-01: a Wikidata job waited behind "Start staging", then merging two PRs queued `deploy-staging`, which cancelled the Wikidata job.
 
 So: start an Azure workflow only when no other one is waiting, and do not merge into `main` right after dispatching a job while something else still runs. Check with `gh run list -L 5` that nothing is "queued" or "pending".
 

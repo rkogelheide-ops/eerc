@@ -139,13 +139,60 @@ def test_drift_check_only_plans():
         assert not re.search(r"containerapp (update|job start)|flexible-server (start|stop)", text)
 
 
-def test_drift_check_in_azure_group():
+def test_drift_check_has_its_own_group():
+    # A scheduled run in azure-staging could replace a waiting catalogue job (operations.md,
+    # "Only one Azure workflow can wait"); the plan waits for a running apply via the state lock.
     wf = workflow("drift-check.yml")
-    assert wf["concurrency"] == {"group": "azure-staging", "cancel-in-progress": False}
-    assert "schedule" in wf[True] and "workflow_dispatch" in wf[True]     # yaml reads "on" as True
+    assert wf["concurrency"] == {"group": "drift-staging", "cancel-in-progress": False}
+    assert "-lock-timeout=" in (SCRIPTS / "drift_check.sh").read_text()
+
+
+def test_drift_check_runs_in_the_evening():
+    # "Start staging" applies Terraform every morning, so a morning plan would see no drift;
+    # the evening plan sees the day's portal changes before "Stop staging" at 21:00 UTC.
+    on = workflow("drift-check.yml")[True]     # yaml reads "on" as True
+    assert "workflow_dispatch" in on
+    assert [entry["cron"] for entry in on["schedule"]] == ["0 20 * * *"]
 
 
 def test_drift_check_uses_detailed_exitcode():
     lines = commands(SCRIPTS / "drift_check.sh")
     plan = lines[first_index(lines, r"terraform .*plan")]
     assert "-detailed-exitcode" in plan and "app_image=" in plan
+
+
+def test_smoke_retries_after_a_broken_response():
+    # A worker killed mid-response must lead to another try, not a crash.
+    calls = []
+
+    class Flaky(BaseHTTPRequestHandler):
+        def do_GET(self):
+            calls.append(1)
+            if len(calls) == 1:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", "100")
+                self.end_headers()
+                self.wfile.write(b'{"stat')
+                self.wfile.flush()
+                self.connection.shutdown(2)
+                return
+            data = json.dumps({"status": "ok", "checks": {}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Flaky)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        result = subprocess.run(
+            [sys.executable, str(SCRIPTS / "smoke.py"), f"http://127.0.0.1:{server.server_port}"],
+            env={"SMOKE_RETRY_PAUSE": "0", "PATH": "/usr/bin:/bin"}, capture_output=True, text=True, timeout=60)
+    finally:
+        server.shutdown()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert len(calls) == 2

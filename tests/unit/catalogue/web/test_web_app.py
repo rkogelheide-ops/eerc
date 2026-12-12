@@ -189,3 +189,11 @@ def test_smoke_settings_missing():
     assert check_settings("staging", {**environ, "CATALOGUE_LANGUAGES": "en"}) == "ok"
     assert check_settings("production", {**environ, "CATALOGUE_LANGUAGES": "en"}) == "fail"   # imprint missing
     assert check_settings("development", {}) == "skipped"
+
+
+def test_smoke_fits_the_worker_timeout():
+    # gunicorn kills a sync worker after 30 s (its default, gunicorn.conf.py sets none); the
+    # smoke route runs up to SMOKE_STATEMENTS statements with CHECK_TIMEOUT_MS each.
+    from catalogue.web.smoke import CHECK_TIMEOUT_MS, SMOKE_STATEMENTS
+
+    assert CHECK_TIMEOUT_MS * SMOKE_STATEMENTS <= 25_000

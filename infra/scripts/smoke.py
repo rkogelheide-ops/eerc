@@ -5,13 +5,14 @@ Usage:
 
 The route (catalogue/web/smoke.py) runs a few checks inside the website: settings,
 read-only database role, a search on real data, one person page. This script asks
-up to 3 times, SMOKE_RETRY_PAUSE seconds apart (default 30): right after a start the
-database cache is cold and the first search can be slow (#84). It passes on HTTP
+up to 4 times, SMOKE_RETRY_PAUSE seconds apart (default 30): right after a start the
+database cache is cold and the first search can time out (#84). It passes on HTTP
 200 with "status": "ok", or "empty" with --allow-empty (production before its first
 import), and otherwise prints the answer and exits 1. Standard library only, so it
 runs on the GitHub runner without installing anything.
 """
 
+import http.client
 import json
 import os
 import sys
@@ -19,8 +20,8 @@ import time
 import urllib.error
 import urllib.request
 
-TRIES = 3
-TIMEOUT_S = 90     # the route runs several queries with 20 s each at most
+TRIES = 4
+TIMEOUT_S = 40     # the route stays below gunicorn's 30 s worker timeout
 
 
 def ask(url: str) -> tuple[int, dict | None]:
@@ -33,7 +34,7 @@ def ask(url: str) -> tuple[int, dict | None]:
             return error.code, json.load(error)
         except ValueError:
             return error.code, None
-    except (urllib.error.URLError, TimeoutError, ValueError) as error:
+    except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError) as error:
         print(f"Request failed: {error}")
         return 0, None
 

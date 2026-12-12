@@ -1,6 +1,6 @@
 """Smoke checks behind /health/smoke: does this website work on its real database?
 
-A deploy calls the route after the new revision is healthy (infra/scripts/smoke.sh,
+A deploy calls the route after the new revision is healthy (infra/scripts/smoke.py,
 issue #112). /health stays free of the database; this route proves the rest: the
 settings Terraform sets for the web container, the read-only database role, a search
 on real data and one rendered person page. Staging's login does not cover the route
@@ -20,9 +20,13 @@ from catalogue.web.queries.search import search
 from catalogue.web.search_input import parse_query
 
 SMOKE_QUERY = "Caruso"
-# Per statement. Generous: right after "Start staging" the database cache is cold
-# and the first search can take seconds (#84); smoke.sh retries on top of this.
-CHECK_TIMEOUT_MS = 20000
+# Per statement. The whole route must finish before gunicorn kills the worker
+# (30 s, its default timeout): the search runs about six statements, the person
+# page shares the connection. Right after "Start staging" the database cache is
+# cold and a first statement can exceed this (#84); smoke.py then tries again
+# 30 s later, when the cache is warmer.
+CHECK_TIMEOUT_MS = 4000
+SMOKE_STATEMENTS = 6
 REQUIRED_SETTINGS = ("CATALOGUE_DATABASE_URL", "CATALOGUE_LANGUAGES", "PLATFORM_NAME",
                      "STATEMENT_TIMEOUT_MS", "RATE_LIMIT_DEFAULT", "RATE_LIMIT_SEARCH")
 # Required in production only; the app refuses to start without them there too.
