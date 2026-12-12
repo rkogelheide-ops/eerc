@@ -107,8 +107,9 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    # The maximum for GitHub-hosted runners. run_job.sh gives up after
-    # 5 h 45 min; the execution itself may run up to 6 h in Azure.
+    # The maximum for GitHub-hosted runners. run_job.sh gives up 5 h 45 min
+    # after this run started (server start and a deploy of main count too, see
+    # "Run the job"); the execution itself may run up to 6 h in Azure.
     timeout-minutes: 360
 
     env:
@@ -144,6 +145,7 @@ jobs:
       # A run from another branch would deploy that branch's code below.
       - name: Require main
         run: |
+          echo "JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then
             echo "::error::Run catalogue jobs from main (this run: ${GITHUB_REF})"
             exit 1
@@ -236,6 +238,17 @@ jobs:
             echo "current=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # A re-run keeps the commit of its first run. If main has moved on since,
+      # deploying that commit would put the environment back on old code.
+      - name: Require that this run's commit is still main's newest
+        if: steps.image.outputs.current == 'false'
+        run: |
+          head="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::error::main moved on to ${head} since this run started (${GITHUB_SHA}); start a new run instead of re-running this one"
+            exit 1
+          fi
+
       - name: Require green CI for main's newest commit
         if: steps.image.outputs.current == 'false'
         run: bash infra/scripts/ci_green.sh "${{ github.sha }}"
@@ -250,8 +263,9 @@ jobs:
       - name: Deploy main first
         if: steps.image.outputs.current == 'false'
         run: |
+          bash infra/scripts/az_relogin.sh     # ci_green.sh may have waited for minutes
           bash infra/scripts/ensure_image.sh "$IMAGE"
-          bash infra/scripts/az_relogin.sh
+          bash infra/scripts/az_relogin.sh     # the build may take longer than the sign-in lasts
           bash infra/scripts/deploy.sh "$ENVIRONMENT" "$IMAGE"
           echo "- Deployed \`${IMAGE}\` before the job (the environment ran an older image)" >> "$GITHUB_STEP_SUMMARY"
 
@@ -271,6 +285,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           set +e
           # shellcheck disable=SC2086  # ARGS holds several words on purpose
+          # 5 h 45 min from the start of this run, minus what start and deploy used.
+          export JOB_TIMEOUT=$(( 20700 - ($(date +%s) - JOB_STARTED) ))
           bash infra/scripts/run_job.sh "rg-eerc-${ENVIRONMENT}" "eerc-job-${ENVIRONMENT}" "$image" $ARGS \
             | tee job.log
           status=${PIPESTATUS[0]}

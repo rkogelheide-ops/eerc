@@ -311,3 +311,27 @@ def test_catalogue_job_deploys_main_before_running():
     for var in TF_VARS + ("TFSTATE_STORAGE_ACCOUNT", "ARM_USE_OIDC", "ACR_NAME", "GH_TOKEN"):
         assert var in job["env"], var
     assert workflow("catalogue-job.yml")["permissions"]["actions"] == "read"     # ci_green.sh
+
+
+def test_catalogue_job_refuses_when_main_moved_on():
+    # A re-run keeps its old github.sha; deploying it would put staging back on old code.
+    steps = workflow("catalogue-job.yml")["jobs"]["run"]["steps"]
+    head = _step_index(steps, r'repos/\$\{?GITHUB_REPOSITORY\}?/commits/main')
+    assert "GITHUB_SHA" in steps[head]["run"] and "exit 1" in steps[head]["run"]
+    assert steps[head]["if"] == "steps.image.outputs.current == 'false'"
+    assert head < _step_index(steps, r"ci_green\.sh") < _step_index(steps, r"deploy\.sh")
+
+
+def test_catalogue_job_budget_includes_the_deploy():
+    # run_job.sh gives up after JOB_TIMEOUT; the deploy before it now uses part of the 6 hours.
+    steps = workflow("catalogue-job.yml")["jobs"]["run"]["steps"]
+    assert 'JOB_STARTED=' in steps[0]["run"] and "GITHUB_ENV" in steps[0]["run"]
+    run = steps[_step_index(steps, r"run_job\.sh")]["run"]
+    assert re.search(r"JOB_TIMEOUT=.*20700.*JOB_STARTED", run)
+
+
+def test_catalogue_job_signs_in_again_before_the_image_check():
+    # ci_green.sh may wait for minutes; the Azure sign-in lasts about 10.
+    steps = workflow("catalogue-job.yml")["jobs"]["run"]["steps"]
+    lines = steps[_step_index(steps, r"deploy\.sh")]["run"].splitlines()
+    assert first_index(lines, r"az_relogin\.sh") < first_index(lines, r"ensure_image\.sh")
