@@ -281,3 +281,33 @@ def test_report_comments_on_the_open_issue(tmp_path):
                                    {"number": 9, "title": "Workflow failed: Start staging"}])
     assert calls[-1].startswith("issue comment 9 --body Failed again on ")
     assert not any(call.startswith("issue create") for call in calls)
+
+
+# --- #114: catalogue jobs never run an image older than main ---------------------
+
+def _step_index(steps: list[dict], pattern: str) -> int:
+    for i, step in enumerate(steps):
+        if re.search(pattern, str(step.get("run", "")) + str(step.get("uses", ""))):
+            return i
+    raise AssertionError(f"no step matches {pattern}")
+
+
+def test_catalogue_job_requires_main():
+    steps = workflow("catalogue-job.yml")["jobs"]["run"]["steps"]
+    guard = _step_index(steps, r'GITHUB_REF.*!= "refs/heads/main"')
+    assert guard < _step_index(steps, r"azure/login")
+    assert "exit 1" in steps[guard]["run"]
+
+
+def test_catalogue_job_deploys_main_before_running():
+    job = workflow("catalogue-job.yml")["jobs"]["run"]
+    steps = job["steps"]
+    start = _step_index(steps, r"flexible-server start")
+    green = _step_index(steps, r"ci_green\.sh")
+    deploy = _step_index(steps, r"deploy\.sh")
+    run = _step_index(steps, r"run_job\.sh")
+    assert start < green <= deploy < run
+    assert "ensure_image.sh" in steps[deploy]["run"]
+    for var in TF_VARS + ("TFSTATE_STORAGE_ACCOUNT", "ARM_USE_OIDC", "ACR_NAME", "GH_TOKEN"):
+        assert var in job["env"], var
+    assert workflow("catalogue-job.yml")["permissions"]["actions"] == "read"     # ci_green.sh
