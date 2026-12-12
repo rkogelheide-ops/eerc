@@ -24,7 +24,7 @@ from collections.abc import Callable
 
 from catalogue.db import connect, pipeline_lock
 from catalogue.figures import refresh_figures
-from catalogue.importers.flow import apply_decisions, relink_recordings
+from catalogue.importers.flow import _get_recordings, apply_decisions, relink_recordings
 from catalogue.labels import Registry, default_registry
 from catalogue.linking import LinkInput, choose_anchor
 from catalogue.matrix import MatrixKey
@@ -37,6 +37,7 @@ log = logging.getLogger("catalogue.renormalize")
 MAX_NOTES = 1000
 
 STALE_COLUMNS = ("m.id, m.recording_id, m.matrix_raw, m.label, m.catalog_no, m.matrix_variants, m.link_status,"
+                 " m.take, m.matrix_uncertain,"
                  f" r.source_id, r.external_id, {MENTION_LABEL_ID_SQL} label_id")
 
 
@@ -52,12 +53,6 @@ def stored_key_for(registry: Registry) -> Callable[[dict], MatrixKey]:
 def _note(result: dict, text: str) -> None:
     if len(result["notes"]) < MAX_NOTES:
         result["notes"].append(text)
-
-
-def _get_or_create(conn, key: MatrixKey) -> int:
-    conn.execute("insert into recording (matrix_key, family, prefix, number, suffix) values (%s, %s, %s, %s, %s)"
-                 " on conflict (matrix_key) do nothing", (key.key, key.family, key.prefix, key.number, key.suffix))
-    return conn.execute("select id from recording where matrix_key = %s", (key.key,)).fetchone()["id"]
 
 
 def _merge(conn, loser: int, survivor: int) -> None:
@@ -112,9 +107,15 @@ def _plan(members, keys, current):
 def _rekey(conn, stale: list[dict], key_for: Callable[[dict], MatrixKey], version: str, result: dict) -> None:
     """Give these stale mentions their keys; merge and split their recordings. No commit."""
     keys = {m["id"]: key_for(m) for m in stale}
-    with conn.cursor() as cur:
-        cur.executemany("update mention set normalizer_version = %s, take = %s, matrix_uncertain = %s where id = %s",
-                        [(version, k.take, k.uncertain, mid) for mid, k in keys.items()])
+    # One set-based statement each: the version for all, take and flag only where they changed.
+    conn.execute("update mention set normalizer_version = %s where id = any(%s)", (version, list(keys)))
+    changed = [(m["id"], keys[m["id"]]) for m in stale
+               if (m["take"], m["matrix_uncertain"]) != (keys[m["id"]].take, keys[m["id"]].uncertain)]
+    if changed:
+        conn.execute("update mention m set take = u.take, matrix_uncertain = u.uncertain"
+                     " from unnest(%s::bigint[], %s::smallint[], %s::boolean[]) u(id, take, uncertain)"
+                     " where m.id = u.id",
+                     ([mid for mid, _ in changed], [k.take for _, k in changed], [k.uncertain for _, k in changed]))
     result["renormalised"] += len(stale)
 
     old_ids = sorted({m["recording_id"] for m in stale if m["recording_id"] is not None})
@@ -138,53 +139,73 @@ def _rekey(conn, stale: list[dict], key_for: Callable[[dict], MatrixKey], versio
     plans = _plan(members, keys, current)
 
     # Free the keys of recordings that move, then give every claimed key one survivor.
-    for rid, (anchor_key, _) in plans.items():
-        if anchor_key is not None and anchor_key != current[rid]:
-            conn.execute("update recording set matrix_key = %s where id = %s", (f"renorm:{rid}", rid))
+    # Set-based statements: a re-key of all data moves most recordings (scope change).
+    moving = [rid for rid, (anchor_key, _) in plans.items() if anchor_key is not None and anchor_key != current[rid]]
+    if moving:
+        conn.execute("update recording set matrix_key = 'renorm:' || id where id = any(%s)", (moving,))
     claims = defaultdict(set)
     for rid, (anchor_key, _) in plans.items():
         if anchor_key is not None:
             claims[anchor_key].add(rid)
+    holders = {r["matrix_key"]: r["id"] for r in conn.execute(
+        "select id, matrix_key from recording where matrix_key = any(%s)", (sorted(claims),))}
     survivor_of = {}
     for key, rids in sorted(claims.items()):
-        holder = conn.execute("select id from recording where matrix_key = %s", (key,)).fetchone()
-        candidates = set(rids) | ({holder["id"]} if holder else set())
+        candidates = set(rids) | ({holders[key]} if key in holders else set())
         survivor = min(candidates)
         for loser in sorted(candidates - {survivor}):
             _merge(conn, loser, survivor)
             result["merged"] += 1
             _note(result, f"merged recording {loser} into {survivor} ({key})")
-        k = key_objects.get(key)
-        if k is not None:
-            conn.execute("update recording set matrix_key = %s, family = %s, prefix = %s, number = %s, suffix = %s"
-                         " where id = %s", (k.key, k.family, k.prefix, k.number, k.suffix, survivor))
         survivor_of[key] = survivor
+    renamed = [(survivor_of[key], key_objects[key]) for key in survivor_of if key in key_objects]
+    if renamed:
+        conn.execute("update recording r set matrix_key = u.key, family = u.family, prefix = u.prefix,"
+                     " number = u.number, suffix = u.suffix"
+                     " from unnest(%s::bigint[], %s::text[], %s::text[], %s::text[], %s::text[], %s::text[])"
+                     " u(id, key, family, prefix, number, suffix) where r.id = u.id",
+                     ([rid for rid, _ in renamed], [k.key for _, k in renamed], [k.family for _, k in renamed],
+                      [k.prefix for _, k in renamed], [k.number for _, k in renamed], [k.suffix for _, k in renamed]))
+
+    # Recordings for keys no recording holds yet: the split groups and newly linked mentions.
+    new_keys = {key: key_objects[key] for _, (_, groups) in plans.items() for key in groups
+                if key is not None and key not in survivor_of}
+    newly_linked = [m for m in stale if m["recording_id"] is None and keys[m["id"]].linkable
+                    and m["link_status"] != "rejected"]
+    new_keys.update({keys[m["id"]].key: keys[m["id"]] for m in newly_linked if keys[m["id"]].key not in survivor_of})
+    target_of = {**_get_recordings(conn, new_keys), **survivor_of}
 
     # Put every group where its key says; groups other than the anchor's are splits.
     touched = set(old_ids) | set(survivor_of.values())
+    moves, unlinked, splits = [], [], []
     for rid, (anchor_key, groups) in plans.items():
         home = survivor_of.get(anchor_key, rid)
         for key, mids in groups.items():
             if key is None:
-                conn.execute("update mention set recording_id = null, link_status = null, link_method = null,"
-                             " link_confidence = null where id = any(%s)", (mids,))
+                unlinked += mids
                 continue
-            target = survivor_of.get(key) or _get_or_create(conn, key_objects[key])
-            conn.execute("update mention set recording_id = %s where id = any(%s)", (target, mids))
+            target = target_of[key]
+            moves += [(mid, target) for mid in mids]
             touched.add(target)
             if key != anchor_key and target != home:
-                conn.execute("insert into recording_split (from_id, to_id, run_note) values (%s, %s, %s)"
-                             " on conflict do nothing", (home, target, f"normalizer {version}"))
+                splits.append((home, target, f"normalizer {version}"))
                 result["split"] += 1
                 _note(result, f"split recording {home}: mentions with key {key} moved to {target}")
-
     # Mentions that had no recording and now have a key get one (rejected ones stay unlinked).
-    for m in stale:
-        k = keys[m["id"]]
-        if m["recording_id"] is None and k.linkable and m["link_status"] != "rejected":
-            target = _get_or_create(conn, k)
-            conn.execute("update mention set recording_id = %s where id = %s", (target, m["id"]))
-            touched.add(target)
+    for m in newly_linked:
+        moves.append((m["id"], target_of[keys[m["id"]].key]))
+        touched.add(target_of[keys[m["id"]].key])
+    if unlinked:
+        conn.execute("update mention set recording_id = null, link_status = null, link_method = null,"
+                     " link_confidence = null where id = any(%s)", (unlinked,))
+    if moves:
+        conn.execute("update mention m set recording_id = u.target from unnest(%s::bigint[], %s::bigint[])"
+                     " u(id, target) where m.id = u.id and m.recording_id is distinct from u.target",
+                     ([mid for mid, _ in moves], [t for _, t in moves]))
+    if splits:
+        with conn.cursor() as cur:
+            cur.executemany("insert into recording_split (from_id, to_id, run_note) values (%s, %s, %s)"
+                            " on conflict do nothing", splits)
 
     by_source = defaultdict(set)
     for m in stale:

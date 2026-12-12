@@ -248,6 +248,17 @@ def apply_decisions(conn, source_id: int, external_ids: list[str]) -> set[int]:
     return touched
 
 
+def _same_link(stored: tuple, res) -> bool:
+    """Whether a stored (status, method, confidence) equals an evaluation result
+    (confidence is numeric(3,2) in the database)."""
+    status, method, confidence = stored
+    if (status, method) != (res.status, res.method):
+        return False
+    if confidence is None or res.confidence is None:
+        return confidence is None and res.confidence is None
+    return round(float(confidence), 2) == round(float(res.confidence), 2)
+
+
 def relink_recordings(conn, recording_ids: set[int]) -> None:
     """Evaluate all mentions of these recordings again and store their link status."""
     ids = sorted(recording_ids)
@@ -256,12 +267,14 @@ def relink_recordings(conn, recording_ids: set[int]) -> None:
         rows = conn.execute(
             "select m.id, m.recording_id, m.source_record_id, r.source_id, s.kind = 'holding' holding, m.title,"
             " m.matrix_uncertain, r.withdrawn_at is not null withdrawn,"
+            " m.link_status, m.link_method, m.link_confidence,"
             " exists (select 1 from link_decision d where d.source_id = r.source_id"
             "   and d.external_id = r.external_id and d.matrix_raw = m.matrix_raw"
             "   and d.recording_id = m.recording_id and d.status = 'confirmed') hand_confirmed"
             " from mention m join source_record r on r.id = m.source_record_id"
             " join source s on s.id = r.source_id where m.recording_id = any(%s)", (chunk,)).fetchall()
         groups = defaultdict(list)
+        stored = {r["id"]: (r["link_status"], r["link_method"], r["link_confidence"]) for r in rows}
         for r in rows:
             groups[r["recording_id"]].append(LinkInput(
                 r["id"], r["source_record_id"], r["source_id"], r["holding"], r["title"], r["matrix_uncertain"],
@@ -269,11 +282,15 @@ def relink_recordings(conn, recording_ids: set[int]) -> None:
         updates = []
         for mentions in groups.values():
             for mid, res in evaluate_recording(mentions).items():
-                updates.append((res.status, res.method, res.confidence, mid))
+                if not _same_link(stored[mid], res):
+                    updates.append((mid, res.status, res.method, res.confidence))
         if updates:
-            with conn.cursor() as cur:
-                cur.executemany("update mention set link_status = %s, link_method = %s,"
-                                " link_confidence = %s where id = %s", updates)
+            # Only changed rows, in one set-based statement (re-keying touches ~1 M mentions).
+            conn.execute("update mention m set link_status = u.status, link_method = u.method,"
+                         " link_confidence = u.confidence"
+                         " from unnest(%s::bigint[], %s::text[], %s::text[], %s::numeric[])"
+                         " u(id, status, method, confidence) where m.id = u.id",
+                         tuple(list(col) for col in zip(*updates)))
 
 
 def run_import(conn, importer, records: Iterable[SourceRecord], complete: bool,
