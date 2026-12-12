@@ -3,7 +3,7 @@
 from catalogue.importers import bnf, discogs, dnb, slub
 from catalogue.importers.flow import run_import
 from catalogue.persons import (apply_authority_rows, backfill_roles, bnf_check_char,
-                               create_persons_from_hints, resolve_credits)
+                               create_persons_from_hints, merge_persons, resolve_credits)
 from tests.catalogue_helpers import FIXTURES
 
 KIENZL = "118777149"
@@ -60,6 +60,20 @@ def test_shared_wikidata_merges_slub_and_discogs_person(catalogue_db):
     assert catalogue_db.execute("select count(*) n from person where id = %s", (drop,)).fetchone()["n"] == 0
     assert catalogue_db.execute("select new_id from person_redirect where old_id = %s", (drop,)).fetchone()["new_id"] == keep
     assert catalogue_db.execute("select count(*) n from mention_person where person_id = %s", (drop,)).fetchone()["n"] == 0
+
+
+def test_merge_moves_works_of_the_dropped_composer(catalogue_db):
+    keep, drop = (catalogue_db.execute("insert into person (name) values (%s) returning id", (n,)).fetchone()["id"]
+                  for n in ("Liszt, Franz", "Liszt, F."))
+    work = catalogue_db.execute(
+        "insert into work (title, composer_person_id, origin, status) values ('Liebestraum', %s, 'local', 'candidate')"
+        " returning id", (drop,)).fetchone()["id"]
+    catalogue_db.execute("insert into work_person (work_id, position, person_id, role, source)"
+                         " values (%s, 1, %s, 'arranger', 'test')", (work, drop))
+    merge_persons(catalogue_db, keep, drop)
+    assert catalogue_db.execute("select composer_person_id from work where id = %s", (work,)).fetchone() ==         {"composer_person_id": keep}
+    assert catalogue_db.execute("select person_id from work_person where work_id = %s", (work,)).fetchone() ==         {"person_id": keep}
+    assert count(catalogue_db, "person") == 1
 
 
 def test_conflicting_gnd_is_not_merged(catalogue_db):
