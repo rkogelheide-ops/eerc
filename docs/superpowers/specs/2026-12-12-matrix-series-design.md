@@ -134,13 +134,14 @@ code comment. `NORMALIZER_VERSION` 6 -> 7; the existing `renormalize` moves ment
 
 ### Part 2: merging across scopes on evidence
 
-**Keys per recording.** A recording can have several keys. New table, e.g.
-`recording_key (matrix_key unique, recording_id, origin)`, with `origin` = `primary` (the
-key the recording was created with), `evidence` or `decision`. `recording.matrix_key`
-stays the primary key of the recording. Every lookup of a key goes through this table:
-import (`catalogue/importers/flow.py`), `renormalize`, the typed matrix search
-(`catalogue/web/search_input.py`). The builder decides how `renormalize`'s re-keying
-and the alias table work together (a key that moves carries its alias rows or loses them).
+**Keys per recording.** A recording can have several keys. Builder's choice (plan
+`docs/superpowers/plans/2026-12-12-matrix-series.md`), following the disc merge
+(`source_record.own_disc_id`): every key keeps its own `recording` row; a table
+`recording_link (from_id, into_id, origin, evidence)` with `origin` = `evidence` or
+`decision` says which row is merged into which; mentions move to `into_id` and remember
+their own row in `mention.own_recording_id`. Every lookup of a key follows the link:
+import (`catalogue/importers/flow.py`), hand decisions, the typed matrix search.
+`renormalize` undoes the links it touches and `merge-recordings` re-applies them.
 
 **Candidate pairs.** Two keys with the same `prefix|number|suffix` in different scopes,
 prefix not empty, both linkable and parsed (no `raw:` keys).
@@ -208,7 +209,7 @@ PR -> staging together with part (b) (order in `docs/operations.md`).
   before/after (`issue-104a-before`, `issue-104a-after`): found rows and recordings per
   found row of Tab. 4/8/9/11/13.
 - Caruso "E lucevan le stelle": keys and recordings before/after (today 21 keys).
-- Die tote Stadt: 7 keys -> 2 recordings expected.
+- Die tote Stadt: 7 keys -> 3 recordings expected (2 matrices; `xxB 6993 H.1` stays apart until #132).
 - Recordings total and per scope pair before/after; strong / weak / none per scope pair.
 - False-merge check: the owner's sample of 50 strong merges.
 
