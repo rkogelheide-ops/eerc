@@ -4,8 +4,12 @@
 from catalogue.decisions import record_decision
 from catalogue.importers.flow import run_import
 from catalogue.importers.model import MentionData, SourceRecord
-from catalogue.matrix import NORMALIZER_VERSION, MatrixKey, normalize_matrix
+from catalogue.labels import default_registry
+from catalogue.matrix import MatrixKey, normalize_matrix
+from catalogue.matrix_keys import matrix_normalizer_version
 from catalogue.renormalize import renormalize
+
+NORMALIZER_VERSION = matrix_normalizer_version(default_registry())
 
 
 class Holding:

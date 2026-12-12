@@ -14,7 +14,9 @@ from catalogue.db import connect, pipeline_lock
 from catalogue.figures import refresh_figures
 from catalogue.importers.flow import apply_decisions, relink_recordings
 from catalogue.linking import LinkInput, choose_anchor
-from catalogue.matrix import NORMALIZER_VERSION, MatrixKey, normalize_matrix
+from catalogue.labels import default_registry
+from catalogue.matrix import MatrixKey, normalize_matrix
+from catalogue.matrix_keys import matrix_normalizer_version
 
 
 def _get_or_create(conn, key: MatrixKey) -> int:
@@ -72,7 +74,8 @@ def _plan(members, keys, current):
     return plans
 
 
-def renormalize(conn, normalize=normalize_matrix, version: str = NORMALIZER_VERSION) -> dict:
+def renormalize(conn, normalize=normalize_matrix, version: str | None = None) -> dict:
+    version = version or matrix_normalizer_version(default_registry())
     result = {"renormalised": 0, "merged": 0, "split": 0, "notes": []}
     stale = conn.execute(
         "select m.id, m.recording_id, m.matrix_raw, m.label, m.link_status, r.source_id, r.external_id"
