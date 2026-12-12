@@ -70,15 +70,15 @@ one key holds different recordings.
 ## Non-goals
 
 - Keys without a prefix (plain numbers, 161,743 recordings share one with another scope):
-  coincidences are far more frequent there. Later, with a stricter threshold, own issue.
+  coincidences are far more frequent there. Later, with a stricter threshold, own issue #130.
 - Carrying facts over from one mention to another (a performer for a record that names
-  none, because the same recording names one elsewhere): own issue, after this one.
+  none, because the same recording names one elsewhere): own issue, after this one (#129).
 - Gramophone/Columbia catalogue-number shapes read as matrix when they are not the
-  record's own number (`2-52479`, `052063`): own issue.
-- `H.1` after a Lindström matrix: needs a source first.
+  record's own number (`2-52479`, `052063`): own issue #131.
+- `H.1` after a Lindström matrix: needs a source first (#132).
 - Hand review of weak pairs and stored owner decisions per pair (owner, 2026-12-12: v1
   goes to production without hand review; review needs its own interface, e.g. a swipe
-  screen, own issue). The data model leaves room for it (`origin` = `decision`).
+  screen, #128). The data model leaves room for it (`origin` = `decision`).
 - A full run on the local database or staging without the owner's OK and a runtime
   estimate.
 
