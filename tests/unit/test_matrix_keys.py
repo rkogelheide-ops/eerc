@@ -43,8 +43,8 @@ def test_placeholder_label_keeps_raw_scope():
 
 def test_version_includes_registry_digest():
     version = matrix_normalizer_version(REGISTRY)
-    assert version.startswith("6.")
-    assert version == f"6.{REGISTRY.digest[:8]}"
+    assert version.startswith("7.")
+    assert version == f"7.{REGISTRY.digest[:8]}"
 
 
 # --- Rule 1: the record's own catalogue number is not a matrix ----------------------
@@ -168,3 +168,27 @@ def test_letters_after_the_only_number_keep_the_value_raw():
 def test_gramophone_companies_share_the_gramophone_scope(label):
     # Owner's decision of 2026-12-12 (issue #104): these labels are Gramophone Co. labels.
     assert key("A 8346", label).key == key("A 8346", "His Master's Voice (LC 0002)").key == "gramophone|A|8346|"
+
+
+# --- Lindström-shaped values on any label (#104 part a) ------------------------------
+
+def test_lindstrom_shape_on_decca_is_lindstrom():
+    k = key("XXB 6993", "Decca", "29012")
+    assert (k.key, k.uncertain) == ("lindstrom|B|6993|", True)
+
+
+def test_lindstrom_shape_on_placeholder_label():
+    assert key("xxB 7098", "ZZ [Label unbekannt]").key == "lindstrom|B|7098|"
+
+
+def test_plain_series_without_size_code_keeps_label_scope():
+    assert key("B 6993", "Decca").key == "decca|B|6993|"
+
+
+def test_fonotipia_size_prefix_is_not_lindstrom():
+    assert not key("xPh 1234", "Decca").key.startswith("lindstrom|")
+
+
+def test_lindstrom_label_unchanged():
+    k = key("xxB 6993", "Odeon", "O-8613")
+    assert (k.key, k.uncertain) == ("lindstrom|B|6993|", False)

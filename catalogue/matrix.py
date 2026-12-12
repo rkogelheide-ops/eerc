@@ -67,7 +67,8 @@ FAMILIES = [
 
 # Version of the rules below. Stored with every normalised value; raising it
 # makes the importer re-normalise (data model design, section 8).
-NORMALIZER_VERSION = "6"
+# 7: Lindström-shaped values on any label read as Lindström (#104 part a).
+NORMALIZER_VERSION = "7"
 
 # Families whose rules have been checked against real data. Values of any
 # other label are still parsed with the same general pattern, but marked
@@ -164,6 +165,15 @@ HALF = re.compile(r"(\d+?)\s*1/2(?!\d)")
 # alone: it is also London. Ⓦ is removed earlier with NOT_MATRIX.
 LINDSTROM_SIGN = re.compile(r"^(?:(?P<symbol>£W|£|Ⓛ|Ⓟ)\s*|(?P<letter>[WP])(?=[xX]|B[eEoO]))")
 LINDSTROM_SIGN_NAMES = {"Ⓛ": "£", "Ⓟ": "P"}
+
+# A value that looks like a Lindström matrix whatever the label says: optional process
+# sign, the size code x/xx/xxx, a series A, B, Be or Bo (not followed by another letter,
+# so Fonotipia "xPh" and "xBa" stay out), then a digit. The size code is specific to
+# Lindström's Odeon/Parlophon/Beka/Fonotipia-era master series (Englund/Lotz master file;
+# Zwarg's lists, docs/catalogue-matrix-notes.md item 13), while Decca and others print
+# plain "B 6993" without it, so the size code is what makes the shape safe.
+LINDSTROM_SHAPE = re.compile(
+    r"^(?:£W|£|W|P)?\s*x{1,3}(?:B[eo]|B|A)(?![a-z])\s*[-.]?\s*\d", re.IGNORECASE)
 
 # The whole value: optional prefix, the number, then the rest.
 #   prefix: letters, optionally after one digit ("2 ER") and with inner

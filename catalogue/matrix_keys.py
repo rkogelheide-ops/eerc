@@ -28,7 +28,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from catalogue.labels import LabelMatch, Registry
-from catalogue.matrix import NORMALIZER_VERSION, MatrixKey, normalize_matrix, raw_label_scope
+from catalogue.matrix import LINDSTROM_SHAPE, NORMALIZER_VERSION, MatrixKey, normalize_matrix, raw_label_scope
 
 
 # Letters a source prints before the catalogue number in a run-out ("D16358B" on Victor
@@ -168,9 +168,16 @@ def derive_key(raw: str, *, label: str | None, catalog_no: str | None, match: La
     for value in (raw, *variants):
         if is_catalog_number(value, catalog_no):
             continue
-        k = normalize_matrix(label, value, family=family, scope=scope)
+        v_family, v_scope, shaped = family, scope, False
+        if family != "lindstrom" and LINDSTROM_SHAPE.match(unicodedata.normalize("NFC", value).strip()):
+            # Size code x/xx/xxx + series is Lindström whatever the label says (see
+            # LINDSTROM_SHAPE); the label is not one of his, so a person checks it.
+            v_family, v_scope, shaped = "lindstrom", "lindstrom", True
+        k = normalize_matrix(label, value, family=v_family, scope=v_scope)
         if not k.number and k.linkable:
-            k = split_combined(value, label=label, catalog_no=catalog_no, family=family, scope=scope) or k
+            k = split_combined(value, label=label, catalog_no=catalog_no, family=v_family, scope=v_scope) or k
+        if shaped and k.family == "lindstrom":
+            k = replace(k, uncertain=True)
         if value == raw or k.linkable:
             return k
     return MatrixKey(family=family, raw=raw, scope=scope, not_matrix=True)
