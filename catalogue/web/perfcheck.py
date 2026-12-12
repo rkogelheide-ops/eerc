@@ -22,15 +22,17 @@ from catalogue.web.search_input import parse_query
 
 RUNS = 5
 CARUSO_GND = "118667335"
-# (input, target in ms): catalogue number, matrix fragment and title words < 200 ms,
-# person names < 300 ms (targets of the data model plan, Task 16).
-SEARCHES = (("G&T 52034", 200), ("xPh 1855", 200), ("La donna è mobile", 200),
-            ("Caruso", 300), ("Tauber", 300),
+# (input, target in ms): every search under 100 ms (#98,
+# docs/superpowers/specs/2026-12-12-search-speed-design.md).
+SEARCHES = (("G&T 52034", 100), ("xPh 1855", 100), ("La donna è mobile", 100),
+            ("Caruso", 100), ("Tauber", 100),
             # catalogue numbers by record_issue keys: registry label, no label, unknown label
-            ("HMV DB 2747", 200), ("EG 1133", 200), ("Typic 1099", 200))
+            ("HMV DB 2747", 100), ("EG 1133", 100), ("Typic 1099", 100),
+            # common word: many title and name matches
+            ("liebe", 100))
 # Searches through work titles (works block and work branch): a title word found through
 # translated titles. Plan docs/superpowers/plans/2026-12-11-works-website.md, Task 6.
-WORK_SEARCHES = (("babbino", 700),)
+WORK_SEARCHES = (("babbino", 100),)
 
 
 def _median_ms(call) -> float:
