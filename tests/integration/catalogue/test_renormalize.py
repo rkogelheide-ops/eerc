@@ -1,13 +1,15 @@
 # Re-normalisation after a normalize_matrix change: merges, splits, orphans.
 # A fake normaliser stands in for a rule change; matrix.py is not touched.
 
+import pytest
+
 from catalogue.decisions import record_decision
 from catalogue.importers.flow import run_import
 from catalogue.importers.model import MentionData, SourceRecord
 from catalogue.labels import default_registry
 from catalogue.matrix import MatrixKey, normalize_matrix
 from catalogue.matrix_keys import matrix_normalizer_version
-from catalogue.renormalize import renormalize
+from catalogue.renormalize import StaleIssuesError, renormalize
 
 NORMALIZER_VERSION = matrix_normalizer_version(default_registry())
 
@@ -235,16 +237,26 @@ def test_small_batches_match_one_batch_on_fresh_data(catalogue_db):
     assert left == 0
 
 
+def empty(conn):
+    """Empty the catalogue tables like the catalogue_db fixture does (IDs restart)."""
+    tables = [r["tablename"] for r in conn.execute("select tablename from pg_tables where schemaname = 'public'")
+              if r["tablename"] not in ("source", "schema_migrations")]
+    conn.execute("truncate " + ", ".join(f'"{t}"' for t in tables) + " restart identity cascade")
+    conn.commit()
+
+
 def test_interrupted_run_resumes(catalogue_db):
+    # The same starting state twice: one uninterrupted run, one stopped after one batch
+    # and started again. Both must end with the same recordings.
+    batch_fixture(catalogue_db)
+    renormalize(catalogue_db, key_for=fake(MERGE_AND_SPLIT), version="next", batch_size=1)
+    uninterrupted = grouping(catalogue_db)
+    empty(catalogue_db)
     batch_fixture(catalogue_db)
     first = renormalize(catalogue_db, key_for=fake(MERGE_AND_SPLIT), version="next", batch_size=1, limit=1)
-    assert first["renormalised"] < 7
+    assert 0 < first["renormalised"] < 7
     renormalize(catalogue_db, key_for=fake(MERGE_AND_SPLIT), version="next", batch_size=1)
-    resumed = grouping(catalogue_db)
-    catalogue_db.execute("update mention set normalizer_version = 'old'")
-    catalogue_db.commit()
-    renormalize(catalogue_db, key_for=fake(MERGE_AND_SPLIT), version="again")
-    assert grouping(catalogue_db) == resumed
+    assert grouping(catalogue_db) == uninterrupted
 
 
 def test_hand_confirmed_survives_merge_across_batches(catalogue_db):
@@ -279,3 +291,16 @@ def test_catno_mention_loses_recording(catalogue_db):
     catalogue_db.commit()
     renormalize(catalogue_db)
     assert recording_of(catalogue_db, "x") is None
+
+
+def test_refuses_while_issue_rows_are_stale(catalogue_db):
+    # The label IDs come from record_issue, which only catalog-keys brings up to date:
+    # after a labels.csv change they may be stale, so the job asks for catalog-keys first.
+    batch_fixture(catalogue_db)
+    catalogue_db.execute("insert into record_issue (source_record_id, position, label_raw, normalizer_version)"
+                         " select id, 0, 'Odeon', 'old' from source_record limit 1")
+    catalogue_db.execute("update mention set normalizer_version = 'old'")
+    catalogue_db.commit()
+    with pytest.raises(StaleIssuesError):
+        renormalize(catalogue_db)
+    assert catalogue_db.execute("select count(*) n from mention where normalizer_version <> 'old'").fetchone()["n"] == 0

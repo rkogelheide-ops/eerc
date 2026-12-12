@@ -22,6 +22,7 @@ import logging
 from collections import defaultdict
 from collections.abc import Callable
 
+from catalogue.catalog import catalog_normalizer_version
 from catalogue.db import connect, pipeline_lock
 from catalogue.figures import refresh_figures
 from catalogue.importers.flow import _get_recordings, apply_decisions, relink_recordings
@@ -32,6 +33,10 @@ from catalogue.matrix_keys import MENTION_LABEL_ID_SQL, derive_key, matrix_norma
 from catalogue.progress import Progress
 
 log = logging.getLogger("catalogue.renormalize")
+
+
+class StaleIssuesError(RuntimeError):
+    """record_issue rows are older than labels.csv: run catalog-keys first."""
 
 # Merge/split notes kept in the result and the import_run note.
 MAX_NOTES = 1000
@@ -242,6 +247,13 @@ def renormalize(conn, *, registry: Registry | None = None, version: str | None =
     registry = registry or default_registry()
     version = version or matrix_normalizer_version(registry)
     key_for = key_for or stored_key_for(registry)
+    # Keys read the registry label ID of a mention from record_issue (MENTION_LABEL_ID_SQL),
+    # which only catalog-keys brings up to date after a labels.csv change.
+    stale_issues = conn.execute("select count(*) n from record_issue where normalizer_version <> %s",
+                                (catalog_normalizer_version(registry),)).fetchone()["n"]
+    if stale_issues:
+        raise StaleIssuesError(f"{stale_issues} record_issue rows are older than labels.csv:"
+                               " run catalog-keys first (python -m catalogue.jobs catalog-keys)")
     result = {"renormalised": 0, "merged": 0, "split": 0, "batches": 0, "notes": []}
     total = conn.execute("select count(*) n from mention where normalizer_version <> %s", (version,)).fetchone()["n"]
     if limit is not None:
