@@ -26,7 +26,8 @@ from catalogue.linking import TITLE_THRESHOLD, title_similarity
 from catalogue.merge_recordings import EVIDENCE_BATCH, _mention_counts
 from catalogue.progress import Progress
 from catalogue.recording_evidence import (
-    EVIDENCE_PERSON_METHODS, PERFORMER_ROLES, PairEvidence, candidate_pairs, classify, pair_evidence, plan_groups,
+    EVIDENCE_PERSON_METHODS, PERFORMER_ROLES, PairEvidence, candidate_pairs, classify, hold_reason, pair_evidence,
+    plan_groups,
 )
 
 log = logging.getLogger("catalogue.merge_recordings_report")
@@ -61,8 +62,7 @@ def _weak_rows(weak: list[PairEvidence], held_back, keys: dict[int, str]) -> lis
     rows = [(keys[e.a], keys[e.b], f"{e.scope_a} / {e.scope_b}", round(e.title, 3), e.performer, e.work,
              _weak_reason(e)) for e in weak]
     for g in held_back:
-        scopes = {s for p in g.pairs for s in (p.scope_a, p.scope_b)}
-        reason = f"held back: strong group of {len(g.members)} keys over {len(scopes)} scopes"
+        reason = f"held back: {hold_reason(g)}"
         rows += [(keys[e.a], keys[e.b], f"{e.scope_a} / {e.scope_b}", round(e.title, 3), e.performer, e.work,
                   reason) for e in g.pairs]
     return rows

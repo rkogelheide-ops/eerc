@@ -272,7 +272,8 @@ remembers the key a mention came from), not on a recording that is already merge
 derived facts never count. One wrong merge therefore cannot supply the performer that
 makes the next merge look strong. Strong pairs are united into groups; a group spanning
 more than `MAX_GROUP_SCOPES` (4) scopes is held back. Two scopes of one family
-(`gramophone`, `gramophone/zonophone`) never pair, so a split rule is not undone by
+(`gramophone`, `gramophone/zonophone`) never pair, and a group with two members of one
+family (joined through a third label) is held back too, so a split rule is not undone by
 evidence.
 
 ### Storage and runs
@@ -283,7 +284,8 @@ the job never touches). The merged-away recording row stays, so undoing a merge 
 the key its old id and URL back. `merge-recordings` computes the desired links from the
 current data and writes only the difference; a repeat run writes nothing.
 `renormalize` takes apart the links whose mentions it re-keys, so **run
-`merge-recordings` after every `renormalize`** (`docs/operations.md`). The job's report
+`merge-recordings` after every `renormalize`** (`docs/operations.md`). The job only
+counts weak pairs; the read-only report `python -m catalogue.merge_recordings_report --out DIR`
 lists weak pairs, a seeded sample of strong ones and keys with conflicting mentions.
 
 ### Not in this version

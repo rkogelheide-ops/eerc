@@ -26,7 +26,10 @@ often the same artist, so a person says little. A false merge is worse than a
 missed one, so only the strong class is merged.
 
 Strong pairs are united transitively into groups. A group that spans more than
-MAX_GROUP_SCOPES distinct scopes is held back for review instead of merged.
+MAX_GROUP_SCOPES distinct scopes is held back for review instead of merged, and so
+is a group with two members of one family (the scope's part before "/"): pairs never
+join sub-scopes of one family, and a third label must not either, because a split
+rule of part 1 is never undone by evidence.
 """
 
 from collections import defaultdict
@@ -189,6 +192,21 @@ def plan_groups(strong: list[PairEvidence], mention_counts: dict[int, int]) -> t
         target = min(members, key=lambda m: (-mention_counts.get(m, 0), m))
         pairs = tuple(pairs_by_root[root])
         group = Group(members, target, pairs)
-        scopes = {s for p in pairs for s in (p.scope_a, p.scope_b)}
-        (held_back if len(scopes) > MAX_GROUP_SCOPES else merged).append(group)
+        (held_back if hold_reason(group) else merged).append(group)
     return merged, held_back
+
+
+def hold_reason(group: Group) -> str | None:
+    """Why this group is held back instead of merged, or None."""
+    scopes = {s for p in group.pairs for s in (p.scope_a, p.scope_b)}
+    if len(scopes) > MAX_GROUP_SCOPES:
+        return f"strong group of {len(group.members)} keys over {len(scopes)} scopes"
+    scope_of = {m: s for p in group.pairs for m, s in ((p.a, p.scope_a), (p.b, p.scope_b))}
+    if len({_family(s) for s in scope_of.values()}) < len(group.members):
+        return f"strong group of {len(group.members)} keys with two keys of one family"
+    return None
+
+
+def _family(scope: str) -> str:
+    """A scope's family: its part before "/" ("gramophone/zonophone" -> "gramophone")."""
+    return scope.split("/", 1)[0]

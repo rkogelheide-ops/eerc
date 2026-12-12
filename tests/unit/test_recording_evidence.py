@@ -1,4 +1,4 @@
-from catalogue.recording_evidence import PairEvidence, classify, plan_groups
+from catalogue.recording_evidence import PairEvidence, classify, hold_reason, plan_groups
 
 
 def pe(a, b, sa="gramophone", sb="label:14", title=0.5, performer=False, work=False):
@@ -38,3 +38,20 @@ def test_group_over_scope_limit_is_held_back():
     merged, held = plan_groups(pairs, {})
     assert merged == []
     assert [g.members for g in held] == [(1, 2, 3, 4, 5)]
+
+
+def test_group_joining_subscopes_of_one_family_is_held_back():
+    # A split rule of part 1 is never undone by evidence: 'gramophone' and
+    # 'gramophone/zonophone' must not end up in one group through Decca.
+    pairs = [pe(1, 3, "gramophone", "decca"), pe(2, 3, "gramophone/zonophone", "decca")]
+    merged, held = plan_groups(pairs, {})
+    assert merged == []
+    assert [g.members for g in held] == [(1, 2, 3)]
+    assert hold_reason(held[0]) == "strong group of 3 keys with two keys of one family"
+
+
+def test_group_with_one_member_per_family_is_merged():
+    pairs = [pe(1, 3, "gramophone/zonophone", "decca"), pe(2, 3, "label:14", "decca")]
+    merged, held = plan_groups(pairs, {})
+    assert [g.members for g in merged] == [(1, 2, 3)]
+    assert held == []

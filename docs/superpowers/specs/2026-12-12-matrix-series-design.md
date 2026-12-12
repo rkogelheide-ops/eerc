@@ -168,7 +168,10 @@ call).
 
 **Groups.** Strong pairs join keys into groups (union of pairs). Each pair in a group has its own evidence; a group never grows on the strength of
 a merged recording. A group with two keys of the same scope can only come from different
-numbers and does not occur. A group that spans more than a set number of scopes
+numbers and does not occur. A group with two keys of one family (for example
+`gramophone` and `gramophone/zonophone`, each strong with the same Decca key) is held
+back like an oversized group, so a split rule is not undone through a third label
+(final review of the branch). A group that spans more than a set number of scopes
 (builder's choice, e.g. 4) is not merged and goes to the weak-pair list (design call,
 conservative per the anti-goals). When owner decisions come later, a rejected pair inside
 a group will hold back the whole group, not only its own edge.

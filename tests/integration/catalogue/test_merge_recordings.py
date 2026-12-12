@@ -181,6 +181,33 @@ def test_merge_in_several_commit_batches(catalogue_db):
     assert catalogue_db.execute("select count(*) n from recording_link").fetchone()["n"] == 2
 
 
+def test_name_linking_after_merge_keeps_the_evidence(catalogue_db):
+    # Name-link context is the key's own recording: after the merge the merged-away key's
+    # credit must not become `recording_context` from the target's authority credit, or the
+    # next run loses the performer evidence and undoes the merge (flip-flop).
+    from catalogue.name_linking import link_by_name
+
+    v, h = tosca(catalogue_db)
+    p = caruso(catalogue_db)
+    credit(catalogue_db, "v", p, "authority", role="vocal")
+    catalogue_db.execute("insert into mention_person (mention_id, position, name_as_credited, role_category)"
+                         " values (%s, 1, 'Enrico Caruso', 'performer')", (mention_of(catalogue_db, "h"),))
+    catalogue_db.commit()
+    link_by_name(catalogue_db)
+    assert h_method(catalogue_db) == "unique_name"
+    assert merge_recordings(catalogue_db)["merged"] == 1
+
+    link_by_name(catalogue_db)
+    assert h_method(catalogue_db) == "unique_name"
+    result = merge_recordings(catalogue_db)
+    assert (result["strong"], result["merged"], result["undone"]) == (1, 0, 0)
+
+
+def h_method(conn):
+    return conn.execute("select mp.link_method from mention_person mp join mention m on m.id = mp.mention_id"
+                        " join source_record r on r.id = m.source_record_id where r.external_id = 'h'"
+                        ).fetchone()["link_method"]
+
 
 def test_target_change_moves_group_without_redirect_cycle(catalogue_db):
     # After the merge b's key gains two mentions: b becomes the target, a is merged into b.
@@ -361,6 +388,27 @@ def test_renormalize_merge_of_linked_rows_keeps_links_valid(catalogue_db, side):
                                 ).fetchone()["n"] == 0
     merge_recordings(catalogue_db)
     assert links_are_consistent(catalogue_db)
+
+
+def test_renormalize_merge_moves_up_to_date_mentions_of_a_linked_loser(catalogue_db):
+    # _merge's first statement: mentions merged away from the loser (on its link target, with
+    # own_recording_id = loser) that renormalize did not take apart (not stale) come to the
+    # survivor as its own; the link target is reported as touched.
+    from catalogue.renormalize import _merge
+
+    a, b = strong_tosca(catalogue_db)
+    merge_recordings(catalogue_db)
+    ext, _ = merged_side(catalogue_db, b)
+    run_import(catalogue_db, Holding, [rec("s", "Decca", "B 1", "Celeste Aida")], complete=False)
+    survivor = recording_of(catalogue_db, "s")
+
+    touched = _merge(catalogue_db, b, survivor)
+
+    assert touched == {a}
+    row = mention_row(catalogue_db, ext)
+    assert (row["recording_id"], row["own_recording_id"]) == (survivor, None)
+    assert catalogue_db.execute("select count(*) n from recording_link").fetchone()["n"] == 0
+    assert catalogue_db.execute("select count(*) n from recording where id = %s", (b,)).fetchone()["n"] == 0
 
 
 def test_renormalize_keeps_hand_confirmed_mention_on_link_target(catalogue_db):
