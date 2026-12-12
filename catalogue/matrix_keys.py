@@ -28,7 +28,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from catalogue.labels import LabelMatch, Registry
-from catalogue.matrix import NORMALIZER_VERSION, MatrixKey, normalize_matrix, raw_label_scope
+from catalogue.matrix import LINDSTROM_SHAPE, NORMALIZER_VERSION, MatrixKey, normalize_matrix, raw_label_scope
 
 
 # Letters a source prints before the catalogue number in a run-out ("D16358B" on Victor
@@ -72,7 +72,9 @@ def is_catalog_number(value: str, catalog_no: str | None) -> bool:
 
 
 # Rule 3: parts of a combined value that are not the matrix.
-SIDE_PREFIX = re.compile(r"^\s*side\s+\w{1,2}\s*:", re.IGNORECASE)
+# "Side A:", "Side A - ", "side B 2554"; a side token glued to the matrix ("Side A5941") stays,
+# its letter may be the matrix prefix.
+SIDE_PREFIX = re.compile(r"^\s*side\s+\w{1,2}(?:\s*:|\s+-|\s+(?=\d))", re.IGNORECASE)
 MARKS = re.compile(
     r"[▽✲*~☆△▲Δ]"
     r"|\bmade\s+in\s+\w+"
@@ -160,17 +162,35 @@ def matrix_scope(match: LabelMatch, label: str | None) -> tuple[str, str]:
     return "generic", match.scope
 
 
+# Registry label IDs (catalogue/data/labels.csv) where the Lindström shape does not apply:
+# 89 Jumbo-Record (LC 0401) and 159 Jumbola-Record (LC 0402). Measured on the local database
+# on 2026-12-12: titles agree in 182 of 202 joins (90 %) for the shape rule overall, but most
+# of the disagreements are on these two labels; Zwarg's lists also keep `xBe 1-249` ("Berlin:
+# Jumbola") apart from the `Be` series. Owner decision 2026-12-12: their values keep the
+# scope `label:<id>` (docs/catalogue-matrix-notes.md, "Matrix series across labels"). Sub-labels
+# count through their parent (LabelMatch.parent_id).
+LINDSTROM_SHAPE_EXCLUDED_LABEL_IDS = frozenset({89, 159})
+
+
 def derive_key(raw: str, *, label: str | None, catalog_no: str | None, match: LabelMatch,
                variants: Sequence[str] = ()) -> MatrixKey:
     """The key of a mention's matrix value (see top of file). MatrixKey.raw is the value
     the key was built from: a variant when raw is the catalogue number."""
     family, scope = matrix_scope(match, label)
+    shape_applies = not ({match.label_id, match.parent_id} & LINDSTROM_SHAPE_EXCLUDED_LABEL_IDS)
     for value in (raw, *variants):
         if is_catalog_number(value, catalog_no):
             continue
-        k = normalize_matrix(label, value, family=family, scope=scope)
+        v_family, v_scope, shaped = family, scope, False
+        if shape_applies and family != "lindstrom" and LINDSTROM_SHAPE.match(unicodedata.normalize("NFC", value).strip()):
+            # Size code x/xx/xxx + series is Lindström whatever the label says (see
+            # LINDSTROM_SHAPE); the label is not one of his, so a person checks it.
+            v_family, v_scope, shaped = "lindstrom", "lindstrom", True
+        k = normalize_matrix(label, value, family=v_family, scope=v_scope)
         if not k.number and k.linkable:
-            k = split_combined(value, label=label, catalog_no=catalog_no, family=family, scope=scope) or k
+            k = split_combined(value, label=label, catalog_no=catalog_no, family=v_family, scope=v_scope) or k
+        if shaped and k.family == "lindstrom":
+            k = replace(k, uncertain=True)
         if value == raw or k.linkable:
             return k
     return MatrixKey(family=family, raw=raw, scope=scope, not_matrix=True)

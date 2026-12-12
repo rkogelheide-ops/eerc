@@ -564,7 +564,7 @@ def test_decca_label_variants_share_a_key():
 
 def test_normalizer_version_is_exposed():
     from catalogue.matrix import NORMALIZER_VERSION
-    assert NORMALIZER_VERSION == "6"
+    assert NORMALIZER_VERSION == "7"
 
 
 # --- Unparsed values: compact raw key, recording only with a digit ------------
@@ -606,3 +606,18 @@ def test_partial_values_get_no_recording(raw):
 def test_scope_free_key(matrix_key, expected):
     # The disc merge and the disc page compare sides on the key without the label scope.
     assert scope_free_key(matrix_key) == expected
+
+
+def test_lindstrom_take_and_dubbing():
+    k = normalize_matrix("Odeon", "XXB 6993-4-0")
+    assert (k.key, k.take, k.take_raw, k.uncertain) == ("lindstrom|B|6993|", 4, "4-0", False)
+
+
+def test_lindstrom_take_and_dubbing_letter_o_glued():
+    k = normalize_matrix("Odeon", "XXB6995-3-O")
+    assert (k.key, k.take, k.take_raw) == ("lindstrom|B|6995|", 3, "3-0")
+
+
+def test_lindstrom_dubbing_alone_unchanged():
+    k = normalize_matrix("Odeon", "Be 100-0")
+    assert (k.key, k.take) == ("lindstrom|BE|100|", None)

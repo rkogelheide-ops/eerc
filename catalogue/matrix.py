@@ -67,7 +67,8 @@ FAMILIES = [
 
 # Version of the rules below. Stored with every normalised value; raising it
 # makes the importer re-normalise (data model design, section 8).
-NORMALIZER_VERSION = "6"
+# 7: Lindström-shaped values on any label read as Lindström (#104 part a).
+NORMALIZER_VERSION = "7"
 
 # Families whose rules have been checked against real data. Values of any
 # other label are still parsed with the same general pattern, but marked
@@ -164,6 +165,19 @@ HALF = re.compile(r"(\d+?)\s*1/2(?!\d)")
 # alone: it is also London. Ⓦ is removed earlier with NOT_MATRIX.
 LINDSTROM_SIGN = re.compile(r"^(?:(?P<symbol>£W|£|Ⓛ|Ⓟ)\s*|(?P<letter>[WP])(?=[xX]|B[eEoO]))")
 LINDSTROM_SIGN_NAMES = {"Ⓛ": "£", "Ⓟ": "P"}
+
+# A value that looks like a Lindström matrix whatever the label says: optional process
+# sign, the size code x/xx/xxx, a series A, B, Be or Bo (not followed by another letter,
+# so Fonotipia "xPh" and "xBa" stay out), then a digit. The size code is specific to
+# Lindström's Odeon/Parlophon/Beka master series (Englund/Lotz master file;
+# Zwarg's lists, docs/catalogue-matrix-notes.md item 13), while Decca and others print
+# plain "B 6993" without it, so the size code is what makes the shape safe.
+LINDSTROM_SHAPE = re.compile(
+    r"^(?:£W|£|W|P)?\s*x{1,3}(?:B[eo]|B|A)(?![a-z])\s*[-.]?\s*\d", re.IGNORECASE)
+
+# Lindström "<matrix>-<take>-<dubbing mark>": mark 0, 00 or letter O/OO (Englund).
+LINDSTROM_TAKE_DUB = re.compile(
+    r"^(?P<head>.*?\d)\s*-\s*(?P<take>[1-9]\d?)\s*-\s*(?P<mark>0{1,2}|O{1,2})\s*$", re.IGNORECASE)
 
 # The whole value: optional prefix, the number, then the rest.
 #   prefix: letters, optionally after one digit ("2 ER") and with inner
@@ -319,12 +333,21 @@ def normalize_matrix(label: str | None, raw: str, *, family: str | None = None,
     text = HALF.sub(r"\1½", text)
 
     process = ""
+    dub_mark = ""
     if family == "lindstrom":
         sign = LINDSTROM_SIGN.match(text)
         if sign:
             found = sign.group("symbol") or sign.group("letter")
             process = LINDSTROM_SIGN_NAMES.get(found, found)
             text = text[sign.end():]
+        # Take plus dubbing mark ("XXB 6993-4-0"): Englund reads a trailing "-0" as
+        # dubbing and "-00" as montage; the digit before it is the take (issue #104
+        # test case). Letter O stands for zero. Only a take of 1-99 counts, so "-0-0"
+        # is left unparsed. The mark goes into take_raw only.
+        dubbed = LINDSTROM_TAKE_DUB.match(text)
+        if dubbed:
+            text = f"{dubbed.group('head')}-{dubbed.group('take')}"
+            dub_mark = dubbed.group("mark").upper().replace("O", "0")
 
     whole = MATRIX.match(text)
     rest = REST.match(whole.group("rest")) if whole else None
@@ -407,7 +430,7 @@ def normalize_matrix(label: str | None, raw: str, *, family: str | None = None,
         number=whole.group("number"),
         suffix=suffix,
         take=take,
-        take_raw=take_text or "",
+        take_raw=f"{take_text}-{dub_mark}" if dub_mark else take_text or "",
         extra=extra,
         process=process,
         size_hint=size_hint,

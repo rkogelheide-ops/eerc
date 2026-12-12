@@ -64,7 +64,9 @@ def _hit_branches(q: ParsedQuery) -> list[tuple[str, tuple]]:
     if q.matrix_keys:
         branches.append((
             select.format(rank=RANK_EXACT, kind="matrix", limited="false")
-            + " and m.recording_id in (select id from recording where matrix_key = any(%s))",
+            # A key merged into another recording (recording_link) finds that recording.
+            + " and m.recording_id in (select coalesce(l.into_id, k.id) from recording k"
+            " left join recording_link l on l.from_id = k.id where k.matrix_key = any(%s))",
             (sorted(q.matrix_keys),)))
     # Exact catalogue number: the normalised keys of record_issue (indexed). With a label
     # from the registry the whole key (label + number); otherwise the number part, within

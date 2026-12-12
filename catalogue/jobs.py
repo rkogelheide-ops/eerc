@@ -13,6 +13,7 @@
     python -m catalogue.jobs catalog-keys
     python -m catalogue.jobs disc-candidates
     python -m catalogue.jobs merge-discs [--dry-run] [--limit N]
+    python -m catalogue.jobs merge-recordings [--dry-run] [--limit N] [--batch-size N]
     python -m catalogue.jobs fetch-gnd-works
     python -m catalogue.jobs load-works
     python -m catalogue.jobs build-works [--sample N] [--dry-run]
@@ -151,6 +152,13 @@ def _merge_discs(args) -> None:
     disc_merge.main((["--dry-run"] if args.dry_run else []) + (["--limit", str(args.limit)] if args.limit is not None else []))
 
 
+def _merge_recordings(args) -> None:
+    from catalogue import merge_recordings
+
+    merge_recordings.main(["--batch-size", str(args.batch_size)] + (["--dry-run"] if args.dry_run else [])
+                          + (["--limit", str(args.limit)] if args.limit is not None else []))
+
+
 def _fetch_gnd_works(_args) -> None:
     from catalogue.works import snapshot
 
@@ -214,6 +222,11 @@ def _parser() -> argparse.ArgumentParser:
     merge_discs.add_argument("--dry-run", action="store_true", help="compute and report, write nothing")
     merge_discs.add_argument("--limit", type=int, help="only the first N records by id (runtime estimate; needs --dry-run)")
     merge_discs.set_defaults(func=_merge_discs)
+    merge_recs = commands.add_parser("merge-recordings")
+    merge_recs.add_argument("--dry-run", action="store_true", help="roll every batch back, write nothing")
+    merge_recs.add_argument("--limit", type=int, help="only N candidate pairs (runtime estimate; needs --dry-run)")
+    merge_recs.add_argument("--batch-size", type=int, default=5000, help="groups per commit")
+    merge_recs.set_defaults(func=_merge_recordings)
     commands.add_parser("fetch-gnd-works").set_defaults(func=_fetch_gnd_works)
     commands.add_parser("load-works").set_defaults(func=_load_works)
     build_works = commands.add_parser("build-works")
@@ -238,8 +251,8 @@ def main(argv: list[str] | None = None) -> int:
         argv = shlex.split(argv[0])
     parser = _parser()
     args = parser.parse_args(argv)
-    if args.command == "merge-discs" and args.limit is not None and not args.dry_run:
-        parser.error("merge-discs: --limit needs --dry-run")
+    if args.command in ("merge-discs", "merge-recordings") and args.limit is not None and not args.dry_run:
+        parser.error(f"{args.command}: --limit needs --dry-run")
     log.info("command: %s", " ".join(argv))
     try:
         args.func(args)

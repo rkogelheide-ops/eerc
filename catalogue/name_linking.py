@@ -4,7 +4,8 @@ Credits without authority hints (DNB lines, Discogs free-text authors) are linke
 to persons the catalogue already knows, never to new ones:
 
 1. Recording context: the persons linked by authority to a non-rejected mention of
-   the same recording; exactly one compatible candidate -> `recording_context`.
+   the same own recording (coalesce(own_recording_id, recording_id): a merge by
+   merge-recordings adds no context); exactly one compatible candidate -> `recording_context`.
 2. Unique name in the whole catalogue -> `unique_name`. A credit with a given name
    or initial needs exactly one person whose given name agrees (persons known only
    by a surname do not compete, owner's decision V1). A surname alone links only
@@ -350,15 +351,28 @@ _AUTHORED = ("case when mp.link_method in ('recording_context', 'unique_name') a
              " else mp.role_category end")
 
 
+# A credit's recording context is its mention's own recording (coalesce(own_recording_id,
+# recording_id)), not the recording it was merged into by merge-recordings: a link made from
+# the merged recording's persons would be derived from the merge and could not count as its
+# evidence (issue #104 part a; carrying facts over is #129).
+_OWN_RECORDING = "coalesce(m.own_recording_id, m.recording_id)"
+
+
 def _present(conn, recording_ids: list[int]) -> dict[int, dict[int, set[str]]]:
-    """Persons linked by authority per recording, with their categories there."""
+    """Persons linked by authority per own recording, with their categories there."""
     out: dict[int, dict[int, set[str]]] = defaultdict(dict)
     if recording_ids:
+        # Two branches, so each uses an index (as recording_evidence).
         for r in conn.execute(
-                "select m.recording_id, mp.person_id, array_agg(distinct coalesce(mp.role_category, 'other')) cats"
-                " from mention m join mention_person mp on mp.mention_id = m.id"
-                " where m.recording_id = any(%s) and m.link_status = any(%s) and mp.link_method = 'authority'"
-                " group by 1, 2", (recording_ids, list(CONTEXT_STATUSES))):
+                "select k.recording_id, mp.person_id, array_agg(distinct coalesce(mp.role_category, 'other')) cats"
+                " from (select m.id, m.recording_id from mention m where m.recording_id = any(%(ids)s)"
+                "         and m.own_recording_id is null and m.link_status = any(%(statuses)s)"
+                "       union all"
+                "       select m.id, m.own_recording_id from mention m where m.own_recording_id = any(%(ids)s)"
+                "         and m.link_status = any(%(statuses)s)) k(mention_id, recording_id)"
+                " join mention_person mp on mp.mention_id = k.mention_id"
+                " where mp.link_method = 'authority'"
+                " group by 1, 2", {"ids": recording_ids, "statuses": list(CONTEXT_STATUSES)}):
             out[r["recording_id"]][r["person_id"]] = set(r["cats"])
     return out
 
@@ -381,15 +395,17 @@ def link_by_name(conn, recording_ids: set[int] | None = None,
                 for one in ids or ():
                     copy.write_row((one,))
         scope = (" and (m.recording_id in (select id from _nl_scope)"
+                 " or m.own_recording_id in (select id from _nl_scope)"
                  " or m.source_record_id in (select id from _nl_scope_record))")
 
     # 1. Credits to consider: unlinked ones and those linked by name, ordered by recording so
-    #    the context is fetched per chunk. A name link sets composer/lyricist on an `author`
-    #    credit (DNB 245 $c without a role word, so role and term are null); decide on `author`.
+    #    the context is fetched per chunk. The recording is the mention's own (_OWN_RECORDING).
+    #    A name link sets composer/lyricist on an `author` credit (DNB 245 $c without a role
+    #    word, so role and term are null); decide on `author`.
     conn.execute(
         "create temp table _nl_credit on commit drop as"
-        " select row_number() over (order by m.recording_id, mp.mention_id, mp.position) n,"
-        "   mp.mention_id, mp.position, mp.name_as_credited name, m.recording_id,"
+        f" select row_number() over (order by {_OWN_RECORDING}, mp.mention_id, mp.position) n,"
+        f"   mp.mention_id, mp.position, mp.name_as_credited name, {_OWN_RECORDING} recording_id,"
         f"   {_AUTHORED} category,"
         "   coalesce(m.link_status = any(%(context)s), false) own_ok"
         " from mention_person mp join mention m on m.id = mp.mention_id"

@@ -6,7 +6,9 @@ import json
 from catalogue.decisions import record_decision
 from catalogue.importers import discogs, dnb, slub
 from catalogue.importers.flow import run_import
+from catalogue.labels import default_registry
 from catalogue.matrix import normalize_matrix
+from catalogue.matrix_keys import matrix_normalizer_version
 from catalogue.importers.model import MentionData, SourceRecord
 from catalogue.linking import TITLE_THRESHOLD, title_similarity
 from tests.catalogue_helpers import FIXTURES
@@ -273,7 +275,7 @@ def test_registry_label_spellings_share_one_recording(catalogue_db):
     [a], [b] = mentions_of(catalogue_db, "v1"), mentions_of(catalogue_db, "v2")
     assert a["recording_id"] == b["recording_id"]
     assert recording_by_key(catalogue_db, "label:14|EV|87044|")["id"] == a["recording_id"]
-    assert a["normalizer_version"].startswith("6.")
+    assert a["normalizer_version"] == matrix_normalizer_version(default_registry())
 
 
 def test_catalogue_number_value_gets_no_recording(catalogue_db):

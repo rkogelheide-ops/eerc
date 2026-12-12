@@ -254,3 +254,20 @@ def test_jobs_merge_discs_command():
 def test_merge_discs_limit_zero_needs_dry_run(catalogue_db):
     with pytest.raises(SystemExit):
         jobs.main(["merge-discs", "--limit", "0"])
+
+
+def test_jobs_merge_recordings_command():
+    args = jobs._parser().parse_args(["merge-recordings", "--dry-run", "--limit", "5", "--batch-size", "7"])
+    assert (args.dry_run, args.limit, args.batch_size) == (True, 5, 7)
+    assert jobs._parser().parse_args(["merge-recordings"]).dry_run is False
+
+
+def test_merge_recordings_limit_needs_dry_run(catalogue_db):
+    with pytest.raises(SystemExit):
+        jobs.main(["merge-recordings", "--limit", "0"])
+
+
+def test_merge_recordings_job_runs(catalogue_db, fake_harvest):
+    assert jobs.main(["import", "dnb", "2026-11-30", "--complete"]) == 0
+    assert jobs.main(["merge-recordings", "--dry-run", "--limit", "10"]) == 0
+    assert jobs.main(["merge-recordings", "--batch-size", "2"]) == 0

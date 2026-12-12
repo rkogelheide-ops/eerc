@@ -2,6 +2,8 @@
 
 How the staging environment behaves, and what to do when something gets in the way. Overview and commands: README, section "Azure: staging". Production gets its own part when it exists (phase 3).
 
+Which job runs when, in which order and what it depends on: `docs/pipeline.md`. The sections below are one-time rollouts.
+
 ## Daily use
 
 - "Start staging" runs every morning at 05:00 UTC (06:00 CET, 07:00 CEST; GitHub may start it late). To start at another time: `gh workflow run staging-up.yml`. It starts the database server (a few minutes) and deploys `main`'s newest commit if staging runs an older one.
@@ -20,17 +22,18 @@ Order after the deploy: `migrate` (010, 011) -> `catalog-keys` -> `disc-candidat
 1. `migrate`: runs by itself with the deploy of `main`. New and changed records get their issue rows from every import from then on. The search finds catalogue numbers only through these rows: until step 2 has run, searching a catalogue number gives no exact hits (fuzzy hits on the raw number still work).
 2. `catalog-keys`, right after the deploy: mirrors `catalogue/data/labels.csv` into the label tables, then writes the issue rows of every record without current ones, in batches of 5,000 with one commit each and a progress line. Resumable: start it again if it stops.
 3. `disc-candidates` (migration 011) after `catalog-keys`: rebuilds `disc_candidate`, the scored record pairs of different sources with an equal label + catalogue key, applies the hand decisions (`disc_match_decision`) and logs a report (pairs per source pair and status, conflict examples). Nothing on the website changes; the pairs are input for the disc-merge design.
-4. Run `catalog-keys` again after **every change of `catalogue/data/labels.csv`** (and of the catalogue rules): the version stored per record contains the file's digest, so every record becomes stale and is written again. Then `renormalize` (matrix keys depend on the registry too, next section), `disc-candidates` and `merge-discs` again (the merge reads the labels of the records' issues).
+4. Run `catalog-keys` again after **every change of `catalogue/data/labels.csv`** (and of the catalogue rules): the version stored per record contains the file's digest, so every record becomes stale and is written again. Then `renormalize` (matrix keys depend on the registry too, next section), `merge-recordings`, `disc-candidates` and `merge-discs` again (the merge reads the labels of the records' issues).
 
 ## One-time rollout: matrix keys from the label registry (issue #104)
 
 Matrix keys (normaliser version 6) take their scope from `labels.csv`, ignore the record's own catalogue number and key combined run-outs by the one matrix left (`docs/catalogue-matrix-notes.md`, "Context rules"). No migration. The mention version contains the `labels.csv` digest, so this deploy and every later `labels.csv` change make all mentions stale.
 
-Order after the deploy: `catalog-keys` -> `renormalize` -> `disc-candidates` -> `merge-discs`.
+Order after the deploy: `catalog-keys` -> `renormalize` -> `merge-recordings` -> `disc-candidates` -> `merge-discs`. Standing rule: after every `renormalize`, run `merge-recordings`.
 
 1. `catalog-keys`: brings `record_issue` up to date. `renormalize` reads each mention's registry label from these rows and refuses to start while any is stale.
-2. `renormalize`: re-keys every stale mention in batches (2,000 recordings per commit, progress line), merges recordings that now share a key (redirects), splits off mentions whose key changed (`recording_split`), unlinks mentions whose value is only the catalogue number, relinks and refreshes the figures. Resumable: start it again if it stops. `--dry-run --limit N` rolls every batch back (runtime estimate; it counts only merges inside one batch). Local full run 2026-12-12: see #104. `python -m catalogue.matrix_keys_report OUT_DIR` shows read-only what a rule change would do.
-3. `disc-candidates` and `merge-discs`: the side identities compare matrix keys (without their scope), so the discs follow the new keys.
+2. `renormalize`: re-keys every stale mention in batches (2,000 recordings per commit, progress line), merges recordings that now share a key (redirects), splits off mentions whose key changed (`recording_split`), unlinks mentions whose value is only the catalogue number, relinks and refreshes the figures. Resumable: start it again if it stops. `--dry-run --limit N` rolls every batch back (runtime estimate; it counts only merges inside one batch). Local full run 2026-12-12: see #104. `python -m catalogue.matrix_keys_report OUT_DIR` shows read-only what a rule change would do. Recordings merged across labels (`recording_link`) whose mentions are stale are taken apart first (the link rows stay, `unmerged` in the output): **after every `renormalize`, run `merge-recordings`**, which merges them again with the same IDs.
+3. `merge-recordings` (needs migration 016 `016_recording_link.sql` first, applied by `migrate`: it adds `recording_link` and `mention.own_recording_id` and validates the new foreign key over all `mention` rows, about 1.3M, which holds an exclusive lock on `mention` for some seconds (about 4 s locally), so pages that read mentions wait that long; staging: `gh workflow run catalogue-job.yml -f command=merge-recordings -f dry_run=true` for the dry run, `-f dry_run=false` for the real run, since `dry_run` defaults to true; local: `python -m catalogue.jobs merge-recordings [--dry-run] [--limit N]`): merges recordings with the same matrix in different label scopes on strong evidence (design `docs/superpowers/specs/2026-12-12-matrix-series-design.md`, rules in `docs/catalogue-matrix-notes.md`), undoes merges whose evidence is gone, writes only the difference, resumable. `--dry-run --limit N` rolls every batch back for a runtime estimate. The job only counts weak pairs (`weak` in its output); the review files come from the read-only report `python -m catalogue.merge_recordings_report --out DIR` (`weak_pairs.csv`, `strong_sample.csv`, `conflicting_keys.csv`; for the owner's review under `D:\catalogue-data\reference\issue-104\`). Weak pairs wait for a review (#128).
+4. `disc-candidates` and `merge-discs`: the side identities compare matrix keys (without their scope), so the discs follow the new keys.
 
 ## One-time rollout: disc merge v1 (migration 013)
 
@@ -231,7 +234,7 @@ All Azure workflows (Start/Stop staging, Run catalogue job, `deploy-staging` in 
 
 So: start an Azure workflow only when no other one is waiting, and do not merge into `main` right after dispatching a job while something else still runs. Check with `gh run list -L 5` that nothing is "queued" or "pending".
 
-Inside the database the pipeline lock lets only one writer run (imports, `migrate`, `persons`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`, `backfill-discs`, `link-unparsed`, `catalog-keys`, `disc-candidates`, `merge-discs`); a second job started by hand in the portal fails at once with "another pipeline run ... is in progress".
+Inside the database the pipeline lock lets only one writer run (imports, `migrate`, `persons`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`, `backfill-discs`, `link-unparsed`, `catalog-keys`, `merge-recordings`, `disc-candidates`, `merge-discs`); a second job started by hand in the portal fails at once with "another pipeline run ... is in progress".
 
 ## Database roles
 

@@ -13,6 +13,13 @@ without a recording. A stopped run resumes where it stopped; a repeat run finds
 nothing. --dry-run rolls every batch back (runtime estimate), --limit caps the
 mentions looked at.
 
+Recordings merged across labels (recording_link, merge-recordings) are taken apart first:
+before the first batch every evidence link whose recording or target has stale mentions
+is undone for its mentions (back to own_recording_id, so they are re-keyed as their own
+recording's), while the link rows stay. Run merge-recordings after renormalize: it
+re-applies the links that are still backed by evidence, with the same IDs. A merge here
+that deletes a linked recording re-points or drops its links (see _merge).
+
 Usage: python -m catalogue.renormalize [--batch-size N] [--limit N] [--dry-run]
        (uses CATALOGUE_DATABASE_URL)
 """
@@ -60,9 +67,21 @@ def _note(result: dict, text: str) -> None:
         result["notes"].append(text)
 
 
-def _merge(conn, loser: int, survivor: int) -> None:
-    """Move everything from loser to survivor, leave a redirect, delete the loser row."""
-    conn.execute("update mention set recording_id = %s where recording_id = %s", (survivor, loser))
+def _merge(conn, loser: int, survivor: int) -> set[int]:
+    """Move everything from loser to survivor, leave a redirect, delete the loser row.
+
+    Links (recording_link) stay valid: links into the loser point at the survivor, the
+    loser's own link goes and so does a link that would join the survivor with itself;
+    mentions merged away from the loser come back to the survivor. merge-recordings
+    recomputes the links on its next run. Returns the other recordings whose mentions moved."""
+    touched = {r["recording_id"] for r in conn.execute(
+        "update mention m set recording_id = %s, own_recording_id = null where own_recording_id = %s"
+        " returning (select recording_id from mention o where o.id = m.id) recording_id", (survivor, loser))}
+    conn.execute("update mention set recording_id = %(s)s, own_recording_id = nullif(own_recording_id, %(s)s)"
+                 " where recording_id = %(l)s", {"s": survivor, "l": loser})
+    conn.execute("delete from recording_link where from_id = %s", (loser,))
+    conn.execute("update recording_link set into_id = %s where into_id = %s", (survivor, loser))
+    conn.execute("delete from recording_link where from_id = into_id")
     conn.execute("delete from link_decision d where d.recording_id = %s and exists (select 1 from link_decision s"
                  " where s.recording_id = %s and s.source_id = d.source_id and s.external_id = d.external_id"
                  " and s.matrix_raw = d.matrix_raw)", (loser, survivor))
@@ -75,8 +94,12 @@ def _merge(conn, loser: int, survivor: int) -> None:
                  f" on conflict do nothing", {"l": loser, "s": survivor})
     conn.execute("delete from recording_split where from_id = %(l)s or to_id = %(l)s", {"l": loser})
     conn.execute("update recording_redirect set new_id = %s where new_id = %s", (survivor, loser))
-    conn.execute("insert into recording_redirect (old_id, new_id) values (%s, %s)", (loser, survivor))
+    # The loser may have a redirect of its own from a link; the survivor must not point at itself.
+    conn.execute("insert into recording_redirect (old_id, new_id) values (%s, %s)"
+                 " on conflict (old_id) do update set new_id = excluded.new_id, merged_at = now()", (loser, survivor))
+    conn.execute("delete from recording_redirect where old_id = new_id")
     conn.execute("delete from recording where id = %s", (loser,))
+    return touched - {loser, survivor}
 
 
 def _plan(members, keys, current):
@@ -131,7 +154,8 @@ def _rekey(conn, stale: list[dict], key_for: Callable[[dict], MatrixKey], versio
         "select m.id, m.recording_id, m.source_record_id, r.source_id, s.kind = 'holding' holding, m.title,"
         " m.matrix_uncertain, r.withdrawn_at is not null withdrawn,"
         " exists (select 1 from link_decision d where d.source_id = r.source_id and d.external_id = r.external_id"
-        "   and d.matrix_raw = m.matrix_raw and d.recording_id = m.recording_id and d.status = 'confirmed') hand"
+        "   and d.matrix_raw = m.matrix_raw and d.recording_id = coalesce(m.own_recording_id, m.recording_id)"
+        "   and d.status = 'confirmed') hand"
         " from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
         " where m.recording_id = any(%s)", (old_ids,)).fetchall()
     # Keys of the current recordings too: up-to-date mentions may need theirs re-created.
@@ -155,11 +179,12 @@ def _rekey(conn, stale: list[dict], key_for: Callable[[dict], MatrixKey], versio
     holders = {r["matrix_key"]: r["id"] for r in conn.execute(
         "select id, matrix_key from recording where matrix_key = any(%s)", (sorted(claims),))}
     survivor_of = {}
+    touched_by_merge: set[int] = set()
     for key, rids in sorted(claims.items()):
         candidates = set(rids) | ({holders[key]} if key in holders else set())
         survivor = min(candidates)
         for loser in sorted(candidates - {survivor}):
-            _merge(conn, loser, survivor)
+            touched_by_merge |= _merge(conn, loser, survivor)
             result["merged"] += 1
             _note(result, f"merged recording {loser} into {survivor} ({key})")
         survivor_of[key] = survivor
@@ -181,7 +206,7 @@ def _rekey(conn, stale: list[dict], key_for: Callable[[dict], MatrixKey], versio
     target_of = {**_get_recordings(conn, new_keys), **survivor_of}
 
     # Put every group where its key says; groups other than the anchor's are splits.
-    touched = set(old_ids) | set(survivor_of.values())
+    touched = set(old_ids) | set(survivor_of.values()) | touched_by_merge
     moves, unlinked, splits = [], [], []
     for rid, (anchor_key, groups) in plans.items():
         home = survivor_of.get(anchor_key, rid)
@@ -201,12 +226,18 @@ def _rekey(conn, stale: list[dict], key_for: Callable[[dict], MatrixKey], versio
         moves.append((m["id"], target_of[keys[m["id"]].key]))
         touched.add(target_of[keys[m["id"]].key])
     if unlinked:
-        conn.execute("update mention set recording_id = null, link_status = null, link_method = null,"
-                     " link_confidence = null where id = any(%s)", (unlinked,))
+        conn.execute("update mention set recording_id = null, own_recording_id = null, link_status = null,"
+                     " link_method = null, link_confidence = null where id = any(%s)", (unlinked,))
     if moves:
-        conn.execute("update mention m set recording_id = u.target from unnest(%s::bigint[], %s::bigint[])"
-                     " u(id, target) where m.id = u.id and m.recording_id is distinct from u.target",
-                     ([mid for mid, _ in moves], [t for _, t in moves]))
+        # A mention placed by its key is on its own recording. A hand-confirmed one keeps its
+        # own_recording_id: an earlier batch's apply_decisions may have put it on a link target
+        # as its decided row's, and only that batch's records get their decisions re-applied.
+        hand = {m["id"] for m in members if m["hand"]}
+        conn.execute("update mention m set recording_id = u.target,"
+                     " own_recording_id = case when u.hand then m.own_recording_id end"
+                     " from unnest(%s::bigint[], %s::bigint[], %s::boolean[]) u(id, target, hand) where m.id = u.id"
+                     " and (m.recording_id is distinct from u.target or (m.own_recording_id is not null and not u.hand))",
+                     ([mid for mid, _ in moves], [t for _, t in moves], [mid in hand for mid, _ in moves]))
     if splits:
         with conn.cursor() as cur:
             cur.executemany("insert into recording_split (from_id, to_id, run_note) values (%s, %s, %s)"
@@ -219,6 +250,27 @@ def _rekey(conn, stale: list[dict], key_for: Callable[[dict], MatrixKey], versio
         touched |= apply_decisions(conn, source_id, sorted(external_ids))
     existing = {r["id"] for r in conn.execute("select id from recording where id = any(%s)", (sorted(touched),))}
     relink_recordings(conn, existing)
+
+
+def _unmerge_stale(conn, version: str) -> int:
+    """Undo, for their mentions, the evidence links whose recording or target has stale
+    mentions (see top of file); the link rows stay. Returns the links undone. No commit."""
+    links = conn.execute(
+        "select l.from_id, l.into_id from recording_link l where l.origin = 'evidence' and exists"
+        " (select 1 from mention m where m.recording_id in (l.from_id, l.into_id) and m.normalizer_version <> %s)",
+        (version,)).fetchall()
+    if not links:
+        return 0
+    froms = [r["from_id"] for r in links]
+    conn.execute("update mention set recording_id = own_recording_id, own_recording_id = null"
+                 " where own_recording_id = any(%s)", (froms,))
+    # As merge-recordings' undo: the redirect goes when the old recording has mentions again
+    # (merge-recordings puts it back with the link).
+    conn.execute("delete from recording_redirect r where r.old_id = any(%s)"
+                 " and exists (select 1 from mention m where m.recording_id = r.old_id)", (froms,))
+    relink_recordings(conn, set(froms) | {r["into_id"] for r in links})
+    log.info("undid %d recording links for re-keying; run merge-recordings afterwards", len(links))
+    return len(links)
 
 
 def _next_batch(conn, version: str, batch_size: int, after: tuple[int, int] | None) -> list[dict]:
@@ -254,7 +306,11 @@ def renormalize(conn, *, registry: Registry | None = None, version: str | None =
     if stale_issues:
         raise StaleIssuesError(f"{stale_issues} record_issue rows are older than labels.csv:"
                                " run catalog-keys first (python -m catalogue.jobs catalog-keys)")
-    result = {"renormalised": 0, "merged": 0, "split": 0, "batches": 0, "notes": []}
+    result = {"renormalised": 0, "merged": 0, "split": 0, "batches": 0, "unmerged": 0, "notes": []}
+    # A dry run rolls this back with its first batch.
+    result["unmerged"] = _unmerge_stale(conn, version)
+    if result["unmerged"] and not dry_run:
+        conn.commit()
     total = conn.execute("select count(*) n from mention where normalizer_version <> %s", (version,)).fetchone()["n"]
     if limit is not None:
         total = min(total, limit)
@@ -275,6 +331,8 @@ def renormalize(conn, *, registry: Registry | None = None, version: str | None =
             conn.commit()
         progress.advance(len(stale))
         log.info("%s", progress.line())
+    if dry_run:
+        conn.rollback()     # the undo of the links too, if no batch ran
     if result["renormalised"] and not dry_run:
         conn.execute("insert into import_run (source_id, finished_at, status, n_changed, note)"
                      " values (null, now(), 'done', %s, %s)",
@@ -297,6 +355,8 @@ def main(argv: list[str] | None = None) -> None:
     print({k: v for k, v in result.items() if k != "notes"})
     for note in result["notes"]:
         print(note)
+    print("next: run merge-recordings (python -m catalogue.jobs merge-recordings) to merge recordings"
+          " across labels again")
 
 
 if __name__ == "__main__":

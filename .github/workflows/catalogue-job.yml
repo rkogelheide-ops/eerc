@@ -26,6 +26,9 @@
 #                                   the same disc (after catalog-keys) and log a report
 #   merge-discs                     put the two side records of one DNB/SLUB disc on one
 #                                   disc (after disc-candidates; --dry-run reports only)
+#   merge-recordings                merge recordings with the same matrix in different label
+#                                   scopes on strong evidence (after every renormalize;
+#                                   --dry-run rolls back)
 #   fetch-gnd-works                 GND musical works from lobid -> works snapshot in
 #                                   Blob Storage (the only work step with network)
 #   load-works                      works snapshot -> work tables (after migration 012)
@@ -56,7 +59,7 @@ on:
       command:
         description: Command
         type: choice
-        options: [migrate, import, persons, fetch-authorities, wikidata, person-names, renormalize, rederive-credits, backfill-discs, link-unparsed, catalog-keys, disc-candidates, merge-discs, fetch-gnd-works, load-works, build-works]
+        options: [migrate, import, persons, fetch-authorities, wikidata, person-names, renormalize, rederive-credits, backfill-discs, link-unparsed, catalog-keys, disc-candidates, merge-discs, merge-recordings, fetch-gnd-works, load-works, build-works]
         default: import
       source:
         description: Source (import only)
@@ -84,7 +87,7 @@ on:
         type: string
         default: ""
       dry_run:
-        description: Compute and report, write nothing (merge-discs only; untick for the real run)
+        description: Compute and report, write nothing (merge-discs and merge-recordings only; untick for the real run)
         type: boolean
         default: true
 
@@ -139,6 +142,9 @@ jobs:
           fi
           if [ "$COMMAND" = "merge-discs" ] && [ "$DRY_RUN" = "true" ]; then
             args="merge-discs --dry-run"
+          fi
+          if [ "$COMMAND" = "merge-recordings" ] && [ "$DRY_RUN" = "true" ]; then
+            args="merge-recordings --dry-run"
           fi
           if [ "$COMMAND" = "rederive-credits" ]; then
             if ! [[ "$REDERIVE_SOURCES" =~ ^(dnb|discogs)( (dnb|discogs))?$ ]]; then
