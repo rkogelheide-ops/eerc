@@ -67,6 +67,100 @@ def classify(e: PairEvidence, title_threshold: float = TITLE_THRESHOLD) -> Liter
     return None
 
 
+# Recordings with a parsed key that has mentions of its own. A key's mentions are those
+# with coalesce(own_recording_id, recording_id) = its id, so a recording merged away
+# keeps its mentions (and its evidence). Written as two exists so both use an index.
+_KEYED = """
+    select r.id, r.prefix, r.number, r.suffix,
+           split_part(split_part(r.matrix_key, '|', 1), '/', 1) as family_scope
+      from recording r
+     where r.prefix <> '' and r.number <> ''
+       and (exists (select 1 from mention m where m.recording_id = r.id and m.own_recording_id is null)
+            or exists (select 1 from mention m where m.own_recording_id = r.id))
+"""
+
+_CANDIDATE_PAIRS = f"""
+    with keyed as ({_KEYED}),
+    pairs as (
+      select x.id as a, y.id as b
+        from keyed x
+        join keyed y on y.prefix = x.prefix and y.number = x.number and y.suffix = x.suffix
+                    and y.id > x.id and y.family_scope <> x.family_scope
+       where x.id > %(after)s)
+    select a, b from pairs
+"""
+# A page ends after the a of its limit-th pair (soft cap, see candidate_pairs).
+_PAGE_END = """
+     where a <= coalesce((select a from pairs order by a, b offset %(offset)s limit 1), a)
+"""
+
+
+def candidate_pairs(conn, *, after: int = 0, limit: int | None = None) -> list[tuple[int, int]]:
+    """Recordings (a, b), a < b, with the same prefix|number|suffix in different families.
+
+    The family of a scope is its part before "/": sub-scopes of one family
+    ("gramophone", "gramophone/zonophone") never pair. Raw keys and keys without
+    a prefix never pair. Ordered by (a, b); only a > after.
+
+    limit is a soft cap: a page holds at least `limit` pairs (if there are that
+    many) and always all pairs of its last a, so the next page resumes losslessly
+    with after = the last a.
+    """
+    sql = _CANDIDATE_PAIRS + ("" if limit is None else _PAGE_END) + " order by a, b"
+    rows = conn.execute(sql, {"after": after, "offset": max(limit or 1, 1) - 1})
+    return [(r["a"], r["b"]) for r in rows]
+
+
+# Evidence for a batch of pairs in one query. km: every mention of each key (by its own
+# recording); titles are split into " / " parts and unaccented like
+# catalogue.linking.title_similarity. Persons count only with a performer role and a
+# link method that is a source fact (never 'recording_context').
+_PAIR_EVIDENCE = """
+    with p as (select * from unnest(%(a)s::bigint[], %(b)s::bigint[]) as p(a, b)),
+    k as (select a as id from p union select b from p),
+    km as (select k.id as key, m.id as mention_id, m.title
+             from k join mention m on m.recording_id = k.id and m.own_recording_id is null
+           union all
+           select k.id, m.id, m.title
+             from k join mention m on m.own_recording_id = k.id),
+    kt as (select distinct km.key, catalogue_unaccent(part) as part
+             from km cross join lateral unnest(string_to_array(km.title, ' / ')) as part
+            where km.title is not null and part ~ '[[:alnum:]]'),
+    kp as (select distinct km.key, mp.person_id
+             from km join mention_person mp on mp.mention_id = km.mention_id
+            where mp.person_id is not null
+              and mp.role_category = any(%(roles)s) and mp.link_method = any(%(methods)s)),
+    kw as (select distinct km.key, mw.work_id
+             from km join mention_work mw on mw.mention_id = km.mention_id
+            where mw.status <> 'rejected')
+    select p.a, p.b,
+           split_part(ra.matrix_key, '|', 1) as scope_a,
+           split_part(rb.matrix_key, '|', 1) as scope_b,
+           coalesce((select max(similarity(x.part, y.part))
+                       from kt x join kt y on y.key = p.b
+                      where x.key = p.a), 0) as title,
+           exists (select 1 from kp x join kp y on y.person_id = x.person_id
+                    where x.key = p.a and y.key = p.b) as performer,
+           exists (select 1 from kw x join kw y on y.work_id = x.work_id
+                    where x.key = p.a and y.key = p.b) as work
+      from p
+      join recording ra on ra.id = p.a
+      join recording rb on rb.id = p.b
+     order by p.a, p.b
+"""
+
+
+def pair_evidence(conn, pairs: list[tuple[int, int]]) -> list[PairEvidence]:
+    """Evidence for each pair (a < b), from the mentions of each key: one query per call."""
+    if not pairs:
+        return []
+    rows = conn.execute(_PAIR_EVIDENCE, {
+        "a": [a for a, _ in pairs], "b": [b for _, b in pairs],
+        "roles": list(PERFORMER_ROLES), "methods": list(EVIDENCE_PERSON_METHODS)})
+    return [PairEvidence(r["a"], r["b"], r["scope_a"], r["scope_b"], float(r["title"]),
+                         r["performer"], r["work"]) for r in rows]
+
+
 def plan_groups(strong: list[PairEvidence], mention_counts: dict[int, int]) -> tuple[list[Group], list[Group]]:
     """Union the strong pairs; return (merged, held_back) groups."""
     parent: dict[int, int] = {}
