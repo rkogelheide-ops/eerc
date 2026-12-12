@@ -112,6 +112,8 @@ def derive(payload: dict) -> list[MentionData]:
     labels = payload.get("labels") or []
     label = labels[0].get("name") if labels else None
     catalog_no = labels[0].get("catno") if labels else None
+    label_id = str((labels[0].get("id") if labels else None) or "")
+    discogs_label_id = int(label_id) if label_id.isdigit() else None
     url = RELEASE_URL + str(payload["id"])
     release_persons = _credits(payload.get("artists")) + _credits(payload.get("extraartists"))
     year_from, year_to = parse_year_range(payload.get("released"))
@@ -147,5 +149,6 @@ def derive(payload: dict) -> list[MentionData]:
             title=tracks[0].get("title") if tracks else payload.get("title"),
             date_text=payload.get("released"), year_from=year_from, year_to=year_to,
             catalog_url=url, side=side, matrix_variants=variants, persons=persons,
+            discogs_label_id=discogs_label_id,
         ))
     return mentions

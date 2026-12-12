@@ -18,7 +18,8 @@ from catalogue.catalog import catalog_normalizer_version, normalize_catalog
 from catalogue.importers.model import IssueData, MentionData, SourceRecord
 from catalogue.labels import Registry, default_registry, sync_labels
 from catalogue.linking import LinkInput, evaluate_recording
-from catalogue.matrix import NORMALIZER_VERSION, MatrixKey, normalize_matrix
+from catalogue.matrix import MatrixKey
+from catalogue.matrix_keys import derive_key, matrix_normalizer_version
 from catalogue.roles import role_category, role_term
 
 RELINK_CHUNK = 5000
@@ -93,9 +94,17 @@ def _merge_equal_keys(pending: list[_Pending]) -> list[_Pending]:
     return out
 
 
-def derive_pending(importer, record_id: int, external_id: str, payload: dict) -> list[_Pending]:
+def mention_key(registry: Registry, d: MentionData) -> MatrixKey:
+    """The matrix key of a derived mention (catalogue.matrix_keys.derive_key)."""
+    return derive_key(d.matrix_raw, label=d.label, catalog_no=d.catalog_no,
+                      match=registry.resolve(d.label, d.discogs_label_id), variants=d.matrix_variants)
+
+
+def derive_pending(importer, record_id: int, external_id: str, payload: dict,
+                   registry: Registry | None = None) -> list[_Pending]:
     """The mentions of one record as the import would insert them."""
-    return _merge_equal_keys([_Pending(record_id, external_id, d, normalize_matrix(d.label, d.matrix_raw))
+    registry = registry or default_registry()
+    return _merge_equal_keys([_Pending(record_id, external_id, d, mention_key(registry, d))
                               for d in importer.derive(payload)])
 
 
@@ -160,13 +169,13 @@ def _get_recordings(conn, keys: dict[str, MatrixKey]) -> dict[str, int]:
     return {r["matrix_key"]: r["id"] for r in rows}
 
 
-def _insert_mentions(conn, pending: list[_Pending], recordings: dict[str, int]) -> list[int]:
+def _insert_mentions(conn, pending: list[_Pending], recordings: dict[str, int], version: str) -> list[int]:
     params = []
     for p in pending:
         d, k = p.data, p.key
         params.append((
             p.source_record_id, d.matrix_raw, list(d.matrix_variants) + p.variants, d.side, d.label,
-            d.catalog_no, k.take, k.uncertain, NORMALIZER_VERSION, d.title, d.date_text,
+            d.catalog_no, k.take, k.uncertain, version, d.title, d.date_text,
             d.year_from, d.year_to, d.catalog_url, recordings.get(k.key) if k.linkable else None,
         ))
     ids = []
@@ -369,11 +378,11 @@ def _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats, 
     stats.source_records.update(rid for rid, _ in to_derive)
     pending: list[_Pending] = []
     for rid, rec in to_derive:
-        pending += derive_pending(importer, rid, rec.external_id, rec.payload)
+        pending += derive_pending(importer, rid, rec.external_id, rec.payload, registry)
     if pending:
         keys = {p.key.key: p.key for p in pending if p.key.linkable}
         recordings = _get_recordings(conn, keys)
-        mention_ids = _insert_mentions(conn, pending, recordings)
+        mention_ids = _insert_mentions(conn, pending, recordings, matrix_normalizer_version(registry))
         insert_details(conn, pending, mention_ids)
         affected |= set(recordings.values())
     write_issues(conn, registry, [(rid, issues_of(importer, rec.payload)) for rid, rec in to_derive])

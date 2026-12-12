@@ -18,7 +18,8 @@ import logging
 from catalogue.db import connect, pipeline_lock
 from catalogue.figures import refresh_figures
 from catalogue.importers.flow import _get_recordings, relink_recordings
-from catalogue.matrix import normalize_matrix
+from catalogue.labels import default_registry
+from catalogue.matrix_keys import MENTION_LABEL_ID_SQL, derive_key, stored_match
 from catalogue.progress import Progress
 
 log = logging.getLogger("catalogue.link_unparsed")
@@ -36,14 +37,18 @@ def backfill(conn, batch_size: int = 10_000, limit: int | None = None) -> int:
     if limit is not None:
         total = min(total, limit)
     progress = Progress("link-unparsed", total)
+    registry = default_registry()
     seen = linked = after = 0
     while seen < total:
-        rows = conn.execute(f"select id, label, matrix_raw from mention where {CANDIDATES} and id > %s"
-                            " order by id limit %s", (after, min(batch_size, total - seen))).fetchall()
+        rows = conn.execute(f"select m.id, m.label, m.matrix_raw, m.catalog_no, m.matrix_variants,"
+                            f" {MENTION_LABEL_ID_SQL} label_id from mention m where {CANDIDATES} and m.id > %s"
+                            " order by m.id limit %s", (after, min(batch_size, total - seen))).fetchall()
         if not rows:
             break
         after = rows[-1]["id"]
-        keyed = [(r["id"], normalize_matrix(r["label"], r["matrix_raw"])) for r in rows]
+        keyed = [(r["id"], derive_key(r["matrix_raw"], label=r["label"], catalog_no=r["catalog_no"],
+                                      match=stored_match(registry, r["label"], r["label_id"]),
+                                      variants=r["matrix_variants"])) for r in rows]
         keyed = [(mid, k) for mid, k in keyed if k.linkable]
         recordings = _get_recordings(conn, {k.key: k for _, k in keyed})
         with conn.cursor() as cur:

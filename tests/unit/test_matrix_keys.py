@@ -138,3 +138,19 @@ def test_parsed_value_is_not_split():
     k = key("xxB 6993", "Odeon (LC 0015)", "O-8613")
     assert k.key == "lindstrom|B|6993|"
     assert not k.uncertain
+
+
+def test_value_without_removed_parts_is_not_split():
+    # "T. M 52462" (Homocord) is one unparsed matrix, not a combined value.
+    assert split("T. M 52462", "Homocord", None) is None
+    assert key("T. M 52462", "Homocord").number == ""
+
+
+def test_letters_before_a_bare_number_are_its_prefix():
+    k = key("7-52002 A 8346", "Gramophone Concert Record", "G.C.-7-52002")
+    assert k.key == "gramophone|A|8346|"
+
+
+def test_unparseable_letters_before_a_bare_number_keep_the_value_raw():
+    # The letters may be the prefix: dropping them would key a different matrix.
+    assert split("7-52002 T M 52462", "Homocord", "7-52002") is None
