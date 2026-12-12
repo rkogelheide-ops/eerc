@@ -186,7 +186,12 @@ def test_plain_series_without_size_code_keeps_label_scope():
 
 
 def test_fonotipia_size_prefix_is_not_lindstrom():
-    assert not key("xPh 1234", "Decca").key.startswith("lindstrom|")
+    assert key("xPh 1234", "Decca").key == "decca|XPH|1234|"
+
+
+def test_lindstrom_take_and_dubbing_on_decca():
+    k = key("XXB6995-3-O", "Decca", "29012")
+    assert (k.key, k.take) == ("lindstrom|B|6995|", 3)
 
 
 def test_lindstrom_label_unchanged():
