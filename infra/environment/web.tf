@@ -133,6 +133,8 @@ resource "azurerm_container_app" "web" {
   depends_on = [time_sleep.apps_rbac_propagation]
 
   lifecycle {
-    ignore_changes = [template[0].container[0].image]
+    # Azure fills workload_profile_name in; ignored so the drift check (#112)
+    # shows only real drift.
+    ignore_changes = [template[0].container[0].image, workload_profile_name]
   }
 }
