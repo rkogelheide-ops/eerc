@@ -58,6 +58,8 @@ FAMILIES = [
         [
             "gramophone", "grammophon", "g&t", "his master", "hmv",
             "electrola", "zonophon", "monarch",
+            # Gramophone Co. labels in Italy and Spain (owner's decision of 2026-12-12, #104)
+            "gramola", "grammofono", "voz de su amo", "voce del padrone",
         ],
     ),
     ("decca", ["decca"]),

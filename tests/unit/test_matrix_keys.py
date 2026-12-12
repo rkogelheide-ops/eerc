@@ -30,7 +30,7 @@ def test_registry_family_applies_family_rules():
 
 
 def test_dnb_label_code_resolves():
-    assert key("A 8346", '"Gramola" Record (LC 0011)').scope == "label:260"
+    assert key("EV 87044", "Victor (LC 0038)").scope == "label:14"
 
 
 def test_unknown_label_scope_is_cleaned_name():
@@ -161,3 +161,10 @@ def test_letters_after_the_only_number_keep_the_value_raw():
     # (not keyed "A|8346|AG", which would split A 8346).
     assert split("A 8346  AG  7-52002", "His Master's Voice", "7-52002") is None
     assert split("7-52002 1630 b", "Gramophone", "7-52002") is None
+
+
+@pytest.mark.parametrize("label", ['"Gramola" Record (LC 0011)', "La @Voz de su Amo (LC 0004)",
+                                   'Disco "Grammofono" (LC 0006)', "La Voce Del Padrone"])
+def test_gramophone_companies_share_the_gramophone_scope(label):
+    # Owner's decision of 2026-12-12 (issue #104): these labels are Gramophone Co. labels.
+    assert key("A 8346", label).key == key("A 8346", "His Master's Voice (LC 0002)").key == "gramophone|A|8346|"
