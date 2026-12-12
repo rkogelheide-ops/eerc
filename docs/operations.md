@@ -2,6 +2,8 @@
 
 How the staging environment behaves, and what to do when something gets in the way. Overview and commands: README, section "Azure: staging". Production gets its own part when it exists (phase 3).
 
+Which job runs when, in which order and what it depends on: `docs/pipeline.md`. The sections below are one-time rollouts.
+
 ## Daily use
 
 - Before working with staging: run "Start staging" (`gh workflow run staging-up.yml`). It starts the database server (a few minutes) and deploys `main`'s newest commit if staging runs an older one.
