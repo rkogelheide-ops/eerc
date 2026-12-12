@@ -130,3 +130,22 @@ def test_smoke_requires_ok_unless_allow_empty():
     assert _smoke(200, {"status": "empty", "checks": {}}, "--allow-empty") == 0
     assert _smoke(503, {"status": "fail", "checks": {"search": "fail"}}) == 1
     assert _smoke(503, {"status": "fail", "checks": {}}, "--allow-empty") == 1
+
+
+def test_drift_check_only_plans():
+    texts = [(SCRIPTS / "drift_check.sh").read_text(), (WORKFLOWS / "drift-check.yml").read_text()]
+    for text in texts:
+        assert not re.search(r"terraform\b.*\bapply\b", text)
+        assert not re.search(r"containerapp (update|job start)|flexible-server (start|stop)", text)
+
+
+def test_drift_check_in_azure_group():
+    wf = workflow("drift-check.yml")
+    assert wf["concurrency"] == {"group": "azure-staging", "cancel-in-progress": False}
+    assert "schedule" in wf[True] and "workflow_dispatch" in wf[True]     # yaml reads "on" as True
+
+
+def test_drift_check_uses_detailed_exitcode():
+    lines = commands(SCRIPTS / "drift_check.sh")
+    plan = lines[first_index(lines, r"terraform .*plan")]
+    assert "-detailed-exitcode" in plan and "app_image=" in plan
