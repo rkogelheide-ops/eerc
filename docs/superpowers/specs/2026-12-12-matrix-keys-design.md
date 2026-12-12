@@ -1,7 +1,7 @@
 # Matrix keys: catalogue numbers, label scopes, combined run-outs (issue #104, part b)
 
 Status: approach approved by the owner 2026-12-12 (rules in the key derivation, (b) before (a));
-design awaiting review. Label family assignments
+design approved 2026-12-12. Label family assignments
 still need the owner's OK per label (see "labels.csv").
 
 ## Why
