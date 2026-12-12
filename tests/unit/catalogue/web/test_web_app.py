@@ -179,3 +179,13 @@ def test_500_page_in_german():
     app = create_app({"DATABASE_URL": "postgresql://x/none_test", "PROPAGATE_EXCEPTIONS": False})
     app.add_url_rule("/de/boom", "boom", lambda: 1 / 0)
     assert "Etwas ist schiefgelaufen" in app.test_client().get("/de/boom").get_data(as_text=True)
+
+
+def test_smoke_settings_missing():
+    from catalogue.web.smoke import REQUIRED_SETTINGS, check_settings
+
+    environ = {name: "x" for name in REQUIRED_SETTINGS if name != "CATALOGUE_LANGUAGES"}
+    assert check_settings("staging", environ) == "fail"
+    assert check_settings("staging", {**environ, "CATALOGUE_LANGUAGES": "en"}) == "ok"
+    assert check_settings("production", {**environ, "CATALOGUE_LANGUAGES": "en"}) == "fail"   # imprint missing
+    assert check_settings("development", {}) == "skipped"
