@@ -212,3 +212,83 @@ Not useful for matrix rules: `Gramophones.pdf` (Wilson, playback technology),
   3 digits. The key is marked uncertain. Examples: `7-52002 GT A8346` →
   `gramophone|A|8346|`; `16493B 9956` (Starr 16493) → `9956`. Values with two or more
   numbers left (`A8346 87044`, `Side A: 7-*52002P A8346 2S8`) keep their raw key.
+
+## Matrix series across labels (normaliser version 7; issue #104)
+
+Design: `docs/superpowers/specs/2026-12-12-matrix-series-design.md`. The spec's "Findings"
+hold the numbers behind this section (local database after the matrix-key rules of
+version 6, 2026-12-12). Matrix keys are `scope|prefix|number|suffix`; the same
+`prefix|number|suffix` in two scopes is either one recording catalogued under two labels
+or two numbers that only coincide.
+
+### Rules in the key derivation
+
+- **Lindström shape on any label.** `LINDSTROM_SHAPE` in `catalogue/matrix.py`: optional
+  process sign, the size code `x`/`xx`/`xxx`, series `A`, `B`, `Be` or `Bo` (not followed
+  by another letter, so Fonotipia `xPh` and `xBa` stay out), then a digit. A value of this
+  shape on a label outside the Lindström family (also a placeholder label) is read with
+  the Lindström rules in the scope `lindstrom` and marked uncertain, so a person checks it.
+  The size code is what makes the shape safe: Decca and others print plain `B 6993`,
+  which stays in its label's scope. How many mentions this moves and how often their
+  titles agree with the Lindström mentions is measured before the first run, see #104.
+- **Take plus dubbing mark.** `LINDSTROM_TAKE_DUB`: `XXB 6993-4-0` is matrix `XXB 6993`,
+  take 4, dubbing mark `0`; `-00` is a montage (Englund); the letter `O` stands for the
+  zero (`XXB6995-3-O`). Only a take of 1-99 counts, so `-0-0` stays unparsed. The take is
+  not part of the key; the mark goes into `take_raw`. Before this rule `XXB 6993-4-0`
+  had a raw key of its own.
+- **Side prefix.** `SIDE_PREFIX` in `catalogue/matrix_keys.py` removes a leading
+  `Side A:`, `Side A - ` or `side B ` before a digit from a combined value (closes #60).
+  `Side A5941` stays, since the letter may be the matrix prefix.
+
+### Merging across scopes on evidence
+
+46,332 pairs of recordings share a key without the scope (prefix not empty) in two
+different scopes. Their mentions agree to very different degrees, per scope pair: decca /
+Brunswick 96 % similar title (1,353 pairs), Gloria / lindstrom 96 % (859), gramophone /
+Victor 93 % (416), columbia / lindstrom 57 % (898), columbia / decca 34 % (402),
+decca / Amiga 1 % (305); over all pairs 52 % similar title, 40 % shared person, 33 %
+shared work. A rule "these two labels share matrices" would therefore merge wrongly
+(columbia / lindstrom holds real shared recordings next to coincidences), so the job
+decides per pair (`catalogue/recording_evidence.py`, `catalogue/merge_recordings.py`).
+
+Evidence comes only from source facts of the mentions of each key, never from the merged
+recording. Person links made by `recording_context` (derived from the other mentions of
+the same recording) do not count; performer evidence needs the methods `authority` or
+`unique_name` and a performer role. Classes:
+
+| Class | Condition | Effect |
+|---|---|---|
+| strong | similar title (`TITLE_THRESHOLD`) and a shared performer or a shared work | merged |
+| weak | a similar title alone, or a shared performer and work without a similar title | listed in the report, not merged |
+| none | anything else, for example a shared performer alone | no relation |
+
+A shared person alone is not enough. Control: the same scope pairs with the number
+shifted by one (n against n+1, 3,000 pairs) show a similar title in 19 % and a shared
+person in 44 %; neighbouring matrices are often the same session and artist. Title and
+work carry the signal.
+
+Anti-loop rule: evidence is computed on the mentions of each key (`own_recording_id`
+remembers the key a mention came from), not on a recording that is already merged, and
+derived facts never count. One wrong merge therefore cannot supply the performer that
+makes the next merge look strong. Strong pairs are united into groups; a group spanning
+more than `MAX_GROUP_SCOPES` (4) scopes is held back. Two scopes of one family
+(`gramophone`, `gramophone/zonophone`) never pair, so a split rule is not undone by
+evidence.
+
+### Storage and runs
+
+`recording_link (from_id, into_id, origin, evidence)` says which recording is merged into
+which (`origin` `evidence` from the job, `decision` reserved for hand decisions, which
+the job never touches). The merged-away recording row stays, so undoing a merge gives
+the key its old id and URL back. `merge-recordings` computes the desired links from the
+current data and writes only the difference; a repeat run writes nothing.
+`renormalize` takes apart the links whose mentions it re-keys, so **run
+`merge-recordings` after every `renormalize`** (`docs/operations.md`). The job's report
+lists weak pairs, a seeded sample of strong ones and keys with conflicting mentions.
+
+### Not in this version
+
+Hand review of weak pairs (#128), carrying facts over between mentions of one recording
+(#129), keys without a prefix (#130), Gramophone and Columbia catalogue-number shapes
+that look like matrices (#131) and the meaning of `H.1` after a Lindström matrix (#132)
+are separate issues.
