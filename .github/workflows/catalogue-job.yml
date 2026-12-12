@@ -223,3 +223,13 @@ jobs:
             if [ "$status" -eq 0 ]; then echo "- Result: succeeded"; else echo "- Result: **failed**"; fi
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
+
+  # A red run opens or updates the issue "Workflow failed: Run catalogue job" (#114).
+  report:
+    needs: run
+    if: failure()
+    uses: ./.github/workflows/report-failure.yml
+    with:
+      workflow: Run catalogue job
+    permissions:
+      issues: write

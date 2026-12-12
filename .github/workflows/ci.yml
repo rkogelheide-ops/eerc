@@ -199,3 +199,14 @@ jobs:
           bash infra/scripts/az_relogin.sh
           bash infra/scripts/deploy.sh staging "$IMAGE"
           echo "Deployed \`${IMAGE}\` to staging" >> "$GITHUB_STEP_SUMMARY"
+
+  # A failed deploy opens or updates the issue "Workflow failed: CI" (#114).
+  # Test failures are not reported here: they reach the pusher anyway.
+  report:
+    needs: deploy-staging
+    if: failure() && needs.deploy-staging.result == 'failure'
+    uses: ./.github/workflows/report-failure.yml
+    with:
+      workflow: CI
+    permissions:
+      issues: write

@@ -85,3 +85,13 @@ jobs:
       - name: Plan and compare
         if: steps.check.outputs.state == 'Ready'
         run: bash infra/scripts/drift_check.sh staging
+
+  # A red run opens or updates the issue "Workflow failed: Check drift" (#114).
+  report:
+    needs: check
+    if: failure()
+    uses: ./.github/workflows/report-failure.yml
+    with:
+      workflow: Check drift
+    permissions:
+      issues: write
