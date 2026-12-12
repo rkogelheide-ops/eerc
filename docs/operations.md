@@ -4,7 +4,7 @@ How the staging environment behaves, and what to do when something gets in the w
 
 ## Daily use
 
-- Before working with staging: run "Start staging" (`gh workflow run staging-up.yml`). It starts the database server (a few minutes) and deploys `main`'s newest commit if staging runs an older one.
+- "Start staging" runs every morning at 05:00 UTC (06:00 CET, 07:00 CEST; GitHub may start it late). To start at another time: `gh workflow run staging-up.yml`. It starts the database server (a few minutes) and deploys `main`'s newest commit if staging runs an older one.
 - At night "Stop staging" stops the server again. To stop earlier: `gh workflow run staging-down.yml`.
 - Imports: "Run catalogue job", one source after the other: `slub`, `dnb`, `bnf`, `discogs` (each with `complete=true` for a finished harvest), then `fetch-authorities`, `wikidata`, `person-names`. A job on a stopped environment starts the server first.
 - `fetch-authorities` is the only job that asks lobid and Wikidata. After an import it asks only the new persons' IDs (minutes). It saves to the authority store every 10 minutes; if it ends early (6-hour limit, error), start it again and it continues. GND IDs that lobid keeps answering with errors (49 on 2026-12-03) are marked in `gnd-failures` and asked again only after 7 days, so they do not cost minutes of retries in every run; `person-names` reports them as not in the store. Option `fetch_kinds` runs single steps (`gnd bnf isni discogs names labels`), `fetch_limit` caps the IDs per step for a runtime measurement. `wikidata` and `person-names` read the store and report IDs that are not in it yet.

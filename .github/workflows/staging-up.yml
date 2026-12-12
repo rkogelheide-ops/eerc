@@ -10,12 +10,17 @@
 #      deploy it (pushes to main while staging was stopped did not deploy).
 # The website and the job scale to zero by themselves; nothing else starts.
 #
-# Run it from the Actions tab or with:  gh workflow run staging-up.yml
+# Runs every morning and on demand. Run it from the Actions tab or with:
+#   gh workflow run staging-up.yml
 
 name: Start staging
 
 on:
   workflow_dispatch:
+  schedule:
+    # 05:00 UTC = 06:00 CET (07:00 CEST), every day; "Stop staging" stops
+    # the server again at night. GitHub can start a scheduled run late.
+    - cron: "0 5 * * *"
 
 permissions:
   id-token: write   # OIDC sign-in to Azure
