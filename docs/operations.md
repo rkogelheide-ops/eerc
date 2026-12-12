@@ -6,12 +6,37 @@ Which job runs when, in which order and what it depends on: `docs/pipeline.md`. 
 
 ## Daily use
 
-- "Start staging" runs every morning at 05:00 UTC (06:00 CET, 07:00 CEST; GitHub may start it late). To start at another time: `gh workflow run staging-up.yml`. It starts the database server (a few minutes) and deploys `main`'s newest commit if staging runs an older one.
+- "Start staging" runs every morning at 05:00 UTC (06:00 CET, 07:00 CEST; GitHub may start it late). To start at another time: `gh workflow run staging-up.yml`. It starts the database server (a few minutes) and deploys `main`'s newest commit, also when staging runs it already (see "Deploy").
+- "Check drift" runs at 06:30 UTC (see "Deploy"). A red run means Azure differs from `infra/environment`.
 - At night "Stop staging" stops the server again. To stop earlier: `gh workflow run staging-down.yml`.
 - Imports: "Run catalogue job", one source after the other: `slub`, `dnb`, `bnf`, `discogs` (each with `complete=true` for a finished harvest), then `fetch-authorities`, `wikidata`, `person-names`. A job on a stopped environment starts the server first.
 - `fetch-authorities` is the only job that asks lobid and Wikidata. After an import it asks only the new persons' IDs (minutes). It saves to the authority store every 10 minutes; if it ends early (6-hour limit, error), start it again and it continues. GND IDs that lobid keeps answering with errors (49 on 2026-12-03) are marked in `gnd-failures` and asked again only after 7 days, so they do not cost minutes of retries in every run; `person-names` reports them as not in the store. Option `fetch_kinds` runs single steps (`gnd bnf isni discogs names labels`), `fetch_limit` caps the IDs per step for a runtime measurement. `wikidata` and `person-names` read the store and report IDs that are not in it yet.
 - `person-names` always comes after `wikidata`: it sets the GND or Wikidata names and then re-evaluates the name links, whose decisions depend on the authority IDs `wikidata` adds (a surname-only author links only to a person with a GND or Wikidata ID). After a `persons` run on its own, run `person-names` again for the same reason.
 - The website turns a person's name into direct order ("Cleva, Fausto" -> "Fausto Cleva") only when `person.name_source` says it is a GND name. `person-names` sets that column; until it has run after migration 008, every name shows as stored.
+
+## Deploy
+
+Every deploy runs `infra/scripts/deploy.sh <environment> <image>` (CI job `deploy-staging` on every push to `main` while staging runs, and "Start staging" every morning). Each step only after the previous one succeeded; a failing step turns the run red:
+
+1. `ensure_image.sh`: build and push `catalogue:<sha>` unless the registry has it.
+2. `terraform apply` of `infra/environment`: settings, secrets and resources. Image changes happen in step 4, outside Terraform.
+3. `migrate` as a job execution with the new image. A failing migration stops before the website changes.
+4. Switch the website to the image; wait until the new revision is ready.
+5. `/health` answers 200 (the app runs; no database).
+6. `/health/smoke` answers `ok` (`infra/scripts/smoke.py`, up to 3 tries 30 s apart). The route (`catalogue/web/smoke.py`) runs in the website container and answers one word per check, no data:
+
+| Check | `fail` means |
+|---|---|
+| `settings` | a setting Terraform passes to the web container is missing or empty (`CATALOGUE_DATABASE_URL`, `CATALOGUE_LANGUAGES`, `PLATFORM_NAME`, `STATEMENT_TIMEOUT_MS`, `RATE_LIMIT_DEFAULT`, `RATE_LIMIT_SEARCH`; in production also `IMPRINT_*`) |
+| `read_only_role` | the website connects with a role that may write (the web secret does not point at `eerc_web`, see "Database roles") |
+| `search` | the search for "Caruso" finds no disc although the catalogue has records, or the query failed (timeout, missing table) |
+| `person_page` | the first person of that search does not render with 200 |
+
+`empty` (search and person page) means the catalogue has no records: a new environment before its first import. The deploy accepts that only with `--allow-empty` ("Start staging" passes it when it created staging). The reason of a failed check is in the website's log (Log Analytics, `ContainerAppConsoleLogs_CL`, "smoke check ... failed"); the route itself never says it. Check by hand from a browser signed in to staging: `https://<host>/health/smoke`.
+
+### Drift check
+
+"Check drift" (`drift-check.yml`) runs every morning at 06:30 UTC and by hand (`gh workflow run drift-check.yml`). It plans `infra/environment` against staging with the website's current image and changes nothing. Red means Azure differs from the code: a setting changed in the portal, or an apply that broke off. The run's summary lists the resources Terraform would change. Fix it by changing the code (if the portal change should stay) or by applying (`gh workflow run staging-up.yml`, which reapplies). Fields Azure fills in by itself (`workload_profile_name`, the environment's `workload_profile`) are ignored in Terraform so they do not show up. When staging is stopped the check is skipped (green, notice).
 
 ## Label and catalogue-number keys (migrations 010 and 011)
 
@@ -230,7 +255,7 @@ Azure only allows `create extension` for extensions listed in the server paramet
 
 ### Only one Azure workflow can wait
 
-All Azure workflows (Start/Stop staging, Run catalogue job, `deploy-staging` in CI) share the concurrency group `azure-staging`: one runs, the others wait. But GitHub keeps only **one** waiting run per group; when another one is queued, the waiting one is cancelled without ever starting (status "cancelled"). Seen on 2026-12-01: a Wikidata job waited behind "Start staging", then merging two PRs queued `deploy-staging`, which cancelled the Wikidata job.
+All Azure workflows (Start/Stop staging, Run catalogue job, Check drift, `deploy-staging` in CI) share the concurrency group `azure-staging`: one runs, the others wait. But GitHub keeps only **one** waiting run per group; when another one is queued, the waiting one is cancelled without ever starting (status "cancelled"). Seen on 2026-12-01: a Wikidata job waited behind "Start staging", then merging two PRs queued `deploy-staging`, which cancelled the Wikidata job.
 
 So: start an Azure workflow only when no other one is waiting, and do not merge into `main` right after dispatching a job while something else still runs. Check with `gh run list -L 5` that nothing is "queued" or "pending".
 
@@ -247,7 +272,7 @@ Each environment's database has two logins, each in its own key vault secret:
 
 Terraform creates both passwords and secrets; the role `eerc_web` itself is created by `migrate` (`catalogue/db/web_role.py`), which reads its password from `CATALOGUE_WEB_DB_PASSWORD` and logs `web role ok`. `migrate` also grants `SELECT` on all tables and sets default privileges, so tables that later migrations create are readable without another grant.
 
-- **New environment (production):** Terraform apply → `migrate` (check `web role ok` in the job log) → website deploy. The website's secret points at the role, so it cannot connect before `migrate` has run.
+- **New environment (production):** `deploy.sh <env> <image> --allow-empty` (Terraform apply → `migrate`, check `web role ok` in the job log → website deploy → smoke test, which reports the empty catalogue). The website's secret points at the role, so it cannot connect before `migrate` has run.
 - **Rotate the website's password:** `terraform apply -replace=random_password.web_db` (new password in `web-db-password` and `web-database-url`), then `migrate`, which sets the new password on the role, then restart the website's revision so it reads the new secret (`az containerapp revision restart`). Between `migrate` and the restart the website cannot open new connections: do the three steps together and check afterwards that the pages load.
 - **Locally** Compose connects the website as the owner `eerc`; the read-only role exists only where `CATALOGUE_WEB_DB_PASSWORD` is set.
 
