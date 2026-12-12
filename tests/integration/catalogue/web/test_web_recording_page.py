@@ -302,7 +302,25 @@ def test_recording_header_has_no_catalogue_numbers(web, catalogue_db):
     catalogue_db.execute("update mention set take = 2"); catalogue_db.commit()
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
     head = html.split('class="kicker"', 1)[1].split("</h1>", 1)[0]
-    assert "Cat. no." not in head and "O-1234" not in head and "take 2" in head
+    assert "Cat. no." not in head and "O-1234" not in head
+
+
+def test_recording_header_shows_normalised_key_not_raw_form_and_take(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, external_id="k", matrix_raw="2 EA 5256 II", label="Electrola",
+                           recording_key="gramophone|2EA|5256|")
+    catalogue_db.execute("update mention set take = 2"); catalogue_db.commit()
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    head = html.split('class="kicker"', 1)[1].split("</h1>", 1)[0]
+    assert ">2EA 5256</span>" in head and "Electrola" in head
+    assert "2 EA 5256 II" not in head and "take 2" not in head
+    assert "2 EA 5256 II" in html  # the raw form stays in the source table
+
+
+def test_recording_header_falls_back_to_raw_form_for_unparsed_key(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, external_id="r", matrix_raw="Side A BS 551", recording_key="decca|raw:SideABS551")
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    head = html.split('class="kicker"', 1)[1].split("</h1>", 1)[0]
+    assert ">Side A BS 551</span>" in head
 
 
 def test_catalogue_numbers_in_issued_on(web, catalogue_db):

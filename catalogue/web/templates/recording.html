@@ -26,9 +26,8 @@
 {{ see_also_section() }}
 {% else %}
 {% call kicker("recording") -%}
-{{ _("Matrix") }} <span class="mono{% if anchor.matrix_uncertain %} mono--uncertain{% endif %}" lang="zxx"{% if anchor.matrix_uncertain %} title="{{ _('Reading not based on a researched label scheme') }}"{% endif %}>{{ anchor.matrix_raw }}</span>
+{{ _("Matrix") }} <span class="mono{% if anchor.matrix_uncertain %} mono--uncertain{% endif %}" lang="zxx"{% if anchor.matrix_uncertain %} title="{{ _('Reading not based on a researched label scheme') }}"{% endif %}>{{ page.matrix_display or anchor.matrix_raw }}</span>
 {%- if anchor.matrix_uncertain %}<span class="visually-hidden"> ({{ _("Reading not based on a researched label scheme") }})</span>{% endif %}
-{%- if anchor.take is not none %}, {{ _("take %(num)s", num=anchor.take) }}{% endif %}
 {%- if anchor.label %} · {{ anchor.label }}{% endif %}
 {%- endcall %}
 <h1>{{ anchor.title or anchor.matrix_raw }}</h1>

@@ -92,6 +92,16 @@ class RecordingPage:
     def anchor(self) -> Statement | None:
         return self.statements[0] if self.statements else None
 
+    @property
+    def matrix_display(self) -> str | None:
+        """The normalised matrix key as the header shows it ("gramophone|2EA|5256|" -> "2EA 5256"),
+        the form the start page and search use (#138). None for an unparsed (raw) key: the
+        header then shows the anchor's raw form."""
+        parts = (self.matrix_key or "").split("|")
+        if len(parts) != 4 or not parts[2]:
+            return None
+        return " ".join(p for p in parts[1:] if p)
+
     def grouping(self, s: Statement) -> str | None:
         """Why s is shown with the anchor: 'manual' (linked by hand), 'same_title' or
         'different_title' (title compared with the anchor's); None for the anchor itself
