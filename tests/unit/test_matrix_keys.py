@@ -4,7 +4,7 @@
 import pytest
 
 from catalogue.labels import default_registry
-from catalogue.matrix_keys import derive_key, is_catalog_number, matrix_normalizer_version
+from catalogue.matrix_keys import derive_key, is_catalog_number, matrix_normalizer_version, matrix_scope, split_combined
 
 REGISTRY = default_registry()
 
@@ -91,3 +91,50 @@ def test_catno_value_without_variant_is_not_linkable():
 def test_catno_variant_is_skipped_too():
     k = key("3196-B", "Brunswick", catalog_no="3196", variants=["3196 B"])
     assert k.linkable is False
+
+
+# --- Rule 3: combined run-outs --------------------------------------------------------
+
+def split(raw, label, catalog_no):
+    family, scope = matrix_scope(REGISTRY.resolve(label), label)
+    return split_combined(raw, label=label, catalog_no=catalog_no, family=family, scope=scope)
+
+
+@pytest.mark.parametrize("raw, catalog_no", [
+    ("7-52002 GT      A8346", "G.C.-7-52002"),
+    ("A8346 7-52002 ▽", "G. C.-7-52002"),
+])
+def test_combined_gramophone_runout_keys_the_matrix(raw, catalog_no):
+    k = key(raw, "Gramophone Concert Record", catalog_no=catalog_no)
+    assert k.key == "gramophone|A|8346|"
+    assert k.uncertain
+    assert k.raw == raw
+
+
+def test_combined_polydor_runout_keys_the_dg_matrix():
+    k = key("48215B     Mechan. Copt. 1938     7903 ½ GR 8     Made in Germany", "Polydor", "48215")
+    assert k.scope == "dg"
+    assert k.number == "7903½"
+
+
+def test_catalogue_number_removed_leaves_the_matrix():
+    # Starr 16493: "16493B" is catalogue number + side, 9956 the (Gennett) matrix.
+    k = key("16493B 9956", "Starr", "16493")
+    assert k.number == "9956"
+    assert k.uncertain
+
+
+@pytest.mark.parametrize("raw, label, catalog_no", [
+    ("Side A: 7-*52002P A8346 2S8", 'Disque "Gramophone"', "DA-112"),   # leftover "2S8"
+    ("A8346 87044", "His Master's Voice", "7-52002"),                     # two numbers
+    ("6R 18413A 7 13", "Victor", "18413"),                                # three digit groups
+])
+def test_ambiguous_combined_values_stay_raw(raw, label, catalog_no):
+    assert split(raw, label, catalog_no) is None
+    assert key(raw, label, catalog_no).number == ""
+
+
+def test_parsed_value_is_not_split():
+    k = key("xxB 6993", "Odeon (LC 0015)", "O-8613")
+    assert k.key == "lindstrom|B|6993|"
+    assert not k.uncertain

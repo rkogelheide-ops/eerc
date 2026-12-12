@@ -12,6 +12,11 @@ derive_key() adds what the value alone cannot tell
   a key, not the label text. "Victor", "victor" and "Victor (LC 0038)" are one label and
   share one scope "label:14"; a sub-label without a family shares its parent's scope;
   a registry label with a matrix family uses that family's rules and scope.
+- Rule 3, combined values: a Discogs run-out often holds matrix, catalogue number and
+  marks in one string ("7-52002 GT A8346"). If the whole value does not parse, the marks
+  and the catalogue number are removed; if what is left is one matrix, it is the key,
+  marked uncertain. Anything less clear keeps its raw key (docs/catalogue-matrix-notes.md,
+  "Combined values").
 
 Every caller that builds a key for a mention or for a typed search uses derive_key(), so
 stored and searched keys always agree.
@@ -20,6 +25,7 @@ stored and searched keys always agree.
 import re
 import unicodedata
 from collections.abc import Sequence
+from dataclasses import replace
 
 from catalogue.labels import LabelMatch, Registry
 from catalogue.matrix import NORMALIZER_VERSION, MatrixKey, normalize_matrix, raw_label_scope
@@ -65,6 +71,48 @@ def is_catalog_number(value: str, catalog_no: str | None) -> bool:
     return len(groups) >= 2 and groups[-1] in SIDE_DIGITS and "".join(groups[:-1]) in bodies
 
 
+# Rule 3: parts of a combined value that are not the matrix.
+SIDE_PREFIX = re.compile(r"^\s*side\s+\w{1,2}\s*:", re.IGNORECASE)
+MARKS = re.compile(
+    r"[▽✲*~☆△▲Δ]"
+    r"|\bmade\s+in\s+\w+"
+    r"|\bmech(?:an)?\.?\s*copt\.?\s*\d{4}",
+    re.IGNORECASE)
+# A matrix found in a combined value needs at least this many digits.
+MIN_MATRIX_DIGITS = 3
+
+
+def _found(k: MatrixKey) -> bool:
+    return sum(c.isdigit() for c in k.number) >= MIN_MATRIX_DIGITS
+
+
+def split_combined(raw: str, *, label: str | None, catalog_no: str | None, family: str,
+                   scope: str) -> MatrixKey | None:
+    """The one matrix in a combined value (rule 3), or None if it is not clear.
+
+    Marks and catalogue-number tokens are removed; then the rest as a whole is parsed
+    ("7903 ½ GR 8"), else the single token with digits that is left, together with a
+    letters-only token before it if that pair parses ("A 8346")."""
+    text = MARKS.sub(" ", SIDE_PREFIX.sub(" ", unicodedata.normalize("NFC", raw)))
+    tokens = [t for t in text.split() if not is_catalog_number(t, catalog_no)]
+    if not tokens:
+        return None
+    with_digits = [i for i, t in enumerate(tokens) if any(c.isdigit() for c in t)]
+    if not with_digits:
+        return None
+    candidates = [" ".join(tokens)]
+    if len(with_digits) == 1:
+        i = with_digits[0]
+        if i > 0 and tokens[i - 1].isalpha():
+            candidates.append(f"{tokens[i - 1]} {tokens[i]}")
+        candidates.append(tokens[i])
+    for candidate in candidates:
+        k = normalize_matrix(label, candidate, family=family, scope=scope)
+        if _found(k):
+            return replace(k, raw=raw, uncertain=True)
+    return None
+
+
 def matrix_normalizer_version(registry: Registry) -> str:
     """Rules version plus the label list: a labels.csv change can move keys, so it is a
     new version (as for catalogue keys, catalogue.catalog.catalog_normalizer_version)."""
@@ -95,6 +143,8 @@ def derive_key(raw: str, *, label: str | None, catalog_no: str | None, match: La
         if is_catalog_number(value, catalog_no):
             continue
         k = normalize_matrix(label, value, family=family, scope=scope)
+        if not k.number and k.linkable:
+            k = split_combined(value, label=label, catalog_no=catalog_no, family=family, scope=scope) or k
         if value == raw or k.linkable:
             return k
     return MatrixKey(family=family, raw=raw, scope=scope, not_matrix=True)

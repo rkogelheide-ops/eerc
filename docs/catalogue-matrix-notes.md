@@ -180,3 +180,29 @@ Not useful for matrix rules: `Gramophones.pdf` (Wilson, playback technology),
 16. Gramophone acoustic suffix letters are recordist + size codes (a/b/c Fred
     Gaisberg, g/h/i Darby, x/y/z Clarke, …); case is meaningful. Could fill
     `size_hint` and an engineer attribute; not needed for matching.
+
+## Context rules (issue #104, normaliser version 6)
+
+`catalogue/matrix_keys.py` (`derive_key`) adds three rules that need the record's context
+(design: `docs/superpowers/specs/2026-12-12-matrix-keys-design.md`):
+
+- **Own catalogue number.** A value that is the record's catalogue number (letters and
+  digits compared, case and punctuation ignored), optionally followed by a side token, is
+  not a matrix: `3196-B` on Brunswick 3196, `(52063)` on 52063, `7-52002` on
+  `G.C.-7-52002` (series letters printed only on the label). A side letter may be glued
+  (`3196B`), a side digit only after a separator (`87044. 1`), because a glued digit
+  continues the number. Catalogue numbers with fewer than 3 digits never count. The next
+  value of the side is used instead; without one the mention gets no recording.
+- **Scope from the label registry.** The key's namespace comes from `labels.csv`: a label
+  with a matrix family uses the family; a label without one uses `label:<id>` (a sub-label
+  its parent's id); a label unknown to the registry `generic:<cleaned name>`; a placeholder
+  or empty label keeps `generic:<raw text>`. The normaliser version includes the
+  registry digest, so a `labels.csv` change re-keys all mentions.
+- **Combined values.** Only when the whole value does not parse: a leading `Side A:`,
+  the marks `▽ ✲ * ~ ☆ △ ▲ Δ`, `Made in <country>` and `Mechan. Copt. <year>` are
+  removed, then tokens that are the catalogue number. The rest is parsed as a whole
+  (`7903 ½ GR 8`, DG); else, if exactly one token with digits is left, that token with a
+  letters-only token before it (`A 8346`) or alone (`A8346`). The matrix needs at least
+  3 digits. The key is marked uncertain. Examples: `7-52002 GT A8346` →
+  `gramophone|A|8346|`; `16493B 9956` (Starr 16493) → `9956`. Values with two or more
+  numbers left (`A8346 87044`, `Side A: 7-*52002P A8346 2S8`) keep their raw key.
