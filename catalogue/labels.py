@@ -123,7 +123,8 @@ class Registry:
     by_dnb_code: dict[str, int]
     by_name: dict[str, int]         # cleaned canonical names and aliases
 
-    def _match(self, label_id: int) -> LabelMatch:
+    def match_id(self, label_id: int) -> LabelMatch:
+        """The match for a registry label ID (e.g. stored in record_issue)."""
         label = self.labels[label_id]
         return LabelMatch(label_id, label.family, label.parent_id, f"label:{label_id}")
 
@@ -137,7 +138,7 @@ class Registry:
                            self.by_name.get(clean.name)]
         for found in candidates:
             if found is not None:
-                return self._match(found)
+                return self.match_id(found)
         family = matrix_family(raw)
         return LabelMatch(None, None if family == "generic" else family, None, f"generic:{clean.scope_name}")
 

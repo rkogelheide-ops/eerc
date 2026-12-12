@@ -65,7 +65,7 @@ FAMILIES = [
 
 # Version of the rules below. Stored with every normalised value; raising it
 # makes the importer re-normalise (data model design, section 8).
-NORMALIZER_VERSION = "5"
+NORMALIZER_VERSION = "6"
 
 # Families whose rules have been checked against real data. Values of any
 # other label are still parsed with the same general pattern, but marked
@@ -208,6 +208,9 @@ class MatrixKey:
     process: str = ""        # electrical-process sign ("W", "£", "£W", "P"), not part of the key
     size_hint: str | None = None
     uncertain: bool = False
+    # The value is not a matrix number (e.g. the record's own catalogue number,
+    # catalogue.matrix_keys): it gets no recording.
+    not_matrix: bool = False
 
     @property
     def compact_raw(self) -> str:
@@ -231,11 +234,19 @@ class MatrixKey:
         ("", "-" or a title-like "A / B" are no matrix numbers). Elided or guessed
         values ("LX2[...]", "286??") are partial: on the raw key they would join
         unrelated sides, so they get none."""
+        if self.not_matrix:
+            return False
         if self.number:
             return True
         if any(mark in self.raw for mark in ("...", "…", "?")):
             return False
         return any(c.isdigit() for c in self.compact_raw)
+
+
+def raw_label_scope(label: str | None) -> str:
+    """The scope of a label known to no rule: its lower-cased text, spacing collapsed."""
+    label_name = " ".join(unicodedata.normalize("NFC", label or "").casefold().split())
+    return f"generic:{label_name}"
 
 
 def matrix_family(label: str | None) -> str:
@@ -247,14 +258,16 @@ def matrix_family(label: str | None) -> str:
     return "generic"
 
 
-def normalize_matrix(label: str | None, raw: str) -> MatrixKey:
-    """Split a raw matrix number into a MatrixKey (see top of file)."""
-    family = matrix_family(label)
-    if family == "generic":
-        label_name = " ".join(unicodedata.normalize("NFC", label or "").casefold().split())
-        scope = f"generic:{label_name}"
-    else:
-        scope = family
+def normalize_matrix(label: str | None, raw: str, *, family: str | None = None,
+                     scope: str | None = None) -> MatrixKey:
+    """Split a raw matrix number into a MatrixKey (see top of file).
+
+    family and scope override what the label words say (catalogue.matrix_keys passes the
+    label registry's answer); the DG check below still looks at the label text."""
+    if family is None:
+        family = matrix_family(label)
+    if scope is None:
+        scope = family if family != "generic" else raw_label_scope(label)
 
     # Clean up spelling variants that never carry meaning:
     # NFC makes "é" one character however it was encoded; "_" (CHARM)
