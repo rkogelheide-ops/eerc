@@ -229,8 +229,17 @@ or two numbers that only coincide.
   shape on a label outside the Lindström family (also a placeholder label) is read with
   the Lindström rules in the scope `lindstrom` and marked uncertain, so a person checks it.
   The size code is what makes the shape safe: Decca and others print plain `B 6993`,
-  which stays in its label's scope. How many mentions this moves and how often their
-  titles agree with the Lindström mentions is measured before the first run, see #104.
+  which stays in its label's scope.
+  Measured on the local database on 2026-12-12 (script
+  `D:\catalogue-data\reference\issue-104\part-a\shape`): 648 mentions on 36 labels, 202 of
+  them join an existing Lindström recording, and the titles agree in 182 of 202 (90 %).
+  The control, the same labels at number + 1, agrees in 46 of 131 (35 %), so the shape is
+  a real signal. Most disagreements are on Jumbo-Record (registry id 89, LC 0401) and
+  Jumbola-Record (id 159, LC 0402); Zwarg's lists keep `xBe 1-249` ("Berlin: Jumbola")
+  apart from the `Be` series (see "Local primary sources"). **Exception (owner decision
+  2026-12-12):** the shape rule does not apply to these two labels; their values keep the
+  scope `label:<id>`. The ids are `LINDSTROM_SHAPE_EXCLUDED_LABEL_IDS` in
+  `catalogue/matrix_keys.py` (there are no sub-labels of them in `labels.csv`).
 - **Take plus dubbing mark.** `LINDSTROM_TAKE_DUB`: `XXB 6993-4-0` is matrix `XXB 6993`,
   take 4, dubbing mark `0`; `-00` is a montage (Englund); the letter `O` stands for the
   zero (`XXB6995-3-O`). Only a take of 1-99 counts, so `-0-0` stays unparsed. The take is

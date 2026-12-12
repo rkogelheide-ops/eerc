@@ -194,6 +194,20 @@ def test_lindstrom_take_and_dubbing_on_decca():
     assert (k.key, k.take) == ("lindstrom|B|6995|", 3)
 
 
+def test_lindstrom_shape_not_applied_on_jumbo_record():
+    assert key("XBO 2161", "Jumbo-Record (LC 0401)").key == "label:89|XBO|2161|"
+
+
+def test_lindstrom_shape_not_applied_on_jumbola_record():
+    k = key("xBe 4622-2", "Jumbola-Record")
+    assert k.scope == "label:159"
+    assert k.family == "generic"
+
+
+def test_lindstrom_shape_still_applies_on_decca_next_to_the_exceptions():
+    assert key("XXB 6993", "Decca").key == "lindstrom|B|6993|"
+
+
 def test_lindstrom_label_unchanged():
     k = key("xxB 6993", "Odeon", "O-8613")
     assert (k.key, k.uncertain) == ("lindstrom|B|6993|", False)
