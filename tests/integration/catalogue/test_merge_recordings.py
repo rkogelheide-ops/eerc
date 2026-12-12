@@ -361,3 +361,26 @@ def test_renormalize_merge_of_linked_rows_keeps_links_valid(catalogue_db, side):
                                 ).fetchone()["n"] == 0
     merge_recordings(catalogue_db)
     assert links_are_consistent(catalogue_db)
+
+
+def test_renormalize_keeps_hand_confirmed_mention_on_link_target(catalogue_db):
+    # The merged-away row has the lower id: its batch puts the hand-confirmed mention back on
+    # the target (the link row stays); the target's later batch must keep own_recording_id.
+    from catalogue.decisions import record_decision
+    from catalogue.renormalize import renormalize
+
+    strong_tosca(catalogue_db, rec("h2", "HMV", "A 8346", "E lucevan le stelle"))
+    v, h = tosca_id(catalogue_db, "v"), tosca_id(catalogue_db, "h")
+    assert v < h
+    record_decision(catalogue_db, mention_of(catalogue_db, "v"), v, "confirmed", "test")
+    merge_recordings(catalogue_db)
+    assert [(r["from_id"], r["into_id"]) for r in catalogue_db.execute(
+        "select from_id, into_id from recording_link")] == [(v, h)]
+    catalogue_db.execute("update mention set normalizer_version = 'old'")
+    catalogue_db.commit()
+
+    renormalize(catalogue_db, batch_size=1)
+
+    row = mention_row(catalogue_db, "v")
+    assert (row["recording_id"], row["own_recording_id"]) == (h, v)
+    assert (row["link_status"], row["link_method"]) == ("confirmed", "manual")

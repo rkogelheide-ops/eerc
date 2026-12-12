@@ -229,12 +229,15 @@ def _rekey(conn, stale: list[dict], key_for: Callable[[dict], MatrixKey], versio
         conn.execute("update mention set recording_id = null, own_recording_id = null, link_status = null,"
                      " link_method = null, link_confidence = null where id = any(%s)", (unlinked,))
     if moves:
-        # A mention placed by its key is on its own recording (apply_decisions below may
-        # put a hand-decided one on a link target again).
-        conn.execute("update mention m set recording_id = u.target, own_recording_id = null"
-                     " from unnest(%s::bigint[], %s::bigint[]) u(id, target) where m.id = u.id"
-                     " and (m.recording_id is distinct from u.target or m.own_recording_id is not null)",
-                     ([mid for mid, _ in moves], [t for _, t in moves]))
+        # A mention placed by its key is on its own recording. A hand-confirmed one keeps its
+        # own_recording_id: an earlier batch's apply_decisions may have put it on a link target
+        # as its decided row's, and only that batch's records get their decisions re-applied.
+        hand = {m["id"] for m in members if m["hand"]}
+        conn.execute("update mention m set recording_id = u.target,"
+                     " own_recording_id = case when u.hand then m.own_recording_id end"
+                     " from unnest(%s::bigint[], %s::bigint[], %s::boolean[]) u(id, target, hand) where m.id = u.id"
+                     " and (m.recording_id is distinct from u.target or (m.own_recording_id is not null and not u.hand))",
+                     ([mid for mid, _ in moves], [t for _, t in moves], [mid in hand for mid, _ in moves]))
     if splits:
         with conn.cursor() as cur:
             cur.executemany("insert into recording_split (from_id, to_id, run_note) values (%s, %s, %s)"
