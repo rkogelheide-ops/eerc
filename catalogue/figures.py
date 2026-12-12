@@ -102,8 +102,8 @@ def refresh_figures(conn) -> dict[int | None, dict]:
 
 
 def main() -> None:
-    from catalogue.db import connect
-    with connect() as conn:
+    from catalogue.db import connect, pipeline_lock
+    with connect() as conn, pipeline_lock(conn):
         print(refresh_figures(conn)[None])
 
 

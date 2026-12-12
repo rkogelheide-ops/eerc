@@ -271,3 +271,55 @@ def test_merge_recordings_job_runs(catalogue_db, fake_harvest):
     assert jobs.main(["import", "dnb", "2026-11-30", "--complete"]) == 0
     assert jobs.main(["merge-recordings", "--dry-run", "--limit", "10"]) == 0
     assert jobs.main(["merge-recordings", "--batch-size", "2"]) == 0
+
+
+# Search figures (#98): every job that changes person or work links ends with the refresh.
+
+def _rows(conn, table: str) -> int:
+    conn.rollback()   # see the jobs' commits
+    return conn.execute(f"select count(*) n from {table}").fetchone()["n"]
+
+
+def _import_without_search_figures(conn, source: str = "slub") -> None:
+    """Import a source (slub: its fixture credits link to persons) and empty the search figures."""
+    assert jobs.main(["import", source, "2026-11-30", "--complete"]) == 0
+    conn.rollback()
+    conn.execute("delete from person_figures")
+    conn.execute("delete from work_figures")
+    conn.commit()
+
+
+def test_figures_job_refreshes_the_snapshot(catalogue_db, fake_harvest):
+    _import_without_search_figures(catalogue_db)
+    assert jobs.main(["figures"]) == 0
+    assert _rows(catalogue_db, "person_figures") > 0
+    with pipeline_lock(catalogue_db):   # released by the job
+        pass
+
+
+def test_persons_job_refreshes_figures(catalogue_db, fake_harvest):
+    _import_without_search_figures(catalogue_db)
+    assert jobs.main(["persons"]) == 0
+    assert _rows(catalogue_db, "person_figures") > 0
+
+
+def test_person_names_refreshes_figures(catalogue_db, fake_harvest, monkeypatch, tmp_path):
+    from catalogue import person_names
+    _import_without_search_figures(catalogue_db)
+    monkeypatch.setattr(person_names, "open_store", lambda *_args: None)
+    monkeypatch.setattr(person_names, "refresh_person_names", lambda _conn, _store, stats: stats.update(
+        dnb=0, lobid=0, wikidata=0, none=0, changed=0, unchanged=0, not_in_store=0))
+    person_names.main(tmp_path)
+    assert _rows(catalogue_db, "person_figures") > 0
+
+
+def test_build_works_refreshes_figures_unless_dry_run(catalogue_db, fake_harvest, tmp_path):
+    from catalogue.works import build
+    for name, data in _gnd_snapshot_blobs(tmp_path).items():
+        fake_harvest.cache.touch(name, data)
+    _import_without_search_figures(catalogue_db, "dnb")   # the works snapshot matches DNB sides
+    assert jobs.main(["load-works"]) == 0
+    build.main(["--dry-run"])
+    assert _rows(catalogue_db, "work_figures") == 0
+    build.main([])
+    assert _rows(catalogue_db, "work_figures") > 0
