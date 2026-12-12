@@ -13,6 +13,16 @@ def test_tauber_page_lists_fixture_recordings(web, catalogue_db):
     assert "Tauber, Richard" in html and "https://d-nb.info/gnd/118620967" in html and 'class="mx"' in html
 
 
+def test_person_page_hides_musicbrainz_and_discogs_links(web, catalogue_db):
+    load_fixtures(catalogue_db)
+    pid = person_id(catalogue_db, gnd="118620967")
+    catalogue_db.execute("update person set musicbrainz = 'mb-1', discogs = '42' where id = %s", (pid,))
+    catalogue_db.commit()
+    html = web.get(f"/en/person/{pid}").get_data(as_text=True)
+    assert "https://d-nb.info/gnd/118620967" in html
+    assert "musicbrainz.org" not in html and "discogs.com/artist" not in html
+
+
 def _sixty_recordings_and_one_entry(conn) -> int:
     pid = add_person(conn, "Test, Person")
     for i in range(60):
