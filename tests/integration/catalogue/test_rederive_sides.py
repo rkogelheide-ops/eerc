@@ -129,7 +129,9 @@ def test_recordings_emptied_counts_recordings_left_without_mention(catalogue_db)
     catalogue_db.commit()
     report = rederive_sides(catalogue_db)
     assert report.records_rewritten == 1
-    assert report.recordings_emptied == 1   # XY 1 and XY 2 keep their recordings
+    # XY 1 and XY 2 keep their recordings; GONE 1 is in no new mention, so it has no successor
+    assert (report.recordings_emptied, report.recordings_redirected) == (1, 0)
+    assert _count(catalogue_db, "recording_redirect") == 0
     assert [(r["side"], r["matrix_raw"], r["side_uncertain"]) for r in _sides(catalogue_db)] == [
         ("A", "XY 1", True), ("B", "XY 2", True)]
 
@@ -172,3 +174,76 @@ def test_run_with_limit_prints_extrapolated_emptied_recordings(catalogue_db, cap
     out = capsys.readouterr().out
     assert "recordings emptied (extrapolated to 1 records): 0" in out
     assert "identifier sides not in tracks: 0" in out
+
+
+# Release 758373 side A in small: the runout value V was matrix_raw before (unparsed, a raw: key);
+# now the parsable label value becomes matrix_raw and V a variant of it.
+UNPARSED = "OA 053020♦ 1 R 26677A"
+SIDE_A = [{"type": "Matrix / Runout", "desc": "Runout side A", "value": UNPARSED},
+          {"type": "Matrix / Runout", "desc": "Label side A", "value": "OA-053020"}]
+
+
+def _store_unparsed_old_way(conn, own: bool = False) -> int:
+    """Store the release with one old mention: V as matrix_raw on its own recording. With own,
+    the mention sits on another recording (merged by a link, held by another record too) and
+    its own row is the old one. Returns the old recording's id."""
+    _store_old_way(conn, SIDE_A)
+    old = conn.execute("insert into recording (matrix_key, family, number)"
+                       " values ('generic|raw:OA053020♦1R26677A', 'generic', '') returning id").fetchone()["id"]
+    if own:
+        target = conn.execute("insert into recording (matrix_key, family, number)"
+                              " values ('test|target', 'test', '1') returning id").fetchone()["id"]
+        conn.execute("update mention set matrix_raw = %s, recording_id = %s, own_recording_id = %s",
+                     (UNPARSED, target, old))
+        run_import(conn, discogs, [SourceRecord("900002", {**_release(), "id": 900002})], complete=False)
+        conn.execute("update mention m set recording_id = %s from source_record r"
+                     " where r.id = m.source_record_id and r.external_id = '900002' and m.side = 'A'", (target,))
+    else:
+        conn.execute("update mention set matrix_raw = %s, recording_id = %s", (UNPARSED, old))
+    conn.commit()
+    return old
+
+
+def _side_a(conn):
+    return conn.execute("select m.matrix_raw, m.matrix_variants, coalesce(m.own_recording_id, m.recording_id) rid"
+                        " from mention m join source_record r on r.id = m.source_record_id"
+                        " where r.external_id = '900001' and m.side = 'A'").fetchone()
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_emptied_recording_redirects_to_successor(catalogue_db, own):
+    old = _store_unparsed_old_way(catalogue_db, own)
+    report = rederive_sides(catalogue_db)
+    side_a = _side_a(catalogue_db)
+    assert (side_a["matrix_raw"], side_a["matrix_variants"]) == ("OA-053020", [UNPARSED])
+    assert side_a["rid"] not in (None, old)
+    assert [(r["old_id"], r["new_id"]) for r in catalogue_db.execute(
+        "select old_id, new_id from recording_redirect")] == [(old, side_a["rid"])]
+    assert catalogue_db.execute("select count(*) n from recording where id = %s", (old,)).fetchone()["n"] == 0
+    assert (report.recordings_redirected, report.recordings_emptied) == (1, 0)
+
+
+def test_emptied_recording_without_successor_is_counted(catalogue_db):
+    _store_old_way(catalogue_db)
+    gone = catalogue_db.execute("insert into recording (matrix_key, family, number)"
+                                " values ('test|gone', 'test', '1') returning id").fetchone()["id"]
+    catalogue_db.execute("update mention set matrix_raw = 'GONE 1', recording_id = %s", (gone,))
+    catalogue_db.commit()
+    report = rederive_sides(catalogue_db)
+    assert (report.recordings_redirected, report.recordings_emptied) == (0, 1)
+    assert _count(catalogue_db, "recording_redirect") == 0
+    assert catalogue_db.execute("select count(*) n from recording where id = %s", (gone,)).fetchone()["n"] == 1
+
+
+def test_dry_run_writes_no_redirect(catalogue_db):
+    old = _store_unparsed_old_way(catalogue_db)
+    report = rederive_sides(catalogue_db, dry_run=True)
+    assert report.recordings_redirected == 1   # reported as a real run would
+    assert _count(catalogue_db, "recording_redirect") == 0
+    assert catalogue_db.execute("select count(*) n from recording where id = %s", (old,)).fetchone()["n"] == 1
+
+
+def test_run_prints_redirected_recordings(catalogue_db, capsys):
+    _store_unparsed_old_way(catalogue_db)
+    run(batch_size=10, limit=None, dry_run=True)
+    assert "recordings redirected: 1" in capsys.readouterr().out

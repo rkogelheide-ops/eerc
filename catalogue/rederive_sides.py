@@ -12,6 +12,12 @@ Deleting a mention removes its work links by cascade, so before that the job not
 works the record's mentions were linked to and their unmatched keys in work_recheck, which
 build-works reads (design "Works and recordings whose sides are rewritten").
 
+Public recording IDs keep resolving: a recording that held a deleted mention and now holds none
+(neither recording_id nor own_recording_id) is redirected to its successor, the one recording of
+the record's new mentions whose matrix_raw or matrix_variants hold a raw value that pointed at it
+(e.g. an unparsed value that is now a variant of the side's parsable value), with renormalize's
+merge. One without a single successor stays as it is and is counted as emptied.
+
 Work decisions are keyed by matrix_raw: one on a record whose sides all have matrix_raw = ''
 would apply to every side, so the job stops if such a decision exists.
 
@@ -19,9 +25,9 @@ Withdrawn records are skipped: a record revived later keeps its old shape until 
 
 Usage: python -m catalogue.rederive_sides [--batch-size N] [--limit N] [--dry-run]
   (uses CATALOGUE_DATABASE_URL). --dry-run rolls every batch back (runtime estimate);
-  --limit reads only the first N records by id and also prints the emptied recordings
-  extrapolated to all non-withdrawn Discogs records (the value the warning checks); the count
-  of emptied recordings in a dry run is a lower bound, since each batch is rolled back and
+  --limit reads only the first N records by id and also prints the emptied recordings (left
+  without mentions and without a single successor) extrapolated to all non-withdrawn Discogs
+  records (the value the warning checks); the count of emptied recordings in a dry run is a lower bound, since each batch is rolled back and
   later batches do not see earlier ones.
   A real run ends like an import: persons from
   new authority hints, credits linked, roles backfilled, links by name, figures.
@@ -30,6 +36,7 @@ Usage: python -m catalogue.rederive_sides [--batch-size N] [--limit N] [--dry-ru
 import argparse
 import logging
 import time
+from collections import defaultdict
 from dataclasses import dataclass
 
 from catalogue.db import connect, pipeline_lock
@@ -43,9 +50,10 @@ from catalogue.name_linking import link_by_name
 from catalogue.persons import backfill_roles, create_persons_from_hints, resolve_credits
 from catalogue.progress import Progress
 from catalogue.rederive_credits import _stored_rows
+from catalogue.renormalize import _merge
 
 log = logging.getLogger("catalogue.rederive_sides")
-EMPTIED_LIMIT = 500   # more recordings left without mentions: the owner decides first (design)
+EMPTIED_LIMIT = 500   # more recordings left without mentions and successor: the owner decides first (design)
 
 
 @dataclass
@@ -54,7 +62,8 @@ class SidesReport:
     records_rewritten: int = 0
     mentions_before: int = 0      # mentions deleted from rewritten records
     mentions_after: int = 0       # mentions inserted for them
-    recordings_emptied: int = 0   # recordings that held a deleted mention and now hold none
+    recordings_emptied: int = 0   # recordings that held a deleted mention, now hold none and have no single successor
+    recordings_redirected: int = 0   # recordings that held a deleted mention, now hold none and were redirected
     work_recheck_rows: int = 0    # work_recheck rows written (inserted or extended)
     records_sides_not_in_tracks: int = 0   # rewritten records whose identifier sides are not all track sides
     records_total: int = 0        # non-withdrawn Discogs records (not capped by --limit)
@@ -112,11 +121,54 @@ def _note_works(conn, record_ids: list[int]) -> int:
     return len(rows)
 
 
+def _redirect_emptied(conn, old_mentions: list[dict], report: SidesReport) -> set[int]:
+    """Redirect each recording of the deleted mentions that now holds no mention to its single
+    successor (see the module docstring); count the others. Returns the recordings whose
+    mentions or redirects changed, for relinking."""
+    raws = defaultdict(set)   # old recording -> {(source_record_id, matrix_raw)} that pointed at it
+    for m in old_mentions:
+        for rid in {m["recording_id"], m["own_recording_id"]} - {None}:
+            raws[rid].add((m["source_record_id"], m["matrix_raw"]))
+    if not raws:
+        return set()
+    empty = [r["id"] for r in conn.execute(
+        "select r.id from recording r where r.id = any(%s)"
+        " and not exists (select 1 from mention m where m.recording_id = r.id)"
+        " and not exists (select 1 from mention m where m.own_recording_id = r.id)", (sorted(raws),))]
+    if not empty:
+        return set()
+    pairs = [(rid, record, raw) for rid in empty for record, raw in raws[rid] if raw]
+    successors = defaultdict(set)
+    if pairs:
+        rids, records, values = (list(col) for col in zip(*pairs))
+        for r in conn.execute(
+                "select o.rid, coalesce(d.new_id, x.own) successor"
+                " from unnest(%s::bigint[], %s::bigint[], %s::text[]) o(rid, record, raw)"
+                " join mention m on m.source_record_id = o.record"
+                "   and (m.matrix_raw = o.raw or o.raw = any(m.matrix_variants))"
+                " cross join lateral (select coalesce(m.own_recording_id, m.recording_id) own) x"
+                " left join recording_redirect d on d.old_id = x.own"
+                " where x.own is not null", (rids, records, values)):
+            successors[r["rid"]].add(r["successor"])
+    affected = set()
+    for rid in empty:
+        found = successors[rid] - {rid}
+        if len(found) == 1:
+            [survivor] = found
+            affected |= _merge(conn, rid, survivor) | {survivor}
+            report.recordings_redirected += 1
+        else:
+            report.recordings_emptied += 1
+    return affected
+
+
 def _rewrite(conn, source_id: int, changed: list[tuple[dict, list]], version: str, report: SidesReport) -> None:
     """Replace the mentions of the changed records with the derived ones, as _import_batch does."""
     ids = [rec["id"] for rec, _ in changed]
     report.work_recheck_rows += _note_works(conn, ids)
     old_recordings = _recordings_of(conn, ids)
+    old_mentions = conn.execute("select source_record_id, matrix_raw, recording_id, own_recording_id from mention"
+                                " where source_record_id = any(%s)", (ids,)).fetchall()
     report.mentions_before += conn.execute("delete from mention where source_record_id = any(%s)",
                                            (ids,)).rowcount
     pending = [p for _, derived in changed for p in derived]
@@ -131,12 +183,8 @@ def _rewrite(conn, source_id: int, changed: list[tuple[dict, list]], version: st
         affected |= {linked.get(rid, rid) for rid in recordings.values()}
         report.mentions_after += len(mention_ids)
     affected |= apply_decisions(conn, source_id, [rec["external_id"] for rec, _ in changed])
+    affected |= _redirect_emptied(conn, old_mentions, report)
     relink_recordings(conn, affected)
-    if old_recordings:
-        report.recordings_emptied += conn.execute(
-            "select count(*) n from unnest(%s::bigint[]) r(id)"
-            " where not exists (select 1 from mention m where m.recording_id = r.id)",
-            (sorted(old_recordings),)).fetchone()["n"]
 
 
 def rederive_sides(conn, *, batch_size: int = 1000, limit: int | None = None, dry_run: bool = False) -> SidesReport:
@@ -198,6 +246,7 @@ def run(batch_size: int = 1000, limit: int | None = None, dry_run: bool = False)
         report = rederive_sides(conn, batch_size=batch_size, limit=limit, dry_run=dry_run)
         print(f"discogs: records read: {report.records_read}, records rewritten: {report.records_rewritten},"
               f" mentions before: {report.mentions_before}, after: {report.mentions_after},"
+              f" recordings redirected: {report.recordings_redirected},"
               f" recordings emptied: {report.recordings_emptied}, work_recheck rows: {report.work_recheck_rows},"
               f" identifier sides not in tracks: {report.records_sides_not_in_tracks}"
               f" ({report.seconds:.0f} s{', dry run, nothing written' if dry_run else ''})")
@@ -206,7 +255,8 @@ def run(batch_size: int = 1000, limit: int | None = None, dry_run: bool = False)
             emptied = report.recordings_emptied_estimate
             print(f"discogs: recordings emptied (extrapolated to {report.records_total} records): {emptied}")
         if emptied > EMPTIED_LIMIT:
-            log.warning("%s recordings left without mentions: stop and ask the owner before a real run", emptied)
+            log.warning("%s recordings left without mentions and without a single successor:"
+                        " stop and ask the owner before a real run", emptied)
         if dry_run:
             return
         step = time.monotonic()
