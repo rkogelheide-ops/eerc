@@ -175,3 +175,32 @@ def test_run_several_sources_runs_the_post_steps_once(catalogue_db, monkeypatch,
     out = capsys.readouterr().out
     assert "dnb: records re-derived:" in out and "discogs: records re-derived:" in out
     assert calls == ["link"]
+
+
+def test_rederive_matches_empty_matrix_sides(catalogue_db):
+    # Discogs sides without a matrix share matrix_raw = ''; they are told apart by side (#77).
+    release = {"id": 900001, "title": "One / Two", "labels": [], "artists": [], "extraartists": [],
+               "released": None, "identifiers": [], "formats": [{"qty": "1"}],
+               "tracks": [{"position": "A", "title": "One",
+                           "extraartists": [{"name": "Writer A", "role": "Written-By", "id": 9}]},
+                          {"position": "B", "title": "Two",
+                           "extraartists": [{"name": "Writer B", "role": "Written-By"}]}]}
+    run_import(catalogue_db, discogs, [discogs.SourceRecord("900001", release)], complete=False)
+
+    def side_credits():
+        return {r["side"]: (r["mention_id"], r["name_as_credited"]) for r in catalogue_db.execute(
+            "select m.side, p.mention_id, p.name_as_credited from mention_person p"
+            " join mention m on m.id = p.mention_id order by m.side")}
+
+    before = side_credits()
+    assert set(before) == {"A", "B"}
+    changed = {**release, "tracks": [release["tracks"][0], {**release["tracks"][1], "extraartists": [
+        {"name": "Writer C", "role": "Written-By"}]}]}
+    catalogue_db.execute("update source_record set payload = %s", (Jsonb(changed),))
+    catalogue_db.commit()
+    report = {}
+    assert rederive_credits(catalogue_db, "discogs", report) == 1
+    assert report["unmatched"] == 0
+    after = side_credits()
+    assert after["A"] == before["A"]
+    assert after["B"] == (before["B"][0], "Writer C")

@@ -237,6 +237,7 @@ def apply_decisions(conn, source_id: int, external_ids: list[str]) -> set[int]:
         return set()
     from catalogue.merge_recordings import linked_target   # merge_recordings imports this module
 
+    # Decisions are keyed by matrix_raw: on a record with several mentions with matrix_raw = '' (Discogs sides without a matrix, #77) a decision applies to all of them.
     rows = conn.execute(
         "select d.external_id, d.matrix_raw, d.recording_id, d.status, m.id mention_id,"
         " m.recording_id current, coalesce(m.own_recording_id, m.recording_id) own from link_decision d"

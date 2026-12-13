@@ -3,7 +3,7 @@
 The payloads are kept in source_record, so a change to the credit parsing is applied by
 deriving them again and replacing the mention_person rows that changed. Mentions, copies,
 recordings and all IDs stay as they are: a derived mention is matched to the stored one by
-(source record, matrix_raw); without a counterpart on either side the mention is left alone
+(source record, matrix_raw, side); without a counterpart on either side the mention is left alone
 and counted as "unmatched". A matched mention whose stored credits equal the derived ones
 (every derived column, in order) is left untouched, links included; otherwise all its credit
 rows are replaced. Re-deriving unchanged data therefore writes nothing.
@@ -80,10 +80,10 @@ def rederive_credits(conn, source_code: str, report: dict | None = None) -> int:
         if not records:
             break
         last = records[-1]["id"]
-        stored: dict[int, dict] = {r["id"]: {} for r in records}   # record id -> {matrix_raw: mention id}
-        for m in conn.execute("select id, source_record_id, matrix_raw from mention where source_record_id = any(%s)",
+        stored: dict[int, dict] = {r["id"]: {} for r in records}   # record id -> {(matrix_raw, side): mention id}
+        for m in conn.execute("select id, source_record_id, matrix_raw, side from mention where source_record_id = any(%s)",
                               ([r["id"] for r in records],)):
-            stored[m["source_record_id"]][m["matrix_raw"]] = m["id"]
+            stored[m["source_record_id"]][m["matrix_raw"], m["side"]] = m["id"]
         pending, mention_ids = [], []
         for rec in records:
             derived = derive_pending(importer, rec["id"], rec["external_id"], rec["payload"])
@@ -92,13 +92,13 @@ def rederive_credits(conn, source_code: str, report: dict | None = None) -> int:
             processed += 1
             counterparts = stored[rec["id"]]
             for p in derived:
-                mid = counterparts.get(p.data.matrix_raw)
+                mid = counterparts.get((p.data.matrix_raw, p.data.side))
                 if mid is None:
                     unmatched += 1
                 else:
                     pending.append(p)
                     mention_ids.append(mid)
-            unmatched += len(counterparts.keys() - {p.data.matrix_raw for p in derived})
+            unmatched += len(counterparts.keys() - {(p.data.matrix_raw, p.data.side) for p in derived})
         stored_rows = _stored_rows(conn, mention_ids) if mention_ids else {}
         changed = [(p, mid) for p, mid in zip(pending, mention_ids) if person_rows(p, mid) != stored_rows[mid]]
         unchanged += len(mention_ids) - len(changed)

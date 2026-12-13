@@ -131,6 +131,7 @@ def _digest(index_version: str, m: dict, keys: set[str], primary: str | None,
 
 
 def _rejected(conn, ids: list[int]) -> set[tuple[int, int]]:
+    # Decisions are keyed by matrix_raw: on a record with several mentions with matrix_raw = '' (Discogs sides without a matrix, #77) a decision applies to all of them.
     return {(r["mention_id"], r["work_id"]) for r in conn.execute(
         "select m.id mention_id, d.work_id from work_link_decision d"
         " join source_record r on r.source_id = d.source_id and r.external_id = d.external_id"
@@ -283,6 +284,7 @@ def redirect_emptied_local_works(conn, left: dict[int, set[int]]) -> int:
 
 def apply_decisions(conn, mention_ids: Sequence[int] | None = None) -> int:
     """Write confirmed and remove rejected links of the hand decisions; returns rows changed."""
+    # Decisions are keyed by matrix_raw: on a record with several mentions with matrix_raw = '' (Discogs sides without a matrix, #77) a decision applies to all of them.
     scope = "" if mention_ids is None else " and m.id = any(%(ids)s)"
     params = {"ids": list(mention_ids or []), "v": BUILD_VERSION}
     joins = (" from work_link_decision d join source_record r on r.source_id = d.source_id"
@@ -410,6 +412,7 @@ def record_work_decision(conn, mention_id: int, work_id: int, status: str, decid
     """Store a hand decision on a side-work link (kept across rebuilds and re-imports); commits."""
     if status not in ("confirmed", "rejected"):
         raise ValueError(f"status must be confirmed or rejected, not {status!r}")
+    # Decisions are keyed by matrix_raw: on a record with several mentions with matrix_raw = '' (Discogs sides without a matrix, #77) a decision applies to all of them.
     conn.execute(
         "insert into work_link_decision (source_id, external_id, matrix_raw, work_id, status, reason, decided_by)"
         " select r.source_id, r.external_id, m.matrix_raw, %s, %s, %s, %s from mention m"
