@@ -1,7 +1,11 @@
 # catalogue-job.yml - "Run catalogue job"
 #
-# Runs one pipeline command in Azure, with the image the website of that
-# environment currently runs:
+# Runs one pipeline command in Azure, with the image of main's newest commit.
+# It must be started from main. If the environment runs an older image (a
+# push to main while staging was stopped deploys nothing), it deploys main
+# first with infra/scripts/deploy.sh, which needs green CI for that commit;
+# so a job never runs old code (2026-12-06: a merge-discs v2 dry run ran v1
+# code, issue #114). Commands:
 #   migrate                         apply new SQL migrations
 #   import <source> <harvest_date>  import a harvest folder from Blob Storage
 #                                   (complete = withdraw records missing from it)
@@ -94,6 +98,7 @@ on:
 permissions:
   id-token: write   # OIDC sign-in to Azure
   contents: read
+  actions: read     # ci_green.sh reads the CI result of the commit
 
 concurrency:
   group: azure-${{ inputs.environment }}
@@ -102,8 +107,9 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    # The maximum for GitHub-hosted runners. run_job.sh gives up after
-    # 5 h 45 min; the execution itself may run up to 6 h in Azure.
+    # The maximum for GitHub-hosted runners. run_job.sh gives up 5 h 45 min
+    # after this run started (server start and a deploy of main count too, see
+    # "Run the job"); the execution itself may run up to 6 h in Azure.
     timeout-minutes: 360
 
     env:
@@ -119,8 +125,32 @@ jobs:
       FETCH_KINDS: ${{ inputs.fetch_kinds }}
       FETCH_LIMIT: ${{ inputs.fetch_limit }}
       DRY_RUN: ${{ inputs.dry_run }}
+      GH_TOKEN: ${{ github.token }}
+      IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/catalogue:${{ github.sha }}
+      ACR_NAME: ${{ vars.ACR_NAME }}
+      # Terraform's sign-in, backend and variables for infra/scripts/deploy.sh.
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TFSTATE_STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+      TF_VAR_acr_id: ${{ vars.ACR_ID }}
+      TF_VAR_acr_login_server: ${{ vars.ACR_LOGIN_SERVER }}
+      TF_VAR_harvest_account_url: ${{ vars.HARVEST_ACCOUNT_URL }}
+      TF_VAR_harvest_container_id: ${{ vars.HARVEST_CONTAINER_ID }}
+      TF_VAR_wikidata_cache_container_id: ${{ vars.WIKIDATA_CACHE_CONTAINER_ID }}
+      TF_VAR_staging_login_client_id: ${{ vars.STAGING_LOGIN_CLIENT_ID }}
 
     steps:
+      # A run from another branch would deploy that branch's code below.
+      - name: Require main
+        run: |
+          echo "JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Run catalogue jobs from main (this run: ${GITHUB_REF})"
+            exit 1
+          fi
+
       - name: Check out the code
         uses: actions/checkout@v7
 
@@ -196,6 +226,49 @@ jobs:
           az postgres flexible-server start --resource-group "rg-eerc-${ENVIRONMENT}" \
             --name "${{ steps.check.outputs.server }}" --output none
 
+      - name: Compare the website's image with main
+        id: image
+        run: |
+          bash infra/scripts/az_relogin.sh
+          current="$(az containerapp show --name "eerc-web-${ENVIRONMENT}" --resource-group "rg-eerc-${ENVIRONMENT}"             --query "properties.template.containers[0].image" --output tsv)"
+          echo "Website image: ${current}, main: ${IMAGE}"
+          if [ "$current" = "$IMAGE" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A re-run keeps the commit of its first run. If main has moved on since,
+      # deploying that commit would put the environment back on old code.
+      - name: Require that this run's commit is still main's newest
+        if: steps.image.outputs.current == 'false'
+        run: |
+          head="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::error::main moved on to ${head} since this run started (${GITHUB_SHA}); start a new run instead of re-running this one"
+            exit 1
+          fi
+
+      - name: Require green CI for main's newest commit
+        if: steps.image.outputs.current == 'false'
+        run: bash infra/scripts/ci_green.sh "${{ github.sha }}"
+
+      - name: Set up Terraform
+        if: steps.image.outputs.current == 'false'
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      - name: Deploy main first
+        if: steps.image.outputs.current == 'false'
+        run: |
+          bash infra/scripts/az_relogin.sh     # ci_green.sh may have waited for minutes
+          bash infra/scripts/ensure_image.sh "$IMAGE"
+          bash infra/scripts/az_relogin.sh     # the build may take longer than the sign-in lasts
+          bash infra/scripts/deploy.sh "$ENVIRONMENT" "$IMAGE"
+          echo "- Deployed \`${IMAGE}\` before the job (the environment ran an older image)" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Run the job
         env:
           ARGS: ${{ steps.args.outputs.args }}
@@ -212,6 +285,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           set +e
           # shellcheck disable=SC2086  # ARGS holds several words on purpose
+          # 5 h 45 min from the start of this run, minus what start and deploy used.
+          export JOB_TIMEOUT=$(( 20700 - ($(date +%s) - JOB_STARTED) ))
           bash infra/scripts/run_job.sh "rg-eerc-${ENVIRONMENT}" "eerc-job-${ENVIRONMENT}" "$image" $ARGS \
             | tee job.log
           status=${PIPESTATUS[0]}
@@ -223,3 +298,13 @@ jobs:
             if [ "$status" -eq 0 ]; then echo "- Result: succeeded"; else echo "- Result: **failed**"; fi
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
+
+  # A red run opens or updates the issue "Workflow failed: Run catalogue job" (#114).
+  report:
+    needs: run
+    if: failure()
+    uses: ./.github/workflows/report-failure.yml
+    with:
+      workflow: Run catalogue job
+    permissions:
+      issues: write

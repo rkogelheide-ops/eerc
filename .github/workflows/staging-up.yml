@@ -139,3 +139,13 @@ jobs:
             echo "- Image: \`${image}\`"
             echo "- Stops by itself tonight (\"Stop staging\", 21:00 UTC)."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # A red run opens or updates the issue "Workflow failed: Start staging" (#114).
+  report:
+    needs: start
+    if: failure()
+    uses: ./.github/workflows/report-failure.yml
+    with:
+      workflow: Start staging
+    permissions:
+      issues: write
