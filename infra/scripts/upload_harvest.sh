@@ -2,12 +2,15 @@
 # upload_harvest.sh - upload one harvest folder (or the Wikidata cache) to Blob Storage
 #
 # Usage:
-#   bash infra/scripts/upload_harvest.sh <storage_account> <data_dir> <YYYY-MM-DD>
+#   bash infra/scripts/upload_harvest.sh <storage_account> <data_dir> <YYYY-MM-DD> [<source> ...]
 #   bash infra/scripts/upload_harvest.sh <storage_account> --wikidata-cache <cache_dir>
 #
 # Harvest mode uploads exactly the files the importers read (catalogue/harvest_store.py,
 # REQUIRED_FILES) from <data_dir> to harvest/<YYYY-MM-DD>/. A harvest folder is
 # written once: if anything already exists under that date, nothing is uploaded.
+# With sources (e.g. "sbn"), only their files are uploaded (REQUIRED_FILES named
+# <source>_...): a new harvest of one source gets its own date folder, and the
+# import job reads it with that date.
 # All checks run before the first upload. If an upload breaks off halfway,
 # the folder is incomplete and the script refuses it from then on: delete the
 # partial folder in the portal (nothing has imported it, the job checks for
@@ -29,11 +32,13 @@ REQUIRED_FILES=(
   dnb_records_full.jsonl
   bnf_records.jsonl
   discogs_shellac_v2.jsonl
+  sbn_records.jsonl
+  sbn_done.json
 )
 
 die() { echo "error: $*" >&2; exit 1; }
 
-[ $# -eq 3 ] || die "usage: $0 <storage_account> <data_dir> <YYYY-MM-DD> | $0 <storage_account> --wikidata-cache <cache_dir>"
+[ $# -ge 3 ] || die "usage: $0 <storage_account> <data_dir> <YYYY-MM-DD> [<source> ...] | $0 <storage_account> --wikidata-cache <cache_dir>"
 account="$1"
 
 if [ "$2" = "--wikidata-cache" ]; then
@@ -65,6 +70,17 @@ fi
 
 data_dir="$2"
 date="$3"
+shift 3
+if [ $# -gt 0 ]; then
+  selected=()
+  for f in "${REQUIRED_FILES[@]}"; do
+    for source in "$@"; do
+      [[ "$f" == "${source}_"* ]] && selected+=("$f")
+    done
+  done
+  [ ${#selected[@]} -gt 0 ] || die "no files for source(s): $*"
+  REQUIRED_FILES=("${selected[@]}")
+fi
 
 [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "date must be YYYY-MM-DD, got '$date'"
 

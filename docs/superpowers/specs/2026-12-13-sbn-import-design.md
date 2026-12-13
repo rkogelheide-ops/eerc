@@ -114,9 +114,9 @@ The importer contract of `catalogue/importers/model.py`. `SOURCE_CODE = "sbn"`.
   - **No `464`** (leader level 0): one mention per matrix (or one with an empty `matrix_raw`), with the disc title and the disc's persons.
 
   This is my call. The plan counts how often each case occurs.
-  - **Label/catalogue number:** the matrix field's `$c`, else the first `071 0_`.
+  - **Label/catalogue number:** the first `071 0_` (`$c`, `$a`), else `210 $c`. The matrix field's `$c` is not used: it sometimes holds the side title (found in the build).
   - **Date:** `922` if present (`$p` year; `$q` day/month as text), else `210 $d`, else the year in `100`. `year_from/year_to` via `parse_year_range`.
-  - **Persons:** name `$a` + `$b` (strip the leading ", " of `$b`), role from the relator code `$4` (3 digits) via `catalogue.roles`, with the free-text role as `source_text`. Hint `sbn:<$3>`, e.g. `sbn:IT\ICCU\DDSV\025927`. Disc-level persons apply to every side only when the side has no persons of its own.
+  - **Persons:** name `$a` + `$b` (strip the leading ", " of `$b`), role from the relator code `$4` (3 digits) via `catalogue.roles`, with the free-text role as `source_text`. Hint `sbn:<$3 in the Wikidata form>`, e.g. `sbn:DDSV025927` for `IT\ICCU\DDSV\025927`. Disc-level persons apply to every side only when the side has no persons of its own.
   - **Copies:** one per `899 $1` library: the institution name from a small committed map `catalogue/data/sbn_libraries.csv` (code, name; filled for the codes that occur, taken from the ICCU library register (Anagrafe delle biblioteche italiane)), else "SBN library <code>"; the shelfmark is not given; `rism_siglum` only where known.
   - **Catalogue URL:** `003` with `https://`.
 - **Registration:** `REQUIRED_FILES["sbn"] = ("sbn_records.jsonl", "sbn_done.json")`, `IMPORTERS`, the `catalogue-job.yml` source options, `disc_merge.SOURCE_ORDER` (after `bnf`), and `works/titles.parse_title` (a side title is one segment, like `dnb`).
@@ -130,7 +130,7 @@ Migration `018_sbn.sql` (017 is taken; renumber if another lands first):
 ### 4. Persons and Wikidata
 
 - **`catalogue/persons.py`:** `sbn` in `PRIMARY` (after `discogs`) and `SCALAR_IDS`. A hint key `'sbn:' || sbn` in `resolve_credits`.
-- **`catalogue/authorities`:** `PROPERTIES["sbn"] = "P396"`, `sbn` in `LOOKUP_TYPES`, `SCALAR`, `ID_STEPS` and `ITEM_KINDS` (`wikidata-by-sbn`), so that `fetch-authorities` asks Wikidata for the persons' SBN IDs. `catalogue.wikidata` reads that store and merges persons by Wikidata ID as today. The value format is checked against Wikidata P396: it is stored with backslashes, as in SBN.
+- **`catalogue/authorities`:** `PROPERTIES["sbn"] = "P396"`, `sbn` in `LOOKUP_TYPES`, `SCALAR`, `ID_STEPS` and `ITEM_KINDS` (`wikidata-by-sbn`), so that `fetch-authorities` asks Wikidata for the persons' SBN IDs. `catalogue.wikidata` reads that store and merges persons by Wikidata ID as today. The value format was checked against Wikidata P396 during the build: Wikidata stores the ID without the `IT\ICCU\` prefix and without backslashes (`DDSV025927`, format `\D{2}[A-Z0-3]V\d{6}`), so the importer writes hints and `person.sbn` in that form.
 - **Website:** the person page lists the SBN ID with a link to the SBN authority record; `ID_COLUMNS` and the link table in `web/queries/recordings.py`. The link target is checked on opac.sbn.it.
 - **Sources page:** shows the new source with licence and attribution from the `source` table, as for BnF. German strings in `messages.po`.
 
