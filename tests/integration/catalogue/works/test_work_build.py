@@ -275,3 +275,21 @@ def test_rebuild_with_new_index_version_keeps_local_works_untouched(gnd_loaded):
     stats = build.build_works(conn)
     assert stats.skipped_unchanged == 0 and stats.rows_written == 0
     assert links(conn, mention_id(conn, "a")) == {(local, "candidate", "local")}
+
+
+def test_side_without_composer_links_by_credited_person(gnd_loaded):
+    # #121: Leoncavallo at the piano, credited as accompanist only, on his own "Mattinata".
+    conn = gnd_loaded
+    composer = conn.execute("insert into person (name) values ('Puccini, Giacomo') returning id").fetchone()["id"]
+    merged = conn.execute("insert into person (name) values ('G. Puccini') returning id").fetchone()["id"]
+    conn.execute("insert into person_redirect (old_id, new_id) values (%s, %s)", (merged, composer))
+    work = gnd_work(conn, "300122241")
+    conn.execute("update work set composer_person_id = %s, updated_at = now() where id = %s", (composer, work))
+    import_sides(conn, record("a", "O mio babbino caro", [("Giacomo Puccini", "Begleitung")]))
+    mid = mention_id(conn, "a")
+    conn.execute("update mention_person set person_id = %s where mention_id = %s", (merged, mid))
+    conn.commit()
+    assert conn.execute("select role_category from mention_person where mention_id = %s",
+                        (mid,)).fetchone()["role_category"] not in ("composer", "author", "lyricist", "arranger")
+    build.build_works(conn)
+    assert links(conn, mid) == {(work, "candidate", "composer_person")}

@@ -9,7 +9,7 @@ sides get mention_no_work. After all batches, sides that share a local-work key 
 local works (clustering). Hand decisions (work_link_decision) always win: rejected links
 are never written, confirmed ones are written with method 'decision'.
 
-Cheap repeat runs: each side's inputs (title, side, source, composer keys, build version,
+Cheap repeat runs: each side's inputs (title, side, source, composer keys, credited persons, build version,
 anchor index version) are hashed into mention_work_state.digest; unchanged sides are
 skipped, and only rows that differ are written. A re-import recreates changed mentions
 (new ids, no state), so the next build handles exactly those.
@@ -35,7 +35,8 @@ from catalogue.works.titles import parse_title
 
 log = logging.getLogger("catalogue.works.build")
 
-BUILD_VERSION = "works-4"   # works-2..4: parts before the whole, parent without composer (#105)
+BUILD_VERSION = "works-5"   # works-2..4: parts before the whole, parent without composer (#105)
+                            # works-5: composer keys skip phrases, particle fallback, person match (#163, #121)
 BATCH = 10_000
 KEY_CHUNK = 10_000
 PUBLIC = ("from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
@@ -44,6 +45,7 @@ _LINK_COLUMNS = ("status", "method", "confidence", "segment", "title_kind", "sid
 # A merged work keeps its row (so a reload or rebuild finds it again) and resolves to the
 # surviving work through work_redirect.
 RESOLVED = "coalesce((select rd.new_id from work_redirect rd where rd.old_id = {0}), {0})"
+PERSON = "coalesce((select pr.new_id from person_redirect pr where pr.old_id = {0}), {0})"
 
 
 @dataclass(frozen=True)
@@ -75,9 +77,21 @@ def load_index(conn) -> tuple[WorkIndex, str]:
                           " from work_relation where type = 'part_of' order by from_work_id"):
         if r["child"] != r["parent"]:
             parents.setdefault(r["child"], r["parent"])
+    persons = {r["work_id"]: r["person_id"] for r in conn.execute(
+        f"select {RESOLVED.format('id')} work_id, {PERSON.format('composer_person_id')} person_id from work"
+        " where origin <> 'local' and composer_person_id is not null")}
     version = conn.execute("select coalesce(max(updated_at)::text, '') || '|' || count(*) v from work"
                            " where origin <> 'local'").fetchone()["v"]
-    return WorkIndex.from_rows(rows, parents), version
+    return WorkIndex.from_rows(rows, parents, persons), version
+
+
+def _persons(conn, ids: list[int]) -> dict[int, frozenset[int]]:
+    """mention -> the persons it credits in any role (merged persons resolved), for the person match."""
+    found: dict[int, set[int]] = defaultdict(set)
+    for r in conn.execute(f"select mention_id, {PERSON.format('person_id')} person_id from mention_person"
+                          " where mention_id = any(%s) and person_id is not null", (ids,)):
+        found[r["mention_id"]].add(r["person_id"])
+    return {mid: frozenset(p) for mid, p in found.items()}
 
 
 def _credits(conn, ids: list[int]) -> dict[int, tuple[set[str], str | None, set[str]]]:
@@ -99,8 +113,8 @@ def _credits(conn, ids: list[int]) -> dict[int, tuple[set[str], str | None, set[
             for mid, (keys, composer_keys, categories) in found.items()}
 
 
-def _digest(index_version: str, m: dict, keys: set[str], primary: str | None) -> str:
-    data = [BUILD_VERSION, index_version, m["code"], m["title"], m["side"], sorted(keys), primary]
+def _digest(index_version: str, m: dict, keys: set[str], primary: str | None, persons: frozenset[int]) -> str:
+    data = [BUILD_VERSION, index_version, m["code"], m["title"], m["side"], sorted(keys), primary, sorted(persons)]
     return hashlib.sha1(json.dumps(data, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -297,13 +311,15 @@ def build_works(conn, *, mention_ids: Sequence[int] | None = None, dry_run: bool
         last = batch[-1]["id"]
         ids = [m["id"] for m in batch]
         credits = _credits(conn, ids)
+        persons = _persons(conn, ids)
         states = {r["mention_id"]: r for r in conn.execute(
             "select mention_id, digest, unmatched_keys from mention_work_state where mention_id = any(%s)", (ids,))}
         rejected = _rejected(conn, ids)
         wanted, no_work, new_states, changed, touched_keys = {}, set(), [], [], set()
         for m in batch:
             keys, primary, categories = credits.get(m["id"], (set(), None, set()))
-            digest = _digest(index_version, m, keys, primary)
+            person_ids = persons.get(m["id"], frozenset())
+            digest = _digest(index_version, m, keys, primary, person_ids)
             old = states.get(m["id"])
             if old is not None and old["digest"] == digest:
                 counts["skipped"] += 1
@@ -314,7 +330,7 @@ def build_works(conn, *, mention_ids: Sequence[int] | None = None, dry_run: bool
                 no_work.add(m["id"])
             else:
                 segments = parse_title(m["title"], m["code"])
-                found = match(segments, keys, index, m["side"])
+                found = match(segments, keys, index, m["side"], person_ids)
                 matches = [x for x in found if (m["id"], x.work_id) not in rejected]
                 for x in matches:
                     wanted[(m["id"], x.work_id)] = ("candidate", x.method, x.confidence, x.segment, x.title_kind,

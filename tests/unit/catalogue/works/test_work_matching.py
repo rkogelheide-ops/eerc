@@ -293,3 +293,32 @@ def test_particle_key_kept_when_known(particle_index):
 
 def test_particle_fallback_needs_equal_title(particle_index):
     assert run(particle_index, "Danse espagnol No. 1", keys=["de falla"]) == []
+
+
+def person_index(works):
+    """works: (id, title, composer person id); no composer keys, as the build loads them."""
+    return WorkIndex.from_rows([(w, normalize(t), "preferred", None) for w, t, _ in works], parents={},
+                               composer_persons={w: p for w, _, p in works})
+
+
+MATTINATA = [(30, "Mattinata", 154), (31, "Mattinata", 999)]
+
+
+def test_person_match_links_work_of_credited_composer():
+    found = match(parse_title("Mattinata", "dnb"), set(), person_index(MATTINATA), None, frozenset({154}))
+    assert [(m.work_id, m.method, m.confidence) for m in found] == [(30, "composer_person", 0.7)]
+
+
+def test_person_match_not_with_composer_keys():
+    found = match(parse_title("Mattinata", "dnb"), {"verdi"}, person_index(MATTINATA), None, frozenset({154}))
+    assert all(m.method != "composer_person" for m in found)
+
+
+def test_person_match_needs_equal_title():
+    assert match(parse_title("Mattinata d'amore", "dnb"), set(), person_index(MATTINATA), None,
+                 frozenset({154})) == []
+
+
+def test_person_match_ambiguous():
+    works = [(40 + i, "Mattinata", 154) for i in range(4)]
+    assert match(parse_title("Mattinata", "dnb"), set(), person_index(works), None, frozenset({154})) == []
