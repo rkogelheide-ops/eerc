@@ -21,25 +21,39 @@ MATRIX_TYPE = "Matrix / Runout"
 KIND_ORDER = {"runout": 0, "label": 1, "other": 2}
 
 SIDE_TOKEN = r"([A-Za-z]{1,2}|\d{1,2})"
+SIDE_WORD = r"(?:runout|run-out|stamped|etched|etching|label|side|matrix)"
 SIDE_PATTERNS = [
-    re.compile(rf"(?i)\bside\s*{SIDE_TOKEN}\b"),
+    re.compile(rf"(?i)\bside[\s-]*{SIDE_TOKEN}\b"),
     re.compile(rf"(?i)\b{SIDE_TOKEN}[\s-]*side\b"),
     re.compile(rf"(?i)\blabel\s+{SIDE_TOKEN}\b"),
     re.compile(rf"^\s*{SIDE_TOKEN}\s*$"),
+    # a token next to a descriptive word: "A label", "Stamped Runout A (under label)"
+    re.compile(rf"(?i)^\s*{SIDE_TOKEN}[\s-]+{SIDE_WORD}\b"),
+    re.compile(rf"(?i)\b{SIDE_WORD}[\s-]+{SIDE_TOKEN}(?:\s*\([^)]*\))?\s*$"),
 ]
-RUNOUT = re.compile(r"(?i)runout|run-out|etched|stamped|matrix")
+RUNOUT = re.compile(r"(?i)runout|run-out|etched|etching|stamped|matrix")
 LABEL = re.compile(r"(?i)label")
+# Look-alike letters from other alphabets (Cyrillic, Greek) that stand for Latin side letters.
+LOOKALIKES = str.maketrans("АВСЕНΑΒΕΗ", "ABCEHABEH")
+LEADING_TOKEN = re.compile(r"[A-Za-z]+|\d+")
 
 
 def side_of(desc: str | None) -> tuple[str | None, str]:
     """(side, kind) from an identifier description such as 'Runout side A'."""
-    desc = desc or ""
+    desc = (desc or "").translate(LOOKALIKES)
     kind = "runout" if RUNOUT.search(desc) else "label" if LABEL.search(desc) else "other"
     for pattern in SIDE_PATTERNS:
         m = pattern.search(desc)
         if m:
             return m.group(1).upper(), kind
     return None, kind
+
+
+def side_token(position: str) -> str | None:
+    """Leading side token of a track position, upper case: "A1" -> "A", "AA" -> "AA",
+    "10" -> "10", "1-2" -> "1". None when there is none (or it is longer than two characters)."""
+    m = LEADING_TOKEN.match(position.strip())
+    return m.group().upper() if m and len(m.group()) <= 2 else None
 
 
 def read(data_dir: Path) -> Iterator[SourceRecord]:
@@ -80,11 +94,7 @@ def _credits(entries: list[dict] | None) -> list[PersonCredit]:
 def _on_side(position: str, side: str) -> bool:
     """Whether a track position ("A1", "B", "1-2") is on the side: the side token must
     not continue in the same kind of character ("10" is not on side "1", "AA1" not on "A")."""
-    position = position.upper()
-    if not position.startswith(side):
-        return False
-    following = position[len(side):len(side) + 1]
-    return not (following.isdigit() if side.isdigit() else following.isalpha())
+    return side_token(position) == side
 
 
 def _side_tracks(release: dict, side: str | None) -> list[dict]:

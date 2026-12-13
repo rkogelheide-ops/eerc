@@ -1,7 +1,7 @@
 # Discogs importer (releases of the Discogs monthly dump, re-extracted with IDs).
 
 from catalogue.importers import discogs
-from catalogue.importers.discogs import side_of
+from catalogue.importers.discogs import side_of, side_token
 from catalogue.importers.model import PersonCredit
 from tests.catalogue_helpers import pick
 
@@ -102,3 +102,32 @@ def test_issues_are_all_labels_with_their_ids():
     payload["labels"] = payload["labels"] + [{"id": "1", "name": "Co-Label", "catno": "CL 1"}]
     assert discogs.issues(payload) == [IssueData("Vogue Productions", "V. 3137", discogs_label_id=33633),
                                        IssueData("Co-Label", "CL 1", discogs_label_id=1)]
+
+
+def test_side_of_more_forms():
+    assert side_of("Runout side-A")[0] == "A"
+    assert side_of("A label")[0] == "A"
+    assert side_of("Etching A")[0] == "A"
+    assert side_of("A stamped")[0] == "A"
+    assert side_of("Stamped Runout B")[0] == "B"
+    assert side_of("Runout A")[0] == "A"
+    assert side_of("Stamped Runout A (under label)")[0] == "A"
+    assert side_of("Α-side label")[0] == "A"            # Greek Alpha
+    assert side_of("В")[0] == "B"                       # Cyrillic Ve looks like B
+    assert side_of("Side В runout - stamped")[0] == "B"
+    assert side_of("F label")[0] == "F"
+    assert side_of("Stamped Runout E")[0] == "E"
+
+
+def test_side_of_words_without_side():
+    for desc in ("Etched", "Runout", "Stamped", "Label", "Matrix", "Runout (variant 2)"):
+        assert side_of(desc)[0] is None, desc
+
+
+def test_side_of_kind_unchanged():
+    assert side_of("Runout A") == ("A", "runout")
+    assert side_of("A label") == ("A", "label")
+
+
+def test_side_token():
+    assert [side_token(p) for p in ("A1", "AA", "b2", "2", "10", "", "1-2")] == ["A", "AA", "B", "2", "10", None, "1"]
