@@ -1,4 +1,4 @@
--- 017_search_figures.sql - counts the search orders persons and works by (#98,
+-- 018_search_figures.sql - counts the search orders persons and works by (#98,
 -- docs/superpowers/specs/2026-12-12-search-speed-design.md).
 --
 -- Counting them per search read thousands of rows for popular persons and works. They change

@@ -65,7 +65,7 @@ Separate tables instead of columns on `person`/`work`, so a refresh does not rew
 
 **4. Website.** `_persons` and `search_works` join the snapshot instead of counting (`n_credits`/`discs` from the snapshot; a person or work missing from it counts as 0 and is left out, as today). While both snapshot tables are empty (fresh database, tests), they count live as today, like `public_figures`.
 
-**5. Migration.** Migration 017 creates the two tables only (schema, no backfill). The first fill is the `figures` job.
+**5. Migration.** Migration 018 creates the two tables only (schema, no backfill). The first fill is the `figures` job.
 
 **6. Perfcheck.** Search targets become 100 ms; new cases "liebe" (common word) and "Caruso" stays. The works-search target (`babbino`, 700 ms) becomes 100 ms too.
 

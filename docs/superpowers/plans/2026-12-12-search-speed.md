@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Project language English: code, comments, commit messages, docs.
-- Migrations change the schema only: migration 017 creates two tables, no backfill.
+- Migrations change the schema only: migration 018 creates two tables, no backfill.
 - Public rule everywhere: `catalogue.web.queries.common.PUBLIC_SQL` (`s.publishable and r.withdrawn_at is null`).
 - Person count = `count(distinct mp.mention_id)` over public mentions; work count = `count(distinct r.disc_id)` over public mentions with `r.disc_id is not null` and `mw.status <> 'rejected'` (the rules `_persons` and `search_works` use today).
 - Only rows with a value > 0 are stored. A person or work missing from a non-empty snapshot counts as 0 and is left out of the blocks.
@@ -57,7 +57,7 @@
 ### Task 2: Count snapshot tables and their refresh
 
 **Files:**
-- Create: `catalogue/db/migrations/017_search_figures.sql`
+- Create: `catalogue/db/migrations/018_search_figures.sql`
 - Modify: `catalogue/figures.py`
 - Test: `tests/integration/catalogue/test_pipeline.py`, `tests/integration/catalogue/test_migrations.py` (if it lists tables/columns per migration, add the new tables there)
 
@@ -77,7 +77,7 @@
 
 - [ ] **Step 2: Run them.** `... pytest tests/integration/catalogue/test_pipeline.py -k search_figures -v`. Expected: FAIL (table/function missing).
 
-- [ ] **Step 3: Write migration 017** with a header comment in the style of `005_public_figures.sql` (why a snapshot, who writes it, that the website only reads it). The web role reads new tables through the default privileges in `catalogue/db/web_role.py`; no grant needed.
+- [ ] **Step 3: Write migration 018** with a header comment in the style of `005_public_figures.sql` (why a snapshot, who writes it, that the website only reads it). The web role reads new tables through the default privileges in `catalogue/db/web_role.py`; no grant needed.
 
 - [ ] **Step 4: Implement `refresh_search_figures`.** Per table: compute the counts into a temp table, `insert ... on conflict do update ... where <old> is distinct from excluded`, delete rows missing from the temp table; sum the row counts. Log one line per table with rows written and seconds (`logging.getLogger("catalogue.figures")`).
 
@@ -139,7 +139,7 @@
 
 - [ ] **Step 1: Change the targets.** All entries of `SEARCHES` and `WORK_SEARCHES` to 100 ms; add `("liebe", 100)` to `SEARCHES` with a comment "common word: many title and name matches"; update the comment above `SEARCHES` (targets of #98).
 
-- [ ] **Step 2: Ask the owner** before writing to the local `catalogue` database: migration 017 (creates two empty tables, seconds) and `python -m catalogue.jobs figures` (about 65 s of counting, writes about 550,000 rows). Check `pg_stat_activity` for long-running queries first.
+- [ ] **Step 2: Ask the owner** before writing to the local `catalogue` database: migration 018 (creates two empty tables, seconds) and `python -m catalogue.jobs figures` (about 65 s of counting, writes about 550,000 rows). Check `pg_stat_activity` for long-running queries first.
 
 - [ ] **Step 3: With the OK,** run from the worktree under the project `eerc` (so `db` is the existing database): `docker compose run --rm catalogue python -m catalogue.jobs migrate`, then `... python -m catalogue.jobs figures`. Note the runtime per table from the log.
 

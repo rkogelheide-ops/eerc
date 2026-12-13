@@ -48,7 +48,7 @@ Rules behind the arrows:
 - Name links use the mention's own recording as context, so they change when `renormalize` changes recordings, not when `merge-recordings` merges them: `person-names` after `renormalize`, before `merge-recordings`.
 - `merge-recordings` reads person links and works as evidence: run it after `person-names` and `build-works`, or merges that new evidence would allow wait for the next run.
 - `merge-discs` compares the recordings of the sides: run it after `merge-recordings`.
-- The stored figures (`figures`) follow every job that changes credits, person or work links, discs or withdrawals: `import`, `persons`, `wikidata` (it merges persons), `person-names`, `renormalize`, `rederive-credits`, `link-unparsed`, `backfill-discs`, `build-works`, `merge-recordings` and `merge-discs` end with the refresh, so no extra step is needed. Until the first refresh after migration 017, the search counts persons' credits and works' discs live.
+- The stored figures (`figures`) follow every job that changes credits, person or work links, discs or withdrawals: `import`, `persons`, `wikidata` (it merges persons), `person-names`, `renormalize`, `rederive-credits`, `link-unparsed`, `backfill-discs`, `build-works`, `merge-recordings` and `merge-discs` end with the refresh, so no extra step is needed. Until the first refresh after migration 018, the search counts persons' credits and works' discs live.
 
 ## Standard sequences
 
