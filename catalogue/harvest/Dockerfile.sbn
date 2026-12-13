@@ -1,0 +1,11 @@
+# Dockerfile.sbn - the SBN harvest container (catalogue/harvest/sbn.py)
+#
+# SBN is reached over Z39.50, which needs a client program: yaz-client from
+# Index Data's YAZ toolkit (Debian package "yaz"). Only the harvest uses it,
+# so it lives in its own small image instead of the website image.
+# Started through the Compose service "harvest-sbn" (profile "harvest").
+FROM python:3.15-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends yaz \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
