@@ -17,7 +17,9 @@ would apply to every side, so the job stops if such a decision exists.
 
 Usage: python -m catalogue.rederive_sides [--batch-size N] [--limit N] [--dry-run]
   (uses CATALOGUE_DATABASE_URL). --dry-run rolls every batch back (runtime estimate);
-  --limit reads only the first N records by id. A real run ends like an import: persons from
+  --limit reads only the first N records by id; the count of emptied recordings in a dry run
+  is a lower bound, since each batch is rolled back and later batches do not see earlier ones.
+  A real run ends like an import: persons from
   new authority hints, credits linked, roles backfilled, links by name, figures.
 """
 

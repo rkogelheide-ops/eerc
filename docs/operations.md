@@ -154,6 +154,21 @@ For an existing full import (staging now, production later). Runtimes from the l
    Staging imported other harvest dates than the local database, so small differences are expected; a large gap (or zero) is not.
 7. `VACUUM (ANALYZE) mention_person;` once (migration 007 and the re-derive rewrote most of the table), e.g. with `psql` from the Azure Cloud Shell or the portal's query editor.
 
+## One-time rollout: Discogs sides (#77, migration 021)
+
+Discogs releases whose matrix identifiers do not name a side became one whole-release mention without the tracks' credits. The new `discogs.derive()` yields one mention per side, and `rederive-sides` converts the stored records. Design: `docs/superpowers/specs/2026-12-13-discogs-sides-design.md`. Migration 021 adds `mention.side_uncertain`, the table `work_recheck`, and replaces the unique key `(source_record_id, matrix_raw)` with `(source_record_id, matrix_raw, side)`.
+
+Order after the deploy: `migrate` (021) -> `rederive-sides --dry-run --limit 10000` -> `rederive-sides` -> `merge-recordings` -> `disc-candidates` -> `merge-discs` -> `build-works` -> `prerender`. Each run on staging only after the owner's OK.
+
+1. `migrate`: runs by itself with the deploy of `main`. Building the new unique constraint holds a lock on `mention` (pages that read mentions wait); lock time: measured before the staging run, see #77. The new key is weaker than the old one, so code from before the migration keeps working.
+2. `rederive-sides` dry run (`gh workflow run catalogue-job.yml -f command=rederive-sides -f dry_run=true`; local: `docker compose run --rm catalogue python -m catalogue.jobs rederive-sides --dry-run --limit 10000`): derives the first 10,000 records, rolls every batch back and reports the runtime, so extrapolate to all 481k records. The job must stay below half of the 6-hour limit; otherwise split by record ID range first.
+3. `rederive-sides` (`gh workflow run catalogue-job.yml -f command=rederive-sides -f dry_run=false`; local: `docker compose run --rm catalogue python -m catalogue.jobs rederive-sides`): derives every stored, non-withdrawn Discogs record again and rewrites only the records whose mentions differ (delete, insert like an import, relink the touched recordings), one commit per batch with a progress line. Before deleting, it notes the local works of those mentions in `work_recheck`. A repeat run finds nothing; a stopped run resumes. It ends like an import (persons, credits, roles, name links, figures). It stops with an error when a work decision (`work_link_decision`) exists on a Discogs record with `matrix_raw = ''`, because the key would apply to every side of it: ask the owner. It warns "recordings left without mentions" above 500 emptied recordings: stop and ask the owner before the real run. In a dry run the emptied count is a lower bound, since each batch is rolled back and later batches do not see the earlier ones.
+4. `merge-recordings`, `disc-candidates`, `merge-discs` (dry run first, read the report as for disc merge v2): Discogs records now have real sides, so they can join library copies in stage 2.
+5. `build-works`: processes the rewritten sides (about 300k, first-run time) and the `work_recheck` rows: it re-clusters their keys and redirects local works that lost their sides to the one work all of the record's new sides link to. It prints `emptied_without_successor`: local works left with neither link nor redirect (they stay as today).
+6. `prerender` (see "Page cache").
+
+Counts to compare before and after, on the local run and on staging, and to post on #77: Discogs mentions without side on releases with at least two tracks (244,345 before locally), mentions with a composer credit (expected up by roughly 100k), local works without composer, local works left empty without successor (`emptied_without_successor`), recordings left without mentions, and the reference questions in #100.
+
 ## One-time rollout: authority store
 
 Replaces the old caches (`gnd/ bnf/ isni/ discogs/ person-names/` in the `wikidata-cache` container, `D:\catalogue-data\wikidata_cache`, `.cache\person-names`) with the store under `authorities/` (design: `docs/superpowers/specs/2026-12-03-authority-store-design.md`). Until steps 2 and 3 have run, `wikidata` and `person-names` stop with "authority store ... is empty".
@@ -289,7 +304,7 @@ All Azure workflows that change something (Start/Stop staging, Run catalogue job
 
 So: start an Azure workflow only when no other one is waiting, and do not merge into `main` right after dispatching a job while something else still runs. Check with `gh run list -L 5` that nothing is "queued" or "pending".
 
-Inside the database the pipeline lock lets only one writer run (imports, `migrate`, `persons`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`, `backfill-discs`, `link-unparsed`, `catalog-keys`, `merge-recordings`, `disc-candidates`, `merge-discs`); a second job started by hand in the portal fails at once with "another pipeline run ... is in progress".
+Inside the database the pipeline lock lets only one writer run (imports, `migrate`, `persons`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`, `rederive-sides`, `backfill-discs`, `link-unparsed`, `catalog-keys`, `merge-recordings`, `disc-candidates`, `merge-discs`); a second job started by hand in the portal fails at once with "another pipeline run ... is in progress".
 
 ## Database roles
 
