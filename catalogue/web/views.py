@@ -5,7 +5,7 @@ from datetime import date
 from urllib.parse import urlsplit
 
 from flask import (
-    Blueprint, abort, current_app, g, redirect, render_template, request, url_for,
+    Blueprint, Response, abort, current_app, g, redirect, render_template, request, url_for,
 )
 from flask_babel import format_decimal, gettext as _
 
@@ -14,6 +14,7 @@ from catalogue.web import get_db, limiter
 from catalogue.web.citation import composer_short, format_citation
 from catalogue.web.language import DEFAULT, SUPPORTED, choose_language
 from catalogue.web.model import SearchFilters
+from catalogue.web.page_cache import cached_page
 from catalogue.web.names import display_name
 from catalogue.web.queries.common import page_number, resolve_id
 from catalogue.web.queries.discs import disc_of_record, get_disc
@@ -384,6 +385,15 @@ def role_label(category: str) -> str:
     return category_label(category)
 
 
+def _cached(kind: str, id: int) -> Response | None:
+    """Page 1 of a person or work page from the page cache (#111), or None to render live.
+    Any query string (also ?page=1) renders live."""
+    if not current_app.config["PAGE_CACHE_READ"] or request.args:
+        return None
+    page = cached_page(get_db(), kind, id, request.path, current_app.config["RENDER_VERSION"])
+    return None if page is None else Response(page.body, 200, mimetype="text/html")
+
+
 @bp.route("/person/<int:id>")
 def person_neutral(id):
     """Language-neutral, citable URL; redirects to the visitor's language."""
@@ -398,6 +408,9 @@ HIDDEN_AUTHORITIES = {"MusicBrainz", "Discogs"}
 
 @bp.route("/<lang>/person/<int:id>")
 def person(id):
+    cached = _cached("person", id)
+    if cached is not None:
+        return cached
     conn = get_db()
     final = resolve_id(conn, "person_redirect", id)
     if final is None:
@@ -424,6 +437,9 @@ def work_neutral(id):
 
 @bp.route("/<lang>/work/<int:id>")
 def work(id):
+    cached = _cached("work", id)
+    if cached is not None:
+        return cached
     conn = get_db()
     final = resolve_id(conn, "work_redirect", id)
     if final is None:

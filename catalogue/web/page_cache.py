@@ -10,7 +10,11 @@ old rows unusable at once.
 import functools
 import hashlib
 from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
+
+import psycopg
 
 import catalogue
 
@@ -47,3 +51,35 @@ def render_version(config: Mapping, root: Path | None = None) -> str:
     for key in HTML_SETTINGS:
         digest.update(f"{key}={config.get(key)!r}\0".encode())
     return digest.hexdigest()[:16]
+
+
+@dataclass(frozen=True)
+class CachedPage:
+    body: str
+    data_version: datetime | None
+
+
+# kind -> (entity table, redirect table); never taken from input.
+TABLES = {"person": ("person", "person_redirect"), "work": ("work", "work_redirect")}
+
+
+def _lookup(conn, kind: str, entity_id: int, path: str, render_version: str):
+    entity, redirect = TABLES[kind]
+    return conn.execute(
+        f"select c.body, c.data_version from page_cache c"
+        f" where c.path = %s and c.render_version = %s"
+        f" and exists (select 1 from {entity} e where e.id = %s)"
+        f" and not exists (select 1 from {redirect} r where r.old_id = %s)",
+        (path, render_version, entity_id, entity_id)).fetchone()
+
+
+def cached_page(conn, kind: str, entity_id: int, path: str, render_version: str) -> CachedPage | None:
+    """The stored page for path, if it was rendered with render_version and the person or work
+    still exists and is not redirected (merged away); otherwise None, and the page renders live.
+    A failing lookup (e.g. the table is missing before migration 019) also gives None."""
+    try:
+        row = _lookup(conn, kind, entity_id, path, render_version)
+    except psycopg.Error:
+        conn.rollback()
+        return None
+    return None if row is None else CachedPage(row["body"], row["data_version"])
