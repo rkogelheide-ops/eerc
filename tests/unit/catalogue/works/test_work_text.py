@@ -26,6 +26,28 @@ def test_normalize(raw, expected):
     ("Strauss, Johann (Sohn)", "strauss"),
     ("", None),
     ("  ", None),
+    # a trailing phrase after the comma is no forename (#163)
+    ("di Ruggiero Leoncavallo, scritta espressamente per il Grammofono", "leoncavallo"),
+    ("J. S. Bach (1685-1750), arrangt Wilhelm Kempff", "bach"),
+    ("Johann Strauss, der Erste", "strauss"),
+    ("George Gershwin, creiert von Erry-Merry", "gershwin"),
+    ("hudba: B. Smetana, slova: K. Sabina", "smetana"),
+    # real compound surnames and inverted forms stay
+    ("de Sylva, Buddy", "de sylva"),
+    ("Borel-Clerc, Charles", "borel clerc"),
+    ("Rimskij-Korsakov, Nikolaj", "rimskij korsakov"),
+    ("Strauss, Johann Baptist", "strauss"),
+    ("Lehár, F.", "lehar"),
+    ("La Fontaine, Jean de", "la fontaine"),      # a particle after the forename (GND form)
+    ("Beethoven, Ludwig van", "beethoven"),
+    # GND forms with additions after the forename keep their key
+    ("Friedrich II., Preußen, König", "friedrich ii"),
+    ("Sainte-Colombe, père", "sainte colombe"),
+    ("Giovanni Maria, da Crema", "giovanni maria"),
+    ("Stainlein-Saalenstein, Ludwig K... G... C...", "stainlein saalenstein"),
+    ("Maria-Amadea, Sr.", "maria amadea"),
+    ("Mikołaj, z Krakowa", "miko aj"),
+    ("Attel de Luttange, Jean-François-Didier d'", "attel de luttange"),
 ])
 def test_composer_key(raw, expected):
     assert composer_key(raw) == expected
