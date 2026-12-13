@@ -339,17 +339,14 @@ def test_catalogue_job_signs_in_again_before_the_image_check():
 
 # Page cache (#111): prerender and figures can be started on staging.
 
-def _job_args(env: dict) -> str:
+def _job_args(env: dict, folder: Path) -> str:
     steps = workflow("catalogue-job.yml")["jobs"]["run"]["steps"]
     script = next(s["run"] for s in steps if s.get("id") == "args")
-    out = ROOT / ".pytest-job-args.out"
-    try:
-        result = subprocess.run(["bash", "-c", script], env={"PATH": "/usr/bin:/bin", "GITHUB_OUTPUT": str(out), **env},
-                                capture_output=True, text=True)
-        assert result.returncode == 0, result.stdout + result.stderr
-        return out.read_text().strip().removeprefix("args=")
-    finally:
-        out.unlink(missing_ok=True)
+    out = folder / f"job-args-{len(list(folder.iterdir()))}.out"
+    result = subprocess.run(["bash", "-c", script], env={"PATH": "/usr/bin:/bin", "GITHUB_OUTPUT": str(out), **env},
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    return out.read_text().strip().removeprefix("args=")
 
 
 def test_catalogue_job_offers_figures_and_prerender():
@@ -357,6 +354,6 @@ def test_catalogue_job_offers_figures_and_prerender():
     assert {"figures", "prerender"} <= set(options)
 
 
-def test_prerender_job_takes_the_limit():
-    assert _job_args({"COMMAND": "prerender", "FETCH_LIMIT": "100"}) == "prerender --limit 100"
-    assert _job_args({"COMMAND": "prerender", "FETCH_LIMIT": ""}) == "prerender"
+def test_prerender_job_takes_the_limit(tmp_path):
+    assert _job_args({"COMMAND": "prerender", "FETCH_LIMIT": "100"}, tmp_path) == "prerender --limit 100"
+    assert _job_args({"COMMAND": "prerender", "FETCH_LIMIT": ""}, tmp_path) == "prerender"
