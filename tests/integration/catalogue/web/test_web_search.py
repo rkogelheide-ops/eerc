@@ -583,6 +583,17 @@ def test_works_block_substring_hits_skip_similarity(catalogue_db, monkeypatch):
     assert not any(" % " in sql or "%%" in sql for sql in seen)
 
 
+def test_works_block_similarity_only_without_substring_hits(catalogue_db):
+    # Similar titles are a typo fallback: with any title containing the input they stay out
+    # (owner, #98: on the full data they were mostly noise, e.g. "La paloma" for "Tauber").
+    conn = catalogue_db
+    exact = add_work(conn, "Habanera")
+    similar = add_work(conn, "Habanero")
+    link_work(conn, _side(conn, "a", 1, "x"), exact)
+    link_work(conn, _side(conn, "b", 2, "y"), similar)
+    assert [h.id for h in search_works(conn, parse_query("habanera"))] == [exact]
+
+
 def test_leading_article_matches_stored_titles(catalogue_db):
     # Stored titles drop a leading article (catalogue.works.text.normalize); so must the input.
     conn = catalogue_db

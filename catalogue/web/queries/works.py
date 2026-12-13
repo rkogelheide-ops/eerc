@@ -204,9 +204,9 @@ def _candidates(conn, sql: str, params: tuple) -> dict[int, float]:
 def search_works(conn, q: ParsedQuery) -> tuple[WorkHit, ...]:
     """Works whose titles contain or (failing that) resemble the input, with public discs only.
 
-    Candidates: titles containing the input's longest word; only when those are fewer than
-    WORK_CANDIDATES, also titles similar to the input (pg_trgm %), which finds typos but is
-    slow and unselective for short common words. Order: works with a title holding every
+    Candidates: titles containing the input's longest word; only when there is none, titles
+    similar to the input (pg_trgm %), which finds typos but is slow and, next to substring
+    hits, mostly noise (owner decision, #98). Order: works with a title holding every
     typed word as a whole word first, then GND works, then by number of public discs, then
     by title similarity.
     """
@@ -218,9 +218,8 @@ def search_works(conn, q: ParsedQuery) -> tuple[WorkHit, ...]:
     longest = _like_source(text)
     if longest:
         candidates = _candidates(conn, "normalized like %s", (text, like_pattern(longest)))
-    if len(candidates) < WORK_CANDIDATES:
-        for work_id, sim in _candidates(conn, "normalized %% %s", (text, text)).items():
-            candidates[work_id] = max(sim, candidates.get(work_id, 0.0))
+    if not candidates:
+        candidates = _candidates(conn, "normalized %% %s", (text, text))
     if not candidates:
         return ()
     ranked = sorted(candidates.items(), key=lambda item: (-item[1], item[0]))[:WORK_CANDIDATES]

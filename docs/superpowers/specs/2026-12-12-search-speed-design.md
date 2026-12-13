@@ -69,6 +69,12 @@ Separate tables instead of columns on `person`/`work`, so a refresh does not rew
 
 **6. Perfcheck.** Search targets become 100 ms; new cases "liebe" (common word) and "Caruso" stays. The works-search target (`babbino`, 700 ms) becomes 100 ms too.
 
+## Decided during implementation (2026-12-13)
+
+- **Name branch order.** Over the cap of 1,000 name matches, the branch keeps the matching mentions with the lowest ids (`order by m.id`), so the same set shows on every request. Before, the set depended on the query plan (Caruso 913 discs on `main`, now 750; both flagged as truncated).
+- **Typo fallback of the works block (owner, 2026-12-13).** Similar titles (pg_trgm `%`) are searched only when no work title contains the input. On the full data the fallback, which ran whenever fewer than 100 titles matched, added mostly noise ("La paloma", "Der Zauberer", "Die Räuber" for "Tauber"; "Baby", "Bambino" for "babbino") and cost 70-300 ms.
+- **Common words stay above 100 ms.** After A, "liebe" takes about 1.2 s (was 13 s): title and work branch 130-250 ms each, ordering about 2,000 discs 270 ms. Getting there needs precomputed sort data per disc or the page cache (#111); a follow-up issue carries it.
+
 ## Done when
 
 - `python -m catalogue.web.perfcheck` passes every search case under 100 ms on the local full catalogue (warm), "liebe" included; numbers go into a comment on #98.
