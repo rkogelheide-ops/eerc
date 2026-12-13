@@ -382,6 +382,11 @@ def person_neutral(id):
     return redirect(url_for("views.person", lang=lang, id=id), 302)
 
 
+# MusicBrainz and Discogs IDs are crowd-sourced; next to GND, Wikidata, VIAF and BnF they look less
+# reliable, so the person page does not show them (#118). The JSON-LD sameAs keeps them.
+HIDDEN_AUTHORITIES = {"MusicBrainz", "Discogs"}
+
+
 @bp.route("/<lang>/person/<int:id>")
 def person(id):
     conn = get_db()
@@ -396,7 +401,9 @@ def person(id):
     return render_template(
         "person.html", page=page,
         counts={key: format_decimal(value) for key, value in page.counts.items()},
-        authorities=person_authorities(conn, [id]).get(id, []), title=display_name(page.name, page.name_source))
+        authorities=[(label, url) for label, url in person_authorities(conn, [id]).get(id, [])
+                     if label not in HIDDEN_AUTHORITIES],
+        title=display_name(page.name, page.name_source))
 
 
 @bp.route("/work/<int:id>")
