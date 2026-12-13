@@ -15,8 +15,8 @@ skipped, and only rows that differ are written. A re-import recreates changed me
 (new ids, no state), so the next build handles exactly those.
 
 A full build also works through work_recheck (records whose mentions rederive-sides rewrote,
-#77): their keys are re-clustered and their local works redirected where possible; the rows
-are removed afterwards.
+#77): their keys are re-clustered and their local works redirected where possible; a row is
+removed once each of its works has a link or a redirect, the others stay for a later build.
 
 Usage: python -m catalogue.works build [--sample N] [--dry-run]
 """
@@ -291,33 +291,43 @@ def _recheck(conn, left_local: dict[int, set[int]]) -> tuple[list[dict], int, in
     """Work through work_recheck (rows written by rederive-sides, #77).
 
     The noted records' old mentions and their work links are gone, so the batch loop never saw
-    them leave: re-cluster their keys, and count each noted local work as left by the record's
-    current sides, so redirect_emptied_local_works can redirect it. Returns (rows read, works
-    created, rows written).
+    them leave: re-cluster their keys, and count each noted local work as left by those of the
+    record's current sides that carry its title (a title segment normalising to the title part
+    of its work_key), so redirect_emptied_local_works can redirect it to the work they now link
+    to. A work no current side carries the title of gets no successor from the row. Returns
+    (rows read, works created, rows written).
     """
     rows = conn.execute("select source_record_id, work_ids, keys from work_recheck order by source_record_id").fetchall()
     if not rows:
         return [], 0, 0
     created, written = _cluster(conn, sorted({k for r in rows for k in r["keys"]}))
     records = [r["source_record_id"] for r in rows]
-    sides: dict[int, set[int]] = defaultdict(set)
+    works = sorted({w for r in rows for w in r["work_ids"]})
+    titles = {r["id"]: split_key(r["work_key"])[1] for r in conn.execute(
+        "select id, work_key from work where id = any(%s) and work_key is not null", (works,))}
+    # record -> its current sides with the normalised titles of their selected segments
+    sides: dict[int, list[tuple[int, set[str]]]] = defaultdict(list)
     for start in range(0, len(records), KEY_CHUNK):
-        for r in conn.execute("select source_record_id, id from mention where source_record_id = any(%s)",
-                              (records[start:start + KEY_CHUNK],)):
-            sides[r["source_record_id"]].add(r["id"])
+        for r in conn.execute("select m.source_record_id, m.id, m.title, m.side, s.code from mention m"
+                              " join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
+                              " where m.source_record_id = any(%s)", (records[start:start + KEY_CHUNK],)):
+            segments, _ = select_segments(parse_title(r["title"], r["code"]), r["side"])
+            sides[r["source_record_id"]].append((r["id"], {normalize(s.title) for s in segments}))
     for r in rows:
-        if sides.get(r["source_record_id"]):     # a record without sides leaves nothing to follow
-            for work in r["work_ids"]:
-                left_local[work] |= sides[r["source_record_id"]]
+        for work in r["work_ids"]:
+            title = titles.get(work)
+            matching = {mid for mid, normalised in sides.get(r["source_record_id"], []) if title in normalised}
+            if title and matching:
+                left_local[work] |= matching
     return rows, created, written
 
 
-def _emptied_without_successor(conn, work_ids: list[int]) -> int:
+def _emptied_without_successor(conn, work_ids: list[int]) -> set[int]:
     """Local works among these that have no link and no redirect."""
-    return conn.execute(
-        "select count(*) n from work w where w.id = any(%s) and w.origin = 'local'"
+    return {r["id"] for r in conn.execute(
+        "select w.id from work w where w.id = any(%s) and w.origin = 'local'"
         " and not exists (select 1 from work_redirect rd where rd.old_id = w.id)"
-        " and not exists (select 1 from mention_work mw where mw.work_id = w.id)", (work_ids,)).fetchone()["n"]
+        " and not exists (select 1 from mention_work mw where mw.work_id = w.id)", (work_ids,))}
 
 
 def apply_decisions(conn, mention_ids: Sequence[int] | None = None) -> int:
@@ -437,14 +447,16 @@ def build_works(conn, *, mention_ids: Sequence[int] | None = None, dry_run: bool
     counts["rows"] += apply_decisions(conn, mention_ids)
     redirected = redirect_emptied_local_works(conn, left_local)
     counts["rows"] += redirected
-    emptied = 0
+    emptied: set[int] = set()
     if rechecked:
         emptied = _emptied_without_successor(conn, sorted({w for r in rechecked for w in r["work_ids"]}))
-        if not dry_run:     # a dry run rolls back anyway; keep the rows explicitly
-            conn.execute("delete from work_recheck where source_record_id = any(%s)",
-                         ([r["source_record_id"] for r in rechecked],))
+        # A row whose works all have a link or a redirect (or are gone) is done; the others stay,
+        # so a later full build retries them.
+        done = [r["source_record_id"] for r in rechecked if not emptied.intersection(r["work_ids"])]
+        if done and not dry_run:     # a dry run rolls back anyway; keep the rows explicitly
+            conn.execute("delete from work_recheck where source_record_id = any(%s)", (done,))
     stats = BuildStats(total, counts["skipped"], counts["linked"], counts["candidates"], counts["created"],
-                       counts["no_work"], counts["unmatched"], counts["rows"], redirected, emptied)
+                       counts["no_work"], counts["unmatched"], counts["rows"], redirected, len(emptied))
     if dry_run:
         conn.rollback()
     else:
