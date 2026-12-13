@@ -90,3 +90,9 @@ def test_unquoted_from_clause_without_closing_quote_keeps_no_parent():
 def test_koechel_number_without_dot():
     [seg] = parse_title("Serenade : Eine Kleine Nachtmusik K 525", "bnf")
     assert (seg.title, seg.parent, seg.catalogue_no) == ("Eine Kleine Nachtmusik", "Serenade", "K 525")
+
+
+def test_sbn_joined_side_titles_are_split():
+    # The SBN importer joins the side titles of a matrix-less disc with " / ".
+    segments = parse_title("The Waltz in swing time / No regrets", "sbn")
+    assert [s.title for s in segments] == ["The Waltz in swing time", "No regrets"]

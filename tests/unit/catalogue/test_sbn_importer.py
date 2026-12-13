@@ -1,0 +1,127 @@
+# SBN importer (OPAC SBN, mainly ICBSA). Fixture: real records, tests/fixtures/catalogue/README.md.
+
+from catalogue.importers import sbn
+from catalogue.importers.model import IssueData
+from tests.catalogue_helpers import FIXTURES, pick
+
+BRUNSWICK = "IT\\ICCU\\DDS\\1855683"      # 2 sides, 2 matrices, 922
+NO_MATRIX = "IT\\ICCU\\DDS\\0554632"      # 2 sides, no matrix
+DIFFER = "IT\\ICCU\\DDS\\0515474"         # 2 sides, 1 matrix
+LEVEL0 = "IT\\ICCU\\DDS\\0574564"         # no side records, 6 matrices
+CYLINDER = "IT\\ICCU\\DDS\\0832434"
+
+
+def fixture(external_id):
+    return pick(sbn, external_id)
+
+
+def names(mention):
+    return [p.name_as_credited for p in mention.persons]
+
+
+def test_read_yields_discs_only():
+    ids = [r.external_id for r in sbn.read(FIXTURES)]
+    assert BRUNSWICK in ids and CYLINDER in ids
+    assert "IT\\ICCU\\DDS\\2072129" not in ids      # the side record
+    assert len(ids) == 9
+
+
+def test_equal_counts_pair_sides_and_matrices():
+    ms = sbn.derive(fixture(BRUNSWICK))
+    assert [(m.matrix_raw, m.side, m.title) for m in ms] == [
+        ("E 362..", "1", "Oh, Donna Clara!"), ("E 36253", "2", "Esule")]
+    assert {(m.label, m.catalog_no) for m in ms} == {("Brunswick", "58268")}
+
+
+def test_side_persons_with_sbn_hints_and_roles():
+    side1, side2 = sbn.derive(fixture(BRUNSWICK))
+    formisano = next(p for p in side1.persons if p.name_as_credited == "Formisano, Ciro")
+    assert (formisano.role, formisano.authority_hints, formisano.source_text) == (
+        "590", ["sbn:IT\\ICCU\\DDSV\\025927"], "T=Tenore")
+    assert next(p for p in side1.persons if p.name_as_credited == "Caeser, Irving").role == "230"
+    assert "Nicolò, Mario" in names(side2)
+    assert "Caeser, Irving" not in names(side2)
+
+
+def test_recording_date_from_922():
+    m = sbn.derive(fixture(BRUNSWICK))[0]
+    assert (m.date_text, m.year_from, m.year_to) == ("1931-03-16, New York", 1931, 1931)
+
+
+def test_no_matrix_gives_one_mention_with_all_side_persons():
+    [m] = sbn.derive(fixture(NO_MATRIX))
+    assert m.matrix_raw == ""
+    assert m.title == "The Waltz in swing time / No regrets"
+    assert names(m) == ["Kern", "Fields", "Johnny Green Orchestra", "Ingraham", "Artie Shaw Orchestra",
+                        "Tobias, Charles"]
+    assert (m.label, m.catalog_no) == ("Brunswwick", "5058")
+
+
+def test_publisher_credits_are_left_out():
+    # 712 "Brunswick Records" with relator 650 (publisher) is the label, not a performer.
+    for mention in sbn.derive(fixture(NO_MATRIX)) + sbn.derive(fixture(LEVEL0)):
+        assert "Brunswick Records" not in names(mention)
+
+
+def test_counts_differ_one_mention_per_matrix_with_all_persons():
+    [m] = sbn.derive(fixture(DIFFER))
+    assert m.matrix_raw == "4974"
+    assert m.title == "Sing song girl / Can't you see I'm lonely"
+    assert "Colonial Club Orchestra" in names(m) and "Orchestra Ben Bernie" in names(m)
+
+
+def test_level0_disc_uses_disc_persons():
+    ms = sbn.derive(fixture(LEVEL0))
+    assert [m.matrix_raw for m in ms] == ["16002", "16003", "16004", "16005", "16006", "16007"]
+    assert names(ms[0]) == ["Rahmaninov, Sergej Vasilʹevič", "Sokoloff, Nikolai", "The Cleveland Orchestra"]
+    assert ms[0].persons[1].role == "250"
+
+
+def test_cylinder_imports():
+    [m] = sbn.derive(fixture(CYLINDER))
+    assert m.matrix_raw == ""
+    assert (m.label, m.catalog_no) == ("Cylindres Pathe'", "3092")
+    assert (m.year_from, m.year_to) == (1900, 1999)       # 210 $d "19.."
+    assert m.title == "Les Mousquetaires au Couvent"
+
+
+def test_bare_record_falls_back_to_100():
+    payload = {"leader": "00000njm0 2200000   4500", "cf": {"001": "IT\\ICCU\\XXX\\0000001"}, "df": [
+        ["100", " ", " ", [["a", "20151215d1925    ||||0itac50      ba"]]],
+        ["200", "1", " ", [["a", "Bare"]]],
+        ["899", " ", " ", [["1", "RM0200"]]]]}
+    [m] = sbn.derive(payload)
+    assert (m.matrix_raw, m.title, m.year_from, m.year_to) == ("", "Bare", 1925, 1925)
+    assert m.label is None and m.persons == []
+
+
+def test_copies_per_holding_library():
+    [c] = sbn.derive(fixture(BRUNSWICK))[0].copies
+    assert (c.institution, c.rism_siglum, c.shelfmark) == (
+        "Istituto Centrale per i Beni Sonori ed Audiovisivi", None, None)
+    payload = {"leader": "00000njm0", "cf": {"001": "x"}, "df": [["899", " ", " ", [["1", "XX0000"]]]]}
+    assert sbn.derive(payload)[0].copies[0].institution == "SBN library XX0000"
+
+
+def test_issues_and_record_title():
+    payload = fixture(BRUNSWICK)
+    assert sbn.issues(payload) == [IssueData("Brunswick", "58268")]
+    assert sbn.record_title(payload) == "Oh, Donna Clara! / Esule"
+    assert sbn.record_title(fixture(NO_MATRIX)) == "The Waltz in swing time"
+
+
+def test_catalog_url_https():
+    assert sbn.derive(fixture(BRUNSWICK))[0].catalog_url == "https://id.sbn.it/bid/DDS1855683"
+
+
+def test_strip_nonsort():
+    assert sbn.strip_nonsort("\x88The \x89Waltz") == "The Waltz"
+
+
+def test_complete_import_refused_without_done_marker(tmp_path):
+    import pytest
+
+    from catalogue.importers.__main__ import run
+    (tmp_path / "sbn_records.jsonl").write_text("")
+    with pytest.raises(RuntimeError, match="sbn_done.json"):
+        run("sbn", tmp_path, complete=True)       # refused before connecting to a database

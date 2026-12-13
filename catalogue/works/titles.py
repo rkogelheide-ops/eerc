@@ -48,7 +48,7 @@ def parse_title(title: str | None, source: str) -> list[TitleSegment]:
     if source == "slub":
         title = title.split(" / ", 1)[0]
         parts = [title]
-    elif source in ("bnf", "discogs"):
+    elif source in ("bnf", "discogs", "sbn"):
         parts = [p for p in title.split(" / ") if p.strip()]
     else:
         parts = [title]

@@ -76,3 +76,9 @@ def test_sync_up_replaces_the_named_files(tmp_path):
     assert sync_up(client, tmp_path, "x/", replace={"x/map.json"}) == 1
     assert client.blobs["x/map.json"] == b"new"
     assert client.uploaded == ["x/map.json"]
+
+
+def test_sbn_needs_records_and_done_marker(tmp_path):
+    client = FakeClient({"2026-12-13/sbn_records.jsonl": b""})
+    with pytest.raises(HarvestError, match="sbn_done.json"):
+        download_harvest(client, "2026-12-13", "sbn", tmp_path)

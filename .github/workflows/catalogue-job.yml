@@ -64,7 +64,7 @@ on:
       source:
         description: Source (import only)
         type: choice
-        options: [slub, dnb, bnf, discogs]
+        options: [slub, dnb, bnf, discogs, sbn]
         default: slub
       harvest_date:
         description: Harvest folder YYYY-MM-DD (import only)
