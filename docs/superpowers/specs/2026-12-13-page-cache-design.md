@@ -64,7 +64,7 @@ How the server-side cache is filled:
 - *Data version:* `max(public_figures.computed_at)`, written at the end of every job that changes credits, links, discs or withdrawals (`refresh_figures`, #159). `load-works` changes what work pages show (titles, GND link, "Also known as", "Part of") and does not refresh yet: it gets `refresh_figures` at its end. `catalog-keys`: the builder checks whether person or work pages read `record_issue`; if so, it gets the refresh too. Hand fixes in SQL and changes to `source.publishable`: run `figures`, then `prerender` (documented).
 - *Render version:* a hash computed once at app start over the files of the `catalogue/web` package (code, templates, translations, static files) and the settings that shape the HTML (`PLATFORM_NAME`, `IMPRINT_*`, `CATALOGUE_LANGUAGES`, `APP_ENV`). Website and job run the same image, so they compute the same value for the same code and settings. A deploy or a settings change gives a new render version without any step in `deploy.sh` or Terraform.
 
-**2. Page cache table.** Migration 019 (schema only) creates `page_cache`:
+**2. Page cache table.** Migration 020 (schema only; renumbered from 019, which #165 SBN took) creates `page_cache`:
 
 - `path text primary key` (the request path incl. language, e.g. `/en/person/12`; page 1 only, no query string),
 - `data_version timestamptz not null` (the data version the page was rendered for),

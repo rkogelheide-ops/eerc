@@ -76,7 +76,7 @@ def _lookup(conn, kind: str, entity_id: int, path: str, render_version: str):
 def cached_page(conn, kind: str, entity_id: int, path: str, render_version: str) -> CachedPage | None:
     """The stored page for path, if it was rendered with render_version and the person or work
     still exists and is not redirected (merged away); otherwise None, and the page renders live.
-    A failing lookup (e.g. the table is missing before migration 019) also gives None."""
+    A failing lookup (e.g. the table is missing before migration 020) also gives None."""
     try:
         row = _lookup(conn, kind, entity_id, path, render_version)
     except psycopg.Error:

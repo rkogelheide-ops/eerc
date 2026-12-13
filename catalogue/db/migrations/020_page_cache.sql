@@ -1,4 +1,4 @@
--- 019_page_cache.sql - pre-rendered heavy person and work pages (#111,
+-- 020_page_cache.sql - pre-rendered heavy person and work pages (#111,
 -- docs/superpowers/specs/2026-12-13-page-cache-design.md).
 --
 -- Page 1 of the heaviest person and work pages (path without query string, e.g.

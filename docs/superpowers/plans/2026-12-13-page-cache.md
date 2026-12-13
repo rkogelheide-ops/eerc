@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - The website stays read-only: no code path of `catalogue/web` writes to the database.
-- Migration 019 is schema only (018 is #159's `search_figures`, 017 is `main`'s `drop_person_name_trgm`).
+- Migration 020 is schema only (renumbered from 019, taken by #165 SBN; 018 is #159's `search_figures`, 017 is `main`'s `drop_person_name_trgm`).
 - Only page 1 without query string is cached: `/<lang>/person/<id>`, `/<lang>/work/<id>`.
 - Candidates: persons with `person_figures.public_credits >= 300`, works with `work_figures.public_discs >= 100`, count descending, ties by id.
 - Render timeout in the job: statement timeout 60,000 ms; pages slower than 10 s are logged.
@@ -32,7 +32,7 @@
 
 ---
 
-### Task 1: Migration 019 and the render version
+### Task 1: Migration 020 and the render version
 
 **Files:**
 - Create: `catalogue/db/migrations/019_page_cache.sql`, `catalogue/web/page_cache.py`

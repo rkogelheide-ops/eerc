@@ -234,7 +234,7 @@ def test_migration_018_search_figures(catalogue_db):
             ("work_figures", "work_id"), ("work_figures", "public_discs")} <= cols
 
 
-def test_migration_019_page_cache(catalogue_db):
+def test_migration_020_page_cache(catalogue_db):
     cols = {r["column_name"]: r for r in catalogue_db.execute(
         "select column_name, is_nullable from information_schema.columns"
         " where table_schema = 'public' and table_name = 'page_cache'")}
