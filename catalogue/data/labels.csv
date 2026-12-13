@@ -8,12 +8,12 @@ id,name,family,parent_id,dnb_label_code,discogs_ids,wikidata,aliases
 7,Gramophone,gramophone,,LC 0010,125674|130798|145451|155448|162080|578742,,"Gramophone Concert Record|Gramophone Monarch Record|Disque Pour Gramophone|Monarch Record ""Gramophone""|Concert Record ""Gramophone"""
 8,His Master's Voice,gramophone,7,LC 0002,37150,,HMV
 9,Electrola,gramophone,7,LC 0001,54908,,
-10,Zonophon,gramophone,7,LC 0515,35129|99131|1207815,,Zonophone
+10,Zonophon,gramophone,7,LC 0515,35129|99131|1207815,,Zonophone|Zonofono|Disco Zonofono
 11,Decca,decca,,LC 0039,5320,,
 12,Grammophon,gramophone,7,LC 0040,75886,,"Künstler-Schallplatte ""Grammophon"""
 13,Polydor,,,LC 0041,1610,,
 14,Victor,,,LC 0038,61808,,
-15,Brunswick,,,LC 0025,14624,,
+15,Brunswick,,,LC 0025,14624,,Brunswwick
 16,Capitol Records,,,LC 0036,654,,
 17,Telefunken,,,LC 0034,34248,,
 18,RCA Victor,,,,11358,,
@@ -33,7 +33,7 @@ id,name,family,parent_id,dnb_label_code,discogs_ids,wikidata,aliases
 32,Kristall,,,LC 0032,,,
 33,Imperial,,,LC 0027,45383,,
 34,Mercury,,,,39357,,
-35,Victor Red Seal,,14,,458022,,
+35,Victor Red Seal,,14,,458022,,Red Seal Record
 36,Supraphon,,,LC 0483,21873,,
 37,Columbia Masterworks,columbia,6,,73845,,
 38,Elite Special,,,LC 0048,34647,,
@@ -53,7 +53,7 @@ id,name,family,parent_id,dnb_label_code,discogs_ids,wikidata,aliases
 52,Elite Record,,,LC 0570,142509,,
 53,La Voce Del Padrone,gramophone,,LC 0005,70384,,
 54,Rex,,,LC 0354,125183,,
-55,Cetra,,,LC 0128,50372,,
+55,Cetra,,,LC 0128,50372,,C.E.T.R.A.
 56,Artiphon,,,LC 0077,107074,,
 57,Austroton,,,LC 0049,61614,,
 58,Paramount,,,,93131,,
@@ -231,7 +231,7 @@ id,name,family,parent_id,dnb_label_code,discogs_ids,wikidata,aliases
 230,Scala Record,,,LC 0452,,,
 231,Dana,,,,112582,,
 232,Melodisc (3),,,,114511,,
-233,E. Berliner's Gramophone,gramophone,,,90830,,
+233,E. Berliner's Gramophone,gramophone,,,90830,,E. Berliner's Gramophon|E. Berliner's|Berliner
 234,Tops Records,,,,54307,,
 235,Continental,,,LC 0277,,,
 236,Reneyphone,,,,944444,,
@@ -471,7 +471,7 @@ id,name,family,parent_id,dnb_label_code,discogs_ids,wikidata,aliases
 470,Marque indéterminée,,,,,,
 471,Canary Record,,,,1506852,,
 472,Harmony Disc Record,,,,668228,,
-473,Linguaphone,,,,93528,,
+473,Linguaphone,,,,93528,,Disco dell'Istituto Linguaphon
 474,Polskie Nagrania Muza,,,,34482,,
 475,The Aristocrat Of Records,,,,360273,,
 476,CBS,,,,3072,,
@@ -552,3 +552,7 @@ id,name,family,parent_id,dnb_label_code,discogs_ids,wikidata,aliases
 551,American Music,,,,243387,,
 552,Gnom,,,,410907,,
 553,Grammophon Meisterklasse,gramophone,,,2568448,,
+554,Indestructible Record,,,,,,
+555,La Cigale,,,,,,Disco La Cigale
+556,Piccola Meraviglia,,,,,,
+557,Fonodisco Italiano Trevisan,,,,,,
