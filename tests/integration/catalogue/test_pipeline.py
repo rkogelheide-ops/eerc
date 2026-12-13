@@ -153,3 +153,83 @@ def test_import_links_by_name_also_mentions_without_a_recording(catalogue_db, mo
                                    " join mention m on m.id = mp.mention_id").fetchone()
         assert row == {"recording_id": None, "person_id": pid, "link_method": "unique_name"}
         assert stats.source_records == {catalogue_db.execute("select id from source_record").fetchone()["id"]}
+
+
+# Search figures (#98): public credits per person and public discs per work, stored so the
+# search does not count them on every request.
+
+from catalogue.figures import PERSON_FIGURES_SQL, refresh_search_figures  # noqa: E402
+from tests.catalogue_web_data import (  # noqa: E402
+    add_person, add_statement, add_work, link_work,
+)
+
+
+def _person_figures(conn) -> dict[int, int]:
+    return {r["person_id"]: r["public_credits"] for r in conn.execute("select * from person_figures")}
+
+
+def _work_figures(conn) -> dict[int, int]:
+    return {r["work_id"]: r["public_discs"] for r in conn.execute("select * from work_figures")}
+
+
+def _side(conn, ext, n, credits=(), **kwargs):
+    return add_statement(conn, external_id=ext, matrix_raw=f"Be {n}", recording_key=f"lindstrom|BE|{n}|",
+                         credits=credits, **kwargs)[1]
+
+
+def test_search_figures_count_public_credits_and_discs(catalogue_db):
+    conn = catalogue_db
+    pid = add_person(conn, "Tauber, Richard")
+    work = add_work(conn, "Dein ist mein ganzes Herz")
+    tauber = (("Tauber", None, pid),)
+    link_work(conn, _side(conn, "a", 1, credits=tauber), work)
+    link_work(conn, _side(conn, "a", 2, credits=tauber), work)   # same disc, second side
+    link_work(conn, _side(conn, "b", 3, credits=tauber), work)
+    link_work(conn, _side(conn, "w", 4, credits=tauber, withdrawn=True), work)
+    link_work(conn, _side(conn, "h", 5, credits=tauber, source="bnf"), work)
+    link_work(conn, _side(conn, "r", 6), work, status="rejected")
+    # bnf stands in for a closed source; source rows survive the per-test reset, so restore it.
+    conn.execute("update source set publishable = false where code = 'bnf'")
+    try:
+        refresh_figures(conn)
+        assert _person_figures(conn) == {pid: 3}
+        assert _work_figures(conn) == {work: 2}
+    finally:
+        conn.rollback()
+        conn.execute("update source set publishable = true where code = 'bnf'")
+        conn.commit()
+
+
+def test_search_figures_leave_out_zero(catalogue_db):
+    conn = catalogue_db
+    pid = add_person(conn, "Slezak, Leo")
+    _side(conn, "w", 1, credits=(("Slezak", None, pid),), withdrawn=True)
+    refresh_figures(conn)
+    assert pid not in _person_figures(conn)
+
+
+def test_search_figures_write_only_changes(catalogue_db):
+    conn = catalogue_db
+    a, b = add_person(conn, "A"), add_person(conn, "B")
+    _side(conn, "a", 1, credits=(("A", None, a),))
+    _side(conn, "b", 2, credits=(("B", None, b),))
+    _side(conn, "c", 3, credits=(("B", None, b),))
+    assert refresh_search_figures(conn) == {"person_figures": 2, "work_figures": 0}
+    conn.commit()
+    assert refresh_search_figures(conn) == {"person_figures": 0, "work_figures": 0}
+    conn.execute("update source_record set withdrawn_at = now() where external_id in ('a', 'c')")
+    # a: removed, b: 2 -> 1
+    assert refresh_search_figures(conn) == {"person_figures": 2, "work_figures": 0}
+    assert _person_figures(conn) == {r["person_id"]: r["public_credits"] for r in conn.execute(PERSON_FIGURES_SQL)}
+    assert _person_figures(conn) == {b: 1}
+
+
+def test_search_figures_follow_deleted_person(catalogue_db):
+    conn = catalogue_db
+    pid = add_person(conn, "Gone")
+    _side(conn, "a", 1, credits=(("Gone", None, pid),))
+    refresh_figures(conn)
+    conn.execute("update mention_person set person_id = null where person_id = %s", (pid,))
+    conn.execute("delete from person where id = %s", (pid,))
+    conn.commit()
+    assert _person_figures(conn) == {}

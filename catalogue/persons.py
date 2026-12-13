@@ -215,10 +215,12 @@ def _fill(conn, person: dict, row: dict) -> bool:
 
 def main() -> None:
     from catalogue.db import connect, pipeline_lock
+    from catalogue.figures import refresh_figures
     from catalogue.name_linking import link_by_name
     with connect() as conn, pipeline_lock(conn):
         print("persons created:", create_persons_from_hints(conn), "credits linked:", resolve_credits(conn))
         print("linked by name:", link_by_name(conn))
+        refresh_figures(conn)   # the search counts credits per person from the snapshot
 
 
 if __name__ == "__main__":

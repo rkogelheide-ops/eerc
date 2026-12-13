@@ -5,7 +5,7 @@ import re
 from catalogue.matrix import matrix_family
 from catalogue.web.model import DiscRow, Page, PersonHit, SearchFilters, SearchResults
 from catalogue.web.queries.common import (
-    PUBLIC_SQL, credits_by_mention, like_pattern, performer_names,
+    PUBLIC_SQL, credits_by_mention, like_pattern, performer_names, search_figures_stored,
 )
 from catalogue.web.queries.discs import joined_titles
 from catalogue.web.queries.recordings import ANCHOR_ORDER
@@ -111,9 +111,13 @@ def _hit_branches(q: ParsedQuery) -> list[tuple[str, tuple]]:
     if work is not None:
         branches.append((fuzzy.format(rank=RANK_WORK) + f" and {work[0]} limit %s", work[1] + (MAX_HITS,)))
     if _like_source(q.text):
+        # array(...) is evaluated once, through mention_person_credited_trgm. As "m.id in
+        # (select ...)" with the limit, the planner chose a merge join that read the whole
+        # primary key of mention_person (14 s for "liebe", #98). "order by m.id" keeps the
+        # lowest matching mentions over the cap, the same ones on every request.
         branches.append((
-            fuzzy.format(rank=RANK_NAME) + " and m.id in (select mention_id from mention_person"
-            " where name_as_credited ilike %s) limit %s",
+            fuzzy.format(rank=RANK_NAME) + " and m.id = any(array(select mention_id from mention_person"
+            " where name_as_credited ilike %s)) order by m.id limit %s",
             (like_pattern(q.text), MAX_HITS)))
     return branches
 
@@ -263,16 +267,22 @@ def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
     # Whole-word patterns (\m, \M: word start and end) of the typed words; letters and
     # digits only, so nothing in them needs regex escaping.
     words = re.findall(r"[^\W_]+", q.text)
+    if search_figures_stored(conn):
+        # Counts from the pipeline's snapshot (#98); a person missing from it has no public credit.
+        counts = "join person_figures n on n.person_id = c.id"
+        n_credits = "n.public_credits"
+    else:
+        counts = ("cross join lateral (select count(distinct mp.mention_id) n_credits from mention_person mp"
+                  "   join mention m on m.id = mp.mention_id join source_record r on r.id = m.source_record_id"
+                  f"   join source s on s.id = r.source_id where mp.person_id = c.id and {PUBLIC_SQL}) n")
+        n_credits = "n.n_credits"
     rows = conn.execute(
         f"with candidates as (select * from ({matching}) matched order by sim desc, id limit %s)"
-        " select c.id, c.name, c.name_source, c.birth_text, c.death_text, n.n_credits from candidates c"
-        " cross join lateral (select count(distinct mp.mention_id) n_credits from mention_person mp"
-        "   join mention m on m.id = mp.mention_id join source_record r on r.id = m.source_record_id"
-        f"   join source s on s.id = r.source_id where mp.person_id = c.id and {PUBLIC_SQL}) n"
-        " where n.n_credits > 0"
+        f" select c.id, c.name, c.name_source, c.birth_text, c.death_text, {n_credits} n_credits from candidates c"
+        f" {counts} where {n_credits} > 0"
         " order by catalogue_unaccent(c.name) ~* all(select '\\m' || catalogue_unaccent(w) || '\\M'"
         "   from unnest(%s::text[]) w) desc,"
-        " c.identified desc, n.n_credits desc, c.sim desc, c.name, c.id limit %s",
+        f" c.identified desc, {n_credits} desc, c.sim desc, c.name, c.id limit %s",
         params + (PERSON_CANDIDATES, words, MAX_PERSONS)).fetchall()
     return tuple(PersonHit(id=r["id"], name=r["name"], name_source=r["name_source"], birth_text=r["birth_text"],
                            death_text=r["death_text"], n_credits=r["n_credits"]) for r in rows)

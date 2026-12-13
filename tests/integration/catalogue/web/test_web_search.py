@@ -583,6 +583,17 @@ def test_works_block_substring_hits_skip_similarity(catalogue_db, monkeypatch):
     assert not any(" % " in sql or "%%" in sql for sql in seen)
 
 
+def test_works_block_similarity_only_without_substring_hits(catalogue_db):
+    # Similar titles are a typo fallback: with any title containing the input they stay out
+    # (owner, #98: on the full data they were mostly noise, e.g. "La paloma" for "Tauber").
+    conn = catalogue_db
+    exact = add_work(conn, "Habanera")
+    similar = add_work(conn, "Habanero")
+    link_work(conn, _side(conn, "a", 1, "x"), exact)
+    link_work(conn, _side(conn, "b", 2, "y"), similar)
+    assert [h.id for h in search_works(conn, parse_query("habanera"))] == [exact]
+
+
 def test_leading_article_matches_stored_titles(catalogue_db):
     # Stored titles drop a leading article (catalogue.works.text.normalize); so must the input.
     conn = catalogue_db
@@ -600,3 +611,86 @@ def test_short_words_only_skip_work_search(catalogue_db):
     link_work(conn, _side(conn, "a", 1, "x"), w)
     assert work_hit_condition(parse_query("Op 9")) is None
     assert search_works(conn, parse_query("la du")) == ()
+
+
+def test_name_branch_finds_credits_of_a_common_word(catalogue_db):
+    # The name branch is rewritten so the planner uses the trigram index (#98); it must
+    # still find every credit that contains the typed text.
+    add_statement(catalogue_db, external_id="l1", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
+                  title="A", credits=(("Liebermann, Max", None, None),))
+    add_statement(catalogue_db, external_id="l2", matrix_raw="Be 2", recording_key="lindstrom|BE|2|",
+                  title="B", credits=(("Lieber, Hans", None, None),))
+    add_statement(catalogue_db, external_id="l3", matrix_raw="Be 3", recording_key="lindstrom|BE|3|",
+                  title="C", credits=(("Müller", None, None),))
+    found = _disc_ids(_search(catalogue_db, "lieb"))
+    assert _disc(catalogue_db, "l1") in found and _disc(catalogue_db, "l2") in found
+    assert _disc(catalogue_db, "l3") not in found
+
+
+def test_name_branch_over_the_cap_keeps_the_lowest_mentions(catalogue_db, monkeypatch):
+    # Over MAX_HITS the branch keeps the matching mentions with the lowest ids, the same
+    # ones on every request (stable pages; the set the search showed before #98).
+    from catalogue.web.queries import search as search_module
+    monkeypatch.setattr(search_module, "MAX_HITS", 2)
+    for i in range(1, 4):
+        add_statement(catalogue_db, external_id=f"k{i}", matrix_raw=f"Be {i}", recording_key=f"lindstrom|BE|{i}|",
+                      title="X", credits=((f"Kalinka {i}", None, None),))
+    # Move the first mention and its credit to the end of their tables, so a scan in physical
+    # order sees them last.
+    catalogue_db.execute("update mention_person set name_as_credited = name_as_credited || ''"
+                         " where name_as_credited = 'Kalinka 1'")
+    catalogue_db.execute("update mention set title = title || '' where id = (select min(id) from mention)")
+    catalogue_db.commit()
+    assert set(_disc_ids(_search(catalogue_db, "kalinka"))) == {_disc(catalogue_db, "k1"), _disc(catalogue_db, "k2")}
+
+
+# The persons and works blocks read their counts from the search figures once the pipeline
+# has stored them (#98), and count live only before that.
+
+from catalogue.figures import refresh_figures  # noqa: E402
+
+
+def _hugos_and_works(conn) -> None:
+    for pid, n in {add_person(conn, "Hugo"): 3, add_person(conn, "Hugo Frey"): 2,
+                   add_person(conn, "Wolf, Hugo", birth_text="1860-03-13"): 1}.items():
+        for i in range(n):
+            add_statement(conn, external_id=f"h{pid}-{i}", matrix_raw=f"Be {pid}{i}",
+                          recording_key=f"lindstrom|BE|{pid}0{i}|", credits=(("Hugo", None, pid),))
+    partial = add_work(conn, "Hugos Liebesträume", gnd="1")
+    whole = add_work(conn, "Hugo", origin="local")
+    for i, w in enumerate((partial, partial, whole)):
+        link_work(conn, _side(conn, f"w{i}", 900 + i, "x"), w)
+
+
+def test_persons_and_works_same_from_snapshot(catalogue_db):
+    conn = catalogue_db
+    load_fixtures(conn)
+    _hugos_and_works(conn)
+    queries = ("Hugo", "Tauber", "liebe")
+    live = [(_search(conn, q).persons, _search(conn, q).works) for q in queries]
+    refresh_figures(conn)
+    assert [(_search(conn, q).persons, _search(conn, q).works) for q in queries] == live
+    assert any(persons for persons, _works in live) and any(works for _persons, works in live)
+
+
+def test_new_person_waits_for_the_next_refresh(catalogue_db):   # Review Focus 5
+    conn = catalogue_db
+    _hugos_and_works(conn)
+    refresh_figures(conn)
+    late = add_person(conn, "Hugo Late")
+    add_statement(conn, external_id="late", matrix_raw="Be 999", recording_key="lindstrom|BE|999|",
+                  credits=(("Hugo", None, late),))
+    assert late not in [h.id for h in _search(conn, "Hugo").persons]
+    refresh_figures(conn)
+    assert late in [h.id for h in _search(conn, "Hugo").persons]
+
+
+def test_snapshot_rows_of_withdrawn_credits_vanish_after_refresh(catalogue_db):
+    conn = catalogue_db
+    _hugos_and_works(conn)
+    refresh_figures(conn)
+    wolf = person_id(conn, name="Wolf, Hugo")
+    conn.execute("update source_record set withdrawn_at = now() where external_id = %s", (f"h{wolf}-0",))
+    conn.commit()
+    refresh_figures(conn)
+    assert wolf not in [h.id for h in _search(conn, "Hugo").persons]

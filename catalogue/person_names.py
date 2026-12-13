@@ -26,6 +26,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from catalogue.authorities.store import AuthorityStore
+from catalogue.figures import refresh_figures
 from catalogue.name_linking import link_by_name
 from catalogue.wikidata import DEFAULT_STORE, open_store
 
@@ -150,6 +151,7 @@ def main(store_dir: Path = DEFAULT_STORE) -> None:
         # changes which persons have an ID, which the decisions depend on (V2).
         step = time.monotonic()
         print("linked by name:", link_by_name(conn), f"({time.monotonic() - step:.0f} s)")
+        refresh_figures(conn)   # the search counts credits per person from the snapshot
 
 
 if __name__ == "__main__":

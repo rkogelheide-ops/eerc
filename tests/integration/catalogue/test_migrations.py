@@ -224,3 +224,10 @@ def test_recording_link_schema(catalogue_db):
         catalogue_db.execute(
             "insert into recording_link (from_id, into_id, origin) values (%s, %s, 'decision')", (a, a))
     catalogue_db.rollback()
+
+
+def test_migration_018_search_figures(catalogue_db):
+    cols = {(r["table_name"], r["column_name"]) for r in catalogue_db.execute(
+        "select table_name, column_name from information_schema.columns where table_schema = 'public'")}
+    assert {("person_figures", "person_id"), ("person_figures", "public_credits"),
+            ("work_figures", "work_id"), ("work_figures", "public_discs")} <= cols
