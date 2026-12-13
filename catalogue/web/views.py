@@ -1,5 +1,6 @@
 """Routes of the catalogue website."""
 
+import os
 from datetime import date
 from urllib.parse import urlsplit
 
@@ -25,6 +26,7 @@ from catalogue.web.queries.search import search as run_search
 from catalogue.web.queries.sources import catalogue_counts, list_sources
 from catalogue.web.queries import works as works_queries
 from catalogue.web.queries.works import get_work, recording_works
+from catalogue.web.smoke import run_checks
 from catalogue.roles import AUTHORING, PERFORMING
 from catalogue.web.credits import authoring, credit_entries, performing, visible_credits
 from catalogue.web.issues import issue_groups
@@ -128,6 +130,13 @@ def health():
     revision unhealthy, and the probe must stay cheap.
     """
     return {"status": "ok", "env": current_app.config["APP_ENV"]}
+
+
+@bp.route("/health/smoke")
+def health_smoke():
+    """Smoke checks for the deploy (catalogue/web/smoke.py); 503 when one fails."""
+    report = run_checks(get_db(), current_app._get_current_object(), os.environ)
+    return report, 503 if report["status"] == "fail" else 200
 
 
 @bp.route("/robots.txt")

@@ -195,14 +195,15 @@ The catalogue runs in Azure (region Sweden Central) as a **staging** environment
 | `rg-eerc-shared` (permanent, `infra/bootstrap`, applied by hand) | Storage account with containers `tfstate` (Terraform state), `harvest` (raw harvest files, one folder per date) and `wikidata-cache`; container registry; the GitHub Actions identity (OIDC, no passwords); the staging login app; budget `eerc-budget` (50 EUR, mails at 50 % and 100 %) |
 | `rg-eerc-staging` (`infra/environment`, created by "Start staging") | PostgreSQL 17 server (B1ms, 64 GB, 7 days point-in-time restore) with database `catalogue`; key vault with the database URL; website `eerc-web-staging`; jobs `eerc-job-staging` (pipeline) and `eerc-diag-staging` (read-only `db-health`); Log Analytics |
 
-The website asks for a Microsoft login; only accounts assigned to the app `eerc-staging-login` get in (add people in the Entra admin center under Enterprise applications). `/health` is open.
+The website asks for a Microsoft login; only accounts assigned to the app `eerc-staging-login` get in (add people in the Entra admin center under Enterprise applications). `/health` and `/health/smoke` (smoke test, answers only check names and ok/fail) are open.
 
 ### Workflows
 
 | Workflow | Started | Does |
 |---|---|---|
-| CI, job `deploy-staging` | every push to `main` after green tests | If staging runs: build `catalogue:<sha>`, run `migrate` with it, switch the website, wait for `/health`. If staging is stopped: a notice, nothing else. |
-| Start staging (`staging-up.yml`) | every morning 05:00 UTC (06:00 CET) and by hand | Starts the database server, applies `infra/environment` (creates staging the first time, later applies merged infrastructure changes), then migrates and deploys `main`'s newest commit if the website runs an older one. |
+| CI, job `deploy-staging` | every push to `main` after green tests | If staging runs: `infra/scripts/deploy.sh` (build `catalogue:<sha>`, apply `infra/environment`, run `migrate` with it, switch the website, wait for `/health`, smoke test `/health/smoke`). If staging is stopped: a notice, nothing else. |
+| Start staging (`staging-up.yml`) | every morning 05:00 UTC (06:00 CET) and by hand | Starts the database server, then deploys `main`'s newest commit with `infra/scripts/deploy.sh` (creates staging the first time). Runs the whole deploy also when the image is current, so the smoke test checks staging every morning. |
+| Check drift (`drift-check.yml`) | every evening 20:00 UTC and by hand | `terraform plan` against staging; fails when Azure differs from `infra/environment`. Changes nothing; skips when staging is stopped. |
 | Stop staging (`staging-down.yml`) | nightly 21:00 UTC (retries 23:00, 03:00) and by hand | Stops the database server. Nothing is deleted. |
 | Run catalogue job (`catalogue-job.yml`) | by hand | Runs `migrate`, `import <source> <date> [--complete]`, `persons`, `fetch-authorities`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`, `backfill-discs`, `link-unparsed`, `catalog-keys`, `disc-candidates`, `merge-discs` or `merge-recordings` in Azure with the website's image, waits for it, fails red if it fails. |
 | Diagnose (`diagnose.yml`) | by hand | Read-only report: server state, resource health, metrics, job executions, errors from Log Analytics and a `db-health` report from the job `eerc-diag-<env>`. Never starts or stops anything else and waits for no other workflow. See `docs/operations.md`, "The website shows 'Something went wrong'". |
@@ -215,7 +216,7 @@ gh workflow run catalogue-job.yml -f command=wikidata
 gh workflow run staging-down.yml
 ```
 
-Infrastructure changes (`infra/environment`) reach staging with the next "Start staging", not with a push. All four use the concurrency group `azure-staging`: they run one after the other, a running one is never cancelled. The job's own output is in Log Analytics (`log-eerc-staging`, table `ContainerAppConsoleLogs_CL`); the workflow summary names the execution.
+Infrastructure changes (`infra/environment`) reach staging with the deploy of `main` (or the next "Start staging" if staging was stopped). Deploy, start, stop and catalogue job use the concurrency group `azure-staging`: they run one after the other, a running one is never cancelled. The job's own output is in Log Analytics (`log-eerc-staging`, table `ContainerAppConsoleLogs_CL`); the workflow summary names the execution.
 
 ### Harvest files
 

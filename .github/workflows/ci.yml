@@ -124,8 +124,10 @@ jobs:
   # If staging is stopped (database server not "Ready") or does not exist,
   # the job says so and ends green: pushing to main while staging sleeps is
   # normal, and "Start staging" brings it up to date later.
-  # Order: build and push the image, run the "migrate" job with it, then
-  # switch the website. A failing migration stops before the website changes.
+  # Order (infra/scripts/deploy.sh): build and push the image, apply
+  # Terraform, run the "migrate" job with the image, switch the website, then
+  # the health and smoke tests. A failing step stops the deploy and the job
+  # turns red; a failing migration stops before the website changes.
   deploy-staging:
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -150,6 +152,19 @@ jobs:
       AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
       AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/catalogue:${{ github.sha }}
+      ACR_NAME: ${{ vars.ACR_NAME }}
+      # Terraform's sign-in, backend and variables for infra/scripts/deploy.sh.
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TFSTATE_STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+      TF_VAR_acr_id: ${{ vars.ACR_ID }}
+      TF_VAR_acr_login_server: ${{ vars.ACR_LOGIN_SERVER }}
+      TF_VAR_harvest_account_url: ${{ vars.HARVEST_ACCOUNT_URL }}
+      TF_VAR_harvest_container_id: ${{ vars.HARVEST_CONTAINER_ID }}
+      TF_VAR_wikidata_cache_container_id: ${{ vars.WIKIDATA_CACHE_CONTAINER_ID }}
+      TF_VAR_staging_login_client_id: ${{ vars.STAGING_LOGIN_CLIENT_ID }}
 
     steps:
       - name: Check out the code
@@ -170,16 +185,17 @@ jobs:
             echo "::notice::Staging is not running (${state}), nothing deployed"
           fi
 
-      - name: Build and push the image
+      - name: Set up Terraform
         if: steps.check.outputs.state == 'Ready'
-        run: |
-          az acr login --name "${{ vars.ACR_NAME }}"
-          docker build --target runtime -t "$IMAGE" .
-          docker push "$IMAGE"
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
 
-      - name: Migrate and deploy
+      - name: Deploy
         if: steps.check.outputs.state == 'Ready'
         run: |
+          bash infra/scripts/ensure_image.sh "$IMAGE"
           bash infra/scripts/az_relogin.sh
-          bash infra/scripts/deploy_image.sh staging "$IMAGE"
+          bash infra/scripts/deploy.sh staging "$IMAGE"
           echo "Deployed \`${IMAGE}\` to staging" >> "$GITHUB_STEP_SUMMARY"

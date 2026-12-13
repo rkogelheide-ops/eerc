@@ -1,0 +1,87 @@
+# drift-check.yml - "Check drift"
+#
+# Compares staging in Azure with infra/environment (terraform plan) and fails
+# when they differ: a setting changed in the portal, or an apply that failed
+# half-way (incident 2026-12-04, issue #112). It changes nothing.
+#
+# Runs every evening before "Stop staging" and on demand:
+#   gh workflow run drift-check.yml
+# When staging is stopped it checks nothing and ends green: Terraform cannot
+# read every setting of a stopped server reliably, and starting it would cost.
+
+name: Check drift
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 20:00 UTC, before "Stop staging" (21:00 UTC). Not in the morning: "Start
+    # staging" applies Terraform at 05:00 and so reverts the previous day's
+    # portal changes without reporting them.
+    - cron: "0 20 * * *"
+
+permissions:
+  id-token: write   # OIDC sign-in to Azure
+  contents: read
+
+# Its own group, not azure-staging: GitHub keeps one waiting run per group, so a
+# scheduled run there could replace a catalogue job waiting behind a deploy
+# (docs/operations.md, "Only one Azure workflow can wait"). It changes nothing,
+# and the plan waits for a running apply through the state lock (-lock-timeout).
+concurrency:
+  group: drift-staging
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TFSTATE_STORAGE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+      TF_VAR_acr_id: ${{ vars.ACR_ID }}
+      TF_VAR_acr_login_server: ${{ vars.ACR_LOGIN_SERVER }}
+      TF_VAR_harvest_account_url: ${{ vars.HARVEST_ACCOUNT_URL }}
+      TF_VAR_harvest_container_id: ${{ vars.HARVEST_CONTAINER_ID }}
+      TF_VAR_wikidata_cache_container_id: ${{ vars.WIKIDATA_CACHE_CONTAINER_ID }}
+      TF_VAR_staging_login_client_id: ${{ vars.STAGING_LOGIN_CLIENT_ID }}
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Sign in to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Check the state of staging
+        id: check
+        run: bash infra/scripts/staging_state.sh staging --wait
+
+      - name: Nothing to check
+        if: steps.check.outputs.state != 'Ready'
+        env:
+          STATE: ${{ steps.check.outputs.state }}
+        run: |
+          echo "::notice::Staging is not running (${STATE}), drift not checked"
+          echo "### Drift not checked (staging is ${STATE})" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up Terraform
+        if: steps.check.outputs.state == 'Ready'
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      - name: Plan and compare
+        if: steps.check.outputs.state == 'Ready'
+        run: bash infra/scripts/drift_check.sh staging
