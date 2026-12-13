@@ -198,3 +198,13 @@ def test_track_sides_ignores_unparsable_positions_and_bad_qty():
 def test_side_of_ordinary_words_are_not_sides():
     for desc in ("No matrix", "Etched in", "Stamped on"):
         assert side_of(desc)[0] is None, desc
+
+
+def test_identifier_sides_in_other_notation_add_no_empty_mentions():
+    def ids(a, b):
+        return [{"type": "Matrix / Runout", "desc": f"Side {a}", "value": "M1"},
+                {"type": "Matrix / Runout", "desc": f"Side {b}", "value": "M2"}]
+    ms = discogs.derive(release(ids("A", "B"), [track("1", "x"), track("2", "y")]))
+    assert [(m.side, m.matrix_raw) for m in ms] == [("A", "M1"), ("B", "M2")]
+    ms = discogs.derive(release(ids("1", "2"), [track("A", "x"), track("B", "y")]))
+    assert [(m.side, m.matrix_raw) for m in ms] == [("1", "M1"), ("2", "M2")]

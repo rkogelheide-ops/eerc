@@ -178,7 +178,9 @@ def derive(payload: dict) -> list[MentionData]:
         uncertain = set(sides)
         no_side = []
     entries += [(None, value, []) for value in no_side]
-    if split and (groups or not no_side):    # side-less values alone stay as they are
+    # Side-less values alone stay as they are; identifier sides in another notation than the
+    # track positions ("Side A" vs tracks "1", "2") add nothing.
+    if split and (groups or not no_side) and set(groups) <= set(sides):
         have = {side for side, _, _ in entries}
         entries += [(side, "", []) for side in sides if side not in have]
     if not entries:
