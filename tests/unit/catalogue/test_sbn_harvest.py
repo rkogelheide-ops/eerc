@@ -5,37 +5,57 @@ import json
 
 import pytest
 
-from catalogue.harvest.sbn import (HarvestGap, harvest, label_query, report_labels, rest_query,
+from catalogue.harvest.sbn import (HarvestGap, harvest, label_query, prefix_query, report_labels, rest_query,
                                    year_query)
+from catalogue.harvest.sbn_marc import bid
 
 YEARS = range(1930, 1932)
 
 
-def rec(n, *, scope=True, lvl="1", label="Odeon", parent=None):
+def rec(n, *, scope=True, lvl="1", label="Odeon", parent=None, pole="DDS"):
     df = [["126", " ", " ", [["a", "ad||" if scope else "ab||"]]], ["210", " ", " ", [["c", label]]]]
     if parent:
         df.append(["463", " ", "1", [["1", f"001IT\\ICCU\\DDS\\{parent}"]]])
-    return {"leader": "00000njm" + lvl + " 2200000   4500", "cf": {"001": f"IT\\ICCU\\DDS\\{n:07d}"}, "df": df}
+    return {"leader": "00000njm" + lvl + " 2200000   4500", "cf": {"001": f"IT\\ICCU\\{pole}\\{n:07d}"}, "df": df}
 
 
 class FakeRunner:
-    def __init__(self, by_query, empty_at=None):
-        self.by_query, self.empty_at = by_query, dict(empty_at or {})
+    """by_query: the result set each query has now. counted: an older hit count that hits()
+    reports (the result set changed between the count and the paging). empty_at / short_at:
+    (query, start) -> how many times that page comes back empty / one record short."""
+
+    def __init__(self, by_query, empty_at=None, short_at=None, counted=None):
+        self.by_query, self.empty_at, self.short_at = by_query, dict(empty_at or {}), dict(short_at or {})
+        self.counted = dict(counted or {})
         self.fetches = []
 
-    def hits(self, query):
+    def records(self, query):
+        if " @attr 1=1032 @attr 5=1 " in query:
+            # A BID prefix search (truncated) inside a result set.
+            base, prefix = query.removeprefix("@and ").rsplit(" @attr 1=1032 @attr 5=1 ", 1)
+            return [r for r in self.records(base) if bid(r).startswith(prefix)]
+        return self.by_query.get(query, [])
+
+    def total(self, query):
         if query not in self.by_query and query.startswith("@attr 1=1018"):
             # A label's total: everything under its year and rest queries.
             return sum(len(v) for q, v in self.by_query.items() if q != query and query in q)
-        return len(self.by_query.get(query, []))
+        return len(self.records(query))
+
+    def hits(self, query):
+        return self.counted.get(query, self.total(query))
 
     def fetch(self, query, start, count):
         self.fetches.append((query, start))
         key = (query, start)
+        page = self.records(query)[start - 1:start - 1 + count]
         if self.empty_at.get(key, 0) > 0:
             self.empty_at[key] -= 1
-            return []
-        return self.by_query.get(query, [])[start - 1:start - 1 + count]
+            page = []
+        elif self.short_at.get(key, 0) > 0:
+            self.short_at[key] -= 1
+            page = page[:-1]
+        return self.total(query), page
 
 
 def run(runner, tmp_path, labels=("Odeon",), **kw):
@@ -172,3 +192,80 @@ def test_report_labels_skips_names_containing_a_searched_label(tmp_path):
                                                      rec(3, label="Hit of the Week")]})
     run(runner, tmp_path)
     assert report_labels(tmp_path, ["Odeon", "Grammofono"]) == [("Hit of the Week", 1)]
+
+
+def test_short_page_stops(tmp_path):
+    q = year_query("Odeon", 1930)
+    runner = FakeRunner({q: [rec(i) for i in range(120)]}, short_at={(q, 51): 2})
+    with pytest.raises(HarvestGap, match=r"Odeon.*1930.*51"):
+        run(runner, tmp_path)
+    assert json.loads((tmp_path / "sbn_state.json").read_text())["current"] == {"query": q, "next": 51}
+
+
+def test_short_page_retried_once(tmp_path):
+    q = year_query("Odeon", 1930)
+    runner = FakeRunner({q: [rec(i) for i in range(120)]}, short_at={(q, 51): 1})
+    run(runner, tmp_path)
+    assert len(lines(tmp_path)) == 120
+
+
+def test_grown_result_set_restarts_the_query(tmp_path):
+    # Counted 100, but by the time of paging SBN has 120: page again from 1 with the new total.
+    q = year_query("Odeon", 1930)
+    runner = FakeRunner({q: [rec(i) for i in range(120)]}, counted={q: 100})
+    report = run(runner, tmp_path)
+    assert len(lines(tmp_path)) == 120
+    assert [s for qq, s in runner.fetches if qq == q] == [1, 1, 51, 101]
+    assert json.loads((tmp_path / "sbn_state.json").read_text())["hits"][q] == 120
+    assert report["Odeon"]["years_sum"] == 120
+
+
+def test_shrunken_result_set_does_not_stick_on_resume(tmp_path):
+    # A stale count of 120 against 100 records left: the run finishes instead of a permanent gap.
+    q = year_query("Odeon", 1930)
+    runner = FakeRunner({q: [rec(i) for i in range(100)]}, counted={q: 120})
+    run(runner, tmp_path)
+    assert len(lines(tmp_path)) == 100
+    assert (tmp_path / "sbn_done.json").exists()
+
+
+def test_dedup_holds_across_a_resumed_run(tmp_path):
+    odeon, gramm = year_query("Odeon", 1930), year_query("Grammofono", 1930)
+    shared = [rec(i) for i in range(60)]
+    runner = FakeRunner({odeon: shared, gramm: shared + [rec(99)]}, empty_at={(gramm, 51): 2})
+    with pytest.raises(HarvestGap):
+        run(runner, tmp_path, labels=("Odeon", "Grammofono"))
+    run(FakeRunner({odeon: shared, gramm: shared + [rec(99)]}), tmp_path, labels=("Odeon", "Grammofono"))
+    ids = [r["cf"]["001"] for r in lines(tmp_path)]
+    assert len(ids) == len(set(ids)) == 61
+
+
+def test_new_run_removes_an_old_done_marker(tmp_path):
+    # Until the run finishes, an upload must not take the growing records file as complete.
+    q = year_query("Odeon", 1930)
+    (tmp_path / "sbn_done.json").write_text("{}")
+    runner = FakeRunner({q: [rec(i) for i in range(120)]}, empty_at={(q, 51): 2})
+    with pytest.raises(HarvestGap):
+        run(runner, tmp_path)
+    assert not (tmp_path / "sbn_done.json").exists()
+
+
+def test_deep_bucket_is_split_by_bid_prefix(tmp_path):
+    # Columbia 1900 has 4,368 hits: paging that deep nears the server's timeout.
+    q = year_query("Odeon", 1930)
+    records = [rec(i) for i in range(25)] + [rec(i, pole="MUS") for i in range(5)]
+    runner = FakeRunner({q: records})
+    run(runner, tmp_path, bucket_limit=10)
+    fetched = {qq for qq, _ in runner.fetches}
+    assert q not in fetched
+    assert prefix_query(q, "M") in fetched
+    assert all(runner.total(qq) <= 10 for qq in fetched)
+    assert len(lines(tmp_path)) == 30
+
+
+def test_bid_split_that_misses_records_stops(tmp_path):
+    # A BID outside 0-9 A-Z is found by no prefix: stop instead of losing it.
+    q = year_query("Odeon", 1930)
+    records = [rec(i) for i in range(12)] + [rec(1, pole="dds")]
+    with pytest.raises(HarvestGap, match=r"BID"):
+        run(FakeRunner({q: records}), tmp_path, bucket_limit=10)

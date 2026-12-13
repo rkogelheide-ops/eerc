@@ -10,7 +10,9 @@
 # written once: if anything already exists under that date, nothing is uploaded.
 # With sources (e.g. "sbn"), only their files are uploaded (REQUIRED_FILES named
 # <source>_...): a new harvest of one source gets its own date folder, and the
-# import job reads it with that date.
+# import job reads it with that date. Without sources, the files of every source
+# except sbn are uploaded: the SBN harvest has its own folder (D:/catalogue-data/sbn)
+# and is always uploaded by name.
 # All checks run before the first upload. If an upload breaks off halfway,
 # the folder is incomplete and the script refuses it from then on: delete the
 # partial folder in the portal (nothing has imported it, the job checks for
@@ -79,6 +81,12 @@ if [ $# -gt 0 ]; then
     done
   done
   [ ${#selected[@]} -gt 0 ] || die "no files for source(s): $*"
+  REQUIRED_FILES=("${selected[@]}")
+else
+  selected=()
+  for f in "${REQUIRED_FILES[@]}"; do
+    [[ "$f" == sbn_* ]] || selected+=("$f")
+  done
   REQUIRED_FILES=("${selected[@]}")
 fi
 

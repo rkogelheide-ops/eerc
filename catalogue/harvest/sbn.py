@@ -6,9 +6,11 @@ Usage (in the harvest container, see compose.yaml service "harvest-sbn"):
 
 Access: Z39.50, opac.sbn.it:2100, database nopac, UNIMARC, through yaz-client.
 The server cannot filter by carrier (215 is not indexed), and paging deep into a
-result set times out (~20 s, from about offset 5,000). So every label of
-sbn_labels.txt is searched year by year (publisher @attr 1=1018 and year
-@attr 1=31), plus the label's undated rest (@not over the years 1800-2030). Every
+result set times out (~20 s, from about offset 5,000). So a small label of
+sbn_labels.txt is paged directly, a big one year by year (publisher @attr 1=1018 and
+year @attr 1=31) plus its undated rest (@not over the years 1800-2030). A year still too
+big (Columbia 1900: 4,368) is split further by truncated BID prefix (@attr 1=1032
+@attr 5=1 "DDS0"...), until every part is small; the parts must add up to the whole. Every
 record is filtered locally (catalogue.harvest.sbn_marc.in_scope). Side records are
 not kept; a side whose disc did not turn up gets its disc fetched by ID.
 
@@ -18,7 +20,11 @@ Outputs in <outdir>:
   sbn_done.json         written last: record count, date, labels, years, per-label report
   sbn_labels_found.tsv  with --report-labels: labels of kept records not yet searched
 
-A page that stays empty while hits remain stops the run (HarvestGap): no silent gaps.
+No silent gaps: every page also reports the result set's current hit count. If it differs
+from the count the paging started with, SBN changed the result set, and the query is paged
+again from the start with the new count (de-duplication makes that cheap). A page that stays
+empty or short after one retry stops the run (HarvestGap).
+A run first removes sbn_done.json, so a records file that is still growing never looks complete.
 Licence of the data: CC BY 3.0 IT, attribution "OPAC SBN (ICCU)".
 Design: docs/superpowers/specs/2026-12-13-sbn-import-design.md (issue #151).
 """
@@ -46,15 +52,18 @@ TARGET = "opac.sbn.it:2100"
 PAGE = 50
 REQUEST_TIMEOUT = 60
 RETRIES = 5
+RESTARTS = 3        # a result set that changes more often than this while paging stops the run
 REST_YEARS = range(1800, 2031)
 # A label with at most this many hits is paged directly (offset 1,001 took 6 s, 2,501 took
 # 15 s, ~5,000 times out); bigger labels are split by year. Measured 2026-12-13, #151.
 DIRECT_LIMIT = 2000
 LABELS_FILE = Path(__file__).with_name("sbn_labels.txt")
+BID_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+BID_LENGTH = 10       # DDS1855683
 
 
 class HarvestGap(RuntimeError):
-    """A page came back empty while the result set still had records."""
+    """A page came back empty or short, or the result set kept changing while paging."""
 
 
 class RunnerError(RuntimeError):
@@ -64,7 +73,8 @@ class RunnerError(RuntimeError):
 class Runner(Protocol):
     def hits(self, query: str) -> int: ...
 
-    def fetch(self, query: str, start: int, count: int) -> list[dict]: ...
+    def fetch(self, query: str, start: int, count: int) -> tuple[int, list[dict]]:
+        """The query's current hit count and the records start..start+count-1."""
 
 
 class YazRunner:
@@ -89,13 +99,15 @@ class YazRunner:
             raise RunnerError(f"no hit count for {query!r}: {out[-300:]}")
         return int(m.group(1))
 
-    def fetch(self, query: str, start: int, count: int) -> list[dict]:
+    def fetch(self, query: str, start: int, count: int) -> tuple[int, list[dict]]:
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "page.mrc")
             out = self._run([f"find {query}", f"show {start}+{count}"], path)
-            if "Number of hits" not in out:
+            m = re.search(r"Number of hits: (\d+)", out)
+            if not m:
                 raise RunnerError(f"search failed for {query!r}: {out[-300:]}")
-            return parse_iso2709(Path(path).read_bytes()) if os.path.exists(path) else []
+            records = parse_iso2709(Path(path).read_bytes()) if os.path.exists(path) else []
+            return int(m.group(1)), records
 
 
 def label_query(label: str) -> str:
@@ -113,6 +125,11 @@ def rest_query(label: str) -> str:
     for y in REST_YEARS[1:]:
         years = f"@or {years} @attr 1=31 {y}"
     return f"@not {label_query(label)} {years}"
+
+
+def prefix_query(query: str, prefix: str) -> str:
+    """The records of query whose BID starts with prefix (right truncation)."""
+    return f"@and {query} @attr 1=1032 @attr 5=1 {prefix}"
 
 
 def id_query(record_bid: str) -> str:
@@ -153,6 +170,20 @@ class _Harvest:
             self.save()
         return self.state["hits"][query]
 
+    def parts(self, query: str, what: str, limit: int, prefix: str = "") -> list[tuple[str, str]]:
+        """query, or its BID prefix parts if it has more than limit hits; [] if it has none."""
+        q = prefix_query(query, prefix) if prefix else query
+        total = self.hits(q)
+        if total <= limit:
+            return [(q, f"{what}, BID {prefix}*" if prefix else what)] if total else []
+        if len(prefix) == BID_LENGTH:
+            raise HarvestGap(f"{what}: {total} hits under the single BID {prefix}")
+        children = [prefix + c for c in BID_CHARS]
+        found = sum(self.hits(prefix_query(query, c)) for c in children)
+        if found != total:
+            raise HarvestGap(f"{what}: the BID prefixes {prefix or ''}0-Z find {found} of {total} hits")
+        return [part for c in children for part in self.parts(query, what, limit, c)]
+
     def keep(self, record: dict, label: str | None) -> None:
         if not in_scope(record):
             return
@@ -177,16 +208,33 @@ class _Harvest:
         total = self.hits(query)
         current = self.state["current"]
         start = current["next"] if current and current["query"] == query else 1
+        retried, restarts = False, 0
         while start <= total:
             count = min(PAGE, total - start + 1)
-            records = self.call(self.runner.fetch, query, start, count)
-            if not records:
-                self.sleep(self.pause)
-                records = self.call(self.runner.fetch, query, start, count)
-            if not records:
+            now, records = self.call(self.runner.fetch, query, start, count)
+            if now != total:
+                restarts += 1
+                if restarts > RESTARTS:
+                    self.state["current"] = {"query": query, "next": start}
+                    self.save()
+                    raise HarvestGap(f"result set keeps changing: label {label!r}, {what}, {total} -> {now} hits")
+                log.warning("label %r, %s: %d hits instead of %d, paging again from 1", label, what, now, total)
+                total, start, retried = now, 1, False
+                self.state["hits"][query] = now
+                self.state["current"] = {"query": query, "next": 1}
+                self.save()
+                continue
+            if len(records) < count:
+                if not retried:
+                    retried = True
+                    self.sleep(self.pause)
+                    continue
                 self.state["current"] = {"query": query, "next": start}
                 self.save()
-                raise HarvestGap(f"empty page: label {label!r}, {what}, offset {start} of {total}")
+                kind = "short" if records else "empty"
+                raise HarvestGap(f"{kind} page: label {label!r}, {what}, offset {start} of {total}"
+                                 f" ({len(records)} of {count} records)")
+            retried = False
             for record in records:
                 self.keep(record, label)
             self.file.flush()
@@ -204,7 +252,7 @@ class _Harvest:
         for side, disc in sorted(self.state["sides"].items()):
             if disc in self.seen or id_query(disc) in self.state["done"]:
                 continue
-            for record in self.call(self.runner.fetch, id_query(disc), 1, 1):
+            for record in self.call(self.runner.fetch, id_query(disc), 1, 1)[1]:
                 self.keep(record, None)
             self.file.flush()
             self.state["done"].append(id_query(disc))
@@ -213,7 +261,8 @@ class _Harvest:
 
 
 def harvest(runner: Runner, out: Path, labels: list[str], years: range, pause: float = 1.0,
-            limit: int | None = None, sleep=time.sleep, direct_limit: int = DIRECT_LIMIT) -> dict:
+            limit: int | None = None, sleep=time.sleep, direct_limit: int = DIRECT_LIMIT,
+            bucket_limit: int = DIRECT_LIMIT) -> dict:
     """Harvest every label (small ones directly, big ones year by year plus their undated rest).
 
     Returns the per-label report.
@@ -222,26 +271,23 @@ def harvest(runner: Runner, out: Path, labels: list[str], years: range, pause: f
     """
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
+    (out / "sbn_done.json").unlink(missing_ok=True)
     h = _Harvest(runner, out, pause, limit, sleep)
-    progress = Progress("sbn queries", len(labels) * (len(years) + 2))
+    progress = Progress("sbn labels", len(labels))
     try:
         for label in labels:
             total = h.hits(label_query(label))
             if total <= direct_limit:
-                queries = [(label_query(label), "all years")] if total else []
+                buckets = [(label_query(label), "all years")] if total else []
             else:
-                queries = [(year_query(label, y), f"year {y}") for y in years] + [(rest_query(label), "undated rest")]
-            if not queries:
-                progress.advance(len(years) + 2)
-                continue
-            progress.advance(1 + len(years) + 1 - len(queries))     # the count, and the queries not needed
+                buckets = [(year_query(label, y), f"year {y}") for y in years] + [(rest_query(label), "undated rest")]
+            for bucket, what in buckets:
+                for query, part in h.parts(bucket, what, bucket_limit):
+                    if query not in h.state["done"]:
+                        h.run_query(query, label, part)
+                        if h.limit_reached():
+                            return _report(h, labels, years, direct_limit)
             progress.advance()
-            for query, what in queries:
-                if query not in h.state["done"]:
-                    h.run_query(query, label, what)
-                    if h.limit_reached():
-                        return _report(h, labels, years, direct_limit)
-                progress.advance()
         h.sides_pass()
         report = _report(h, labels, years, direct_limit)
         records = sum(1 for _ in open(h.records_path, encoding="utf-8"))

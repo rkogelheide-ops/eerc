@@ -12,7 +12,7 @@ the files below.
 | `harvest.py bnf <dir>` | `bnf_records.jsonl`, state `bnf_next_start.txt` | to refresh the BnF data; resumes from the state file |
 | `harvest.py dnb <dir>` | `dnb_records.jsonl` | not any more: a single query stops at 100,000 hits; use `dnbparts` |
 | `discogs_extract.py <out> <dump>` | `discogs_shellac_v2.jsonl` | for a newer monthly Discogs dump (`discogs_YYYYMMDD_releases.xml.gz`) |
-| `sbn.py <dir>` (container `harvest-sbn`, see below) | `sbn_records.jsonl`, state `sbn_state.json`, marker `sbn_done.json` | to refresh the SBN data or after extending `sbn_labels.txt`; resumes from the state file |
+| `sbn.py <dir>` (container `harvest-sbn`, see below) | `sbn_records.jsonl`, state `sbn_state.json`, marker `sbn_done.json` | for a fresh SBN harvest use a new, empty folder (e.g. `/data/2027-03-01`): in the same folder every finished query counts as done and nothing new is fetched; the same folder is for resuming a broken-off run or after extending `sbn_labels.txt` |
 | `extract_fixtures.py <data_dir> <out_dir>` | test fixtures in `tests/fixtures/catalogue/` | when the fixture selection changes |
 
 `slub_index.json` (the DDB item views of the SLUB collection) comes from the
@@ -54,15 +54,19 @@ Issue #151; design `docs/superpowers/specs/2026-12-13-sbn-import-design.md`.
   as words, "M-G-M" matched 491,813 records, as a phrase 410). The server cannot filter by
   carrier, and deep pages time out after ~20 s (from about offset 5,000). So a label with at
   most 2,000 hits is paged directly; a bigger one is searched per year (`--years`, default
-  1890-1970) plus its undated rest (`@not` over the years 1800-2030).
+  1890-1970) plus its undated rest (`@not` over the years 1800-2030). A year with more than
+  2,000 hits (Columbia 1900: 4,368) is split by truncated BID prefix (`DDS0`, `DDS1`, ...);
+  the parts must add up to the year's count, otherwise the run stops.
   Side records are not kept; a side whose disc did not turn up gets the disc fetched by ID.
 - **Label list:** `sbn_labels.txt`. `--report-labels` writes `sbn_labels_found.tsv`, the
   labels the kept records state (`210 $c`, `071 0_ $c`) that no search covers (a name
   containing a searched label, such as "Disco Grammofono", is covered). Add
   those with at least 5 records and run again; the run resumes and only searches the new
   labels.
-- **Gaps:** a page that stays empty while hits remain stops the run with an error naming
-  label, year and offset. Run again to retry from that page.
+- **Gaps:** every page also reports the query's current hit count. If SBN changed the
+  result set since the count, the query is paged again from the start. A page that stays
+  empty or short after one retry stops the run with an error naming label, year and
+  offset. Run again (same folder) to retry from that page.
 - **Licence:** CC BY 3.0 IT (strictest documented); attribution "OPAC SBN (ICCU)" with the
   holding library.
 - **Size and time** (2026-12-13, #151): 286 labels have hits, 261,795 in all years. The
