@@ -183,15 +183,15 @@ def _insert_mentions(conn, pending: list[_Pending], recordings: dict[str, int], 
         params.append((
             p.source_record_id, d.matrix_raw, list(d.matrix_variants) + p.variants, d.side, d.label,
             d.catalog_no, k.take, k.uncertain, version, d.title, d.date_text,
-            d.year_from, d.year_to, d.catalog_url, linked.get(own, own), own if own in linked else None,
+            d.year_from, d.year_to, d.catalog_url, linked.get(own, own), own if own in linked else None, d.side_uncertain,
         ))
     ids = []
     with conn.cursor() as cur:
         cur.executemany(
             "insert into mention (source_record_id, matrix_raw, matrix_variants, side, label, catalog_no,"
             " take, matrix_uncertain, normalizer_version, title, date_text, year_from, year_to,"
-            " catalog_url, recording_id, own_recording_id)"
-            " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+            " catalog_url, recording_id, own_recording_id, side_uncertain)"
+            " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
             " returning id", params, returning=True)
         while True:
             ids.append(cur.fetchone()["id"])
