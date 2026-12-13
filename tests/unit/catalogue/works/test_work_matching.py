@@ -273,3 +273,23 @@ def test_bare_title_of_a_work_with_few_parts_is_too_common(stage):
     # Real case: "Souvenir" (no composer) went to Kupkovič's "Souvenir", a work with one part.
     assert run(stage, "Souvenir", "discogs") == []
     assert run(stage, "Andante", "discogs") == []
+
+
+@pytest.fixture(scope="module")
+def particle_index():
+    rows = [(20, "Danse espagnole", "preferred", "falla"), (21, "Rose Room", "preferred", "de rose")]
+    return WorkIndex.from_rows([(w, normalize(t), k, c) for w, t, k, c in rows], parents={})
+
+
+def test_particle_key_falls_back(particle_index):
+    [found] = run(particle_index, "Danse espagnole", keys=["de falla"])
+    assert (found.work_id, found.method) == (20, "composer_variant")
+
+
+def test_particle_key_kept_when_known(particle_index):
+    [found] = run(particle_index, "Rose Room", keys=["de rose"])
+    assert (found.work_id, found.method) == (21, "composer_exact")
+
+
+def test_particle_fallback_needs_equal_title(particle_index):
+    assert run(particle_index, "Danse espagnol No. 1", keys=["de falla"]) == []

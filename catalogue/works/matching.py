@@ -19,7 +19,8 @@ the same way. A bare title equal to such a work, or shared by several works of w
 exactly one is a part of a larger work ("La donna è mobile"), links as title_only.
 
 A composer key that names no anchor work at all is compared with the anchor composer keys
-one letter apart ("moszowski" -> "moszkowski"); only an equal title links then
+one letter apart ("moszowski" -> "moszkowski") and without a leading particle ("de falla" ->
+"falla"); only an equal title links then
 (composer_variant).
 
 title_kind: 'translation' when the matched work title is a translation or only the side's
@@ -43,6 +44,7 @@ TITLE_ONLY_MIN_CHARS = 15
 EXACT, PARENT, TITLE_ONLY = 0.9, 0.5, 0.4
 PART_EXACT, PART_CONTAINED, VARIANT = 0.85, 0.75, 0.8
 MIN_VARIANT_KEY = 5        # shorter keys ("bach"/"back") are too often other names
+PARTICLES = frozenset("de di da du del della von van le la".split())   # dropped from a key that names no composer
 GRAM_CACHE = 20_000        # composers whose trigram index is kept in memory (LRU)
 PART_CACHE = 5_000         # works whose part titles (with trigrams) are kept in memory (LRU)
 MAX_DEPTH = 4              # part_of levels searched below a work (opera > act > number)
@@ -222,6 +224,9 @@ def _composer_match(texts: list[tuple[str, bool]], keys: set[str], index: WorkIn
 def _variant_match(texts: list[tuple[str, bool]], keys: set[str], index: WorkIndex):
     """Equal title among the works of composer keys spelled one letter differently."""
     variants = set().union(*(index.variant_keys(k) for k in keys)) if keys else set()
+    # "de falla" -> "falla": authority keys keep particles inconsistently (#163)
+    variants |= {rest for k in keys for first, _, rest in [k.partition(" ")]
+                 if first in PARTICLES and rest in index.by_composer}
     if not variants:
         return []
     for text, from_translation in texts:
