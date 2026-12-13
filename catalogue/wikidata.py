@@ -43,10 +43,16 @@ def rows_from_items(items: list[dict]) -> tuple[list[dict], list[tuple[str, str]
     dropped = set(ambiguous)
     rows = []
     for qid, item in merged.items():
-        row = {"wikidata": qid}
+        row, also = {"wikidata": qid}, {}
         for name in SCALAR:
             values = sorted(v for v in item[name] if (name, v) not in dropped)
             row[name] = values[0] if values else None
+            if name == "sbn" and len(values) > 1:
+                # SBN keeps duplicate authorities that Wikidata lists under one item: the
+                # further IDs are matched too (persons._matching), never stored.
+                also[name] = values[1:]
+        if also:
+            row["also"] = also
         row["isni"] = sorted(v for v in item["isni"] if ("isni", v) not in dropped)
         for name in ("birth", "death"):
             values = sorted(item[name])

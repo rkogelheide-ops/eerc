@@ -151,9 +151,11 @@ def merge_persons(conn, keep_id: int, drop_id: int) -> None:
 def _matching(conn, row: dict) -> list[dict]:
     conditions, params = [], {}
     for k in SCALAR_IDS:
-        if row.get(k):
-            conditions.append(f"{k} = %({k})s")
-            params[k] = row[k]
+        values = [row[k]] if row.get(k) else []
+        values += (row.get("also") or {}).get(k, [])
+        if values:
+            conditions.append(f"{k} = any(%({k})s)")
+            params[k] = values
     isni = [normalise_isni(i) for i in row.get("isni") or [] if i]
     if isni:
         conditions.append("isni && %(isni)s")

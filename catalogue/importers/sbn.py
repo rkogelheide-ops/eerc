@@ -19,7 +19,7 @@ from collections.abc import Iterator
 from functools import lru_cache
 from pathlib import Path
 
-from catalogue.harvest.sbn_marc import is_set_numbering
+from catalogue.harvest.sbn_marc import label_part
 from catalogue.importers.common import marc_fields, parse_year_range, read_jsonl, subfields
 from catalogue.importers.model import CopyData, IssueData, MentionData, PersonCredit, SourceRecord
 
@@ -27,6 +27,11 @@ SOURCE_CODE = "sbn"
 PERSON_TAGS = ("700", "701", "702", "710", "711", "712")
 PUBLISHER = "650"      # relator code of the record company (712 "Brunswick Records"): not a credit
 NONSORT = re.compile("[\x88\x89\x98\x9c]")
+# Names of the holding libraries (899 $1) of the harvest of 2026-12-13: Wikidata items by
+# ISIL (P791, "IT-<code>"), Italian label, fetched once (the ICCU library register refused
+# connections); RM0200 keeps ICBSA's own spelling. A code not listed shows as "SBN library <code>"
+# (BA0557: not in Wikidata). Add a new code before importing records that hold it: unchanged
+# payloads are not derived again.
 LIBRARIES = Path(__file__).resolve().parent.parent / "data" / "sbn_libraries.csv"
 DAY_MONTH = re.compile(r"^\s*(\d{1,2})\s*/\s*(\d{1,2})\s*$")
 
@@ -125,9 +130,11 @@ def record_title(payload: dict) -> str | None:
 
 
 def _label(field: list | None, payload: dict) -> str | None:
-    """$c of an 071 ind1 0 field, else 210 $c (also when $c is set numbering such as "disco 1")."""
+    """$c of an 071 ind1 0 field without trailing set numbering ("Columbia, disco 2" -> "Columbia"),
+    else 210 $c (also when $c is only numbering, such as "disco 1" or "Disco 1 - lato A")."""
     label = _first(field, "c") if field else None
-    if not label or is_set_numbering(label):
+    label = label_part(label.strip().strip("[]").strip()) if label else None
+    if not label:
         label = next((v for f in marc_fields(payload, "210") for v in subfields(f, "c")), None)
     label = label.strip().strip("[]").strip() if label else None
     return label or None

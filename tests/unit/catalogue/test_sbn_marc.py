@@ -3,7 +3,8 @@
 
 import pytest
 
-from catalogue.harvest.sbn_marc import bid, in_scope, labels_of, level, parent_id, parse_iso2709, side_ids
+from catalogue.harvest.sbn_marc import (bid, in_scope, label_part, labels_of, level, parent_id, parse_iso2709,
+                                        side_ids)
 from tests.catalogue_helpers import FIXTURES
 
 RECORDS = {bid(r): r for r in parse_iso2709((FIXTURES / "sbn" / "records.mrc").read_bytes())}
@@ -64,3 +65,27 @@ def test_labels_of_ignores_matrix_field_c():
         ["071", "1", "1", [["a", "H67213"], ["c", "Rimpianto"]]],
         ["210", " ", " ", [["c", "[Homocord]"]]]]}
     assert labels_of(record) == ["Homocord", "Electro Homocord"]
+
+
+@pytest.mark.parametrize("text", [
+    "disco 1", "Disco 2 - lato A", "Lato B", "lato 2", "disco 3, facciate 5 e 6", "disco 1 (lati 1 e 2)",
+    "disco 2, lati 3-4", "disco 2 lati 3 e 4", "parte 2", "Parte 3.", "1. Teil", "disco 4, Monarca, 30 cm",
+    "Parte II", "1.a parte"])
+def test_label_part_of_pure_set_numbering_is_none(text):
+    # Counted in the full harvest (071 ind1 0 $c, 2026-12-13): numbering of a set or a side, no label.
+    assert label_part(text) is None
+
+
+@pytest.mark.parametrize("text, label", [
+    ("La Voce del Padrone, disco 2", "La Voce del Padrone"), ("Columbia disco 3", "Columbia"),
+    ("Disco Grammofono, disco 1", "Disco Grammofono"), ("Disco Grammofono", "Disco Grammofono"),
+    ("Disco La Cigale", "Disco La Cigale"), ("Columbia Double-Face Record", "Columbia Double-Face Record")])
+def test_label_part_strips_trailing_set_numbering(text, label):
+    assert label_part(text) == label
+
+
+def test_labels_of_leaves_out_side_numbering():
+    record = {"leader": "", "cf": {}, "df": [["210", " ", " ", [["c", "Cetra"]]],
+                                             ["071", "0", "1", [["a", "1"], ["c", "Disco 1 - lato A"]]],
+                                             ["071", "0", "1", [["a", "2"], ["c", "Cetra, disco 2"]]]]}
+    assert labels_of(record) == ["Cetra"]

@@ -4,6 +4,7 @@ from catalogue.importers import bnf, discogs, dnb, sbn, slub
 from catalogue.importers.flow import run_import
 from catalogue.persons import (apply_authority_rows, backfill_roles, bnf_check_char,
                                create_persons_from_hints, merge_persons, resolve_credits)
+from catalogue.wikidata import rows_from_items
 from tests.catalogue_helpers import FIXTURES
 
 KIENZL = "118777149"
@@ -160,3 +161,13 @@ def test_wikidata_row_gives_sbn_to_the_gnd_person(catalogue_db):
     catalogue_db.execute("insert into person (name, gnd) values ('A', '999')")
     apply_authority_rows(catalogue_db, [{"wikidata": "Q5", "gnd": "999", "sbn": FORMISANO}])
     assert person(catalogue_db, gnd="999")["sbn"] == FORMISANO
+
+
+def test_wikidata_item_with_two_sbn_ids_merges_both_sbn_persons(catalogue_db):
+    # SBN has duplicate authorities; Wikidata lists both under one item (P396 twice).
+    catalogue_db.execute("insert into person (name, sbn) values ('A', 'CFIV000002'), ('B', 'RAVV000001')")
+    rows, _ = rows_from_items([{"wikidata": "Q7", "sbn": ["RAVV000001", "CFIV000002"]}])
+    result = apply_authority_rows(catalogue_db, rows)
+    assert result["merged"] == 1
+    [p] = catalogue_db.execute("select wikidata, sbn from person").fetchall()
+    assert (p["wikidata"], p["sbn"]) == ("Q7", "CFIV000002")
