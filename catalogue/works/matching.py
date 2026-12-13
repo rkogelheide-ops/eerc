@@ -372,10 +372,18 @@ def _match_without_composer(seg: TitleSegment, texts: list[tuple[str, bool]], in
     return found
 
 
-def _person_match(texts: list[tuple[str, bool]], person_ids: frozenset[int], index: WorkIndex):
-    """Equal title among the works whose composer person the side credits (in any role)."""
+def _person_match(texts: list[tuple[str, bool]], person_ids: frozenset[int], accompanist_ids: frozenset[int],
+                  index: WorkIndex):
+    """Equal title among the works whose composer person the side credits (in any role).
+
+    A generic title ("Mattinata", "Humoreske") counts only for a person credited as accompanist
+    (the composer at the piano): a performer playing someone else's "Humoreske" must not reach
+    his own one.
+    """
     for text, from_translation in texts:
-        hits = {w: k for w, k in index.by_title.get(normalize(text), ()) if index.person_of.get(w) in person_ids}
+        norm = normalize(text)
+        allowed = accompanist_ids if norm in GENERIC_TITLES else person_ids
+        hits = {w: k for w, k in index.by_title.get(norm, ()) if index.person_of.get(w) in allowed}
         if len(hits) > MAX_WORKS:
             return []
         if hits:
@@ -383,10 +391,12 @@ def _person_match(texts: list[tuple[str, bool]], person_ids: frozenset[int], ind
     return []
 
 
-def _match_segment(seg: TitleSegment, keys: set[str], index: WorkIndex, person_ids: frozenset[int] = frozenset()):
+def _match_segment(seg: TitleSegment, keys: set[str], index: WorkIndex, person_ids: frozenset[int] = frozenset(),
+                   accompanist_ids: frozenset[int] = frozenset()):
     texts = [(seg.title, False)] + [(t, True) for t in seg.translations]
     if not keys:
-        found = _with_parts(_person_match(texts, person_ids, index), texts, index) if person_ids else []
+        found = (_with_parts(_person_match(texts, person_ids, accompanist_ids, index), texts, index)
+                 if person_ids else [])
         return found or _match_without_composer(seg, texts, index)
     found = _with_parts(_composer_match(texts, keys, index), texts, index)
     if not found and seg.parent:
@@ -411,12 +421,13 @@ def select_segments(segments: list[TitleSegment], side: str | None) -> tuple[lis
 
 
 def match(segments: list[TitleSegment], composer_keys: set[str], index: WorkIndex,
-          side: str | None, person_ids: frozenset[int] = frozenset()) -> list[WorkMatch]:
+          side: str | None, person_ids: frozenset[int] = frozenset(),
+          accompanist_ids: frozenset[int] = frozenset()) -> list[WorkMatch]:
     """Work matches of one side; one per work, the most confident one."""
     segments, uncertain = select_segments(segments, side)
     result: dict[int, WorkMatch] = {}
     for seg in segments:
-        for work_id, text, kind, method, confidence in _match_segment(seg, composer_keys, index, person_ids):
+        for work_id, text, kind, method, confidence in _match_segment(seg, composer_keys, index, person_ids, accompanist_ids):
             if seg.form in CONTAINED_FORMS:
                 kind = "contained_in"
             m = WorkMatch(work_id, text, kind, method, confidence, uncertain)

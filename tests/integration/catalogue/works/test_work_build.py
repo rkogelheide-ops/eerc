@@ -305,3 +305,12 @@ def test_title_made_generic_dissolves_its_composerless_local_work(gnd_loaded, mo
     monkeypatch.setattr(build, "BUILD_VERSION", "works-test")
     build.build_works(conn)
     assert links(conn, mention_id(conn, "a")) == links(conn, mention_id(conn, "b")) == set()
+
+
+def test_only_generic_keys_with_a_local_work_are_reclustered(gnd_loaded):
+    # Review #3: a full run must not re-cluster every generic key in every batch.
+    conn = gnd_loaded
+    import_sides(conn, record("a", "Morgenlied ohne Namen"), record("b", "Morgenlied ohne Namen"))
+    build.build_works(conn)
+    keys = ["-|morgenlied ohne namen", "-|potpourri"]
+    assert build.formed_local_keys(conn, keys) == {"-|morgenlied ohne namen"}

@@ -301,12 +301,12 @@ def person_index(works):
                                composer_persons={w: p for w, _, p in works})
 
 
-MATTINATA = [(30, "Mattinata", 154), (31, "Mattinata", 999)]
+MATTINATA = [(30, "Mattinata", 154), (31, "Mattinata", 999), (32, "Vesti la giubba", 154)]
 
 
 def test_person_match_links_work_of_credited_composer():
-    found = match(parse_title("Mattinata", "dnb"), set(), person_index(MATTINATA), None, frozenset({154}))
-    assert [(m.work_id, m.method, m.confidence) for m in found] == [(30, "composer_person", 0.7)]
+    found = match(parse_title("Vesti la giubba", "dnb"), set(), person_index(MATTINATA), None, frozenset({154}))
+    assert [(m.work_id, m.method, m.confidence) for m in found] == [(32, "composer_person", 0.7)]
 
 
 def test_person_match_not_with_composer_keys():
@@ -320,5 +320,13 @@ def test_person_match_needs_equal_title():
 
 
 def test_person_match_ambiguous():
-    works = [(40 + i, "Mattinata", 154) for i in range(4)]
-    assert match(parse_title("Mattinata", "dnb"), set(), person_index(works), None, frozenset({154})) == []
+    works = [(40 + i, "Vesti la giubba", 154) for i in range(4)]
+    assert match(parse_title("Vesti la giubba", "dnb"), set(), person_index(works), None, frozenset({154})) == []
+
+
+def test_person_match_on_generic_title_needs_accompanist():
+    # Review #1: Kreisler playing someone's "Humoreske" must not reach his own "Humoreske".
+    index = person_index(MATTINATA)
+    assert match(parse_title("Mattinata", "dnb"), set(), index, None, frozenset({154})) == []
+    found = match(parse_title("Mattinata", "dnb"), set(), index, None, frozenset({154}), frozenset({154}))
+    assert [(m.work_id, m.method) for m in found] == [(30, "composer_person")]

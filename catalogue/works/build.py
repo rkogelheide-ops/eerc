@@ -86,13 +86,22 @@ def load_index(conn) -> tuple[WorkIndex, str]:
     return WorkIndex.from_rows(rows, parents, persons), version
 
 
-def _persons(conn, ids: list[int]) -> dict[int, frozenset[int]]:
-    """mention -> the persons it credits in any role (merged persons resolved), for the person match."""
-    found: dict[int, set[int]] = defaultdict(set)
-    for r in conn.execute(f"select mention_id, {PERSON.format('person_id')} person_id from mention_person"
-                          " where mention_id = any(%s) and person_id is not null", (ids,)):
-        found[r["mention_id"]].add(r["person_id"])
-    return {mid: frozenset(p) for mid, p in found.items()}
+def _persons(conn, ids: list[int]) -> dict[int, tuple[frozenset[int], frozenset[int]]]:
+    """mention -> (persons it credits in any role, those credited as accompanist), merged persons
+    resolved, for the person match."""
+    found: dict[int, tuple[set[int], set[int]]] = defaultdict(lambda: (set(), set()))
+    for r in conn.execute(f"select mention_id, {PERSON.format('person_id')} person_id, role_category"
+                          " from mention_person where mention_id = any(%s) and person_id is not null", (ids,)):
+        every, accompanists = found[r["mention_id"]]
+        every.add(r["person_id"])
+        if r["role_category"] == "accompanist":
+            accompanists.add(r["person_id"])
+    return {mid: (frozenset(e), frozenset(a)) for mid, (e, a) in found.items()}
+
+
+def formed_local_keys(conn, keys: Sequence[str]) -> set[str]:
+    """The keys among these that have a local work (a key without one has nothing to dissolve)."""
+    return {r["work_key"] for r in conn.execute("select work_key from work where work_key = any(%s)", (list(keys),))}
 
 
 def _credits(conn, ids: list[int]) -> dict[int, tuple[set[str], str | None, set[str]]]:
@@ -114,8 +123,10 @@ def _credits(conn, ids: list[int]) -> dict[int, tuple[set[str], str | None, set[
             for mid, (keys, composer_keys, categories) in found.items()}
 
 
-def _digest(index_version: str, m: dict, keys: set[str], primary: str | None, persons: frozenset[int]) -> str:
-    data = [BUILD_VERSION, index_version, m["code"], m["title"], m["side"], sorted(keys), primary, sorted(persons)]
+def _digest(index_version: str, m: dict, keys: set[str], primary: str | None,
+            persons: tuple[frozenset[int], frozenset[int]]) -> str:
+    data = [BUILD_VERSION, index_version, m["code"], m["title"], m["side"], sorted(keys), primary,
+            sorted(persons[0]), sorted(persons[1])]
     return hashlib.sha1(json.dumps(data, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -316,11 +327,11 @@ def build_works(conn, *, mention_ids: Sequence[int] | None = None, dry_run: bool
         states = {r["mention_id"]: r for r in conn.execute(
             "select mention_id, digest, unmatched_keys from mention_work_state where mention_id = any(%s)", (ids,))}
         rejected = _rejected(conn, ids)
-        wanted, no_work, new_states, changed, touched_keys = {}, set(), [], [], set()
+        wanted, no_work, new_states, changed, touched_keys, generic = {}, set(), [], [], set(), set()
         for m in batch:
             keys, primary, categories = credits.get(m["id"], (set(), None, set()))
-            person_ids = persons.get(m["id"], frozenset())
-            digest = _digest(index_version, m, keys, primary, person_ids)
+            person_ids, accompanist_ids = persons.get(m["id"], (frozenset(), frozenset()))
+            digest = _digest(index_version, m, keys, primary, (person_ids, accompanist_ids))
             old = states.get(m["id"])
             if old is not None and old["digest"] == digest:
                 counts["skipped"] += 1
@@ -331,7 +342,7 @@ def build_works(conn, *, mention_ids: Sequence[int] | None = None, dry_run: bool
                 no_work.add(m["id"])
             else:
                 segments = parse_title(m["title"], m["code"])
-                found = match(segments, keys, index, m["side"], person_ids)
+                found = match(segments, keys, index, m["side"], person_ids, accompanist_ids)
                 matches = [x for x in found if (m["id"], x.work_id) not in rejected]
                 for x in matches:
                     wanted[(m["id"], x.work_id)] = ("candidate", x.method, x.confidence, x.segment, x.title_kind,
@@ -348,7 +359,7 @@ def build_works(conn, *, mention_ids: Sequence[int] | None = None, dry_run: bool
             # version change re-matches every side but changes few keys).
             # A composer-less key of a generic title forms no local work: re-cluster it, so a work
             # it formed before the title counted as generic loses its sides (#121).
-            touched_keys.update(k for k in unmatched if k.startswith("-|") and k[2:] in clustering.GENERIC_TITLES)
+            generic.update(k for k in unmatched if k.startswith("-|") and k[2:] in clustering.GENERIC_TITLES)
             if old is None:
                 touched_keys.update(unmatched)
             else:
@@ -368,6 +379,8 @@ def build_works(conn, *, mention_ids: Sequence[int] | None = None, dry_run: bool
             for r in dropped:
                 left_local[r["work_id"]].add(r["mention_id"])
             counts["no_work"] += len(no_work)
+        if generic - touched_keys:      # only keys that formed a local work have one to dissolve
+            touched_keys |= formed_local_keys(conn, sorted(generic - touched_keys))
         # Cluster per batch, so a run that stops half-way leaves no key unclustered.
         created, written = _cluster(conn, sorted(touched_keys))
         counts["created"] += created
