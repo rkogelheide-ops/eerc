@@ -172,8 +172,9 @@ def derive(payload: dict) -> list[MentionData]:
     split = len(sides) >= 2 and len(sides) <= 2 * max(1, _qty(payload))
     uncertain: set[str] = set()
     entries = [(side, *_choose(values, label)) for side, values in groups.items()]
-    if split and not groups and no_side and len(no_side) == len(sides):
-        # side-less values: value n belongs to side n, a guess
+    if split and not groups and no_side and len(no_side) == len(sides) and len(set(no_side)) == len(no_side):
+        # side-less values: value n belongs to side n, a guess (only distinct values: a repeated
+        # value would be deduplicated below and drop a side)
         entries = [(side, value, []) for side, value in zip(sides, no_side)]
         uncertain = set(sides)
         no_side = []

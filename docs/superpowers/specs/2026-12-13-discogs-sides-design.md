@@ -59,7 +59,7 @@ The parser and the schema change are the same in every approach. They differ in 
 2. Sides from tracks: the side of a track position is its leading side token (the same rule as `_on_side`). Tracks without a position are ignored. The sides of a release are these tokens in order of first appearance.
 3. Assignment:
    - Identifiers with a side keep today's grouping by side.
-   - Values without a side, when there are no identifiers with a side and their number equals the number of track sides: the n-th value goes to the n-th side, `side_uncertain = true`. Otherwise they stay as today (one mention each, no side, release title, release credits only).
+   - Values without a side, when there are no identifiers with a side and their number equals the number of track sides and they are distinct: the n-th value goes to the n-th side, `side_uncertain = true` (a repeated value would be deduplicated by raw and drop a side). Otherwise they stay as today (one mention each, no side, release title, release credits only).
    - No matrix identifier at all: one mention per track side with `matrix_raw = ''`.
    - Identifiers name some track sides but not all (e.g. only "Runout A" on tracks A and B; about 6,700 releases, counted on a 10 % sample): every track side without a mention gets one with `matrix_raw = ''`, its tracks' title and credits (my call: the intent is one mention per side, and the new unique key allows it). Side-less values in such a release stay as today.
    - A release with one track side, or whose positions give no side, stays one mention as today.

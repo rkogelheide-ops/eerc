@@ -166,6 +166,13 @@ def test_sideless_values_count_mismatch_stays_as_today():
     assert [(m.side, m.title) for m in ms] == [(None, "A / B")] * 3
 
 
+def test_duplicate_sideless_values_stay_as_today():
+    # [X, X] on sides A, B: assigning in order and then deduplicating by raw would drop side B
+    ids = [{"type": "Matrix / Runout", "value": "X 1"}, {"type": "Matrix / Runout", "value": "X 1"}]
+    ms = discogs.derive(release(ids, [track("A", "One"), track("B", "Two")]))
+    assert [(m.side, m.matrix_raw, m.title, m.side_uncertain) for m in ms] == [(None, "X 1", "A / B", False)]
+
+
 def test_missing_side_gets_empty_matrix_mention():
     ids = [{"type": "Matrix / Runout", "desc": "Runout A", "value": "M 1"}]
     a, b = discogs.derive(release(ids, [track("A", "One"), track("B", "Two", "W")]))
