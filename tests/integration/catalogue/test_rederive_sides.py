@@ -141,3 +141,34 @@ def test_run_holds_lock_and_links_credits(catalogue_db, capsys):
     catalogue_db.rollback()
     linked = catalogue_db.execute("select count(*) n from mention_person where person_id is not null").fetchone()["n"]
     assert linked == 1   # Writer A carries a Discogs id
+
+
+def test_counts_identifier_sides_not_in_tracks(catalogue_db):
+    # "Runout 1" / "Runout 2" on tracks A and B: sides 1 and 2 are not track sides
+    _store_old_way(catalogue_db, [{"type": "Matrix / Runout", "desc": "Runout 1", "value": "XY 1"},
+                                  {"type": "Matrix / Runout", "desc": "Runout 2", "value": "XY 2"}])
+    report = rederive_sides(catalogue_db)
+    assert (report.records_rewritten, report.records_sides_not_in_tracks) == (1, 1)
+
+
+def test_identifier_sides_on_track_sides_are_not_counted(catalogue_db):
+    _store_old_way(catalogue_db, [{"type": "Matrix / Runout", "desc": "Runout A", "value": "XY 1"}])
+    report = rederive_sides(catalogue_db)
+    assert (report.records_rewritten, report.records_sides_not_in_tracks) == (1, 0)
+
+
+def test_emptied_recordings_extrapolated_from_a_limited_run(catalogue_db):
+    _store_old_way(catalogue_db)
+    run_import(catalogue_db, discogs, [SourceRecord("900002", {**_release(), "id": 900002})], complete=False)
+    report = rederive_sides(catalogue_db, limit=1, batch_size=1, dry_run=True)
+    assert (report.records_read, report.records_total) == (1, 2)
+    report.recordings_emptied = 300
+    assert report.recordings_emptied_estimate == 600
+
+
+def test_run_with_limit_prints_extrapolated_emptied_recordings(catalogue_db, capsys):
+    _store_old_way(catalogue_db)
+    run(batch_size=10, limit=1, dry_run=True)
+    out = capsys.readouterr().out
+    assert "recordings emptied (extrapolated to 1 records): 0" in out
+    assert "identifier sides not in tracks: 0" in out

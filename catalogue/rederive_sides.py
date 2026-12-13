@@ -15,10 +15,14 @@ build-works reads (design "Works and recordings whose sides are rewritten").
 Work decisions are keyed by matrix_raw: one on a record whose sides all have matrix_raw = ''
 would apply to every side, so the job stops if such a decision exists.
 
+Withdrawn records are skipped: a record revived later keeps its old shape until the job runs again.
+
 Usage: python -m catalogue.rederive_sides [--batch-size N] [--limit N] [--dry-run]
   (uses CATALOGUE_DATABASE_URL). --dry-run rolls every batch back (runtime estimate);
-  --limit reads only the first N records by id; the count of emptied recordings in a dry run
-  is a lower bound, since each batch is rolled back and later batches do not see earlier ones.
+  --limit reads only the first N records by id and also prints the emptied recordings
+  extrapolated to all non-withdrawn Discogs records (the value the warning checks); the count
+  of emptied recordings in a dry run is a lower bound, since each batch is rolled back and
+  later batches do not see earlier ones.
   A real run ends like an import: persons from
   new authority hints, credits linked, roles backfilled, links by name, figures.
 """
@@ -52,7 +56,23 @@ class SidesReport:
     mentions_after: int = 0       # mentions inserted for them
     recordings_emptied: int = 0   # recordings that held a deleted mention and now hold none
     work_recheck_rows: int = 0    # work_recheck rows written (inserted or extended)
+    records_sides_not_in_tracks: int = 0   # rewritten records whose identifier sides are not all track sides
+    records_total: int = 0        # non-withdrawn Discogs records (not capped by --limit)
     seconds: float = 0.0
+
+    @property
+    def recordings_emptied_estimate(self) -> int:
+        """recordings_emptied extrapolated from the records read to all records."""
+        if not self.records_read:
+            return 0
+        return round(self.recordings_emptied * self.records_total / self.records_read)
+
+
+def _identifier_sides(payload: dict) -> set[str]:
+    """The sides the matrix identifiers of a release name (e.g. "1" for "Runout 1")."""
+    return {side for ident in payload.get("identifiers") or []
+            if ident.get("type") == discogs.MATRIX_TYPE and (ident.get("value") or "").strip()
+            for side in [discogs.side_of(ident.get("desc"))[0]] if side}
 
 
 def _shape(side_uncertain: bool, title: str | None, variants, persons: list[tuple]) -> tuple:
@@ -129,13 +149,14 @@ def rederive_sides(conn, *, batch_size: int = 1000, limit: int | None = None, dr
         raise RuntimeError("work decisions on Discogs records without matrix: ask the owner (#77)")
     registry = default_registry()
     version = matrix_normalizer_version(registry)
-    total = conn.execute("select count(*) n from source_record where source_id = %s and withdrawn_at is null",
-                         (source_id,)).fetchone()["n"]
+    report, last = SidesReport(), 0
+    total = report.records_total = conn.execute(
+        "select count(*) n from source_record where source_id = %s and withdrawn_at is null",
+        (source_id,)).fetchone()["n"]
     if limit is not None:
         total = min(total, limit)
     conn.rollback()   # no transaction open between batches
     progress = Progress("discogs: records compared", total, every=0)
-    report, last = SidesReport(), 0
     while report.records_read < total:
         records = conn.execute(
             "select id, external_id, payload from source_record where source_id = %s and withdrawn_at is null"
@@ -155,6 +176,8 @@ def rederive_sides(conn, *, batch_size: int = 1000, limit: int | None = None, dr
             derived = derive_pending(discogs, rec["id"], rec["external_id"], rec["payload"], registry)
             if _changed(derived, stored[rec["id"]], stored_rows):
                 changed.append((rec, derived))
+                if not _identifier_sides(rec["payload"]) <= set(discogs.track_sides(rec["payload"])):
+                    report.records_sides_not_in_tracks += 1
         if changed:
             report.records_rewritten += len(changed)
             _rewrite(conn, source_id, changed, version, report)
@@ -175,11 +198,15 @@ def run(batch_size: int = 1000, limit: int | None = None, dry_run: bool = False)
         report = rederive_sides(conn, batch_size=batch_size, limit=limit, dry_run=dry_run)
         print(f"discogs: records read: {report.records_read}, records rewritten: {report.records_rewritten},"
               f" mentions before: {report.mentions_before}, after: {report.mentions_after},"
-              f" recordings emptied: {report.recordings_emptied}, work_recheck rows: {report.work_recheck_rows}"
+              f" recordings emptied: {report.recordings_emptied}, work_recheck rows: {report.work_recheck_rows},"
+              f" identifier sides not in tracks: {report.records_sides_not_in_tracks}"
               f" ({report.seconds:.0f} s{', dry run, nothing written' if dry_run else ''})")
-        if report.recordings_emptied > EMPTIED_LIMIT:
-            log.warning("%s recordings left without mentions: stop and ask the owner before a real run",
-                        report.recordings_emptied)
+        emptied = report.recordings_emptied
+        if limit is not None:
+            emptied = report.recordings_emptied_estimate
+            print(f"discogs: recordings emptied (extrapolated to {report.records_total} records): {emptied}")
+        if emptied > EMPTIED_LIMIT:
+            log.warning("%s recordings left without mentions: stop and ask the owner before a real run", emptied)
         if dry_run:
             return
         step = time.monotonic()
