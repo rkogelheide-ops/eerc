@@ -45,6 +45,50 @@ def test_responsibility_keeps_role_word_and_source():
     assert music.source_text == "Musik: Hans Meier, Text: Karl Kunz"
 
 
+@pytest.mark.parametrize("line,expected", [
+    ("di Ruggiero Leoncavallo - scritta espressamente per il Grammofono", [("Ruggiero Leoncavallo", "author", None)]),
+    ("hudba: B. Smetana - slova: K. Sabina",
+     [("B. Smetana", "composer", "composer"), ("K. Sabina", "lyricist", "lyricist")]),
+    ("slova J. Fifka, hudba Otto Stransky",
+     [("J. Fifka", "lyricist", "lyricist"), ("Otto Stransky", "composer", "composer")]),
+    ("Vincent Scotto, par. de H. Varna", [("Vincent Scotto", "author", None), ("H. Varna", "lyricist", "lyricist")]),
+    ("Rudolf Friml, deutscher Text: Fritz Rotter",
+     [("Rudolf Friml", "author", None), ("Fritz Rotter", "lyricist", "lyricist")]),
+    ("Saint-Saëns, arrangé par H. Mouton", [("Saint-Saëns", "author", None), ("H. Mouton", "arranger", "arranger")]),
+    ("J. S. Bach (1685-1750), arrangt Wilhelm Kempff",
+     [("J. S. Bach", "author", None), ("Wilhelm Kempff", "arranger", "arranger")]),
+    ("W. A. Mozart, avec cadenza d'Erika Rokyta", [("W. A. Mozart", "author", None), ("Erika Rokyta", "other", None)]),
+    ("Mozart, cadenza by Reinicke", [("Mozart", "author", None), ("Reinicke", "other", None)]),
+    ("Schubert, Transcribed by Wilhelmj", [("Schubert", "author", None), ("Wilhelmj", "arranger", "arranger")]),
+    # The creator of a recording is no work credit: the line stays whole.
+    ("George Gershwin, creiert von Erry-Merry", [("George Gershwin, creiert von Erry-Merry", "author", None)]),
+])
+def test_responsibility_role_words(line, expected):
+    credits = parse_responsibility(line)
+    assert parsed(credits) == expected
+    assert all(c.source_text == line for c in credits)
+
+
+@pytest.mark.parametrize("line", [
+    "Mus. de R. Gilbert, adap. fr. de L. Besnard, lyrics de R. Dorin",
+    "G. Rossini, F. Blanche, arrangement J. Tritsch",
+    "frei nach Grimm, dramatisch bearbeitet von Otto Wollmann, Kompositionen: Lilly Dürre",
+])
+def test_responsibility_keeps_line_whole_when_a_phrase_sticks_to_a_name(line):
+    # A split that leaves an unread phrase glued to a name is worse than the whole line.
+    assert parsed(parse_responsibility(line)) == [(line, "author", None)]
+
+
+@pytest.mark.parametrize("line,expected", [
+    ("text Jarka Mottl, hudba P. K. Logan",
+     [("Jarka Mottl", "lyricist", "lyricist"), ("P. K. Logan", "composer", "composer")]),
+])
+def test_responsibility_czech_text_without_colon(line, expected):
+    credits = parse_responsibility(line)
+    assert parsed(credits) == expected
+    assert all(c.source_text == line for c in credits)
+
+
 @pytest.mark.parametrize("text", ["In Italian w. orch.", "Sung in original key", "Sopr. u.Ten. in ital. m. Orch."])
 def test_note_attribute_only(text):
     assert parse_note(text) == []
@@ -427,3 +471,13 @@ def test_round5_responsibility(text, expected):
 def test_round5_coverage_counts_initials(text, credits, lost):
     from catalogue.importers.model import PersonCredit
     assert credit_text.uncovered_words(text, [PersonCredit(n) for n in credits]) == lost
+
+
+def test_responsibility_par_de_without_period():
+    assert parsed(parse_responsibility("mus. de V. Alix, par de Roger Vaysse")) == [
+        ("V. Alix", "composer", "composer"), ("Roger Vaysse", "lyricist", "lyricist")]
+
+
+def test_responsibility_keeps_line_whole_when_a_by_phrase_sticks_to_a_name():
+    line = "Jimmy Kennedy, Michael Carr, special version by Wingie Manone"
+    assert parsed(parse_responsibility(line)) == [(line, "author", None)]
