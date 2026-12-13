@@ -14,6 +14,10 @@ anchor index version) are hashed into mention_work_state.digest; unchanged sides
 skipped, and only rows that differ are written. A re-import recreates changed mentions
 (new ids, no state), so the next build handles exactly those.
 
+A full build also works through work_recheck (records whose mentions rederive-sides rewrote,
+#77): their keys are re-clustered and their local works redirected where possible; the rows
+are removed afterwards.
+
 Usage: python -m catalogue.works build [--sample N] [--dry-run]
 """
 
@@ -60,6 +64,7 @@ class BuildStats:
     unmatched: int
     rows_written: int
     local_works_redirected: int = 0
+    emptied_without_successor: int = 0   # rechecked local works left with no link and no redirect
 
 
 def load_index(conn) -> tuple[WorkIndex, str]:
@@ -282,6 +287,39 @@ def redirect_emptied_local_works(conn, left: dict[int, set[int]]) -> int:
     return written
 
 
+def _recheck(conn, left_local: dict[int, set[int]]) -> tuple[list[dict], int, int]:
+    """Work through work_recheck (rows written by rederive-sides, #77).
+
+    The noted records' old mentions and their work links are gone, so the batch loop never saw
+    them leave: re-cluster their keys, and count each noted local work as left by the record's
+    current sides, so redirect_emptied_local_works can redirect it. Returns (rows read, works
+    created, rows written).
+    """
+    rows = conn.execute("select source_record_id, work_ids, keys from work_recheck order by source_record_id").fetchall()
+    if not rows:
+        return [], 0, 0
+    created, written = _cluster(conn, sorted({k for r in rows for k in r["keys"]}))
+    records = [r["source_record_id"] for r in rows]
+    sides: dict[int, set[int]] = defaultdict(set)
+    for start in range(0, len(records), KEY_CHUNK):
+        for r in conn.execute("select source_record_id, id from mention where source_record_id = any(%s)",
+                              (records[start:start + KEY_CHUNK],)):
+            sides[r["source_record_id"]].add(r["id"])
+    for r in rows:
+        if sides.get(r["source_record_id"]):     # a record without sides leaves nothing to follow
+            for work in r["work_ids"]:
+                left_local[work] |= sides[r["source_record_id"]]
+    return rows, created, written
+
+
+def _emptied_without_successor(conn, work_ids: list[int]) -> int:
+    """Local works among these that have no link and no redirect."""
+    return conn.execute(
+        "select count(*) n from work w where w.id = any(%s) and w.origin = 'local'"
+        " and not exists (select 1 from work_redirect rd where rd.old_id = w.id)"
+        " and not exists (select 1 from mention_work mw where mw.work_id = w.id)", (work_ids,)).fetchone()["n"]
+
+
 def apply_decisions(conn, mention_ids: Sequence[int] | None = None) -> int:
     """Write confirmed and remove rejected links of the hand decisions; returns rows changed."""
     # Decisions are keyed by matrix_raw: on a record with several mentions with matrix_raw = '' (Discogs sides without a matrix, #77) a decision applies to all of them.
@@ -390,11 +428,23 @@ def build_works(conn, *, mention_ids: Sequence[int] | None = None, dry_run: bool
         if not dry_run:
             conn.commit()
         progress.advance(len(batch))
+    # Records whose mentions rederive-sides rewrote: only a full build works through them.
+    rechecked = []
+    if mention_ids is None:
+        rechecked, created, written = _recheck(conn, left_local)
+        counts["created"] += created
+        counts["rows"] += written
     counts["rows"] += apply_decisions(conn, mention_ids)
     redirected = redirect_emptied_local_works(conn, left_local)
     counts["rows"] += redirected
+    emptied = 0
+    if rechecked:
+        emptied = _emptied_without_successor(conn, sorted({w for r in rechecked for w in r["work_ids"]}))
+        if not dry_run:     # a dry run rolls back anyway; keep the rows explicitly
+            conn.execute("delete from work_recheck where source_record_id = any(%s)",
+                         ([r["source_record_id"] for r in rechecked],))
     stats = BuildStats(total, counts["skipped"], counts["linked"], counts["candidates"], counts["created"],
-                       counts["no_work"], counts["unmatched"], counts["rows"], redirected)
+                       counts["no_work"], counts["unmatched"], counts["rows"], redirected, emptied)
     if dry_run:
         conn.rollback()
     else:
