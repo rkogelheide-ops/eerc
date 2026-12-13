@@ -616,6 +616,23 @@ def test_name_branch_finds_credits_of_a_common_word(catalogue_db):
     assert _disc(catalogue_db, "l3") not in found
 
 
+def test_name_branch_over_the_cap_keeps_the_lowest_mentions(catalogue_db, monkeypatch):
+    # Over MAX_HITS the branch keeps the matching mentions with the lowest ids, the same
+    # ones on every request (stable pages; the set the search showed before #98).
+    from catalogue.web.queries import search as search_module
+    monkeypatch.setattr(search_module, "MAX_HITS", 2)
+    for i in range(1, 4):
+        add_statement(catalogue_db, external_id=f"k{i}", matrix_raw=f"Be {i}", recording_key=f"lindstrom|BE|{i}|",
+                      title="X", credits=((f"Kalinka {i}", None, None),))
+    # Move the first mention and its credit to the end of their tables, so a scan in physical
+    # order sees them last.
+    catalogue_db.execute("update mention_person set name_as_credited = name_as_credited || ''"
+                         " where name_as_credited = 'Kalinka 1'")
+    catalogue_db.execute("update mention set title = title || '' where id = (select min(id) from mention)")
+    catalogue_db.commit()
+    assert set(_disc_ids(_search(catalogue_db, "kalinka"))) == {_disc(catalogue_db, "k1"), _disc(catalogue_db, "k2")}
+
+
 # The persons and works blocks read their counts from the search figures once the pipeline
 # has stored them (#98), and count live only before that.
 

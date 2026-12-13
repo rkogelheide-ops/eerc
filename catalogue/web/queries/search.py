@@ -113,10 +113,11 @@ def _hit_branches(q: ParsedQuery) -> list[tuple[str, tuple]]:
     if _like_source(q.text):
         # array(...) is evaluated once, through mention_person_credited_trgm. As "m.id in
         # (select ...)" with the limit, the planner chose a merge join that read the whole
-        # primary key of mention_person (14 s for "liebe", #98).
+        # primary key of mention_person (14 s for "liebe", #98). "order by m.id" keeps the
+        # lowest matching mentions over the cap, the same ones on every request.
         branches.append((
             fuzzy.format(rank=RANK_NAME) + " and m.id = any(array(select mention_id from mention_person"
-            " where name_as_credited ilike %s)) limit %s",
+            " where name_as_credited ilike %s)) order by m.id limit %s",
             (like_pattern(q.text), MAX_HITS)))
     return branches
 
