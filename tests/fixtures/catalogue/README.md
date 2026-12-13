@@ -23,3 +23,7 @@ Subsets of the harvested data under the real file names, so every importer's
   side records; `DDS2072129` side record; `DDS0832434` cylinder; `SBT0083692` LP;
   `LIG0496253` CD; `LO10917548` 78 rpm in 215 without `126`; `DDS1878063` 80 rpm;
   `DDS0223378` "78,26 rpm"; `DDS0557501` cardboard disc.
+- `sbn_records.jsonl`, `sbn_done.json`: the in-scope records of `sbn/records.mrc`
+  (10; the LP and the CD drop out) in the raw harvest form, and a done marker as the
+  harvest writes it. Written with `parse_iso2709` and `in_scope` from
+  `catalogue.harvest.sbn_marc`, one JSON line per record (`ensure_ascii=False`).
