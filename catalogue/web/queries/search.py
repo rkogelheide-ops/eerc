@@ -247,7 +247,7 @@ def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
     if not re.search(r"[^\W_]", q.text):
         return ()  # no letter or digit: nothing to compare
     # One branch per operator: with "a or b" the planner estimates the similarity test
-    # as cheap and scans every person instead of using person_name_trgm.
+    # as cheap and scans every person instead of using the trigram index.
     # identified: life dates or a GND/Wikidata ID make a person unambiguous.
     # Names are compared without accents ("Lehar" finds "Lehár"); person_name_unaccent_trgm
     # indexes catalogue_unaccent(name) for both the similarity and the ILIKE branch.

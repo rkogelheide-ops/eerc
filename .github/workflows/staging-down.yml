@@ -15,12 +15,13 @@ name: Stop staging
 on:
   workflow_dispatch:
   schedule:
-    # 21:00 UTC, with two later attempts: a scheduled run can be delayed or
+    # 21:00 UTC, with one later attempt: a scheduled run can be delayed or
     # dropped by GitHub, or replaced while it waits behind a running import
-    # (concurrency below keeps only one pending run).
+    # (concurrency below keeps only one pending run). No attempt in the early
+    # morning: a late one could stop the server after "Start staging" started
+    # it at 05:00 UTC.
     - cron: "0 21 * * *"
     - cron: "0 23 * * *"
-    - cron: "0 3 * * *"
 
 permissions:
   id-token: write   # OIDC sign-in to Azure
