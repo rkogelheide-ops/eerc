@@ -12,12 +12,21 @@ FIELD_END, SUBFIELD, RECORD_END = b"\x1e", b"\x1f", b"\x1d"
 IN_SCOPE_CODES = ("ad", "fu")
 SPEED = re.compile(r"(\d+)(?:[.,]\d+)?\s*(?:rpm|giri)", re.IGNORECASE)
 CYLINDER = re.compile(r"cilindr", re.IGNORECASE)
-# Record sets put the disc number where the label belongs (071 ind1 0 $c "disco 1", "parte 2").
-SET_NUMBERING = re.compile(r"^(disco|parte)\s*\d+\.?$", re.IGNORECASE)
+# Numbering of a set or a side that 071 ind1 0 $c holds instead of (or after) the label:
+# "disco 1", "Disco 2 - lato A", "Lato B", "disco 3, facciate 5 e 6", "parte 2", "1. Teil"
+# (all forms counted in the full harvest of 2026-12-13, #151/#164).
+SET_NUMBERING = re.compile(r"\s*(?:(?:disco|parte)\s*(?:\d+|[IVX]+)\b.*|(?:lato|lati|facciata|facciate)\b.*"
+                           r"|\d+\.\s*teil\b.*|\d+\.?a\s+parte\b.*)", re.IGNORECASE)
+TRAILING_NUMBERING = re.compile(r"[,\s]+(?:disco|parte)\s*\d+\.?\s*$", re.IGNORECASE)
 
 
-def is_set_numbering(text: str) -> bool:
-    return bool(SET_NUMBERING.match(text.strip()))
+def label_part(text: str) -> str | None:
+    """The label in text: None for pure numbering, "Columbia, disco 2" -> "Columbia"."""
+    if SET_NUMBERING.fullmatch(text):
+        return None
+    found = TRAILING_NUMBERING.search(text)
+    label = (text[:found.start()] if found else text).strip(" ,")
+    return label or None
 
 
 def _record(raw: bytes) -> dict:
@@ -110,6 +119,7 @@ def labels_of(record: dict) -> list[str]:
     out = []
     for name in names:
         clean = name.strip().strip("[]").strip()
-        if clean and clean not in out and not is_set_numbering(clean):
+        clean = label_part(clean) if clean else None
+        if clean and clean not in out:
             out.append(clean)
     return out

@@ -141,3 +141,19 @@ def test_set_numbering_in_071_c_falls_back_to_210_label():
     [m] = sbn.derive(payload)
     assert (m.label, m.catalog_no) == ("La Voce del Padrone", "S 10340")
     assert sbn.issues(payload)[0].label_raw == "La Voce del Padrone"
+
+
+def test_side_numbering_falls_back_and_label_with_number_is_trimmed():
+    payload = {"leader": "00000njm0", "cf": {"001": "x"}, "df": [
+        ["071", "0", "1", [["a", "GQ 100"], ["c", "Disco 1 - lato A"]]],
+        ["071", "0", "1", [["a", "GQ 101"], ["c", "La Voce del Padrone, disco 2"]]],
+        ["210", " ", " ", [["c", "Grammofono"]]]]}
+    assert [i.label_raw for i in sbn.issues(payload)] == ["Grammofono", "La Voce del Padrone"]
+
+
+def test_library_names_for_the_harvested_codes():
+    # Names from Wikidata (ISIL, P791), fetched once on 2026-12-13; BA0557 is not in Wikidata.
+    payload = {"leader": "00000njm0", "cf": {"001": "x"}, "df": [
+        ["899", " ", " ", [["1", "MI1342"]]], ["899", " ", " ", [["1", "BA0557"]]]]}
+    assert [c.institution for c in sbn.derive(payload)[0].copies] == [
+        "Biblioteca della Casa di riposo per musicisti Fondazione Giuseppe Verdi", "SBN library BA0557"]

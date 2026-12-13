@@ -46,4 +46,10 @@ def test_rows_from_items_takes_first_of_several_sbn():
     # A Wikidata item can carry several SBN IDs (P396); the person gets the first, sorted.
     rows, ambiguous = rows_from_items([item("Q1", sbn=["RAVV000001", "CFIV000002"])])
     assert rows[0]["sbn"] == "CFIV000002"
+    assert rows[0]["also"] == {"sbn": ["RAVV000001"]}     # matched too, so both SBN persons find the item
     assert ambiguous == []
+
+
+def test_rows_from_items_without_further_ids_have_no_also():
+    rows, _ = rows_from_items([item("Q1", sbn=["CFIV000002"], gnd=["1", "2"])])
+    assert "also" not in rows[0]          # only SBN: two GND IDs keep the first, as before
