@@ -196,3 +196,142 @@ def test_smoke_retries_after_a_broken_response():
         server.shutdown()
     assert result.returncode == 0, result.stdout + result.stderr
     assert len(calls) == 2
+
+
+# --- #114: failure reports -------------------------------------------------------
+
+REPORT = "./.github/workflows/report-failure.yml"
+REPORTING = {"staging-up.yml": "start", "staging-down.yml": "stop", "catalogue-job.yml": "run",
+             "drift-check.yml": "check"}
+
+
+def _report_jobs(wf: dict) -> list[dict]:
+    return [job for job in wf["jobs"].values() if job.get("uses") == REPORT]
+
+
+def test_every_azure_workflow_reports_failures():
+    for name, main_job in REPORTING.items():
+        wf = workflow(name)
+        jobs = _report_jobs(wf)
+        assert len(jobs) == 1, name
+        job = jobs[0]
+        assert job["needs"] in (main_job, [main_job]), name
+        assert job["if"] == "failure()", name
+        assert job["permissions"] == {"issues": "write"}, name
+        assert job["with"]["workflow"] == wf["name"], name
+
+
+def test_ci_reports_only_deploy_failures():
+    job = _report_jobs(workflow("ci.yml"))
+    assert len(job) == 1
+    assert job[0]["needs"] in ("deploy-staging", ["deploy-staging"])
+    assert job[0]["if"] == "failure() && needs.deploy-staging.result == 'failure'"
+
+
+def test_report_failure_touches_no_azure():
+    text = (WORKFLOWS / "report-failure.yml").read_text()
+    assert "azure/login" not in text and not re.search(r"\baz ", text)
+    wf = workflow("report-failure.yml")
+    assert "concurrency" not in wf and all("concurrency" not in job for job in wf["jobs"].values())
+    assert "workflow_call" in wf[True]
+    assert wf[True]["workflow_call"]["inputs"]["workflow"]["required"] is True
+
+
+def test_report_failure_comments_on_open_issue():
+    text = (WORKFLOWS / "report-failure.yml").read_text()
+    assert "gh issue comment" in text and "gh issue create" in text
+    assert '--label "area: infra"' in text and "--label bug" in text
+    # Exact title match: GitHub's search is fuzzy, so "Start staging" would also
+    # find "Workflow failed: Stop staging".
+    assert re.search(r"select\(\.title == ", text)
+
+
+def _run_report(tmp_path: Path, open_issues: list[dict]) -> list[str]:
+    """Run the report step with a fake gh; returns the gh calls."""
+    script = workflow("report-failure.yml")["jobs"]["report"]["steps"][0]["run"]
+    log = tmp_path / "calls"
+    fake = tmp_path / "gh"
+    # The fake answers "issue list" like gh would after applying --jq.
+    fake.write_text(
+        "#!/bin/bash\n"
+        f'echo "$*" >> "{log}"\n'
+        'if [ "$1 $2" = "issue list" ]; then\n'
+        '  jq_filter="${@: -1}"\n'
+        f"  echo '{json.dumps(open_issues)}' | python3 -c \"import json,sys; "
+        "f=sys.argv[1]; issues=json.load(sys.stdin); t=f.split('select(.title == \\\"')[1].split('\\\")')[0]; "
+        "n=[i['number'] for i in issues if i['title']==t]; print(n[0] if n else '')\" \"$jq_filter\"\n"
+        "fi\n")
+    fake.chmod(0o755)
+    env = {"PATH": f"{tmp_path}:/usr/bin:/bin:/usr/local/bin", "WORKFLOW": "Start staging",
+           "RUN_URL": "https://github.com/o/r/actions/runs/1", "SHA": "abc", "EVENT": "schedule", "REF": "main"}
+    result = subprocess.run(["bash", "-e", "-c", script], env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    return log.read_text().splitlines()
+
+
+def test_report_opens_an_issue_when_none_is_open(tmp_path):
+    calls = _run_report(tmp_path, [{"number": 7, "title": "Workflow failed: Stop staging"}])
+    assert any(call.startswith("issue create --title Workflow failed: Start staging --label bug --label area: infra")
+               for call in calls)     # the body spans more lines of the log
+    assert not any(call.startswith("issue comment") for call in calls)
+
+
+def test_report_comments_on_the_open_issue(tmp_path):
+    calls = _run_report(tmp_path, [{"number": 7, "title": "Workflow failed: Stop staging"},
+                                   {"number": 9, "title": "Workflow failed: Start staging"}])
+    assert calls[-1].startswith("issue comment 9 --body Failed again on ")
+    assert not any(call.startswith("issue create") for call in calls)
+
+
+# --- #114: catalogue jobs never run an image older than main ---------------------
+
+def _step_index(steps: list[dict], pattern: str) -> int:
+    for i, step in enumerate(steps):
+        if re.search(pattern, str(step.get("run", "")) + str(step.get("uses", ""))):
+            return i
+    raise AssertionError(f"no step matches {pattern}")
+
+
+def test_catalogue_job_requires_main():
+    steps = workflow("catalogue-job.yml")["jobs"]["run"]["steps"]
+    guard = _step_index(steps, r'GITHUB_REF.*!= "refs/heads/main"')
+    assert guard < _step_index(steps, r"azure/login")
+    assert "exit 1" in steps[guard]["run"]
+
+
+def test_catalogue_job_deploys_main_before_running():
+    job = workflow("catalogue-job.yml")["jobs"]["run"]
+    steps = job["steps"]
+    start = _step_index(steps, r"flexible-server start")
+    green = _step_index(steps, r"ci_green\.sh")
+    deploy = _step_index(steps, r"deploy\.sh")
+    run = _step_index(steps, r"run_job\.sh")
+    assert start < green <= deploy < run
+    assert "ensure_image.sh" in steps[deploy]["run"]
+    for var in TF_VARS + ("TFSTATE_STORAGE_ACCOUNT", "ARM_USE_OIDC", "ACR_NAME", "GH_TOKEN"):
+        assert var in job["env"], var
+    assert workflow("catalogue-job.yml")["permissions"]["actions"] == "read"     # ci_green.sh
+
+
+def test_catalogue_job_refuses_when_main_moved_on():
+    # A re-run keeps its old github.sha; deploying it would put staging back on old code.
+    steps = workflow("catalogue-job.yml")["jobs"]["run"]["steps"]
+    head = _step_index(steps, r'repos/\$\{?GITHUB_REPOSITORY\}?/commits/main')
+    assert "GITHUB_SHA" in steps[head]["run"] and "exit 1" in steps[head]["run"]
+    assert steps[head]["if"] == "steps.image.outputs.current == 'false'"
+    assert head < _step_index(steps, r"ci_green\.sh") < _step_index(steps, r"deploy\.sh")
+
+
+def test_catalogue_job_budget_includes_the_deploy():
+    # run_job.sh gives up after JOB_TIMEOUT; the deploy before it now uses part of the 6 hours.
+    steps = workflow("catalogue-job.yml")["jobs"]["run"]["steps"]
+    assert 'JOB_STARTED=' in steps[0]["run"] and "GITHUB_ENV" in steps[0]["run"]
+    run = steps[_step_index(steps, r"run_job\.sh")]["run"]
+    assert re.search(r"JOB_TIMEOUT=.*20700.*JOB_STARTED", run)
+
+
+def test_catalogue_job_signs_in_again_before_the_image_check():
+    # ci_green.sh may wait for minutes; the Azure sign-in lasts about 10.
+    steps = workflow("catalogue-job.yml")["jobs"]["run"]["steps"]
+    lines = steps[_step_index(steps, r"deploy\.sh")]["run"].splitlines()
+    assert first_index(lines, r"az_relogin\.sh") < first_index(lines, r"ensure_image\.sh")
