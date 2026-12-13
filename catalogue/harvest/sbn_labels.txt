@@ -566,3 +566,20 @@ Gnom
 Grammophon Meisterklasse
 Parlaphon
 Hit of the Week
+# Spellings the kept records state that no search covered (sbn_labels_found.tsv of the
+# full harvest, 2026-12-13, #151): the phrase search is literal, so variants of known
+# labels are search terms of their own.
+Brunswwick
+His Master’s Voice
+La Voix de son Maitre
+Zonofono
+Berliner
+Red Seal Record
+C.E.T.R.A.
+Pathè
+Linguaphon
+G&T
+Indestructible Record
+La Cigale
+Piccola Meraviglia
+Fonodisco Italiano Trevisan
