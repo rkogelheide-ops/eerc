@@ -21,8 +21,9 @@
     python -m catalogue.jobs db-health
 
 `figures` refreshes the stored figures (start and sources pages, and the person and work
-counts of the search, catalogue/figures.py). Every writing job ends with this refresh; the
-command fills the snapshot the first time and repairs it by hand.
+counts of the search, catalogue/figures.py). Every job that changes credits, person or work
+links, discs or withdrawals ends with this refresh; the command fills the snapshot the first
+time and repairs it by hand (e.g. after changing source.publishable).
 
 `db-health` only reads: it reports sessions, locks, vacuum state and timings of the
 database (catalogue/db_health.py) for the Diagnose workflow, takes no lock and exits 0

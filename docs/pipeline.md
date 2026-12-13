@@ -25,7 +25,7 @@ Runtimes are local, full data, as measured (staging is usually 2-5 times slower)
 | `disc-candidates` | rebuilds the scored record pairs with equal label + catalogue key | `catalog-keys` | 4-10 min |
 | `merge-discs` | puts the sides and copies of one disc on one disc | `merge-recordings` (it compares recordings), `catalog-keys` | 5-10 min |
 | `backfill-discs` | one disc per record for records from before migration 009 (one-time) | `migrate` | see `docs/operations.md` |
-| `figures` | refreshes the stored figures: start and sources pages, and the person and work counts the search orders by (`person_figures`, `work_figures`, only changed rows); every writing job ends with this refresh, the command fills the snapshot the first time and repairs it | `migrate` | about 1 min (search counts: persons 43 s, works 21 s) |
+| `figures` | refreshes the stored figures: start and sources pages, and the person and work counts the search orders by (`person_figures`, `work_figures`, only changed rows); every job that changes credits, person or work links, discs or withdrawals ends with this refresh, the command fills the snapshot the first time and repairs it (also after changing `source.publishable` by hand) | `migrate` | first fill 5 min 20 s (persons 135 s, works 145 s) |
 | `db-health` | read-only report for the Diagnose workflow | – | seconds |
 
 ## Dependencies
@@ -48,7 +48,7 @@ Rules behind the arrows:
 - Name links use the mention's own recording as context, so they change when `renormalize` changes recordings, not when `merge-recordings` merges them: `person-names` after `renormalize`, before `merge-recordings`.
 - `merge-recordings` reads person links and works as evidence: run it after `person-names` and `build-works`, or merges that new evidence would allow wait for the next run.
 - `merge-discs` compares the recordings of the sides: run it after `merge-recordings`.
-- The stored figures (`figures`) follow every writing job: `import`, `persons`, `person-names`, `renormalize`, `rederive-credits`, `link-unparsed`, `backfill-discs`, `build-works`, `merge-recordings` and `merge-discs` end with the refresh, so no extra step is needed. Until the first refresh after migration 017, the search counts persons' credits and works' discs live.
+- The stored figures (`figures`) follow every job that changes credits, person or work links, discs or withdrawals: `import`, `persons`, `wikidata` (it merges persons), `person-names`, `renormalize`, `rederive-credits`, `link-unparsed`, `backfill-discs`, `build-works`, `merge-recordings` and `merge-discs` end with the refresh, so no extra step is needed. Until the first refresh after migration 017, the search counts persons' credits and works' discs live.
 
 ## Standard sequences
 

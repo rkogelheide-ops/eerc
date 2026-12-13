@@ -313,6 +313,30 @@ def test_person_names_refreshes_figures(catalogue_db, fake_harvest, monkeypatch,
     assert _rows(catalogue_db, "person_figures") > 0
 
 
+def test_wikidata_merge_refreshes_figures(catalogue_db, fake_harvest, monkeypatch, tmp_path):
+    # wikidata merges persons (merge_persons moves the credits to the kept person): the kept
+    # person, without credits of its own before, must get them in the snapshot.
+    from catalogue import wikidata
+    from catalogue.persons import merge_persons
+    _import_without_search_figures(catalogue_db)
+    credited = catalogue_db.execute("select person_id from mention_person where person_id is not null"
+                                    " limit 1").fetchone()["person_id"]
+    keep = catalogue_db.execute("insert into person (name) values ('Kept') returning id").fetchone()["id"]
+    catalogue_db.commit()
+    assert jobs.main(["figures"]) == 0
+
+    def fake_apply(conn, _store):
+        merge_persons(conn, keep, credited)
+        return {"rows": 0, "updated": 0, "merged": 1, "conflicts": 0, "missing": {}, "ambiguous": []}
+
+    monkeypatch.setattr(wikidata, "open_store", lambda *_args: None)
+    monkeypatch.setattr(wikidata, "apply_from_store", fake_apply)
+    wikidata.main(tmp_path)
+    catalogue_db.rollback()
+    assert catalogue_db.execute("select public_credits from person_figures where person_id = %s",
+                                (keep,)).fetchone() is not None
+
+
 def test_build_works_refreshes_figures_unless_dry_run(catalogue_db, fake_harvest, tmp_path):
     from catalogue.works import build
     for name, data in _gnd_snapshot_blobs(tmp_path).items():
