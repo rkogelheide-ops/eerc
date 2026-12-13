@@ -24,6 +24,7 @@ REQUIRED_FILES: dict[str, tuple[str, ...]] = {
     "dnb": ("dnb_records_full.jsonl",),
     "bnf": ("bnf_records.jsonl",),
     "discogs": ("discogs_shellac_v2.jsonl",),
+    "sbn": ("sbn_records.jsonl", "sbn_done.json"),
 }
 
 

@@ -175,6 +175,22 @@ services:
         condition: service_healthy
 
 
+  # --- SBN harvest (catalogue/harvest/sbn.py) -------------------------------
+  # Fetches the SBN records over Z39.50 with yaz-client. Profile "harvest": it
+  # never starts with "docker compose up". The code is mounted read-only; the
+  # output goes to <CATALOGUE_DATA_DIR>/sbn (default D:/catalogue-data/sbn).
+  #   docker compose --profile harvest run --rm harvest-sbn /data [options]
+  harvest-sbn:
+    build:
+      context: .
+      dockerfile: catalogue/harvest/Dockerfile.sbn
+    profiles: [harvest]
+    entrypoint: ["python", "-m", "catalogue.harvest.sbn"]
+    volumes:
+      - .:/app:ro
+      - ${CATALOGUE_DATA_DIR:-D:/catalogue-data}/sbn:/data
+
+
 # Named volumes used above. Docker creates them on first start.
 # They are listed in Docker Desktop under "Volumes".
 volumes:

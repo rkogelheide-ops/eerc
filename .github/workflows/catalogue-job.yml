@@ -68,7 +68,7 @@ on:
       source:
         description: Source (import only)
         type: choice
-        options: [slub, dnb, bnf, discogs]
+        options: [slub, dnb, bnf, discogs, sbn]
         default: slub
       harvest_date:
         description: Harvest folder YYYY-MM-DD (import only)
@@ -184,10 +184,10 @@ jobs:
             args="rederive-credits ${REDERIVE_SOURCES}"
           fi
           if [ "$COMMAND" = "fetch-authorities" ]; then
-            step="(gnd|bnf|isni|discogs|names|labels)"
+            step="(gnd|bnf|isni|discogs|sbn|names|labels)"
             if [ -n "$FETCH_KINDS" ]; then
               if ! [[ "$FETCH_KINDS" =~ ^${step}( ${step})*$ ]]; then
-                echo "::error::fetch_kinds must be steps out of gnd bnf isni discogs names labels, got '${FETCH_KINDS}'"
+                echo "::error::fetch_kinds must be steps out of gnd bnf isni discogs sbn names labels, got '${FETCH_KINDS}'"
                 exit 1
               fi
               args="${args} --kinds ${FETCH_KINDS}"

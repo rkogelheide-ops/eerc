@@ -1,6 +1,6 @@
 # Persons from authority IDs: creation, credit resolution, conflict-safe merging.
 
-from catalogue.importers import bnf, discogs, dnb, slub
+from catalogue.importers import bnf, discogs, dnb, sbn, slub
 from catalogue.importers.flow import run_import
 from catalogue.persons import (apply_authority_rows, backfill_roles, bnf_check_char,
                                create_persons_from_hints, merge_persons, resolve_credits)
@@ -134,3 +134,29 @@ def test_backfill_roles(catalogue_db):
                                  " order by 1, 2").fetchall()
     assert after == before
     assert backfill_roles(catalogue_db) == 0
+
+
+FORMISANO = "DDSV025927"
+
+
+def test_sbn_person_created_and_linked(catalogue_db):
+    run_import(catalogue_db, sbn, sbn.read(FIXTURES), complete=True)
+    create_persons_from_hints(catalogue_db)
+    resolve_credits(catalogue_db)
+    p = person(catalogue_db, sbn=FORMISANO)
+    assert p["name"] == "Formisano, Ciro"
+    linked = catalogue_db.execute("select count(*) n from mention_person where person_id = %s", (p["id"],))
+    assert linked.fetchone()["n"] == 2          # his two sides of Brunswick 58268
+
+
+def test_equal_sbn_alone_merges_nothing_but_fills_ids(catalogue_db):
+    catalogue_db.execute("insert into person (name, sbn) values ('A', %s), ('B', %s)", (FORMISANO, FORMISANO))
+    apply_authority_rows(catalogue_db, [{"wikidata": None, "gnd": None, "viaf": "55", "sbn": FORMISANO}])
+    rows = catalogue_db.execute("select viaf from person where sbn = %s order by id", (FORMISANO,)).fetchall()
+    assert [r["viaf"] for r in rows] == ["55", "55"]
+
+
+def test_wikidata_row_gives_sbn_to_the_gnd_person(catalogue_db):
+    catalogue_db.execute("insert into person (name, gnd) values ('A', '999')")
+    apply_authority_rows(catalogue_db, [{"wikidata": "Q5", "gnd": "999", "sbn": FORMISANO}])
+    assert person(catalogue_db, gnd="999")["sbn"] == FORMISANO

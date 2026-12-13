@@ -5,7 +5,7 @@ EERC is a catalogue of early recordings (shellac era): it imports library and di
 | Folder | Content |
 |---|---|
 | `catalogue/db/` | Schema migrations and database access |
-| `catalogue/importers/` | Import of the harvested sources (SLUB, DNB, BnF, Discogs) |
+| `catalogue/importers/` | Import of the harvested sources (SLUB, DNB, BnF, Discogs, SBN) |
 | `catalogue/` (other modules) | Matrix normalisation, persons, Wikidata, figures |
 | `catalogue/web/` | The website |
 | `infra/` | Azure infrastructure (Terraform) and helper scripts |
@@ -111,10 +111,12 @@ $env:CATALOGUE_DATABASE_URL = "postgresql://eerc:dev-password@localhost:5432/cat
 .venv\Scripts\python -m catalogue.importers dnb D:/catalogue-data --complete
 .venv\Scripts\python -m catalogue.importers bnf D:/catalogue-data --complete
 .venv\Scripts\python -m catalogue.importers discogs D:/catalogue-data --complete
+.venv\Scripts\python -m catalogue.importers sbn D:/catalogue-data/sbn --complete
 .venv\Scripts\python -m catalogue.authorities pull
 .venv\Scripts\python -m catalogue.wikidata
 ```
 
+- The SBN data (Italian union catalogue, mainly ICBSA) is harvested over Z39.50 in its own container into `D:/catalogue-data/sbn`: `docker compose --profile harvest run --rm harvest-sbn /data` (selection, queries and the label list: `catalogue/harvest/README.md`). `import sbn --complete` refuses to run until the harvest wrote `sbn_done.json`.
 - `catalogue.db.migrate` creates the database if it is missing and applies the SQL files in `catalogue/db/migrations/` (only those not applied yet).
 - Each import reads one source from the data folder, matches matrix numbers and links the recordings. `--complete` means the harvest of that source has finished, so records missing from it are withdrawn; leave it out for a partial run.
 - After each import, the same command creates persons from new authority IDs, links the credits to them (re-imported records lose their links, so this is part of every import) and stores the figures shown on the start and sources pages (table `public_figures`). `python -m catalogue.persons` and `python -m catalogue.figures` run these steps on their own.
@@ -225,6 +227,8 @@ The importers in Azure read from Blob Storage, not from `D:`. Upload a finished 
 ```
 bash infra/scripts/upload_harvest.sh <storage account> D:/catalogue-data 2026-11-30
 ```
+
+A new harvest of one source goes into its own date folder: name the source(s) after the date, e.g. `bash infra/scripts/upload_harvest.sh <storage account> D:/catalogue-data/sbn 2026-12-20 sbn`.
 
 `<storage account>` is the GitHub variable `TFSTATE_STORAGE_ACCOUNT`. A date folder is written once: the script refuses a date that already exists. Licence-restricted literature (GHT/Lotz) is never uploaded.
 

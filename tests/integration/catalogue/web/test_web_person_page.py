@@ -293,3 +293,12 @@ def test_composer_works_lookup_is_indexed(catalogue_db):
     # Every person page asks for the person's works; without the index that is a full scan of work.
     assert catalogue_db.execute(
         "select 1 from pg_indexes where tablename = 'work' and indexdef like '%%(composer_person_id)%%'").fetchone()
+
+
+def test_person_page_links_sbn_authority(web, catalogue_db):
+    load_fixtures(catalogue_db)
+    pid = person_id(catalogue_db, gnd="118620967")
+    catalogue_db.execute("update person set sbn = 'DDSV025927' where id = %s", (pid,))
+    catalogue_db.commit()
+    html = web.get(f"/en/person/{pid}").get_data(as_text=True)
+    assert 'href="https://opac.sbn.it/nome/DDSV025927"' in html and ">SBN</a>" in html

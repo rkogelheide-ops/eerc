@@ -41,7 +41,7 @@ def test_parse_items_keeps_raw_values():
     ]}}
     items = {i["wikidata"]: i for i in parse_items(result)}
     assert items["Q1"] == {"wikidata": "Q1", "gnd": ["1", "2"], "bnf": [], "viaf": [], "musicbrainz": [],
-                           "discogs": [], "isni": ["0000000123456789"], "birth": ["1873-02-25"], "death": []}
+                           "discogs": [], "sbn": [], "isni": ["0000000123456789"], "birth": ["1873-02-25"], "death": []}
     assert items["Q2"]["discogs"] == ["7"] and items["Q2"]["gnd"] == []
 
 
@@ -142,3 +142,8 @@ def test_parse_label_bindings_prefers_german_then_english():
                                        label_binding("Q3"),
                                        label_binding("Q4", de=" ")]}}
     assert parse_label_bindings(result) == {"Q1": "Caruso", "Q2": "Enrico"}
+
+
+def test_build_query_uses_p396():
+    q = build_query("sbn", ["DDSV025927"])
+    assert "?item wdt:P396 ?key" in q and '"DDSV025927"' in q
