@@ -94,7 +94,9 @@ resource "azurerm_container_app_job" "pipeline" {
   lifecycle {
     # run_job.sh sets image and arguments before every start; Terraform must
     # not reset them.
-    ignore_changes = [template[0].container[0].image, template[0].container[0].args]
+    # Azure fills workload_profile_name in; ignored so the drift check (#112)
+    # shows only real drift.
+    ignore_changes = [template[0].container[0].image, template[0].container[0].args, workload_profile_name]
   }
 }
 
@@ -171,7 +173,8 @@ resource "azurerm_container_app_job" "diag" {
 
   lifecycle {
     # The Diagnose workflow sets the image before each start. The arguments stay
-    # under Terraform's control: this job only ever runs db-health.
-    ignore_changes = [template[0].container[0].image]
+    # under Terraform's control: this job only ever runs db-health. Azure fills
+    # workload_profile_name in; ignored so the drift check (#112) shows only real drift.
+    ignore_changes = [template[0].container[0].image, workload_profile_name]
   }
 }
