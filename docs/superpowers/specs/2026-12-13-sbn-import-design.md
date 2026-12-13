@@ -123,7 +123,7 @@ The importer contract of `catalogue/importers/model.py`. `SOURCE_CODE = "sbn"`.
 
 ### 3. Database
 
-Migration `018_sbn.sql` (017 is taken; renumber if another lands first):
+Migration `019_sbn.sql` (renumbered at merge: 018 went to the search figures, #159):
 - `insert into source` the row `('sbn', 'OPAC SBN (ICCU)', 'holding', 'CC BY 3.0 IT', 'Fonte: OPAC SBN (ICCU)', true)`.
 - `alter table person add column sbn text` with a plain (non-unique) index, like `bnf` and `discogs` (`004_person_id_indexes.sql`). `sbn` does not go into `UNIQUE_IDS`: persons are merged only through GND or Wikidata, as today. SBN has duplicate authority records, and a Wikidata item can carry several P396 values; a unique index would also break `merge_persons`.
 

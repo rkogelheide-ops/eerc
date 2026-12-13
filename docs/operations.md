@@ -168,11 +168,11 @@ Replaces the old caches (`gnd/ bnf/ isni/ discogs/ person-names/` in the `wikida
 4. `wikidata`, then `person-names`. Their "not in the authority store yet" counts should be 0 or close to it.
 5. Later, once 2-4 went well: delete the old blobs `gnd/ bnf/ isni/ discogs/ person-names/` in the `wikidata-cache` container, and the local old caches.
 
-## One-time rollout: SBN source (migration 018)
+## One-time rollout: SBN source (migration 019)
 
-Migration 018 adds the source `sbn` (OPAC SBN, ICCU; CC BY 3.0 IT) and the column `person.sbn` (SBN authority ID in the Wikidata P396 form, e.g. `DDSV025927`). Design: `docs/superpowers/specs/2026-12-13-sbn-import-design.md`; issue #151. Each job below needs the owner's OK.
+Migration 019 adds the source `sbn` (OPAC SBN, ICCU; CC BY 3.0 IT) and the column `person.sbn` (SBN authority ID in the Wikidata P396 form, e.g. `DDSV025927`). Design: `docs/superpowers/specs/2026-12-13-sbn-import-design.md`; issue #151. Each job below needs the owner's OK.
 
-1. Merge; the deploy brings the new image and runs `migrate` (018).
+1. Merge; the deploy brings the new image and runs `migrate` (019).
 2. Upload the SBN harvest under its own date: `bash infra/scripts/upload_harvest.sh <storage account> D:/catalogue-data/sbn <YYYY-MM-DD> sbn`.
 3. `import sbn <YYYY-MM-DD> --complete`. The job refuses `--complete` without `sbn_done.json`. On a repeat import, check the withdrawn count in the log: if it is above 1 % of the SBN records, stop and ask the owner before the next steps (a label list or SBN change, not a broken harvest, must explain it).
 4. `fetch-authorities` with `fetch_kinds=sbn` (Wikidata items for the persons' SBN IDs; new store file `wikidata-by-sbn.json`), then `wikidata`, then `person-names`.
