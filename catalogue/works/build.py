@@ -24,6 +24,7 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass
 from typing import Sequence
 
+from catalogue.figures import refresh_figures
 from catalogue.progress import Progress
 from catalogue.roles import AUTHORING
 from catalogue.works.clustering import (UnmatchedSide, is_non_musical, local_work_key, plan_local_works,
@@ -427,4 +428,7 @@ def main(argv: list[str] | None = None) -> BuildStats:
             ids = [r["id"] for r in conn.execute(f"select m.id {PUBLIC} order by random() limit %s", (args.sample,))]
         # A dry run holds the lock too: its one long transaction locks the rows it writes.
         with pipeline_lock(conn):
-            return build_works(conn, mention_ids=ids, dry_run=args.dry_run)
+            stats = build_works(conn, mention_ids=ids, dry_run=args.dry_run)
+            if not args.dry_run:
+                refresh_figures(conn)   # the search counts discs per work from the snapshot
+            return stats

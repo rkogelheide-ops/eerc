@@ -9,6 +9,7 @@ Which job runs when, in which order and what it depends on: `docs/pipeline.md`. 
 - "Start staging" runs every morning at 05:00 UTC (06:00 CET, 07:00 CEST; GitHub may start it late). To start at another time: `gh workflow run staging-up.yml`. It starts the database server (a few minutes) and deploys `main`'s newest commit, also when staging runs it already (see "Deploy").
 - "Check drift" runs at 20:00 UTC (see "Deploy"). A red run means Azure differs from `infra/environment`.
 - At night "Stop staging" stops the server again. To stop earlier: `gh workflow run staging-down.yml`.
+- "Run catalogue job" runs from `main` only. If staging runs an older image (a push to `main` while staging was stopped deploys nothing), the job deploys `main` first (see "Deploy"; needs green CI for that commit), so a job never runs old code.
 - Imports: "Run catalogue job", one source after the other: `slub`, `dnb`, `bnf`, `discogs` (each with `complete=true` for a finished harvest), then `fetch-authorities`, `wikidata`, `person-names`. A job on a stopped environment starts the server first.
 - `fetch-authorities` is the only job that asks lobid and Wikidata. After an import it asks only the new persons' IDs (minutes). It saves to the authority store every 10 minutes; if it ends early (6-hour limit, error), start it again and it continues. GND IDs that lobid keeps answering with errors (49 on 2026-12-03) are marked in `gnd-failures` and asked again only after 7 days, so they do not cost minutes of retries in every run; `person-names` reports them as not in the store. Option `fetch_kinds` runs single steps (`gnd bnf isni discogs names labels`), `fetch_limit` caps the IDs per step for a runtime measurement. `wikidata` and `person-names` read the store and report IDs that are not in it yet.
 - `person-names` always comes after `wikidata`: it sets the GND or Wikidata names and then re-evaluates the name links, whose decisions depend on the authority IDs `wikidata` adds (a surname-only author links only to a person with a GND or Wikidata ID). After a `persons` run on its own, run `person-names` again for the same reason.
@@ -33,6 +34,10 @@ Every deploy runs `infra/scripts/deploy.sh <environment> <image>` (CI job `deplo
 | `person_page` | the first person of that search does not render with 200 |
 
 `empty` (search and person page) means the catalogue has no records: a new environment before its first import. The deploy accepts that only with `--allow-empty` ("Start staging" passes it when it created staging). The reason of a failed check is in the website's log (Log Analytics, `ContainerAppConsoleLogs_CL`, "smoke check ... failed"); the route itself never says it. Check by hand from a browser signed in to staging: `https://<host>/health/smoke`.
+
+### Failed runs
+
+When "Start staging", "Stop staging", "Run catalogue job", "Check drift" or CI's `deploy-staging` fails, the workflow `report-failure.yml` opens the issue "Workflow failed: <workflow>" (labels `bug`, `area: infra`) with the run's link; GitHub mails it to the repository's watchers. While that issue is open, further failures of the same workflow add a comment instead of a new issue. Close it once the cause is fixed. A run that was cancelled (for example a waiting run replaced in its concurrency group) is not a failure and opens nothing.
 
 ### Drift check
 

@@ -15,6 +15,7 @@ from pathlib import Path
 
 from catalogue.authorities.clients import PROPERTIES, SCALAR, parse_items
 from catalogue.authorities.store import AuthorityStore
+from catalogue.figures import refresh_figures
 from catalogue.persons import apply_authority_rows, normalise_isni
 
 DEFAULT_STORE = Path(".cache/authorities")
@@ -115,6 +116,7 @@ def main(store_dir: Path = DEFAULT_STORE) -> None:
             print("  not in the authority store yet (run fetch-authorities):", not_in_store)
         for name, value in result["ambiguous"]:
             print("  ambiguous:", name, value)
+        refresh_figures(conn)   # merged persons: the search counts credits per person from the snapshot
 
 
 if __name__ == "__main__":

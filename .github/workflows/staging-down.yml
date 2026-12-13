@@ -67,3 +67,13 @@ jobs:
         run: |
           echo "Nothing to stop: staging is ${STATE}"
           echo "### Nothing to stop (staging is ${STATE})" >> "$GITHUB_STEP_SUMMARY"
+
+  # A red run opens or updates the issue "Workflow failed: Stop staging" (#114).
+  report:
+    needs: stop
+    if: failure()
+    uses: ./.github/workflows/report-failure.yml
+    with:
+      workflow: Stop staging
+    permissions:
+      issues: write

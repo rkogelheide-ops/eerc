@@ -17,7 +17,13 @@
     python -m catalogue.jobs fetch-gnd-works
     python -m catalogue.jobs load-works
     python -m catalogue.jobs build-works [--sample N] [--dry-run]
+    python -m catalogue.jobs figures
     python -m catalogue.jobs db-health
+
+`figures` refreshes the stored figures (start and sources pages, and the person and work
+counts of the search, catalogue/figures.py). Every job that changes credits, person or work
+links, discs or withdrawals ends with this refresh; the command fills the snapshot the first
+time and repairs it by hand (e.g. after changing source.publishable).
 
 `db-health` only reads: it reports sessions, locks, vacuum state and timings of the
 database (catalogue/db_health.py) for the Diagnose workflow, takes no lock and exits 0
@@ -183,6 +189,12 @@ def _build_works(args) -> None:
     build.main((["--sample", str(args.sample)] if args.sample else []) + (["--dry-run"] if args.dry_run else []))
 
 
+def _figures(_args) -> None:
+    from catalogue import figures
+
+    figures.main()
+
+
 def _db_health(_args) -> None:
     from catalogue import db_health
 
@@ -233,6 +245,7 @@ def _parser() -> argparse.ArgumentParser:
     build_works.add_argument("--sample", type=int, help="only N random mentions (runtime estimate)")
     build_works.add_argument("--dry-run", action="store_true", help="compute, write nothing")
     build_works.set_defaults(func=_build_works)
+    commands.add_parser("figures").set_defaults(func=_figures)
     commands.add_parser("db-health").set_defaults(func=_db_health)
     return parser
 

@@ -3,7 +3,7 @@
 from catalogue.web.model import Page, WorkCount, WorkHit, WorkPage, WorkPart, WorkRef
 from catalogue.web.queries.common import PUBLIC_SQL
 from catalogue.web.queries.recordings import ANCHOR_ORDER
-from catalogue.web.queries.common import like_pattern
+from catalogue.web.queries.common import like_pattern, search_figures_stored
 from catalogue.web.queries.search import MIN_LIKE_LENGTH, _like_source, dated_sql, disc_rows
 from catalogue.web.search_input import ParsedQuery
 from catalogue.works.text import normalize
@@ -204,9 +204,9 @@ def _candidates(conn, sql: str, params: tuple) -> dict[int, float]:
 def search_works(conn, q: ParsedQuery) -> tuple[WorkHit, ...]:
     """Works whose titles contain or (failing that) resemble the input, with public discs only.
 
-    Candidates: titles containing the input's longest word; only when those are fewer than
-    WORK_CANDIDATES, also titles similar to the input (pg_trgm %), which finds typos but is
-    slow and unselective for short common words. Order: works with a title holding every
+    Candidates: titles containing the input's longest word; only when there is none, titles
+    similar to the input (pg_trgm %), which finds typos but is slow and, next to substring
+    hits, mostly noise (owner decision, #98). Order: works with a title holding every
     typed word as a whole word first, then GND works, then by number of public discs, then
     by title similarity.
     """
@@ -218,20 +218,25 @@ def search_works(conn, q: ParsedQuery) -> tuple[WorkHit, ...]:
     longest = _like_source(text)
     if longest:
         candidates = _candidates(conn, "normalized like %s", (text, like_pattern(longest)))
-    if len(candidates) < WORK_CANDIDATES:
-        for work_id, sim in _candidates(conn, "normalized %% %s", (text, text)).items():
-            candidates[work_id] = max(sim, candidates.get(work_id, 0.0))
+    if not candidates:
+        candidates = _candidates(conn, "normalized %% %s", (text, text))
     if not candidates:
         return ()
     ranked = sorted(candidates.items(), key=lambda item: (-item[1], item[0]))[:WORK_CANDIDATES]
     whole, whole_params = _whole_words("t.normalized", words)
+    if search_figures_stored(conn):
+        # Counts from the pipeline's snapshot (#98); a work missing from it has no public disc.
+        counts = ("counts as (select f.work_id, f.public_discs discs from work_figures f"
+                  " where f.work_id in (select work_id from candidates))")
+    else:
+        counts = ("counts as (select mw.work_id, count(distinct r.disc_id) discs from mention_work mw"
+                  "   join mention m on m.id = mw.mention_id join source_record r on r.id = m.source_record_id"
+                  "   join source s on s.id = r.source_id"
+                  f"   where {PUBLIC_SQL} and r.disc_id is not null and mw.status <> 'rejected'"
+                  "   and mw.work_id in (select work_id from candidates) group by mw.work_id)")
     rows = conn.execute(
         "with candidates as (select * from unnest(%s::bigint[], %s::real[]) c(work_id, sim)),"
-        " counts as (select mw.work_id, count(distinct r.disc_id) discs from mention_work mw"
-        "   join mention m on m.id = mw.mention_id join source_record r on r.id = m.source_record_id"
-        "   join source s on s.id = r.source_id"
-        f"   where {PUBLIC_SQL} and r.disc_id is not null and mw.status <> 'rejected'"
-        "   and mw.work_id in (select work_id from candidates) group by mw.work_id)"
+        f" {counts}"
         " select w.id, w.title, w.origin, coalesce(p.name, w.composer_text) composer, n.discs,"
         f"   exists (select 1 from work_title t where t.work_id = w.id and {whole}) whole"
         " from candidates c join counts n on n.work_id = c.work_id join work w on w.id = c.work_id"
