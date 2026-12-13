@@ -67,7 +67,7 @@ def test_wikidata_result_equals_todays_rows_for_one_batch(catalogue_db, tmp_path
 def test_ids_missing_from_store_are_reported(catalogue_db, tmp_path):
     setup(catalogue_db)
     result = apply_from_store(catalogue_db, store_from(ANSWER, tmp_path, {"gnd": ["1"]}))
-    assert result["missing"] == {"gnd": 1, "bnf": 0, "isni": 1, "discogs": 1}
+    assert result["missing"] == {"gnd": 1, "bnf": 0, "isni": 1, "discogs": 1, "sbn": 0}
 
 
 def test_wikidata_reads_spaced_isni(catalogue_db, tmp_path):

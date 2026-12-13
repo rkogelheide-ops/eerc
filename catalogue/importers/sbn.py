@@ -35,6 +35,14 @@ def strip_nonsort(text: str) -> str:
     return NONSORT.sub("", text)
 
 
+def sbn_id(value: str) -> str:
+    """An SBN authority ID in the form Wikidata (P396) stores: IT\\ICCU\\DDSV\\025927 -> DDSV025927."""
+    value = value.strip()
+    if value.startswith("IT\\ICCU\\"):
+        value = value[len("IT\\ICCU\\"):]
+    return value.replace("\\", "")
+
+
 def _level(record: dict) -> str:
     leader = record.get("leader") or ""
     return leader[8] if len(leader) > 8 else ""
@@ -90,7 +98,7 @@ def _credits(fields: list[list]) -> list[PersonCredit]:
         if not name:
             continue
         notes = [c for c in codes if c != role]
-        credits.append(PersonCredit(name, role, [f"sbn:{v}" for v in subfields(f, "3")],
+        credits.append(PersonCredit(name, role, [f"sbn:{sbn_id(v)}" for v in subfields(f, "3")],
                                     source_text="; ".join(notes) or None))
     return credits
 

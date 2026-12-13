@@ -18,14 +18,14 @@ from catalogue.authorities.store import AuthorityStore
 from catalogue.persons import apply_authority_rows, normalise_isni
 
 DEFAULT_STORE = Path(".cache/authorities")
-ITEM_KINDS = ("wikidata-by-gnd", "wikidata-by-bnf", "wikidata-by-isni", "wikidata-by-discogs")
+ITEM_KINDS = ("wikidata-by-gnd", "wikidata-by-bnf", "wikidata-by-isni", "wikidata-by-discogs", "wikidata-by-sbn")
 
 
 def rows_from_items(items: list[dict]) -> tuple[list[dict], list[tuple[str, str]]]:
     """Rows for apply_authority_rows from items as parse_items gives them.
 
     Items with the same QID are merged. A value of an ID property (GND, BnF, VIAF,
-    MusicBrainz, Discogs, ISNI) carried by two different items is dropped from both and
+    MusicBrainz, Discogs, SBN, ISNI) carried by two different items is dropped from both and
     reported as ambiguous: it cannot say which person it belongs to.
     """
     merged: dict[str, dict] = {}
@@ -65,6 +65,7 @@ def person_ids(conn) -> dict[str, list[str]]:
         "bnf": [r["v"] for r in conn.execute("select bnf v from person where bnf is not null order by 1")],
         "isni": [r["v"] for r in conn.execute("select distinct unnest(isni) v from person order by 1")],
         "discogs": [r["v"] for r in conn.execute("select discogs v from person where discogs is not null order by 1")],
+        "sbn": [r["v"] for r in conn.execute("select sbn v from person where sbn is not null order by 1")],
     }
 
 

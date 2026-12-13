@@ -37,7 +37,7 @@ def test_side_persons_with_sbn_hints_and_roles():
     side1, side2 = sbn.derive(fixture(BRUNSWICK))
     formisano = next(p for p in side1.persons if p.name_as_credited == "Formisano, Ciro")
     assert (formisano.role, formisano.authority_hints, formisano.source_text) == (
-        "590", ["sbn:IT\\ICCU\\DDSV\\025927"], "T=Tenore")
+        "590", ["sbn:DDSV025927"], "T=Tenore")
     assert next(p for p in side1.persons if p.name_as_credited == "Caeser, Irving").role == "230"
     assert "Nicolò, Mario" in names(side2)
     assert "Caeser, Irving" not in names(side2)
@@ -125,3 +125,9 @@ def test_complete_import_refused_without_done_marker(tmp_path):
     (tmp_path / "sbn_records.jsonl").write_text("")
     with pytest.raises(RuntimeError, match="sbn_done.json"):
         run("sbn", tmp_path, complete=True)       # refused before connecting to a database
+
+
+def test_sbn_id_in_wikidata_form():
+    # Wikidata P396 stores "DDSV025927" (format \D{2}[A-Z0-3]V\d{6}), SBN writes IT\ICCU\DDSV\025927.
+    assert sbn.sbn_id("IT\\ICCU\\DDSV\\025927") == "DDSV025927"
+    assert sbn.sbn_id("DDSV025927") == "DDSV025927"

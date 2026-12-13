@@ -1,6 +1,6 @@
 """Persons from authority IDs (data model design, section 9).
 
-Persons are created only from IDs the sources give (GND, BnF, Discogs; ISNI
+Persons are created only from IDs the sources give (GND, BnF, Discogs, SBN; ISNI
 travels along). Wikidata rows fill in the other IDs. Persons are merged
 automatically only through an equal GND or Wikidata ID; if a row would join
 persons with different GND or Wikidata IDs, nothing is merged and the
@@ -17,8 +17,8 @@ from psycopg.types.json import Jsonb
 from catalogue.roles import role_category, role_term
 
 NOID_ALPHABET = "0123456789bcdfghjkmnpqrstvwxz"
-PRIMARY = ("gnd", "bnf", "discogs")      # order of preference for a credit's own person
-SCALAR_IDS = ("gnd", "wikidata", "bnf", "viaf", "musicbrainz", "discogs")
+PRIMARY = ("gnd", "bnf", "discogs", "sbn")   # order of preference for a credit's own person
+SCALAR_IDS = ("gnd", "wikidata", "bnf", "viaf", "musicbrainz", "discogs", "sbn")
 UNIQUE_IDS = ("gnd", "wikidata")
 
 
@@ -78,6 +78,7 @@ def resolve_credits(conn) -> int:
         "select id, 'gnd:' || gnd hint from person where gnd is not null",
         "select id, 'bnf:' || left(bnf, 8) hint from person where bnf is not null",
         "select id, 'discogs:' || discogs hint from person where discogs is not null",
+        "select id, 'sbn:' || sbn hint from person where sbn is not null",
         "select p.id, 'isni:' || i hint from person p, unnest(p.isni) i",
     ]
     for keys in person_keys:

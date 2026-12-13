@@ -13,7 +13,7 @@ from catalogue.authorities.store import AuthorityStore
 from tests.integration.catalogue.test_person_names_refresh import add_dnb_record, person_field
 
 TODAY = date(2026, 12, 3)
-PROPS = {"P227": "gnd", "P268": "bnf", "P213": "isni", "P1953": "discogs"}
+PROPS = {"P227": "gnd", "P268": "bnf", "P213": "isni", "P1953": "discogs", "P396": "sbn"}
 
 
 def add(conn, name="P", **ids):
@@ -48,7 +48,7 @@ class Services:
             raise ConnectionError("connection reset")
         if "VALUES ?key" in query:
             id_type = PROPS[re.search(r"\?item wdt:(P\d+) \?key", query).group(1)]
-            keys = re.findall(r'"([^"]*)"', query.split("}")[0])
+            keys = [json.loads(f'"{k}"') for k in re.findall(r'"((?:[^"\\]|\\.)*)"', query.split("}")[0])]
             keys = [k.replace(" ", "") if id_type == "isni" else k for k in keys]
             self.asked.setdefault(id_type, []).extend(dict.fromkeys(keys))
             bindings = []
@@ -237,3 +237,13 @@ def test_failed_lobid_id_is_retried_only_after_retry_days(catalogue_db, tmp_path
     assert services.asked["record"] == ["500", "500"]
     assert store.get("gnd-names", "500") == ("Fünfhundert, Name", True)
     assert store.get("gnd-failures", "500") == (None, False)        # the mark is gone after a success
+
+
+def test_sbn_ids_are_asked(catalogue_db, tmp_path):
+    add(catalogue_db, sbn="DDSV025927")
+    store = AuthorityStore(tmp_path)
+    services = Services(items={"Q5": {"sbn": ["DDSV025927"], "gnd": ["7"]}})
+    services.fetch(catalogue_db, store, steps=["sbn"])
+    assert services.asked["sbn"] == ["DDSV025927"]
+    [item] = store.get("wikidata-by-sbn", "DDSV025927")[0]
+    assert item["gnd"] == ["7"]

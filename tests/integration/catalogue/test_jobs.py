@@ -167,7 +167,7 @@ def test_fetch_job_passes_kinds_and_limit(catalogue_db, fake_harvest, monkeypatc
     assert jobs.main(["fetch-authorities --kinds gnd names --limit 10"]) == 0
     assert jobs.main(["fetch-authorities"]) == 0
     assert [(c[1], c[2]) for c in calls] == [(["gnd", "names"], 10),
-                                             (["gnd", "bnf", "isni", "discogs", "names", "labels"], None)]
+                                             (["gnd", "bnf", "isni", "discogs", "sbn", "names", "labels"], None)]
     assert calls[0][0] is fake_harvest.cache
 
 
