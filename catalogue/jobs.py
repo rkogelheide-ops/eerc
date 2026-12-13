@@ -18,12 +18,18 @@
     python -m catalogue.jobs load-works
     python -m catalogue.jobs build-works [--sample N] [--dry-run]
     python -m catalogue.jobs figures
+    python -m catalogue.jobs prerender [--limit N]
     python -m catalogue.jobs db-health
 
 `figures` refreshes the stored figures (start and sources pages, and the person and work
 counts of the search, catalogue/figures.py). Every job that changes credits, person or work
 links, discs or withdrawals ends with this refresh; the command fills the snapshot the first
 time and repairs it by hand (e.g. after changing source.publishable).
+
+`prerender` renders page 1 of the heaviest person and work pages into page_cache, which the
+website serves (catalogue/prerender.py, #111). It runs after `figures` at the end of every
+standard sequence; `--limit N` renders only the first N persons and works (runtime estimate)
+and keeps the other stored pages.
 
 `db-health` only reads: it reports sessions, locks, vacuum state and timings of the
 database (catalogue/db_health.py) for the Diagnose workflow, takes no lock and exits 0
@@ -175,12 +181,16 @@ def _fetch_gnd_works(_args) -> None:
 
 def _load_works(_args) -> None:
     from catalogue.db import connect, pipeline_lock
+    from catalogue.figures import refresh_figures
     from catalogue.works import anchors, snapshot
 
     with tempfile.TemporaryDirectory(prefix="works-") as tmp:
         path = snapshot.download(_store_client(), Path(tmp))
         with connect() as conn, pipeline_lock(conn):
             anchors.run(conn, path)
+            # Work pages show titles, GND links and parts from load-works: a new data version
+            # lets prerender replace the stored pages (#111).
+            refresh_figures(conn)
 
 
 def _build_works(args) -> None:
@@ -193,6 +203,12 @@ def _figures(_args) -> None:
     from catalogue import figures
 
     figures.main()
+
+
+def _prerender(args) -> None:
+    from catalogue import prerender
+
+    prerender.main(args.limit)
 
 
 def _db_health(_args) -> None:
@@ -246,6 +262,9 @@ def _parser() -> argparse.ArgumentParser:
     build_works.add_argument("--dry-run", action="store_true", help="compute, write nothing")
     build_works.set_defaults(func=_build_works)
     commands.add_parser("figures").set_defaults(func=_figures)
+    pre = commands.add_parser("prerender")
+    pre.add_argument("--limit", type=int, help="only the first N persons and works (runtime estimate)")
+    pre.set_defaults(func=_prerender)
     commands.add_parser("db-health").set_defaults(func=_db_health)
     return parser
 
