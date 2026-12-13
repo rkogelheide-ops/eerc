@@ -27,6 +27,7 @@ from typing import Sequence
 from catalogue.figures import refresh_figures
 from catalogue.progress import Progress
 from catalogue.roles import AUTHORING
+from catalogue.works import clustering
 from catalogue.works.clustering import (UnmatchedSide, is_non_musical, local_work_key, plan_local_works,
                                         split_key)
 from catalogue.works.matching import WorkIndex, match, select_segments
@@ -345,6 +346,9 @@ def build_works(conn, *, mention_ids: Sequence[int] | None = None, dry_run: bool
             # Clustering of a key depends only on which sides carry it: re-cluster the keys a side
             # gained or lost, not every key of a side that was re-matched (a full rebuild after a
             # version change re-matches every side but changes few keys).
+            # A composer-less key of a generic title forms no local work: re-cluster it, so a work
+            # it formed before the title counted as generic loses its sides (#121).
+            touched_keys.update(k for k in unmatched if k.startswith("-|") and k[2:] in clustering.GENERIC_TITLES)
             if old is None:
                 touched_keys.update(unmatched)
             else:

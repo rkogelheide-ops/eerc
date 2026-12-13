@@ -2,7 +2,7 @@
 
 import pytest
 
-from catalogue.works import anchors, build
+from catalogue.works import anchors, build, clustering
 from tests.works_helpers import gnd_work, import_sides, mention_id, record, write_snapshot
 
 PUCCINI = [("Puccini, Giacomo", "Komponist")]
@@ -293,3 +293,15 @@ def test_side_without_composer_links_by_credited_person(gnd_loaded):
                         (mid,)).fetchone()["role_category"] not in ("composer", "author", "lyricist", "arranger")
     build.build_works(conn)
     assert links(conn, mid) == {(work, "candidate", "composer_person")}
+
+
+def test_title_made_generic_dissolves_its_composerless_local_work(gnd_loaded, monkeypatch):
+    # #121: an existing composer-less local work of a title that becomes generic loses its sides.
+    conn = gnd_loaded
+    import_sides(conn, record("a", "Morgenlied ohne Namen"), record("b", "Morgenlied ohne Namen"))
+    build.build_works(conn)
+    assert {m for _, _, m in links(conn, mention_id(conn, "a"))} == {"local"}
+    monkeypatch.setattr(clustering, "GENERIC_TITLES", clustering.GENERIC_TITLES | {"morgenlied ohne namen"})
+    monkeypatch.setattr(build, "BUILD_VERSION", "works-test")
+    build.build_works(conn)
+    assert links(conn, mention_id(conn, "a")) == links(conn, mention_id(conn, "b")) == set()
