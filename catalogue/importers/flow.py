@@ -80,9 +80,11 @@ def _merge_equal_keys(pending: list[_Pending]) -> list[_Pending]:
     """
     out, by_key, raws = [], {}, set()
     for p in pending:
-        if p.data.matrix_raw in raws:
+        # an empty raw (Discogs side without a matrix) is told apart by side
+        raw_key = (p.data.matrix_raw, p.data.side) if p.data.matrix_raw == "" else p.data.matrix_raw
+        if raw_key in raws:
             continue
-        raws.add(p.data.matrix_raw)
+        raws.add(raw_key)
         if p.key.linkable:
             first = by_key.get(p.key.key)
             if first is not None:

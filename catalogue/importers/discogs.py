@@ -27,10 +27,14 @@ SIDE_PATTERNS = [
     re.compile(rf"(?i)\b{SIDE_TOKEN}[\s-]*side\b"),
     re.compile(rf"(?i)\blabel\s+{SIDE_TOKEN}\b"),
     re.compile(rf"^\s*{SIDE_TOKEN}\s*$"),
-    # a token next to a descriptive word: "A label", "Stamped Runout A (under label)"
+]
+# A token next to a descriptive word: "A label", "Stamped Runout A (under label)". Ordinary words
+# sit there too ("No matrix", "Etched in"), so a letter counts only as A-H or a doubled letter.
+NEXT_TO_WORD_PATTERNS = [
     re.compile(rf"(?i)^\s*{SIDE_TOKEN}[\s-]+{SIDE_WORD}\b"),
     re.compile(rf"(?i)\b{SIDE_WORD}[\s-]+{SIDE_TOKEN}(?:\s*\([^)]*\))?\s*$"),
 ]
+SIDE_LETTER = re.compile(r"(?i)[A-H]|([A-Z])\1")
 RUNOUT = re.compile(r"(?i)runout|run-out|etched|etching|stamped|matrix")
 LABEL = re.compile(r"(?i)label")
 # Look-alike letters from other alphabets (Cyrillic, Greek) that stand for Latin side letters.
@@ -45,6 +49,10 @@ def side_of(desc: str | None) -> tuple[str | None, str]:
     for pattern in SIDE_PATTERNS:
         m = pattern.search(desc)
         if m:
+            return m.group(1).upper(), kind
+    for pattern in NEXT_TO_WORD_PATTERNS:
+        m = pattern.search(desc)
+        if m and (m.group(1).isdigit() or SIDE_LETTER.fullmatch(m.group(1))):
             return m.group(1).upper(), kind
     return None, kind
 
@@ -97,6 +105,26 @@ def _on_side(position: str, side: str) -> bool:
     return side_token(position) == side
 
 
+def track_sides(payload: dict) -> list[str]:
+    """Side tokens of the track positions in order of first appearance; positions without one are ignored."""
+    out: list[str] = []
+    for t in payload.get("tracks") or []:
+        side = side_token(t.get("position") or "")
+        if side and side not in out:
+            out.append(side)
+    return out
+
+
+def _qty(payload: dict) -> int:
+    total = 0
+    for f in payload.get("formats") or []:
+        try:
+            total += int(f.get("qty"))
+        except (TypeError, ValueError):
+            pass
+    return total
+
+
 def _side_tracks(release: dict, side: str | None) -> list[dict]:
     if not side:
         return []
@@ -140,16 +168,29 @@ def derive(payload: dict) -> list[MentionData]:
         else:
             no_side.append(value)
 
+    sides = track_sides(payload)
+    split = len(sides) >= 2 and len(sides) <= 2 * max(1, _qty(payload))
+    uncertain: set[str] = set()
     entries = [(side, *_choose(values, label)) for side, values in groups.items()]
+    if split and not groups and no_side and len(no_side) == len(sides):
+        # side-less values: value n belongs to side n, a guess
+        entries = [(side, value, []) for side, value in zip(sides, no_side)]
+        uncertain = set(sides)
+        no_side = []
     entries += [(None, value, []) for value in no_side]
+    if split and (groups or not no_side):    # side-less values alone stay as they are
+        have = {side for side, _, _ in entries}
+        entries += [(side, "", []) for side in sides if side not in have]
     if not entries:
         entries = [(None, "", [])]
 
     mentions, used = [], set()
     for side, raw, variants in entries:
-        if raw in used:       # one mention per record and raw value (unique in the database)
+        # one mention per record and raw value (unique in the database); empty values are told apart by side
+        key = (raw, side) if raw == "" else raw
+        if key in used:
             continue
-        used.add(raw)
+        used.add(key)
         tracks = _side_tracks(payload, side)
         persons = list(release_persons)
         for t in tracks:
@@ -159,6 +200,6 @@ def derive(payload: dict) -> list[MentionData]:
             title=tracks[0].get("title") if tracks else payload.get("title"),
             date_text=payload.get("released"), year_from=year_from, year_to=year_to,
             catalog_url=url, side=side, matrix_variants=variants, persons=persons,
-            discogs_label_id=discogs_label_id,
+            discogs_label_id=discogs_label_id, side_uncertain=side in uncertain,
         ))
     return mentions

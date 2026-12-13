@@ -65,3 +65,5 @@ class MentionData:
     copies: list[CopyData] = field(default_factory=list)
     # Discogs label ID of `label`: lets the label registry tell same-named labels apart.
     discogs_label_id: int | None = None
+    # The side was guessed (e.g. matrix values without a side assigned to sides in order).
+    side_uncertain: bool = False

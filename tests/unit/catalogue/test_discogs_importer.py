@@ -43,10 +43,10 @@ def test_researched_runout_value_is_preferred():
     assert (m.matrix_raw, m.matrix_variants) == ("CA 1234-2", ["CA 1234"])
 
 
-def test_values_without_side_are_separate_mentions():
-    ms = discogs.derive(fixture("772209"))
-    assert [(m.side, m.matrix_raw, m.matrix_variants) for m in ms] == [(None, "MSD 1644", []), (None, "MSD 1645", [])]
-    assert ms[0].title == "Why Baby Why / I'm Just Waiting For You"
+def test_values_without_side_follow_the_track_sides():
+    ms = discogs.derive(fixture("772209"))    # two values, tracks A and B: assigned in order, a guess
+    assert [(m.side, m.matrix_raw, m.side_uncertain) for m in ms] == [("A", "MSD 1644", True), ("B", "MSD 1645", True)]
+    assert ms[0].title != "Why Baby Why / I'm Just Waiting For You"
 
 
 def test_release_without_identifiers_gives_one_empty_mention():
@@ -131,3 +131,70 @@ def test_side_of_kind_unchanged():
 
 def test_side_token():
     assert [side_token(p) for p in ("A1", "AA", "b2", "2", "10", "", "1-2")] == ["A", "AA", "B", "2", "10", None, "1"]
+
+
+def release(identifiers, tracks, qty=1):
+    return {"id": 1, "title": "A / B", "labels": [], "artists": [], "extraartists": [],
+            "identifiers": identifiers, "tracks": tracks, "formats": [{"qty": str(qty)}]}
+
+
+def track(pos, title, writer=None):
+    extra = [{"name": writer, "role": "Written-By", "id": 9}] if writer else []
+    return {"position": pos, "title": title, "extraartists": extra}
+
+
+def test_no_matrix_splits_by_tracks():
+    a, b = discogs.derive(release([], [track("A", "Divoké Husy", "Josef Tichý"),
+                                       track("B", "Snubní Prstýnek", "Jaromír Vejvoda")]))
+    assert (a.side, a.matrix_raw, a.title, a.side_uncertain) == ("A", "", "Divoké Husy", False)
+    assert (b.side, b.title) == ("B", "Snubní Prstýnek")
+    assert [p.name_as_credited for p in a.persons] == ["Josef Tichý"]
+    assert [p.name_as_credited for p in b.persons] == ["Jaromír Vejvoda"]
+
+
+def test_sideless_values_assigned_in_order():
+    ids = [{"type": "Matrix / Runout", "desc": "", "value": "CL 8231"},
+           {"type": "Matrix / Runout", "value": "CL 8233"}]
+    a, b = discogs.derive(release(ids, [track("A", "One"), track("B", "Two")]))
+    assert (a.side, a.matrix_raw, a.title, a.side_uncertain) == ("A", "CL 8231", "One", True)
+    assert (b.side, b.matrix_raw, b.title, b.side_uncertain) == ("B", "CL 8233", "Two", True)
+
+
+def test_sideless_values_count_mismatch_stays_as_today():
+    ids = [{"type": "Matrix / Runout", "value": v} for v in ("X 1", "X 2", "X 3")]
+    ms = discogs.derive(release(ids, [track("A", "One"), track("B", "Two")]))
+    assert [(m.side, m.title) for m in ms] == [(None, "A / B")] * 3
+
+
+def test_missing_side_gets_empty_matrix_mention():
+    ids = [{"type": "Matrix / Runout", "desc": "Runout A", "value": "M 1"}]
+    a, b = discogs.derive(release(ids, [track("A", "One"), track("B", "Two", "W")]))
+    assert (a.side, a.matrix_raw) == ("A", "M 1")
+    assert (b.side, b.matrix_raw, b.title, b.side_uncertain) == ("B", "", "Two", False)
+
+
+def test_album_sides_from_tracks():
+    ms = discogs.derive(release([], [track(p, p) for p in "ABCD"], qty=2))
+    assert [m.side for m in ms] == ["A", "B", "C", "D"]
+
+
+def test_guard_keeps_numbered_tracks_unsplit():
+    ms = discogs.derive(release([], [track(p, p) for p in "1234"], qty=1))
+    assert [(m.side, m.title) for m in ms] == [(None, "A / B")]
+
+
+def test_single_side_and_no_positions_stay_one_mention():
+    assert len(discogs.derive(release([], [track("A1", "x"), track("A2", "y")]))) == 1
+    assert len(discogs.derive(release([], [track("", "x"), track("", "y")]))) == 1
+
+
+def test_track_sides_ignores_unparsable_positions_and_bad_qty():
+    p = release([], [track("A1", "x"), track("", "y"), track("B", "z"), track("A2", "w")])
+    assert discogs.track_sides(p) == ["A", "B"]
+    p["formats"] = [{"qty": "x"}, {"qty": None}]
+    assert len(discogs.derive(p)) == 2
+
+
+def test_side_of_ordinary_words_are_not_sides():
+    for desc in ("No matrix", "Etched in", "Stamped on"):
+        assert side_of(desc)[0] is None, desc
