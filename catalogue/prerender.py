@@ -8,7 +8,8 @@ rendered through the website's own Flask app, so templates and settings are the 
 website serves a stored page while its render version equals its own (catalogue/web/page_cache.py).
 
 Only pages whose data version or render version differ from the current ones are rendered, so a
-repeat run without changes renders nothing. Redirects and errors are logged and not stored. A full
+repeat run without changes renders nothing. Redirects and 404s are logged and their stored
+pages deleted; a page that fails to render (5xx) keeps its older stored page. A full
 run deletes the pages that are no longer candidates; a --limit run (runtime estimate) keeps them.
 Run it after "figures" at the end of every standard sequence (docs/pipeline.md).
 """
@@ -54,14 +55,16 @@ def rendering_app() -> Flask:
 
 
 def prerender(conn, app: Flask, limit: int | None = None) -> dict[str, int]:
-    """Render the candidates that are not up to date into page_cache; returns the counts."""
+    """Render the candidates that are not up to date into page_cache; returns the counts:
+    rendered, up_to_date, skipped (redirect or 404: row deleted), failed (5xx: row kept), deleted
+    (rows of pages no longer candidates, full runs only)."""
     data_version = current_data_version(conn)
     render_version = app.config["RENDER_VERSION"]
     candidates = candidate_paths(conn, app.config["LANGUAGES"], limit)
     stored = {r["path"]: (r["data_version"], r["render_version"]) for r in conn.execute(
         "select path, data_version, render_version from page_cache where path = any(%s)",
         ([path for path, _kind, _id in candidates],))}
-    stats = {"rendered": 0, "up_to_date": 0, "skipped": 0, "deleted": 0}
+    stats = {"rendered": 0, "up_to_date": 0, "skipped": 0, "failed": 0, "deleted": 0}
     todo = [path for path, _kind, _id in candidates if stored.get(path) != (data_version, render_version)]
     stats["up_to_date"] = len(candidates) - len(todo)
     progress = Progress("prerender", len(todo))
@@ -80,7 +83,13 @@ def prerender(conn, app: Flask, limit: int | None = None) -> dict[str, int]:
                 " render_ms = excluded.render_ms",
                 (path, data_version, render_version, response.get_data(as_text=True), ms))
             stats["rendered"] += 1
+        elif response.status_code >= 500:
+            # E.g. over the render timeout (#161): keep the older stored page, which the website
+            # still serves; an error page would be worse.
+            log.warning("failed %s: status %d after %d ms", path, response.status_code, ms)
+            stats["failed"] += 1
         else:
+            # Redirect (merged away) or 404: the website would not serve the stored page anyway.
             log.warning("skipped %s: status %d", path, response.status_code)
             conn.execute("delete from page_cache where path = %s", (path,))
             stats["skipped"] += 1

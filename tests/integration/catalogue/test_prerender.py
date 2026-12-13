@@ -53,7 +53,7 @@ def test_prerender_stores_candidates(catalogue_db, data):
     rows = _rows(catalogue_db)
     assert set(rows) == {f"/en/person/{data['person']}", f"/en/work/{data['work']}"}
     assert {r["render_version"] for r in rows.values()} == {app.config["RENDER_VERSION"]}
-    assert stats == {"rendered": 2, "up_to_date": 0, "skipped": 0, "deleted": 0}
+    assert stats == {"rendered": 2, "up_to_date": 0, "skipped": 0, "failed": 0, "deleted": 0}
 
 
 def test_cached_page_equals_live_render(catalogue_db, data):
@@ -71,7 +71,7 @@ def test_rendering_app_matches_the_website_version(catalogue_db, data):
 def test_repeat_run_renders_nothing(catalogue_db, data):
     app = prerender.rendering_app()
     prerender.prerender(catalogue_db, app)
-    assert prerender.prerender(catalogue_db, app) == {"rendered": 0, "up_to_date": 2, "skipped": 0, "deleted": 0}
+    assert prerender.prerender(catalogue_db, app) == {"rendered": 0, "up_to_date": 2, "skipped": 0, "failed": 0, "deleted": 0}
 
 
 def test_new_data_version_rerenders(catalogue_db, data):
@@ -109,3 +109,21 @@ def test_prerendered_page_has_no_localhost_link(catalogue_db, data):
     prerender.prerender(catalogue_db, prerender.rendering_app())
     for row in _rows(catalogue_db).values():
         assert "http://localhost" not in row["body"]
+
+
+def test_render_error_keeps_the_stored_page(catalogue_db, data, monkeypatch):
+    """A page that fails to render (e.g. over the 60 s timeout) keeps its older stored page:
+    the website still serves it, which beats an error page (owner decision on staleness)."""
+    path = f"/en/person/{data['person']}"
+    app = prerender.rendering_app()
+    catalogue_db.execute("insert into page_cache (path, data_version, render_version, body, render_ms)"
+                         " values (%s, '2020-01-01T00:00:00+00:00', %s, 'older', 1)", (path, app.config["RENDER_VERSION"]))
+    catalogue_db.commit()
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("canceling statement due to statement timeout")
+
+    monkeypatch.setattr("catalogue.web.views.get_person", fail)
+    stats = prerender.prerender(catalogue_db, app)
+    assert stats["failed"] == 1 and stats["skipped"] == 0
+    assert _rows(catalogue_db)[path]["body"] == "older"
