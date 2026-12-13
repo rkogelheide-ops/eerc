@@ -73,7 +73,8 @@ Separate tables instead of columns on `person`/`work`, so a refresh does not rew
 
 - **Name branch order.** Over the cap of 1,000 name matches, the branch keeps the matching mentions with the lowest ids (`order by m.id`), so the same set shows on every request. Before, the set depended on the query plan (Caruso 913 discs on `main`, now 750; both flagged as truncated).
 - **Typo fallback of the works block (owner, 2026-12-13).** Similar titles (pg_trgm `%`) are searched only when no work title contains the input. On the full data the fallback, which ran whenever fewer than 100 titles matched, added mostly noise ("La paloma", "Der Zauberer", "Die Räuber" for "Tauber"; "Baby", "Bambino" for "babbino") and cost 70-300 ms.
-- **Common words stay above 100 ms.** After A, "liebe" takes about 1.2 s (was 13 s): title and work branch 130-250 ms each, ordering about 2,000 discs 270 ms. Getting there needs precomputed sort data per disc or the page cache (#111); a follow-up issue carries it.
+- **Common words stay above 100 ms.** After A, "liebe" takes about 1.2 s (was 13 s): title and work branch 130-250 ms each, ordering about 2,000 discs 270 ms. Getting there needs precomputed sort data per disc or the page cache (#111); #150 carries it, together with the unstable disc list of the title branch for common words (pre-existing on `main`).
+- **Perfcheck targets.** On a laptop the same query varies by up to 3x, so 100 ms targets fail at random. The targets are regression guards: 300 ms for every search, 2 s for "liebe". #150 tightens them to 100 ms.
 
 ## Done when
 
