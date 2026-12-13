@@ -84,10 +84,23 @@ def side_ids(record: dict) -> list[str]:
     return [_bid(v[3:]) for f in _fields(record, "464") for v in _values(f, "1") if v.startswith("001")]
 
 
+def parent_id(record: dict) -> str | None:
+    """BID of the disc a side record belongs to (461/463 $1 001...), None for a disc."""
+    for tag in ("461", "463"):
+        for f in _fields(record, tag):
+            for v in _values(f, "1"):
+                if v.startswith("001"):
+                    return _bid(v[3:])
+    return None
+
+
 def labels_of(record: dict) -> list[str]:
-    """Label names the record states (210 $c, 071 $c), brackets and spaces stripped."""
+    """Label names the record states (210 $c, 071 ind1 0 $c), brackets and spaces stripped.
+
+    071 ind1 1 (matrix) $c is left out: it sometimes holds the side title instead.
+    """
     names = [v for f in _fields(record, "210") for v in _values(f, "c")]
-    names += [v for f in _fields(record, "071") for v in _values(f, "c")]
+    names += [v for f in _fields(record, "071") if f[1] == "0" for v in _values(f, "c")]
     out = []
     for name in names:
         clean = name.strip().strip("[]").strip()

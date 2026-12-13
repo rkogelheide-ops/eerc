@@ -3,7 +3,7 @@
 
 import pytest
 
-from catalogue.harvest.sbn_marc import bid, in_scope, labels_of, level, parse_iso2709, side_ids
+from catalogue.harvest.sbn_marc import bid, in_scope, labels_of, level, parent_id, parse_iso2709, side_ids
 from tests.catalogue_helpers import FIXTURES
 
 RECORDS = {bid(r): r for r in parse_iso2709((FIXTURES / "sbn" / "records.mrc").read_bytes())}
@@ -50,3 +50,17 @@ def test_level_bid_side_ids_labels():
     assert level(RECORDS["DDS1855683"]) == "1"
     assert side_ids(RECORDS["DDS1855683"]) == ["DDS1855684", "DDS1855685"]
     assert "Brunswick" in labels_of(RECORDS["DDS1855683"])
+
+
+def test_parent_id_of_side_record():
+    assert parent_id(RECORDS["DDS2072129"]) == "DDS2072128"
+    assert parent_id(RECORDS["DDS1855683"]) is None
+
+
+def test_labels_of_ignores_matrix_field_c():
+    # 071 ind1 1 $c sometimes holds the side title (seen on Homocord H67213 "Rimpianto").
+    record = {"leader": "", "cf": {}, "df": [
+        ["071", "0", "1", [["a", "A6114"], ["c", "Electro Homocord"]]],
+        ["071", "1", "1", [["a", "H67213"], ["c", "Rimpianto"]]],
+        ["210", " ", " ", [["c", "[Homocord]"]]]]}
+    assert labels_of(record) == ["Homocord", "Electro Homocord"]

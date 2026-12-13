@@ -12,6 +12,7 @@ the files below.
 | `harvest.py bnf <dir>` | `bnf_records.jsonl`, state `bnf_next_start.txt` | to refresh the BnF data; resumes from the state file |
 | `harvest.py dnb <dir>` | `dnb_records.jsonl` | not any more: a single query stops at 100,000 hits; use `dnbparts` |
 | `discogs_extract.py <out> <dump>` | `discogs_shellac_v2.jsonl` | for a newer monthly Discogs dump (`discogs_YYYYMMDD_releases.xml.gz`) |
+| `sbn.py <dir>` (container `harvest-sbn`, see below) | `sbn_records.jsonl`, state `sbn_state.json`, marker `sbn_done.json` | to refresh the SBN data or after extending `sbn_labels.txt`; resumes from the state file |
 | `extract_fixtures.py <data_dir> <out_dir>` | test fixtures in `tests/fixtures/catalogue/` | when the fixture selection changes |
 
 `slub_index.json` (the DDB item views of the SLUB collection) comes from the
@@ -38,3 +39,27 @@ query parts finished, so the DNB harvest is complete and an import may run with
   locally `python -m catalogue.works fetch <dir>` writes the same two files into `<dir>`.
 - Size and time (measured 2026-12-05 on the first 10,000 records: 3 s, 17 MB raw, 1.5 MB gzip):
   about 600 MB raw / 55 MB gzip and a few minutes for all records.
+
+## SBN (Italian union catalogue, mainly ICBSA)
+
+Issue #151; design `docs/superpowers/specs/2026-12-13-sbn-import-design.md`.
+
+- **Access:** Z39.50 `opac.sbn.it:2100`, database `nopac`, UNIMARC, through `yaz-client`.
+  The script runs in its own container: `docker compose --profile harvest run --rm harvest-sbn /data [--limit N] [--report-labels]`.
+  `/data` is `<CATALOGUE_DATA_DIR>/sbn` (default `D:/catalogue-data/sbn`).
+- **Selection:** a record is kept if `126 $a` starts with `ad` (disc, 78 rpm) or `fu`
+  (cylinder), or `215` states 60-100 rpm/giri or "Cilindro". The rule was measured on a
+  sample of 3,250 records (#151); "78 rpm" in free text alone missed records.
+- **Queries:** the server cannot filter by carrier, and deep pages time out after ~20 s
+  (from about offset 5,000). So every label in `sbn_labels.txt` is searched per year
+  (`--years`, default 1890-1970), plus its undated rest (`@not` over the years 1800-2030).
+  Side records are not kept; a side whose disc did not turn up gets the disc fetched by ID.
+- **Label list:** `sbn_labels.txt`. `--report-labels` writes `sbn_labels_found.tsv`, the
+  labels the kept records state (`210 $c`, `071 0_ $c`) that are not searched yet. Add
+  those with at least 5 records and run again; the run resumes and only searches the new
+  labels.
+- **Gaps:** a page that stays empty while hits remain stops the run with an error naming
+  label, year and offset. Run again to retry from that page.
+- **Licence:** CC BY 3.0 IT (strictest documented); attribution "OPAC SBN (ICCU)" with the
+  holding library.
+- **Size and time:** measured on the sample run, see #151.

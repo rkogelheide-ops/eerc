@@ -1,0 +1,568 @@
+# Search terms for the SBN harvest (catalogue/harvest/sbn.py): one label per line,
+# searched in SBN's publisher index (@attr 1=1018). Lines starting with # are ignored;
+# duplicates (case-insensitive) are skipped. Start: the 13 labels of the sample on #151
+# plus the names and aliases of catalogue/data/labels.csv; extended from the labels the
+# kept records state (--report-labels), see catalogue/harvest/README.md.
+La Voce del Padrone
+Grammofono
+Fonotipia
+Durium
+Cetra
+Fonit
+Parlophon
+Pathe
+Odeon
+Columbia
+Polydor
+Brunswick
+Gramophone
+Pathé
+Beka
+Gramophone Concert Record
+Gramophone Monarch Record
+Disque Pour Gramophone
+Monarch Record "Gramophone"
+Concert Record "Gramophone"
+His Master's Voice
+HMV
+Electrola
+Zonophon
+Zonophone
+Decca
+Grammophon
+Künstler-Schallplatte "Grammophon"
+Victor
+Capitol Records
+Telefunken
+RCA Victor
+Parlophone
+Philips
+Homocord
+Okeh
+Bluebird (3)
+Апрелевский Завод
+Gloria
+Regal
+Vocalion (2)
+Amiga
+Polyphon
+Regal Zonophone
+Victrola
+Kristall
+Imperial
+Mercury
+Victor Red Seal
+Supraphon
+Columbia Masterworks
+Elite Special
+Kalliope
+MGM Records
+Ultraphon
+Perfect (3)
+ETERNA
+London Records
+Favorite
+RCA Victor Red Seal
+Coral
+King Records (3)
+La Voix De Son Maître
+Sonora (2)
+Tri-Ergon
+Elite Record
+Rex
+Artiphon
+Austroton
+Paramount
+Kristall (2)
+Vox
+Derby
+V disc
+Ленинградский Завод
+Melotone
+Conqueror
+Gennett
+Edison Bell Radio
+Young India
+Isiphon-Concert-Record
+Grey Gull
+Tempo
+Banner
+RCA
+Cameo (3)
+Tono
+Мелодия
+Schallplatten-Volksverband
+Cupol
+Orchestrola
+Electrecord
+Disco "Grammofono"
+Harmony (4)
+The Twin
+Pacific
+Jugoton
+Musica (2)
+Regal (3)
+Jumbo-Record
+Pathé Actuelle
+Clausophon
+Ногинский Завод
+Рижский Завод
+Imperial (3)
+Metronome
+Anker-Rekord
+Oriole (3)
+Edison bell
+Edison Bell Electron
+Montgomery Ward
+Dacapo-Record
+Silvertone
+Emerson Records (2)
+Blue Star
+The Winner
+Romeo
+Brillant
+Broadcast (2)
+Varsity
+Imperial (10)
+Woolco
+Ташкентский Завод
+Velvet Tone
+Swing (3)
+Vogue
+Tempo (2)
+ABC
+London American Recordings
+Vogue Productions
+Vocalion
+Līgo
+Savoy Records
+Edison Bell Winner
+Telefunken Capitol
+Esquire
+Continental (6)
+Beka-Grand-Record
+Broadway (9)
+Ducretet Thomson
+Hertie
+Musicraft
+Disco Nacional Odeon
+Derby (3)
+Broadcast
+ESTA
+Disco "Gramófono"
+Continental (3)
+Majestic
+Eclipse (5)
+Edison
+Swing
+Ideal (6)
+Victory (5)
+Lumen
+Dot Records
+Lyrophon
+Radiex
+Apollo Records (2)
+Champion (5)
+Quality
+Parlophone Odeon Series
+Vox (3)
+Deutsche Grammophon
+Ultraphone
+Audiphon
+Beltona
+Vocalion (3)
+4 Star Records
+Jumbola-Record
+Domino (2)
+Piccadilly (2)
+Adler
+百代唱片
+Грампласттрест
+Saturne
+Cristal
+Puritan
+Festival
+Seeco
+Aeolian Vocalion
+Bellaccord Electro
+Peerless
+Specialty
+Winner (2)
+La Voz De Su Amo
+Sans marque
+Jazz Selection
+Apex (3)
+Chantal De Luxe
+Université de Paris-Archives de la Parole
+Aladdin (6)
+Signature (4)
+Tell Record
+Blue Note
+Regina
+Janus-Record
+M-G-M
+Melodia Record Platte
+Homokord
+Sonora (6)
+Аккорд
+Starr
+Atlantic
+Modern Records (2)
+DeLuxe (2)
+Diva (4)
+Omega (2)
+Standard Disc Record
+Muza
+Goldora
+Pacific (5)
+Amour Gramophone Record
+Olympia
+Syrena - Electro
+Commodore
+Elektroton
+Chess
+Stradivari-Record
+Melodija (2)
+Idéal
+Riviera
+Polyphon Musik
+Hemmets Härold
+Union Record
+Broadcast (4)
+Discos Fuentes
+Disque Chantal
+Black & White
+Prestige
+Karusell
+Supertone (5)
+Ronnex Records
+Chant du Monde
+Mill-Opera-Rekord
+Oriole
+Elton
+Cristal (4)
+Federal (5)
+Scala Record
+Dana
+Melodisc (3)
+E. Berliner's Gramophone
+Tops Records
+Continental
+Reneyphone
+Embassy
+Sterno
+Francis Salabert
+Hutchins' Records
+Université de Paris-Musée de la parole et du geste
+Albion Record
+Star-Record
+Disc Records
+Eclipse
+Pallas
+Actuelle
+Archive de la Parole
+Madison (3)
+Panachord
+Anker Record
+Edison Bell Penkala Record
+Monarch Record
+Aco
+Little Wonder Record
+Vis Radio
+Rytmi
+Cordy
+Homochord
+"Gramola" Record
+Scala (2)
+Telefunken Musikus
+Truso
+Exclusive (2)
+Zon-o-phone Record
+Selmer
+Сирена Грандъ Рекордъ
+Kauno Miesto Tekstilės Galanterijos Kombinatas
+Lincoln
+Gotham
+Gallotone
+Vee Jay Records
+Qualiton
+Keynote Recordings (2)
+Challenge (2)
+Riviera (3)
+Columbia-Rena Record
+Chappell (marque ancienne)
+CGD
+Electrocord (2)
+Irama
+Crown (5)
+Liberty Music Shop
+Triola
+Sahibinin Sesi
+TANZA
+The Victory
+Silverton (2)
+The Hit Record
+Ngoma (2)
+Discomad
+King Records
+Epic
+Peacock Records
+Le Chant Du Monde
+Oxford Disc Record
+Anthologie sonore
+The Ariel Grand Record
+Copacabana
+SovSong
+National Records (2)
+Checker
+Jewel (3)
+Parnasse
+Tempo (14)
+Jubilee
+Disques Festival
+Brillant-Special
+Homophon Company G.M.B.H.
+Sparton
+Harmonia Records (2)
+Manor
+Teichiku Records
+Rondo (2)
+Ultraphone U
+L'Oiseau-lyre
+Tempo (7)
+RPM Records (5)
+Salabert
+Stinson Records
+BAM
+Sun (9)
+Hindusthan Record
+T.K.
+Variety (6)
+Красносельский Завод
+Coliseum Record
+Megaphone (10)
+Lutin
+Артель "Пластмасс"
+Bell (4)
+Ideal (3)
+Good Time Jazz
+Black Swan Records (2)
+Harmona
+Falcon Records
+Ara (2)
+Broadcast Super Twelve
+Rexophone Record
+Rainbow Records (10)
+Bullet (2)
+Crown (10)
+Van Dyke
+Муз.Трест
+Regency (2)
+Sondor
+Scoladisques
+Bibletone
+Perfect
+Sphinx (5)
+National Music Lovers
+Ansonia
+Grand Pree Record
+QRS Records
+Ideal (12)
+Coronet (2)
+Standard (6)
+Asch Records
+Broadcast Twelve
+Circle
+Daheim-Record
+Cinch Record
+Clef Records
+Buitinės Chemijos Gaminių Gamykla (Kaunas)
+Teco
+Артель Грампластмасс
+Troubadour (6)
+Panart
+Baidaphon
+Reo
+Cameo (2)
+Herwin
+Assimil
+Panhellenion Record
+Sonora Swing
+[Musée de la Parole et du Geste]
+Русское Акціонерное Общество Граммофоновъ
+Sittin' In With
+Starr Gennett
+Sonata (2)
+Clarion (2)
+Melodje
+Sems
+Asch Recordings
+Royale
+Disques Francis Salabert
+Sonolux
+Epa Cord
+Mimosa
+United Record
+Harmoni
+United (2)
+Aérophone
+[Musée de la Parole et du Geste], disque de travail
+Фабрика Пластмасс
+Íslenzkir Tónar
+Banner Records (3)
+Todamérica
+Музтрест
+Sacred Records (4)
+Tropical
+Magyar Hanglemezgyártó Vállalat (M.H.V.)
+Nicole Record
+Radiotjänst
+The New Emerson
+Hallo Record
+Экспериментальная Фабрика Грампластинок
+KPO (All-Russian State Corporation)
+中国唱片
+Coast Records
+Pampa
+Telestar
+Excello
+Harmony
+Duophone Record
+Odeonette
+Dial Records (3)
+APGA
+Decco (2)
+Dominion Records (7)
+Cadence (2)
+Tico Records
+Gilt-Edge
+Zeida
+Prestophone
+Cimaphon
+Les Discophiles français
+Victor Monarch Record
+Jazz Society
+Mac Gregor
+Завод Грампластинок Москворецкого Района
+Typic
+Disco Criollo Odeon
+Jazz Collector
+Quality (7)
+Chappell Recorded Music
+Ramagraph Disc Record
+Busy Bee Record
+Globe (13)
+Velvet Face Record
+Sofradi
+Bell Records (6)
+Music
+Rythme (2)
+Perfectaphone
+Roulette (3)
+Bosworth Record
+Esquire Mercury
+Rondophone Record
+Toni
+Aretino Record
+Duke
+Orthophonic
+Pye Nixa
+Eldorado
+Hot Jazz Club Of America
+Pigmynette
+Regal Records (2)
+FDH Mood Music
+Государственный Дом Звукозаписи
+Philharmonic
+Verne
+Экстрафонъ
+Rainbow (12)
+The Little Marvel
+Радиопром
+Dixi
+Rodeo Records (4)
+Adler Electro
+Marque indéterminée
+Canary Record
+Harmony Disc Record
+Linguaphone
+Polskie Nagrania Muza
+The Aristocrat Of Records
+CBS
+Gazell
+Joe Davis
+Melodia (4)
+Singspiration
+Herald
+Resia
+Essex Records (3)
+SMC Pro-Arte
+L'Anthologie Sonore
+Balkan Records
+Lyric Record
+Magic (10)
+49th State Hawaii Record Co.
+Claxtonola
+Davis Records
+Process Recording
+Дустлик / Дружба
+Coda (4)
+Supraphon U
+Alamphon
+Angel Records
+Modern Music (7)
+Abbey (2)
+Derby (2)
+Masterpiece (7)
+Pan-American
+Grand (2)
+Swing Time (2)
+VOX (6)
+Apex Francais
+Cosmo
+"X"
+FM Recording Co.
+Bell Record (2)
+Disclair
+Samaritaine
+Siemens Spezial
+Pléïade
+Voix des nôtres
+Pagode
+Hot Record Society
+Classic
+Cameo
+Florilège
+Variety
+MUSÉE DE LA PAROLE
+Champion
+Music-Monde
+Dexom
+Radium
+AFCDJ
+Aprelevskij Zavod
+Mag-nis
+Harmonic
+Dounia
+Colorado
+Elesdisc
+Le Soleil (Martin Cayla)
+Phonothèque nationale
+Victory
+Musée de l'homme
+Omnia
+UHCA
+Association française d'action artistique
+Deutsche Grammophon Gesellschaft
+ABC-Collection du jazz-club
+Artiphone
+Colisée
+Excelsior
+Lutétia
+Music De Wolfe-Hudson
+SM
+Cantoria
+Etoile musette
+American Music
+Gnom
+Grammophon Meisterklasse
