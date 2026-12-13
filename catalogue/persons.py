@@ -133,6 +133,10 @@ def merge_persons(conn, keep_id: int, drop_id: int) -> None:
     keep = conn.execute("select * from person where id = %s", (keep_id,)).fetchone()
     drop = conn.execute("select * from person where id = %s", (drop_id,)).fetchone()
     conn.execute("update mention_person set person_id = %s where person_id = %s", (keep_id, drop_id))
+    # Works the dropped person composed or took part in follow the person (#97); without this
+    # the delete below fails on the foreign keys to person.
+    conn.execute("update work set composer_person_id = %s where composer_person_id = %s", (keep_id, drop_id))
+    conn.execute("update work_person set person_id = %s where person_id = %s", (keep_id, drop_id))
     fills = {k: drop[k] for k in SCALAR_IDS + ("birth_text", "death_text") if not keep[k] and drop[k]}
     isni = list(dict.fromkeys(list(keep["isni"]) + list(drop["isni"])))
     conn.execute("update person set " + ", ".join(f"{k} = null" for k in UNIQUE_IDS) + " where id = %s", (drop_id,))

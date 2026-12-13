@@ -351,4 +351,10 @@ resource "azurerm_container_app_environment" "env" {
 
   # azurerm only accepts a workspace ID together with "log-analytics".
   logs_destination = "log-analytics"
+
+  lifecycle {
+    # Azure adds the "Consumption" workload profile itself; ignored so the drift
+    # check (#112) shows only real drift.
+    ignore_changes = [workload_profile]
+  }
 }
