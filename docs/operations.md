@@ -195,6 +195,20 @@ When to run again:
 - `fetch-gnd-works` and `load-works` about once a quarter (GND grows); `build-works` afterwards processes every side again, because the work index changed (first-run time).
 - Hand decisions (`work_link_decision`, keyed by source record and matrix) survive re-imports and rebuilds.
 
+## Page cache
+
+Heavy person and work pages (Puccini, Čajkovskij, the most recorded works) take seconds or hit the website's 10 s statement timeout under job load or on a cold database. So their page 1 is pre-rendered by the pipeline and served from the table `page_cache` (#111, design `docs/superpowers/specs/2026-12-13-page-cache-design.md`).
+
+- **What is cached.** Page 1 without query string (`/<lang>/person/<id>`, `/<lang>/work/<id>`) of persons with at least 300 public credits and works with at least 100 public discs, in every site language. The job `prerender` writes the rows (`catalogue/prerender.py`); the website only reads them and stays read-only. Any query string (`?page=2`, also `?page=1`) renders live.
+- **When a row is served.** When its render version equals the website's (a hash over the code of the `catalogue` package and the settings that shape the HTML: `APP_ENV`, `PLATFORM_NAME`, `CATALOGUE_LANGUAGES`, `IMPRINT_*`) and the person or work still exists and is not redirected. A deploy or a settings change makes all rows unusable at once: the pages render live until `prerender` has run, so **run `prerender` after every deploy** ("Run catalogue job", command `prerender`; `fetch_limit` renders only the first N persons and works). Terraform feeds the HTML settings to the website and the job from one local (`html_settings` in `infra/environment/web.tf`), so they cannot drift.
+- **How stale it can be.** Up to one job sequence: a row is served whatever its data version until `prerender` replaces it at the end of the sequence (owner decision, 2026-12-13: a page a few hours old is better than a timeout).
+- **A page that fails to render** (5xx, e.g. over the job's 60 s timeout, #161) keeps its older stored page; the job counts it as `failed`. Redirected or deleted persons and works lose their stored page (`skipped`).
+- **Check it.** `select path, data_version, render_version, rendered_at, render_ms from page_cache order by render_ms desc limit 20;`
+- **Empty it.** `truncate page_cache;` is always safe: the pages then render live until the next `prerender`.
+- **After hand fixes in SQL or a change of `source.publishable`:** run `figures`, then `prerender`.
+- **HTTP headers.** Person and work pages: `Cache-Control: public, max-age=600`, a weak `ETag` from data version, render version and URL, `304` on a matching `If-None-Match`. Other HTML pages: `public, max-age=600` without ETag (disc and recording pages print today's date in the citation). Search: `no-store`. Health checks, `robots.txt`, redirects and error pages: no `Cache-Control`.
+- **Cloudflare (prod, not set up yet).** A cache rule for `eerc.eu`: cache HTML ("eligible for cache"), respect the origin's `Cache-Control` (edge TTL from the origin), bypass the cache for `/*/search` and `/health*`.
+
 ## The website shows "Something went wrong"
 
 The error page means a request failed inside the website, almost always at the database. Find out why with the read-only workflow **Diagnose** (`diagnose.yml`): it changes nothing except starting the small job `eerc-diag-staging`, which runs `python -m catalogue.jobs db-health`. It never starts or stops the server and never waits for other Azure workflows.

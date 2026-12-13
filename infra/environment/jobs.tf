@@ -86,6 +86,16 @@ resource "azurerm_container_app_job" "pipeline" {
         name  = "AZURE_CLIENT_ID"
         value = azurerm_user_assigned_identity.apps.client_id
       }
+
+      # The website's HTML settings (web.tf): prerender renders pages through
+      # the website's app and they must match (#111).
+      dynamic "env" {
+        for_each = local.html_settings
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
     }
   }
 

@@ -347,3 +347,30 @@ def test_build_works_refreshes_figures_unless_dry_run(catalogue_db, fake_harvest
     assert _rows(catalogue_db, "work_figures") == 0
     build.main([])
     assert _rows(catalogue_db, "work_figures") > 0
+
+
+def test_load_works_refreshes_figures(catalogue_db, fake_harvest, tmp_path):
+    for name, data in _gnd_snapshot_blobs(tmp_path).items():
+        fake_harvest.cache.touch(name, data)
+    _import_without_search_figures(catalogue_db)
+    catalogue_db.execute("delete from public_figures")
+    catalogue_db.commit()
+    assert jobs.main(["load-works"]) == 0
+    assert _rows(catalogue_db, "public_figures") > 0
+
+
+# Page cache (#111): the prerender job renders the heaviest pages into page_cache.
+
+def test_prerender_job_runs_under_lock(catalogue_db, fake_harvest, monkeypatch):
+    from catalogue import prerender
+
+    monkeypatch.setattr(prerender, "MIN_CREDITS", 1)
+    monkeypatch.setenv("CATALOGUE_LANGUAGES", "en")
+    _import_without_search_figures(catalogue_db)
+    assert jobs.main(["figures"]) == 0
+    assert jobs.main(["prerender", "--limit", "2"]) == 0
+    assert _rows(catalogue_db, "page_cache") == 2
+    with pipeline_lock(catalogue_db):   # released by the job
+        pass
+    with pipeline_lock(catalogue_db):
+        assert jobs.main(["prerender"]) == 1   # lock held by another run

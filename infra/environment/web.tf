@@ -13,6 +13,18 @@ locals {
     IMPRINT_ADDRESS = var.imprint_address
     IMPRINT_EMAIL   = var.imprint_email
   }
+
+  # Settings that shape the HTML. The website and the job (jobs.tf) both get
+  # them: the prerender job renders pages through the website's app, and its
+  # pages are only served when both compute the same render version
+  # (catalogue/web/page_cache.py, #111). APP_ENV is set separately in both.
+  html_settings = merge(
+    {
+      PLATFORM_NAME       = var.platform_name
+      CATALOGUE_LANGUAGES = var.languages
+    },
+    var.environment == "prod" ? local.imprint : {},
+  )
 }
 
 resource "azurerm_container_app" "web" {
@@ -72,14 +84,12 @@ resource "azurerm_container_app" "web" {
         secret_name = "web-database-url"
       }
 
-      env {
-        name  = "PLATFORM_NAME"
-        value = var.platform_name
-      }
-
-      env {
-        name  = "CATALOGUE_LANGUAGES"
-        value = var.languages
+      dynamic "env" {
+        for_each = local.html_settings
+        content {
+          name  = env.key
+          value = env.value
+        }
       }
 
       env {
@@ -97,14 +107,6 @@ resource "azurerm_container_app" "web" {
       env {
         name  = "RATE_LIMIT_SEARCH"
         value = var.rate_limit_search
-      }
-
-      dynamic "env" {
-        for_each = var.environment == "prod" ? local.imprint : {}
-        content {
-          name  = env.key
-          value = env.value
-        }
       }
 
       # Traffic only goes to a revision once GET /health succeeds. /health
