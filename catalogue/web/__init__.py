@@ -12,7 +12,7 @@ from catalogue import db
 from catalogue.web.language import DEFAULT, parse_languages
 from catalogue.web.citation import composer_short
 from catalogue.web.names import display_name
-from catalogue.web.page_cache import render_version
+from catalogue.web.page_cache import PAGE_CACHE_CONTROL, render_version
 
 IDENTITY_VARS = ("PLATFORM_NAME", "IMPRINT_NAME", "IMPRINT_ADDRESS", "IMPRINT_EMAIL")
 
@@ -40,6 +40,9 @@ limiter = Limiter(
 # Never limited: the deploy and readiness checks, CSS/JS/fonts (one page
 # loads several), and robots.txt.
 UNLIMITED_ENDPOINTS = {"static", "views.health", "views.robots_txt"}
+
+# HTML answers that browsers must not keep (cache_headers in create_app).
+NO_CACHE_ENDPOINTS = {"views.health", "views.health_smoke", "views.robots_txt"}
 
 
 @limiter.request_filter
@@ -137,6 +140,18 @@ def create_app(config: dict | None = None) -> Flask:
             # http://localhost. No includeSubDomains or preload: there are no
             # subdomains yet, and the browsers' preload list is hard to leave.
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        return response
+
+    @app.after_request
+    def cache_headers(response):
+        """Search answers are never stored; other HTML pages may be kept ten minutes (#111).
+        Person and work pages set their own headers with an ETag (views._conditional).
+        Health checks, robots.txt, redirects and error pages get no Cache-Control."""
+        if request.endpoint == "views.search":
+            response.headers["Cache-Control"] = "no-store"
+        elif (response.status_code == 200 and response.mimetype == "text/html"
+              and request.endpoint not in NO_CACHE_ENDPOINTS and "Cache-Control" not in response.headers):
+            response.headers["Cache-Control"] = PAGE_CACHE_CONTROL
         return response
 
     from catalogue.web import views

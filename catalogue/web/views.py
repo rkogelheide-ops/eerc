@@ -5,7 +5,7 @@ from datetime import date
 from urllib.parse import urlsplit
 
 from flask import (
-    Blueprint, Response, abort, current_app, g, redirect, render_template, request, url_for,
+    Blueprint, Response, abort, current_app, g, make_response, redirect, render_template, request, url_for,
 )
 from flask_babel import format_decimal, gettext as _
 
@@ -14,7 +14,7 @@ from catalogue.web import get_db, limiter
 from catalogue.web.citation import composer_short, format_citation
 from catalogue.web.language import DEFAULT, SUPPORTED, choose_language
 from catalogue.web.model import SearchFilters
-from catalogue.web.page_cache import cached_page
+from catalogue.web.page_cache import PAGE_CACHE_CONTROL, cached_page, current_data_version, page_etag
 from catalogue.web.names import display_name
 from catalogue.web.queries.common import page_number, resolve_id
 from catalogue.web.queries.discs import disc_of_record, get_disc
@@ -391,7 +391,18 @@ def _cached(kind: str, id: int) -> Response | None:
     if not current_app.config["PAGE_CACHE_READ"] or request.args:
         return None
     page = cached_page(get_db(), kind, id, request.path, current_app.config["RENDER_VERSION"])
-    return None if page is None else Response(page.body, 200, mimetype="text/html")
+    if page is None:
+        return None
+    return _conditional(Response(page.body, 200, mimetype="text/html"), page.data_version)
+
+
+def _conditional(response: Response, data_version) -> Response:
+    """Cache headers of a person or work page: max-age, a weak ETag from data version, render
+    version and URL, and 304 when the browser already holds this ETag."""
+    response.headers["Cache-Control"] = PAGE_CACHE_CONTROL
+    url = request.full_path.rstrip("?")    # ?page=2 is another page
+    response.set_etag(page_etag(data_version, current_app.config["RENDER_VERSION"], url), weak=True)
+    return response.make_conditional(request)
 
 
 @bp.route("/person/<int:id>")
@@ -420,12 +431,13 @@ def person(id):
     page = get_person(conn, id, page=page_number(request.args.get("page")))
     if page is None:
         abort(404)
-    return render_template(
+    html = render_template(
         "person.html", page=page,
         counts={key: format_decimal(value) for key, value in page.counts.items()},
         authorities=[(label, url) for label, url in person_authorities(conn, [id]).get(id, [])
                      if label not in HIDDEN_AUTHORITIES],
         title=display_name(page.name, page.name_source))
+    return _conditional(make_response(html), current_data_version(conn))
 
 
 @bp.route("/work/<int:id>")
@@ -449,7 +461,8 @@ def work(id):
     page = get_work(conn, id, page=page_number(request.args.get("page")))
     if page is None:
         abort(404)
-    return render_template("work.html", page=page, title=page.title)
+    html = render_template("work.html", page=page, title=page.title)
+    return _conditional(make_response(html), current_data_version(conn))
 
 
 @bp.route("/entry/<source>/<path:external_id>")

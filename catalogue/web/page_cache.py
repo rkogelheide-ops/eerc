@@ -83,3 +83,18 @@ def cached_page(conn, kind: str, entity_id: int, path: str, render_version: str)
         conn.rollback()
         return None
     return None if row is None else CachedPage(row["body"], row["data_version"])
+
+
+# Browsers (and Cloudflare in front of prod) may keep a page for ten minutes.
+PAGE_CACHE_CONTROL = "public, max-age=600"
+
+
+def current_data_version(conn) -> datetime | None:
+    """The data version: when the pipeline last stored the public figures (refresh_figures)."""
+    return conn.execute("select max(computed_at) version from public_figures").fetchone()["version"]
+
+
+def page_etag(data_version: datetime | None, render_version: str, path: str) -> str:
+    """ETag of a person or work page: the same data, code and URL give the same page."""
+    stamp = data_version.isoformat() if data_version is not None else ""
+    return hashlib.sha256(f"{stamp}\n{render_version}\n{path}".encode()).hexdigest()[:20]
