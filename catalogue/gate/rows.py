@@ -47,8 +47,9 @@ TABLES: dict[str, TableSpec] = {
 }
 
 # F1-F6 of #100: single records cited in the dissertation (F7 has no number, see checks).
+# F1 is spelled "Meriggata" in the dissertation; the work is "Meriggiata".
 F_ROWS = [
-    {"Titel": "Meriggata", "Interpret": "Titta Ruffo", "Jahr": "", "Mx": "9224e", "Kat": "2-52685", "Label": "HMV"},
+    {"Titel": "Meriggiata", "Interpret": "Titta Ruffo", "Jahr": "", "Mx": "9224e", "Kat": "2-52685", "Label": "HMV"},
     {"Titel": "Wie mein Ahnl zwanzig Jahr", "Interpret": "Richard Tauber", "Jahr": "", "Mx": "Be 6886",
      "Kat": "O-4919", "Label": "Odeon"},
     {"Titel": "Wie mein Ahnl zwanzig Jahr", "Interpret": "Franz Völker", "Jahr": "", "Mx": "1157 bm",
@@ -60,6 +61,11 @@ F_ROWS = [
     {"Titel": "Symphonie Nr. 6", "Interpret": "Kurt Atterberg", "Jahr": "", "Mx": "1424bm",
      "Kat": "95193", "Label": "Grammophon"},
 ]
+
+
+# The piece itself of an F row where it has a GND work (row number -> GND); the others are
+# judged by title words like tables 2, 4 and 12.
+F_WORK_GND = {2: "300176945", 3: "300176945", 5: "300176945"}
 
 
 @dataclass
@@ -223,4 +229,8 @@ def look_up(conn, row: Row, registry: Registry, piece_ids: set[int] | None) -> R
 def look_up_table(conn, table: str, tables_dir: Path | None, registry: Registry) -> list[RowResult]:
     spec = TABLES[table]
     piece_ids = piece_work_ids(conn, spec.work_gnd) if spec.work_gnd else None
-    return [look_up(conn, row, registry, piece_ids) for row in read_table(table, tables_dir)]
+    rows = read_table(table, tables_dir)
+    if table == "F":
+        return [look_up(conn, row, registry, piece_work_ids(conn, F_WORK_GND[row.row]) if row.row in F_WORK_GND else None)
+                for row in rows]
+    return [look_up(conn, row, registry, piece_ids) for row in rows]
