@@ -15,6 +15,7 @@ Runtimes are local, full data, as measured (staging is usually 2-5 times slower)
 | `wikidata` | adds authority IDs and life dates to persons from the store | `fetch-authorities` | minutes |
 | `person-names` | sets person names from GND/Wikidata, then re-evaluates all name links (`recording_context`, `unique_name`) | `wikidata`; also `renormalize` (the context of a name link is the recording) | about 4 min |
 | `rederive-credits <source>` | derives the credits of stored records again after a credit-parser change, then persons, name links, figures | import | about 1 h 15 min (DNB + Discogs) |
+| `rederive-sides` | derives stored Discogs records again and splits whole-release mentions into sides (#77; one-time rollout, see `docs/operations.md` "Discogs sides"), notes their local works in `work_recheck`, then persons, name links, figures | `migrate` (021) | measure with `--dry-run --limit 10000` first |
 | `catalog-keys` | mirrors `labels.csv` into the label tables, writes the label + catalogue-number rows (`record_issue`) of stale records | import; again after every `labels.csv` change | 16 min when all records are stale |
 | `renormalize` | recomputes matrix keys of stale mentions (rule or `labels.csv` change), merges and splits recordings, undoes cross-label merges it touches | `catalog-keys` (refuses to start while issue rows are stale) | 24 min when all mentions are stale |
 | `link-unparsed` | gives a raw-key recording to mentions with a matrix value but no recording (one-time; imports do this themselves) | import | about 10 min |
@@ -49,7 +50,7 @@ Rules behind the arrows:
 - Name links use the mention's own recording as context, so they change when `renormalize` changes recordings, not when `merge-recordings` merges them: `person-names` after `renormalize`, before `merge-recordings`.
 - `merge-recordings` reads person links and works as evidence: run it after `person-names` and `build-works`, or merges that new evidence would allow wait for the next run.
 - `merge-discs` compares the recordings of the sides: run it after `merge-recordings`.
-- The stored figures (`figures`) follow every job that changes credits, person or work links, discs or withdrawals: `import`, `persons`, `wikidata` (it merges persons), `person-names`, `renormalize`, `rederive-credits`, `link-unparsed`, `backfill-discs`, `build-works`, `merge-recordings`, `merge-discs` and `load-works` end with the refresh, so no extra step is needed. Until the first refresh after migration 018, the search counts persons' credits and works' discs live.
+- The stored figures (`figures`) follow every job that changes credits, person or work links, discs or withdrawals: `import`, `persons`, `wikidata` (it merges persons), `person-names`, `renormalize`, `rederive-credits`, `rederive-sides`, `link-unparsed`, `backfill-discs`, `build-works`, `merge-recordings`, `merge-discs` and `load-works` end with the refresh, so no extra step is needed. Until the first refresh after migration 018, the search counts persons' credits and works' discs live.
 - `prerender` runs **at the end of every sequence below** (and after `figures` run by hand): the website keeps serving the pages stored before the sequence until it has run.
 
 ## Standard sequences
@@ -75,6 +76,8 @@ After a change of the matrix rules (new normaliser version):
 After a change of `catalogue/data/labels.csv`: `catalog-keys` first, then the sequence for a matrix rule change.
 
 After a change of the credit parsing: `rederive-credits dnb discogs`, then `build-works`, `merge-recordings`, `merge-discs`, `prerender`.
+
+After a change of the Discogs side split (`discogs.derive()`): `rederive-sides`, then `merge-recordings`, `disc-candidates` -> `merge-discs`, `build-works` (a full build: it works through `work_recheck`), `prerender`.
 
 About once a quarter: `fetch-gnd-works` -> `load-works` -> `build-works` (all sides again) -> `merge-recordings` -> `merge-discs` -> `prerender`.
 
