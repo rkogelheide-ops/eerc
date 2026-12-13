@@ -21,10 +21,11 @@ def test_second_apply_does_nothing(catalogue_db):
 
 def test_sources_seeded(catalogue_db):
     rows = {r["code"]: r for r in catalogue_db.execute("select * from source")}
-    assert set(rows) == {"slub", "dnb", "bnf", "discogs"}
+    assert set(rows) == {"slub", "dnb", "bnf", "discogs", "sbn"}
     assert rows["discogs"]["kind"] == "discography"
     assert all(r["publishable"] for r in rows.values())
     assert rows["bnf"]["licence"] == "Licence Ouverte 2.0"
+    assert (rows["sbn"]["licence"], rows["sbn"]["attribution"]) == ("CC BY 3.0 IT", "Fonte: OPAC SBN (ICCU)")
 
 
 def test_unaccent_wrapper_is_usable_in_index(catalogue_db):
@@ -42,7 +43,7 @@ def test_person_ids_are_indexed(catalogue_db):
     # row scanned all persons (180,000 on full data).
     rows = catalogue_db.execute("select indexdef from pg_indexes where tablename = 'person'").fetchall()
     defs = " ".join(r["indexdef"] for r in rows)
-    for column in ("bnf", "discogs", "viaf", "musicbrainz"):
+    for column in ("bnf", "discogs", "viaf", "musicbrainz", "sbn"):
         assert f"({column})" in defs, column
     assert "gin (isni)" in defs
 
