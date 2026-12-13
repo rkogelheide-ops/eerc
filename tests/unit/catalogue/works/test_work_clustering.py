@@ -1,5 +1,7 @@
 # Local works for sides no anchor work matches (catalogue.works.clustering).
 
+import pytest
+
 from catalogue.works.clustering import UnmatchedSide, is_non_musical, local_work_key, plan_local_works
 from catalogue.works.model import TitleSegment
 
@@ -44,3 +46,11 @@ def test_non_musical_detected():
     assert is_non_musical("Vogelstimmen im Walde", {"author"})
     assert not is_non_musical("Rezitation: Der Erlkönig", {"composer"})
     assert not is_non_musical("Der Erlkönig", set())
+
+
+@pytest.mark.parametrize("title", ["Mattinata", "Canzonetta", "Sérénade espagnole", "Siciliana", "Tarantella",
+                                   "Notturno", "Aubade", "Romanza", "Barcarola", "Habanera"])
+def test_genre_titles_without_composer_create_no_work(title):
+    # #121: genre names (counted 2026-12-13) pool different pieces when no composer is known.
+    sides = [side(i, title) for i in (1, 2)]
+    assert plan_local_works(sides) == []

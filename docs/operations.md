@@ -194,6 +194,7 @@ When to run again:
 - `build-works` after every import, `rederive-credits` and `person-names` (only changed sides are processed, so it takes minutes).
 - `fetch-gnd-works` and `load-works` about once a quarter (GND grows); `build-works` afterwards processes every side again, because the work index changed (first-run time).
 - Hand decisions (`work_link_decision`, keyed by source record and matrix) survive re-imports and rebuilds.
+- A new build version (`BUILD_VERSION` in `catalogue/works/build.py`) makes `build-works` process every side again (first-run time). `works-5` (#163, #121: composer keys, person match, genre titles) comes with a change to the DNB author-line parser: run `rederive-credits` with `rederive_sources` = `dnb` first, then `build-works`, then `prerender`.
 
 ## Page cache
 

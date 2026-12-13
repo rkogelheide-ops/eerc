@@ -273,3 +273,60 @@ def test_bare_title_of_a_work_with_few_parts_is_too_common(stage):
     # Real case: "Souvenir" (no composer) went to Kupkovič's "Souvenir", a work with one part.
     assert run(stage, "Souvenir", "discogs") == []
     assert run(stage, "Andante", "discogs") == []
+
+
+@pytest.fixture(scope="module")
+def particle_index():
+    rows = [(20, "Danse espagnole", "preferred", "falla"), (21, "Rose Room", "preferred", "de rose")]
+    return WorkIndex.from_rows([(w, normalize(t), k, c) for w, t, k, c in rows], parents={})
+
+
+def test_particle_key_falls_back(particle_index):
+    [found] = run(particle_index, "Danse espagnole", keys=["de falla"])
+    assert (found.work_id, found.method) == (20, "composer_variant")
+
+
+def test_particle_key_kept_when_known(particle_index):
+    [found] = run(particle_index, "Rose Room", keys=["de rose"])
+    assert (found.work_id, found.method) == (21, "composer_exact")
+
+
+def test_particle_fallback_needs_equal_title(particle_index):
+    assert run(particle_index, "Danse espagnol No. 1", keys=["de falla"]) == []
+
+
+def person_index(works):
+    """works: (id, title, composer person id); no composer keys, as the build loads them."""
+    return WorkIndex.from_rows([(w, normalize(t), "preferred", None) for w, t, _ in works], parents={},
+                               composer_persons={w: p for w, _, p in works})
+
+
+MATTINATA = [(30, "Mattinata", 154), (31, "Mattinata", 999), (32, "Vesti la giubba", 154)]
+
+
+def test_person_match_links_work_of_credited_composer():
+    found = match(parse_title("Vesti la giubba", "dnb"), set(), person_index(MATTINATA), None, frozenset({154}))
+    assert [(m.work_id, m.method, m.confidence) for m in found] == [(32, "composer_person", 0.7)]
+
+
+def test_person_match_not_with_composer_keys():
+    found = match(parse_title("Mattinata", "dnb"), {"verdi"}, person_index(MATTINATA), None, frozenset({154}))
+    assert all(m.method != "composer_person" for m in found)
+
+
+def test_person_match_needs_equal_title():
+    assert match(parse_title("Mattinata d'amore", "dnb"), set(), person_index(MATTINATA), None,
+                 frozenset({154})) == []
+
+
+def test_person_match_ambiguous():
+    works = [(40 + i, "Vesti la giubba", 154) for i in range(4)]
+    assert match(parse_title("Vesti la giubba", "dnb"), set(), person_index(works), None, frozenset({154})) == []
+
+
+def test_person_match_on_generic_title_needs_accompanist():
+    # Review #1: Kreisler playing someone's "Humoreske" must not reach his own "Humoreske".
+    index = person_index(MATTINATA)
+    assert match(parse_title("Mattinata", "dnb"), set(), index, None, frozenset({154})) == []
+    found = match(parse_title("Mattinata", "dnb"), set(), index, None, frozenset({154}), frozenset({154}))
+    assert [(m.work_id, m.method) for m in found] == [(30, "composer_person")]

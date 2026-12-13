@@ -26,6 +26,9 @@ GENERIC_TITLES = frozenset(normalize(t) for t in FORMS + (
     "te deum", "requiem", "miserere", "pater noster", "vater unser", "halleluja", "hallelujah", "sonata",
     "sonate", "sonatine", "partita", "suite", "sinfonia", "symphonie", "symphony", "konzert", "concerto",
     "quartett", "quartet", "trio", "chaconne", "passacaglia", "toccata", "scherzo", "rondo", "finale",
+    # genre names with composer-less local works of mixed pieces (issue #121, counted 2026-12-13)
+    "mattinata", "canzonetta", "sérénade espagnole", "siciliana", "tarantella", "notturno", "aubade", "romanza",
+    "barcarola", "habanera",
 ))
 NON_MUSICAL_WORDS = frozenset({
     "rezitation", "recitation", "vortrag", "rede", "speech", "ansprache", "gedicht", "sketch",

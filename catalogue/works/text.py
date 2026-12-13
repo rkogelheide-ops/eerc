@@ -23,11 +23,36 @@ def normalize(s: str) -> str:
     return " ".join(words)
 
 
+_ROLE_PREFIX = re.compile(r"^\s*[^\W\d_]+\.?:\s*(?=\S)")      # "hudba: B. Smetana"
+# Lower-case words a GND "Surname, Forenames ..." form may hold: "Jean de", "da Crema", "père".
+_NAME_PARTICLES = frozenset("van von de di da du del della der den le la y e zu z d' père fils padre".split())
+_NO_FIRST = frozenset("der den le la y e".split())   # "Johann Strauss, der Erste" is a phrase
+# "F.", "J.-P.", "K...", "Johann", "Jean-Pierre", "II.", "Sr."
+_FORENAME = re.compile(r"(?:[^\W\d_]\.+-?)+|[^\W\d_a-z][\w'-]*\.?")
+
+
+def _forenames(words: list[str]) -> bool:
+    """Whether the words after "Surname," are forenames (and GND additions such as "Preußen, König")."""
+    words = [w.strip(",;") for w in words]
+    first = words[0]
+    if not (_FORENAME.fullmatch(first) or (first in _NAME_PARTICLES and first not in _NO_FIRST)):
+        return False
+    return all(_FORENAME.fullmatch(w) or w in _NAME_PARTICLES for w in words if w)
+
+
 def composer_key(name: str) -> str | None:
-    """Normalised surname: 'Puccini, Giacomo', 'G. Puccini', 'Puccini' -> 'puccini'."""
-    name = _BRACKETS.sub(" ", name or "")
+    """Normalised surname: 'Puccini, Giacomo', 'G. Puccini', 'Puccini' -> 'puccini'.
+
+    "A, B" reads as "Surname, Forenames" only when B looks like forenames; otherwise B is a
+    phrase after the name ("Johann Strauss, der Erste") and the key is the last word of A (#163).
+    """
+    name = _ROLE_PREFIX.sub("", _BRACKETS.sub(" ", name or ""))
     if "," in name:
-        key = fold(name.split(",", 1)[0])
+        surname, rest = name.split(",", 1)
+        words = rest.split()
+        if words and not _forenames(words):
+            surname = (fold(surname).split() or [""])[-1]
+        key = fold(surname)
     else:
         words = fold(name).split()
         key = words[-1] if words else ""

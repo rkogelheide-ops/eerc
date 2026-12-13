@@ -19,8 +19,12 @@ the same way. A bare title equal to such a work, or shared by several works of w
 exactly one is a part of a larger work ("La donna è mobile"), links as title_only.
 
 A composer key that names no anchor work at all is compared with the anchor composer keys
-one letter apart ("moszowski" -> "moszkowski"); only an equal title links then
+one letter apart ("moszowski" -> "moszkowski") and without a leading particle ("de falla" ->
+"falla"); only an equal title links then
 (composer_variant).
+
+Without composer keys, a side that credits the composer person of a work in any role (the
+composer at the piano, issue #121) links to that work on an equal title (composer_person).
 
 title_kind: 'translation' when the matched work title is a translation or only the side's
 translation part matched; 'contained_in' for a fantasy / potpourri / selection on a work;
@@ -41,8 +45,10 @@ PART_FUZZY_THRESHOLD = 0.5  # among one work's parts only, so a looser bar than 
 TITLE_ONLY_MIN_WORDS = 3
 TITLE_ONLY_MIN_CHARS = 15
 EXACT, PARENT, TITLE_ONLY = 0.9, 0.5, 0.4
+PERSON = 0.7               # equal title of a work whose composer the side credits in another role (#121)
 PART_EXACT, PART_CONTAINED, VARIANT = 0.85, 0.75, 0.8
 MIN_VARIANT_KEY = 5        # shorter keys ("bach"/"back") are too often other names
+PARTICLES = frozenset("de di da du del della von van le la".split())   # dropped from a key that names no composer
 GRAM_CACHE = 20_000        # composers whose trigram index is kept in memory (LRU)
 PART_CACHE = 5_000         # works whose part titles (with trigrams) are kept in memory (LRU)
 MAX_DEPTH = 4              # part_of levels searched below a work (opera > act > number)
@@ -75,6 +81,7 @@ class WorkIndex:
         self.by_title: dict[str, list[tuple[int, str]]] = defaultdict(list)        # norm -> (work, kind)
         self.by_composer: dict[str, list[tuple[int, str, str]]] = defaultdict(list)
         self.composer_of: dict[int, str] = {}
+        self.person_of: dict[int, int] = {}                     # work -> composer person id
         self.parents: dict[int, int] = {}
         self.children: dict[int, list[int]] = defaultdict(list)
         self.part_titles: dict[int, list[tuple[str, str]]] = defaultdict(list)    # part -> (norm, kind)
@@ -138,10 +145,12 @@ class WorkIndex:
                 if k != key and len(k) >= MIN_VARIANT_KEY}
 
     @classmethod
-    def from_rows(cls, titles: Iterable[tuple[int, str, str, str | None]], parents: dict[int, int]) -> "WorkIndex":
+    def from_rows(cls, titles: Iterable[tuple[int, str, str, str | None]], parents: dict[int, int],
+                  composer_persons: dict[int, int] | None = None) -> "WorkIndex":
         """titles: (work_id, normalized title, kind, composer_key); parents: work -> part_of parent."""
         index = cls()
         index.parents = dict(parents)
+        index.person_of = dict(composer_persons or {})
         for child, parent in index.parents.items():
             index.children[parent].append(child)
         for work_id, norm, kind, key in titles:
@@ -222,6 +231,9 @@ def _composer_match(texts: list[tuple[str, bool]], keys: set[str], index: WorkIn
 def _variant_match(texts: list[tuple[str, bool]], keys: set[str], index: WorkIndex):
     """Equal title among the works of composer keys spelled one letter differently."""
     variants = set().union(*(index.variant_keys(k) for k in keys)) if keys else set()
+    # "de falla" -> "falla": authority keys keep particles inconsistently (#163)
+    variants |= {rest for k in keys for first, _, rest in [k.partition(" ")]
+                 if first in PARTICLES and rest in index.by_composer}
     if not variants:
         return []
     for text, from_translation in texts:
@@ -360,10 +372,32 @@ def _match_without_composer(seg: TitleSegment, texts: list[tuple[str, bool]], in
     return found
 
 
-def _match_segment(seg: TitleSegment, keys: set[str], index: WorkIndex):
+def _person_match(texts: list[tuple[str, bool]], person_ids: frozenset[int], accompanist_ids: frozenset[int],
+                  index: WorkIndex):
+    """Equal title among the works whose composer person the side credits (in any role).
+
+    A generic title ("Mattinata", "Humoreske") counts only for a person credited as accompanist
+    (the composer at the piano): a performer playing someone else's "Humoreske" must not reach
+    his own one.
+    """
+    for text, from_translation in texts:
+        norm = normalize(text)
+        allowed = accompanist_ids if norm in GENERIC_TITLES else person_ids
+        hits = {w: k for w, k in index.by_title.get(norm, ()) if index.person_of.get(w) in allowed}
+        if len(hits) > MAX_WORKS:
+            return []
+        if hits:
+            return [(w, text, _kind(k, from_translation), "composer_person", PERSON) for w, k in sorted(hits.items())]
+    return []
+
+
+def _match_segment(seg: TitleSegment, keys: set[str], index: WorkIndex, person_ids: frozenset[int] = frozenset(),
+                   accompanist_ids: frozenset[int] = frozenset()):
     texts = [(seg.title, False)] + [(t, True) for t in seg.translations]
     if not keys:
-        return _match_without_composer(seg, texts, index)
+        found = (_with_parts(_person_match(texts, person_ids, accompanist_ids, index), texts, index)
+                 if person_ids else [])
+        return found or _match_without_composer(seg, texts, index)
     found = _with_parts(_composer_match(texts, keys, index), texts, index)
     if not found and seg.parent:
         parents = _composer_match([(seg.parent, False)], keys, index)
@@ -387,12 +421,13 @@ def select_segments(segments: list[TitleSegment], side: str | None) -> tuple[lis
 
 
 def match(segments: list[TitleSegment], composer_keys: set[str], index: WorkIndex,
-          side: str | None) -> list[WorkMatch]:
+          side: str | None, person_ids: frozenset[int] = frozenset(),
+          accompanist_ids: frozenset[int] = frozenset()) -> list[WorkMatch]:
     """Work matches of one side; one per work, the most confident one."""
     segments, uncertain = select_segments(segments, side)
     result: dict[int, WorkMatch] = {}
     for seg in segments:
-        for work_id, text, kind, method, confidence in _match_segment(seg, composer_keys, index):
+        for work_id, text, kind, method, confidence in _match_segment(seg, composer_keys, index, person_ids, accompanist_ids):
             if seg.form in CONTAINED_FORMS:
                 kind = "contained_in"
             m = WorkMatch(work_id, text, kind, method, confidence, uncertain)

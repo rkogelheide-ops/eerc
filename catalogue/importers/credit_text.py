@@ -129,6 +129,9 @@ _PHRASE_WORDS = {
     "musique", "mus.", "liv.", "lib.", "arrangiert", "bearbeitet", "arranged", "from", "fa-burden",
     "realized", "realised", "verfaßt", "verfasst", "geschrieben", "zusammengestellt", "compiled", "written", "meister", "unter", "unt.",
     "musik", "music", "begleitorchester",
+    # 245 $c role phrases (#163): Czech, French, German translation, arrangement and cadenza credits
+    "hudba", "slova", "sl.", "deutscher", "deutsche", "françaises", "arrangé", "arrangée", "arrangt", "arrgt.",
+    "arrang.", "transcribed", "cadenza", "cadence", "kadenz", "scritta", "scritto", "espressamente",
 }
 _AFFILIATION_LINKS = {"by", "v.", "von", "vom", "der", "des", "dem", "de", "du", "la", "le", "of", "the", "at", "am",
                       "an", "im", "zu", "della", "del", "di", "au", "in"}
@@ -389,6 +392,15 @@ _BOTH = re.compile(
     rf"|\b(?P<m2>{_MUSIC})\s+(?:und|u\.|&|and|et)\s+(?P<w2>{_WORDS})\b")
 _BY = r"\s*(?:[:;]|\s(?:von|by|de|di|du)\b|\sv\.|\s(?=d'))\s*"
 _AUTHOR_ROLES = (
+    # Czech "hudba"/"slova" (music/words), with or without a colon (#163)
+    (re.compile(r"(?i)(hudba)(?::\s*|\s+)(?=(?-i:[A-ZÀ-Þ]))"), "composer"),
+    (re.compile(r"(?i)(slova|sl\.|text|tekst)(?::\s*|\s+)(?=(?-i:[A-ZÀ-Þ]))"), "lyricist"),
+    (re.compile(r"(?i)(par\.|par(?= de\s| d')|paroles fran[cç]aises)(?:\s*:\s*|\s+de\s+|\s+d'|\s+)(?=(?-i:[A-ZÀ-Þ]))"), "lyricist"),
+    (re.compile(rf"(?i)((?:deutscher|deutsche|dt\.|d\.) (?:text|tekst|worte)|deutsch){_BY}"), "lyricist"),
+    (re.compile(r"(?i)(arrangée? par|arrangt|arrgt\.|arrang\.)(?:\s*:\s*|\s+(?:von|by|de)\s+|\s+)(?=(?-i:[A-ZÀ-Þ]))"), "arranger"),
+    # "avec cadenza d'Erika Rokyta", "cadenza by Reinicke": the cadenza's author, no work credit
+    (re.compile(r"(?i)((?:avec |with |mit )?(?:la |eigener )?(?:cadenza|cadence|kadenz))"
+                r"(?:\s*:\s*|\s+(?:by|par|von|de|di)\s+|\s+d'|\s+)(?=(?-i:[A-ZÀ-Þ]))"), "other"),
     (re.compile(r"(?i)((?:arr\.|arranged|orchestr\.)?\s*for [^,;]+?) by\s+"), "arranger"),
     (re.compile(rf"(?i)({_MUSIC}|musica|composed|komponiert){_BY}"), "composer"),
     (re.compile(r"(?i)(mus\.|muz\.)(?:\s*:|\s+(?:von|by|de|di|du)\b)?\s*"), "composer"),
@@ -405,7 +417,13 @@ _AUTHOR_ROLES = (
 _ADAPTED_FROM = re.compile(
     r"(?i)(adapt\.|adapted|(?:frei )?bearb\.|bearbeitet)\s+(?:from|nach)\s+(.+?)\s+(?:by|v\.|von)\s+(.+)")
 _LEADING_BY = re.compile(
-    r"(?i:verfa(?:ß|ss)t von|geschrieben von|zusammengestellt von|compiled by|written by|von|by|av|af)\s+|v\.\s+")
+    r"(?i:verfa(?:ß|ss)t von|geschrieben von|zusammengestellt von|compiled by|written by|von|by|av|af)\s+|v\.\s+"
+    # Italian/French "by" before a full name ("di Ruggiero Leoncavallo"), never a particle ("di Capua")
+    r"|(?:di|da|du)\s+(?=[A-ZÀ-Þ][\w'.-]*\s+[A-ZÀ-Þ])")
+# "scritta espressamente per il Grammofono": a dedication after the name, not a credit (#163)
+_DEDICATION = re.compile(r"(?i)(?:scritt[ao]|compost[ao]|written|composed|écrite?|composée?|geschrieben|komponiert)"
+                         r"\s+(?:espressamente|expressly|expressément|eigens|especially|specially)\b")
+_LIFE_DATES = re.compile(r"\s*\(\s*\d{4}\s*[-–]\s*(?:\d{2,4})?\s*\)")
 _AUTHOR_TITLES = re.compile(r"^(?:(?:Dr|Prof|Professor|Meister)\.?\s+)+")
 _NEXT_ROLE = re.compile(rf"(?<=\w\w)\.\s+(?=(?:{_WORDS}|{_MUSIC}|arr|bearb)\b)", re.I)
 
@@ -413,7 +431,7 @@ _NEXT_ROLE = re.compile(rf"(?<=\w\w)\.\s+(?=(?:{_WORDS}|{_MUSIC}|arr|bearb)\b)",
 def _clean_author(name: str) -> str:
     name = re.sub(r"(?<!\w)\[\.\.\.\](?!\w)", "", name)  # "[...]tore" keeps its gap
     name = re.sub(r"\[((?!\.\.\.\])[^\]]*)\]", r"\1", name)
-    name = _AUTHOR_TITLES.sub("", name.strip())
+    name = _AUTHOR_TITLES.sub("", _LIFE_DATES.sub("", name).strip())
     name = re.sub(r"\s+", " ", name).strip(" ,;:")
     # A name needs a word of two letters or more: "F." after "[...]" is not a name.
     return name if re.search(r"[^\W\d_]{2}", name) else ""
@@ -424,6 +442,21 @@ def _author_sentence_end(m: re.Match) -> str:
     word = m.group(1)
     full = len(word) >= 4 and (word[-1].lower() in "aeiouyäöü" or len(word) >= 7)
     return f"{word}, " if full and word.lower() not in _ABBREVIATIONS else m.group(0)
+
+
+_AUTHOR_TERMS = frozenset({"composer", "lyricist", "arranger"})
+# An unread phrase glued to a name ("F. Blanche, arrangement J. Tritsch", "Kompositionen: Lilly Dürre"):
+# when the line split into several credits, keeping it whole is the safer reading (#163).
+_GLUE_BY = frozenset({"by", "von", "v.", "par", "av", "af", "door"})
+_ROLE_STEM = re.compile(r"(?i)(?:adap|arr|bearb|trad|transcr|orch|harm|instr|kompos|compos)\w*\.?")
+
+
+def _glued(name: str) -> bool:
+    if ": " in name:
+        return True
+    _, sep, rest = name.partition(", ")
+    return bool(sep) and rest[:1].islower() and any(
+        _bare(t) in _PHRASE_WORDS | _GLUE_BY or _is_role_word(_bare(t)) or _ROLE_STEM.fullmatch(t) for t in rest.split())
 
 
 def parse_responsibility(text: str) -> list[PersonCredit]:
@@ -446,14 +479,18 @@ def parse_responsibility(text: str) -> list[PersonCredit]:
         for word, category in roles:
             if name:
                 credits.append(PersonCredit(name, role=word, role_category=category,
-                                            role_term=None if category == "author" else category,
+                                            role_term=category if category in _AUTHOR_TERMS else None,
                                             source_text=text))
 
     sticky: list[tuple[str | None, str]] | None = None
     pieces = _split_list(work)
+    covered = text
     for n, (sep, piece) in enumerate(pieces):
         if sep.strip().casefold() not in _AND_WORDS:
             sticky = None
+        if n and _DEDICATION.match(piece):
+            covered = covered.replace(piece, " ")  # the coverage check skips it; source_text keeps it
+            continue
         if n and _bare(piece) in _PLACES and " " not in piece:
             continue  # "arrangiert von Schmidt, Köln"
         m = re.match(rf"\x01(\d+)\x01(?:{_BY})?", piece)
@@ -486,7 +523,8 @@ def parse_responsibility(text: str) -> list[PersonCredit]:
             continue
         for name in split_authors(piece) if " y " in piece else [piece]:
             add(name, roles or [(None, "author")])
-    if uncovered_words(text, credits, "245c"):
+    if uncovered_words(covered, credits, "245c") or (len(credits) > 1 and any(
+            _glued(c.name_as_credited) for c in credits)):
         name = _clean_author(text)  # an author line we could not read: keep it whole
         return [PersonCredit(name, role_category="author", source_text=text)] if name else []
     return credits
