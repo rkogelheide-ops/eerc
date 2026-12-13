@@ -1,7 +1,7 @@
 """The fetch step: the only code that asks lobid and Wikidata, and only for what the store lacks.
 
 Steps, in this order (each can be run on its own with `steps`):
-  gnd, bnf, isni, discogs  Wikidata items carrying the persons' IDs (store: wikidata-by-<type>)
+  gnd, bnf, isni, discogs, sbn  Wikidata items carrying the persons' IDs (store: wikidata-by-<type>)
   names                    GND preferred names from lobid, for the persons' GND IDs and those in
                            the Wikidata answers, except names our DNB records already hold
   labels                   Wikidata labels for items whose GND IDs have no name
@@ -25,7 +25,7 @@ from catalogue.persons import normalise_isni
 from catalogue.progress import Progress
 
 log = logging.getLogger(__name__)
-ID_STEPS = ("gnd", "bnf", "isni", "discogs")
+ID_STEPS = ("gnd", "bnf", "isni", "discogs", "sbn")
 STEPS = ID_STEPS + ("names", "labels")
 ITEM_KINDS = tuple(f"wikidata-by-{t}" for t in ID_STEPS)
 

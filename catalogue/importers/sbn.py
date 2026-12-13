@@ -1,0 +1,209 @@
+"""SBN importer: UNIMARC disc records of the Italian union catalogue (sbn_records.jsonl).
+
+One source record per disc (leader level 0 or 1); side records are not imported on
+their own, because the disc embeds its sides in 464 ($1 embedded fields: 001, 200,
+70x/71x). Mentions follow the convention of the other importers: one per record and
+raw matrix value (catalogue/importers/flow.py keeps one mention per raw value), so
+  - as many 071 ind1 1 (matrix) fields as sides: side n <-> matrix n, each mention with
+    its side's title and persons;
+  - otherwise one mention per matrix (or one with an empty matrix), with the side titles
+    joined and the persons of all sides.
+Label and catalogue number: 071 ind1 0 ($c label, $a number), else 210 $c. 071 ind1 1 $c
+is not used as label: it sometimes holds the side title.
+Design: docs/superpowers/specs/2026-12-13-sbn-import-design.md (issue #151).
+"""
+
+import csv
+import re
+from collections.abc import Iterator
+from functools import lru_cache
+from pathlib import Path
+
+from catalogue.harvest.sbn_marc import is_set_numbering
+from catalogue.importers.common import marc_fields, parse_year_range, read_jsonl, subfields
+from catalogue.importers.model import CopyData, IssueData, MentionData, PersonCredit, SourceRecord
+
+SOURCE_CODE = "sbn"
+PERSON_TAGS = ("700", "701", "702", "710", "711", "712")
+PUBLISHER = "650"      # relator code of the record company (712 "Brunswick Records"): not a credit
+NONSORT = re.compile("[\x88\x89\x98\x9c]")
+LIBRARIES = Path(__file__).resolve().parent.parent / "data" / "sbn_libraries.csv"
+DAY_MONTH = re.compile(r"^\s*(\d{1,2})\s*/\s*(\d{1,2})\s*$")
+
+
+def strip_nonsort(text: str) -> str:
+    """Drop the non-sorting markers SBN puts around leading articles ("\\x88The \\x89Waltz")."""
+    return NONSORT.sub("", text)
+
+
+def sbn_id(value: str) -> str:
+    """An SBN authority ID in the form Wikidata (P396) stores: IT\\ICCU\\DDSV\\025927 -> DDSV025927."""
+    value = value.strip()
+    if value.startswith("IT\\ICCU\\"):
+        value = value[len("IT\\ICCU\\"):]
+    return value.replace("\\", "")
+
+
+def _level(record: dict) -> str:
+    leader = record.get("leader") or ""
+    return leader[8] if len(leader) > 8 else ""
+
+
+def read(data_dir: Path) -> Iterator[SourceRecord]:
+    for record in read_jsonl(Path(data_dir) / "sbn_records.jsonl"):
+        record_id = record.get("cf", {}).get("001")
+        if record_id and _level(record) in ("0", "1"):
+            yield SourceRecord(record_id, record)
+
+
+def _first(field: list | None, code: str) -> str | None:
+    values = subfields(field, code) if field else []
+    return values[0] if values else None
+
+
+def _embedded(field: list) -> list[list]:
+    """The fields embedded in a 464 ($1 starts one: tag, then indicators for tags >= 010)."""
+    out = []
+    for code, value in field[3]:
+        if code == "1":
+            tag = value[:3]
+            if tag < "010":
+                out.append([tag, " ", " ", [["a", value[3:]]]])
+            else:
+                ind = (value[3:5] + "  ")[:2]
+                out.append([tag, ind[0], ind[1], []])
+        elif out:
+            out[-1][3].append([code, value])
+    return out
+
+
+def _name(field: list) -> str | None:
+    surname = (_first(field, "a") or "").strip()
+    forename = (_first(field, "b") or "").strip().lstrip(",").strip()
+    surname = strip_nonsort(surname).rstrip(",").strip()
+    if not surname:
+        return None
+    return f"{surname}, {forename}" if forename else surname
+
+
+def _credits(fields: list[list]) -> list[PersonCredit]:
+    credits = []
+    for f in fields:
+        if f[0] not in PERSON_TAGS:
+            continue
+        codes = subfields(f, "4")
+        role = next((c for c in codes if re.fullmatch(r"\d{3}", c)), None)
+        if role == PUBLISHER:
+            continue
+        name = _name(f)
+        if not name:
+            continue
+        notes = [c for c in codes if c != role]
+        credits.append(PersonCredit(name, role, [f"sbn:{sbn_id(v)}" for v in subfields(f, "3")],
+                                    source_text="; ".join(notes) or None))
+    return credits
+
+
+def _unique(credits: list[PersonCredit]) -> list[PersonCredit]:
+    seen, out = set(), []
+    for c in credits:
+        key = (c.name_as_credited, tuple(c.authority_hints), c.role)
+        if key not in seen:
+            seen.add(key)
+            out.append(c)
+    return out
+
+
+def _title(fields: list[list]) -> str | None:
+    values = [strip_nonsort(v).strip() for f in fields if f[0] == "200" for v in subfields(f, "a")]
+    return " / ".join(v for v in values if v) or None
+
+
+def record_title(payload: dict) -> str | None:
+    """The disc's own title (200 $a, joined)."""
+    return _title(marc_fields(payload, "200"))
+
+
+def _label(field: list | None, payload: dict) -> str | None:
+    """$c of an 071 ind1 0 field, else 210 $c (also when $c is set numbering such as "disco 1")."""
+    label = _first(field, "c") if field else None
+    if not label or is_set_numbering(label):
+        label = next((v for f in marc_fields(payload, "210") for v in subfields(f, "c")), None)
+    label = label.strip().strip("[]").strip() if label else None
+    return label or None
+
+
+def issues(payload: dict) -> list[IssueData]:
+    """Every 071 ind1 0 field ($c label, $a catalogue number)."""
+    return [IssueData(_label(f, payload), _first(f, "a")) for f in marc_fields(payload, "071", ind1="0")]
+
+
+def _label_and_number(payload: dict) -> tuple[str | None, str | None]:
+    issue = next(iter(marc_fields(payload, "071", ind1="0")), None)
+    return _label(issue, payload), _first(issue, "a") if issue else None
+
+
+def _date(payload: dict) -> str | None:
+    rec = next(iter(marc_fields(payload, "922")), None)
+    year = (_first(rec, "p") or "").strip() if rec else ""
+    if year:
+        text = year
+        m = DAY_MONTH.match(_first(rec, "q") or "")
+        if m and 1 <= int(m.group(2)) <= 12 and 1 <= int(m.group(1)) <= 31:
+            text = f"{year}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+        place = (_first(rec, "s") or "").strip()
+        return f"{text}, {place}" if place else text
+    d = next((v for f in marc_fields(payload, "210") for v in subfields(f, "d")), None)
+    if d and d.strip().lower() not in ("[s.d.]", "s.d."):
+        return d.strip()
+    coded = next((v for f in marc_fields(payload, "100") for v in subfields(f, "a")), "")[9:13]
+    if len(coded) == 4 and coded[:2].isdigit():
+        return coded.replace(".", "x").replace(" ", "x")
+    return None
+
+
+@lru_cache(maxsize=1)
+def _library_names() -> dict[str, str]:
+    with open(LIBRARIES, encoding="utf-8", newline="") as f:
+        return {row["code"]: row["name"] for row in csv.DictReader(f)}
+
+
+def _copies(payload: dict) -> list[CopyData]:
+    copies, seen = [], set()
+    for f in marc_fields(payload, "899"):
+        code = _first(f, "1")
+        if not code or code in seen:
+            continue
+        seen.add(code)
+        copies.append(CopyData(_library_names().get(code, f"SBN library {code}"), None))
+    return copies
+
+
+def derive(payload: dict) -> list[MentionData]:
+    label, catalog_no = _label_and_number(payload)
+    date_text = _date(payload)
+    year_from, year_to = parse_year_range(date_text)
+    bid = "".join((payload.get("cf", {}).get("001") or "").split("\\")[2:])
+    url = f"https://id.sbn.it/bid/{bid}" if bid else None
+    copies = _copies(payload)
+    disc_persons = _credits(payload.get("df", []))
+    sides = [_embedded(f) for f in marc_fields(payload, "464")]
+    matrices = [v for f in marc_fields(payload, "071", ind1="1") for v in subfields(f, "a")]
+
+    def mention(raw, title, persons, side=None):
+        return MentionData(matrix_raw=raw, label=label, catalog_no=catalog_no, title=title,
+                           date_text=date_text, year_from=year_from, year_to=year_to, catalog_url=url,
+                           side=side, persons=list(persons), copies=list(copies))
+
+    if sides and len(sides) == len(matrices):
+        out = []
+        for raw, fields in zip(matrices, sides):
+            side = next((v for f in fields if f[0] == "200" for v in subfields(f, "v")), None)
+            out.append(mention(raw, _title(fields), _unique(_credits(fields)) or disc_persons, side))
+        return out
+    if sides:
+        title = " / ".join(t for t in (_title(fields) for fields in sides) if t) or record_title(payload)
+        persons = _unique([c for fields in sides for c in _credits(fields)]) or disc_persons
+    else:
+        title, persons = record_title(payload), disc_persons
+    return [mention(raw, title, persons) for raw in (matrices or [""])]

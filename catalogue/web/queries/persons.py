@@ -11,7 +11,7 @@ from catalogue.web.queries.search import dated_sql, disc_rows
 from catalogue.web.queries.works import person_works
 from catalogue.roles import CATEGORIES, role_category
 
-ID_COLUMNS = ("gnd", "wikidata", "viaf", "musicbrainz", "discogs", "bnf")
+ID_COLUMNS = ("gnd", "wikidata", "viaf", "musicbrainz", "discogs", "bnf", "sbn")
 
 # The person's public mentions on records that have a disc, one row per mention (a
 # person credited twice on one mention counts once). anchor_rank 1 marks the anchor

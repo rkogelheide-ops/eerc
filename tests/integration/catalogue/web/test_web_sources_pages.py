@@ -106,7 +106,7 @@ def test_list_sources_publishable_only_with_counts(catalogue_db):
     load_fixtures(catalogue_db)
     add_statement(catalogue_db, source=closed_source(catalogue_db), external_id="c1")
     infos = list_sources(catalogue_db)
-    assert {i.code for i in infos} == {"slub", "dnb", "bnf", "discogs"}
+    assert {i.code for i in infos} == {"slub", "dnb", "bnf", "discogs", "sbn"}
     bnf = next(i for i in infos if i.code == "bnf")
     assert bnf.attribution == "Source : Bibliothèque nationale de France"
     assert bnf.kind == "holding" and bnf.n_statements > 0

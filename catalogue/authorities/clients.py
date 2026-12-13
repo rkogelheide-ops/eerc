@@ -31,9 +31,9 @@ NETWORK_ERRORS = (urllib.error.URLError, http.client.HTTPException, ConnectionEr
 QID = re.compile(r"Q[1-9][0-9]*")
 
 PROPERTIES = {"gnd": "P227", "bnf": "P268", "isni": "P213", "viaf": "P214",
-              "musicbrainz": "P434", "discogs": "P1953", "birth": "P569", "death": "P570"}
-LOOKUP_TYPES = ("gnd", "bnf", "isni", "discogs")
-SCALAR = ("gnd", "bnf", "viaf", "musicbrainz", "discogs")
+              "musicbrainz": "P434", "discogs": "P1953", "sbn": "P396", "birth": "P569", "death": "P570"}
+LOOKUP_TYPES = ("gnd", "bnf", "isni", "discogs", "sbn")
+SCALAR = ("gnd", "bnf", "viaf", "musicbrainz", "discogs", "sbn")
 
 
 # --- Wikidata: authority IDs ---------------------------------------------------

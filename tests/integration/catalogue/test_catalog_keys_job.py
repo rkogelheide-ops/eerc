@@ -1,7 +1,7 @@
 # Job catalog-keys: write the issue rows of records that have none or an old version.
 
 from catalogue import catalog_keys
-from catalogue.importers import bnf, discogs, dnb, slub
+from catalogue.importers import bnf, discogs, dnb, sbn, slub
 from catalogue.importers.flow import run_import
 from catalogue.labels import parse_registry
 from tests.catalogue_helpers import FIXTURES
@@ -10,7 +10,7 @@ HEADER = b"id,name,family,parent_id,dnb_label_code,discogs_ids,wikidata,aliases\
 
 
 def _import(conn):
-    for importer in (discogs, dnb, bnf, slub):
+    for importer in (discogs, dnb, bnf, slub, sbn):
         run_import(conn, importer, importer.read(FIXTURES), complete=True)
 
 
@@ -61,3 +61,9 @@ def test_limit_stops_early(catalogue_db):
     left = catalogue_db.execute("select count(*) n from source_record where issues_version is null").fetchone()["n"]
     assert left > 0
     assert catalog_keys.refresh(catalogue_db) == left
+
+
+def test_refresh_covers_every_importer():
+    # A source the import knows but catalog-keys does not would raise KeyError on its first stale record.
+    from catalogue.importers.__main__ import IMPORTERS
+    assert set(catalog_keys.IMPORTERS) == set(IMPORTERS)

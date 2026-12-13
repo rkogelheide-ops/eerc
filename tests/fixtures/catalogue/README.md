@@ -14,3 +14,16 @@ Subsets of the harvested data under the real file names, so every importer's
   `gnd` (person with that GND), `discogs` (person without GND, by Discogs ID), or
   neither (must stay unlinked). Links follow the linking rule of the person
   normalisation spec, including the owner's decisions V1 and V2.
+- `sbn/records.mrc`: 12 real OPAC SBN records (ICCU, CC BY 3.0 IT; source: OPAC SBN)
+  in ISO 2709, fetched on 2026-12-13 over Z39.50 (`opac.sbn.it:2100/nopac`,
+  `format unimarc`, `find @attr 1=1032 <BID>`, `show 1`, with `yaz-client -m`).
+  BIDs and the case each one covers: `DDS1855683` disc with 2 sides and 2 matrices,
+  `922` date; `DDS0554632` 2 sides, no matrix, non-sorting title markers;
+  `DDS0515474` matrix count differs from side count; `DDS0574564` disc without
+  side records; `DDS2072129` side record; `DDS0832434` cylinder; `SBT0083692` LP;
+  `LIG0496253` CD; `LO10917548` 78 rpm in 215 without `126`; `DDS1878063` 80 rpm;
+  `DDS0223378` "78,26 rpm"; `DDS0557501` cardboard disc.
+- `sbn_records.jsonl`, `sbn_done.json`: the in-scope records of `sbn/records.mrc`
+  (10; the LP and the CD drop out) in the raw harvest form, and a done marker as the
+  harvest writes it. Written with `parse_iso2709` and `in_scope` from
+  `catalogue.harvest.sbn_marc`, one JSON line per record (`ensure_ascii=False`).

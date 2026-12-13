@@ -5,6 +5,8 @@ Usage: python -m catalogue.harvest.extract_fixtures <data_dir> <out_dir>
 Writes the same file names and formats as the data directory, so every
 importer's read(data_dir) works on both. Selection: implementation plan,
 Task 2. bnf_records.jsonl is written by hand (synthetic) and not touched here.
+sbn_records.jsonl and sbn_done.json come from sbn/records.mrc (see the fixtures
+README) and are not touched here either.
 """
 
 import json

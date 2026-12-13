@@ -403,7 +403,7 @@ def plan(conn, limit: int | None = None) -> Plan:
 
 
 # Order of the source ids (migration 002), so a mix reads 'dnb+discogs'; unknown codes go last.
-SOURCE_ORDER = ("slub", "dnb", "bnf", "discogs")
+SOURCE_ORDER = ("slub", "dnb", "bnf", "sbn", "discogs")
 
 
 def _mix(sides: Mapping[int, Side], group: Iterable[int]) -> str:

@@ -47,7 +47,7 @@ def web_role_url(catalogue_db):
 
 def test_web_role_can_read(catalogue_db, web_role_url):
     with connect(web_role_url) as web:
-        assert web.execute("select count(*) as n from source").fetchone()["n"] == 4
+        assert web.execute("select count(*) as n from source").fetchone()["n"] == 5
 
 
 def test_web_role_cannot_write(catalogue_db, web_role_url):
@@ -89,7 +89,7 @@ def test_migrate_creates_web_role_when_password_is_set(catalogue_db, monkeypatch
         migrate.main()
         assert "web role ok" in capsys.readouterr().out
         with connect(_url_as(_admin_url(), "eerc_web", "migrate-password")) as web:
-            assert web.execute("select count(*) as n from source").fetchone()["n"] == 4
+            assert web.execute("select count(*) as n from source").fetchone()["n"] == 5
     finally:
         _drop_role(catalogue_db, "eerc_web")
 
@@ -102,7 +102,7 @@ def test_migrate_job_creates_web_role_when_password_is_set(catalogue_db, monkeyp
     try:
         assert jobs.main(["migrate"]) == 0
         with connect(_url_as(_admin_url(), "eerc_web", "job-password")) as web:
-            assert web.execute("select count(*) as n from source").fetchone()["n"] == 4
+            assert web.execute("select count(*) as n from source").fetchone()["n"] == 5
     finally:
         _drop_role(catalogue_db, "eerc_web")
 

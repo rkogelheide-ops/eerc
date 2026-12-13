@@ -26,7 +26,7 @@ def test_parse_bindings_groups_isnis_and_flags_ambiguous():
 
 
 def item(qid, **values):
-    out = {"wikidata": qid, "gnd": [], "bnf": [], "viaf": [], "musicbrainz": [], "discogs": [], "isni": [],
+    out = {"wikidata": qid, "gnd": [], "bnf": [], "viaf": [], "musicbrainz": [], "discogs": [], "sbn": [], "isni": [],
            "birth": [], "death": []}
     out.update(values)
     return out
@@ -40,3 +40,10 @@ def test_rows_from_items_drops_values_shared_across_items():
     assert by_qid["Q1"]["viaf"] is None and by_qid["Q2"]["viaf"] is None
     assert (by_qid["Q1"]["gnd"], by_qid["Q1"]["birth"]) == ("1", "1900")
     assert ambiguous == [("viaf", "9")]
+
+
+def test_rows_from_items_takes_first_of_several_sbn():
+    # A Wikidata item can carry several SBN IDs (P396); the person gets the first, sorted.
+    rows, ambiguous = rows_from_items([item("Q1", sbn=["RAVV000001", "CFIV000002"])])
+    assert rows[0]["sbn"] == "CFIV000002"
+    assert ambiguous == []

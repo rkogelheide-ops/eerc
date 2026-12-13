@@ -18,14 +18,14 @@ import logging
 
 from catalogue.catalog import catalog_normalizer_version
 from catalogue.db import connect, pipeline_lock
-from catalogue.importers import bnf, discogs, dnb, slub
+from catalogue.importers import bnf, discogs, dnb, sbn, slub
 from catalogue.importers.flow import issues_of, write_issues
 from catalogue.labels import Registry, default_registry, sync_labels
 from catalogue.progress import Progress
 
 log = logging.getLogger("catalogue.catalog_keys")
 
-IMPORTERS = {m.SOURCE_CODE: m for m in (slub, dnb, bnf, discogs)}
+IMPORTERS = {m.SOURCE_CODE: m for m in (slub, dnb, bnf, discogs, sbn)}
 
 
 def refresh(conn, batch_size: int = 5_000, limit: int | None = None, registry: Registry | None = None) -> int:
