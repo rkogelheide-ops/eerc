@@ -282,6 +282,7 @@ def relink_recordings(conn, recording_ids: set[int]) -> None:
     ids = sorted(recording_ids)
     for start in range(0, len(ids), RELINK_CHUNK):
         chunk = ids[start:start + RELINK_CHUNK]
+        # Decisions are keyed by matrix_raw: on a record with several mentions with matrix_raw = '' (Discogs sides without a matrix, #77) a decision applies to all of them.
         rows = conn.execute(
             "select m.id, m.recording_id, m.source_record_id, r.source_id, s.kind = 'holding' holding, m.title,"
             " m.matrix_uncertain, r.withdrawn_at is not null withdrawn,"

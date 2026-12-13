@@ -82,6 +82,7 @@ def _merge(conn, loser: int, survivor: int) -> set[int]:
     conn.execute("delete from recording_link where from_id = %s", (loser,))
     conn.execute("update recording_link set into_id = %s where into_id = %s", (survivor, loser))
     conn.execute("delete from recording_link where from_id = into_id")
+    # Decisions are keyed by matrix_raw: on a record with several mentions with matrix_raw = '' (Discogs sides without a matrix, #77) a decision applies to all of them.
     conn.execute("delete from link_decision d where d.recording_id = %s and exists (select 1 from link_decision s"
                  " where s.recording_id = %s and s.source_id = d.source_id and s.external_id = d.external_id"
                  " and s.matrix_raw = d.matrix_raw)", (loser, survivor))
@@ -150,6 +151,7 @@ def _rekey(conn, stale: list[dict], key_for: Callable[[dict], MatrixKey], versio
     rows = conn.execute("select id, matrix_key, family, prefix, number, suffix from recording"
                         " where id = any(%s)", (old_ids,)).fetchall()
     current = {r["id"]: r["matrix_key"] for r in rows}
+    # Decisions are keyed by matrix_raw: on a record with several mentions with matrix_raw = '' (Discogs sides without a matrix, #77) a decision applies to all of them.
     members = conn.execute(
         "select m.id, m.recording_id, m.source_record_id, r.source_id, s.kind = 'holding' holding, m.title,"
         " m.matrix_uncertain, r.withdrawn_at is not null withdrawn,"
