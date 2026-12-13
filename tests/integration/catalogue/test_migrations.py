@@ -231,3 +231,11 @@ def test_migration_018_search_figures(catalogue_db):
         "select table_name, column_name from information_schema.columns where table_schema = 'public'")}
     assert {("person_figures", "person_id"), ("person_figures", "public_credits"),
             ("work_figures", "work_id"), ("work_figures", "public_discs")} <= cols
+
+
+def test_migration_019_page_cache(catalogue_db):
+    cols = {r["column_name"]: r for r in catalogue_db.execute(
+        "select column_name, is_nullable from information_schema.columns"
+        " where table_schema = 'public' and table_name = 'page_cache'")}
+    assert set(cols) == {"path", "data_version", "render_version", "body", "rendered_at", "render_ms"}
+    assert cols["data_version"]["is_nullable"] == "YES" and cols["body"]["is_nullable"] == "NO"

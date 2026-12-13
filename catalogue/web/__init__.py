@@ -12,6 +12,7 @@ from catalogue import db
 from catalogue.web.language import DEFAULT, parse_languages
 from catalogue.web.citation import composer_short
 from catalogue.web.names import display_name
+from catalogue.web.page_cache import render_version
 
 IDENTITY_VARS = ("PLATFORM_NAME", "IMPRINT_NAME", "IMPRINT_ADDRESS", "IMPRINT_EMAIL")
 
@@ -94,6 +95,8 @@ def create_app(config: dict | None = None) -> Flask:
         LANGUAGES=parse_languages(env.get("CATALOGUE_LANGUAGES")),
         BABEL_DEFAULT_LOCALE=DEFAULT,
         BABEL_TRANSLATION_DIRECTORIES="translations",
+        # Serve pre-rendered pages from page_cache (#111). The prerender job renders with False.
+        PAGE_CACHE_READ=True,
     )
     app.config.update(config or {})
 
@@ -106,6 +109,9 @@ def create_app(config: dict | None = None) -> Flask:
             raise RuntimeError(
                 "Missing configuration for production: " + ", ".join(missing)
             )
+
+    # After the config is final: the render version covers the HTML-shaping settings.
+    app.config["RENDER_VERSION"] = render_version(app.config)
 
     from catalogue.web.queries.sources import clear_cache
 
