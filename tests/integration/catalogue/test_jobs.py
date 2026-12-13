@@ -374,3 +374,18 @@ def test_prerender_job_runs_under_lock(catalogue_db, fake_harvest, monkeypatch):
         pass
     with pipeline_lock(catalogue_db):
         assert jobs.main(["prerender"]) == 1   # lock held by another run
+
+
+def test_jobs_rederive_sides_command():
+    args = jobs._parser().parse_args(["rederive-sides", "--dry-run", "--limit", "5", "--batch-size", "7"])
+    assert (args.dry_run, args.limit, args.batch_size) == (True, 5, 7)
+    args = jobs._parser().parse_args(["rederive-sides"])
+    assert (args.dry_run, args.limit, args.batch_size) == (False, None, 1000)
+
+
+def test_rederive_sides_job_runs(catalogue_db, fake_harvest):
+    assert jobs.main(["import", "discogs", "2026-11-30", "--complete"]) == 0
+    assert jobs.main(["rederive-sides", "--dry-run", "--limit", "10"]) == 0
+    assert jobs.main(["rederive-sides", "--batch-size", "2"]) == 0
+    with pipeline_lock(catalogue_db):   # released by the job
+        pass

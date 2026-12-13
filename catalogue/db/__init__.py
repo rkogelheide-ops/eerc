@@ -37,7 +37,7 @@ def pipeline_lock(conn):
     """Hold the pipeline lock for the duration; fail at once if another run holds it."""
     if not conn.execute("select pg_try_advisory_lock(%s) ok", (PIPELINE_LOCK,)).fetchone()["ok"]:
         raise RuntimeError("another pipeline run (import, persons, wikidata, person-names, renormalize,"
-                           " rederive-credits, backfill-discs, catalog-keys, disc-candidates, load-works, build-works) is in progress")
+                           " rederive-credits, rederive-sides, backfill-discs, catalog-keys, disc-candidates, load-works, build-works) is in progress")
     conn.commit()
     try:
         yield

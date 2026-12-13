@@ -19,6 +19,9 @@
 #   renormalize                     recompute matrix keys and links
 #   rederive-credits <sources>      parse the credits of the stored records again
 #                                   (rederive_sources: dnb, discogs or "dnb discogs")
+#   rederive-sides                  split stored Discogs records into one mention per
+#                                   side (after migration 021; dry_run rolls back;
+#                                   fetch_limit: only the first N records)
 #   backfill-discs                  give records from before migration 009 their
 #                                   disc and title (resumable)
 #   link-unparsed                   give mentions with an unparsed matrix value
@@ -68,7 +71,7 @@ on:
       command:
         description: Command
         type: choice
-        options: [migrate, import, persons, fetch-authorities, wikidata, person-names, renormalize, rederive-credits, backfill-discs, link-unparsed, catalog-keys, disc-candidates, merge-discs, merge-recordings, fetch-gnd-works, load-works, build-works, figures, prerender]
+        options: [migrate, import, persons, fetch-authorities, wikidata, person-names, renormalize, rederive-credits, rederive-sides, backfill-discs, link-unparsed, catalog-keys, disc-candidates, merge-discs, merge-recordings, fetch-gnd-works, load-works, build-works, figures, prerender]
         default: import
       source:
         description: Source (import only)
@@ -92,11 +95,11 @@ on:
         type: string
         default: ""
       fetch_limit:
-        description: At most N IDs per step (fetch-authorities) or N persons and works (prerender), for a runtime measurement; empty = no limit
+        description: At most N IDs per step (fetch-authorities), N persons and works (prerender) or N records (rederive-sides), for a runtime measurement; empty = no limit
         type: string
         default: ""
       dry_run:
-        description: Compute and report, write nothing (merge-discs and merge-recordings only; untick for the real run)
+        description: Compute and report, write nothing (merge-discs, merge-recordings and rederive-sides only; untick for the real run)
         type: boolean
         default: true
 
@@ -180,6 +183,18 @@ jobs:
           fi
           if [ "$COMMAND" = "merge-recordings" ] && [ "$DRY_RUN" = "true" ]; then
             args="merge-recordings --dry-run"
+          fi
+          if [ "$COMMAND" = "rederive-sides" ]; then
+            if [ -n "$FETCH_LIMIT" ]; then
+              if ! [[ "$FETCH_LIMIT" =~ ^[1-9][0-9]*$ ]]; then
+                echo "::error::fetch_limit must be a positive number, got '${FETCH_LIMIT}'"
+                exit 1
+              fi
+              args="${args} --limit ${FETCH_LIMIT}"
+            fi
+            if [ "$DRY_RUN" = "true" ]; then
+              args="${args} --dry-run"
+            fi
           fi
           if [ "$COMMAND" = "rederive-credits" ]; then
             if ! [[ "$REDERIVE_SOURCES" =~ ^(dnb|discogs)( (dnb|discogs))?$ ]]; then

@@ -1,0 +1,143 @@
+# Job rederive-sides (#77): Discogs records stored as one whole-release mention are split into sides.
+
+import pytest
+
+from catalogue.importers import discogs
+from catalogue.importers.flow import run_import
+from catalogue.importers.model import SourceRecord
+from catalogue.rederive_sides import rederive_sides, run
+
+
+def _release(identifiers=()):
+    return {"id": 900001, "title": "One / Two", "labels": [], "artists": [], "extraartists": [],
+            "released": None, "identifiers": list(identifiers), "formats": [{"qty": "1"}],
+            "tracks": [{"position": "A", "title": "One",
+                        "extraartists": [{"name": "Writer A", "role": "Written-By", "id": 9}]},
+                       {"position": "B", "title": "Two",
+                        "extraartists": [{"name": "Writer B", "role": "Written-By"}]}]}
+
+
+def _store_old_way(conn, identifiers=()) -> int:
+    """Import the release, then rewrite its mentions as the code before #77 stored them:
+    one mention without side, the release title and the release credits. Returns its id."""
+    run_import(conn, discogs, [SourceRecord("900001", _release(identifiers))], complete=False)
+    rid = conn.execute("select id from source_record where external_id = '900001'").fetchone()["id"]
+    conn.execute("delete from mention where source_record_id = %s", (rid,))
+    mid = conn.execute("insert into mention (source_record_id, matrix_raw, side, title, normalizer_version)"
+                       " values (%s, '', null, 'One / Two', 'old') returning id", (rid,)).fetchone()["id"]
+    conn.execute("insert into mention_person (mention_id, position, name_as_credited, role)"
+                 " values (%s, 0, 'Release Credit', 'Vocals')", (mid,))
+    conn.commit()
+    return mid
+
+
+def _sides(conn):
+    return conn.execute(
+        "select m.id, m.side, m.matrix_raw, m.title, m.side_uncertain,"
+        " array(select p.name_as_credited from mention_person p where p.mention_id = m.id order by p.position) names"
+        " from mention m order by m.side nulls first").fetchall()
+
+
+def _count(conn, table):
+    return conn.execute(f"select count(*) n from {table}").fetchone()["n"]
+
+
+def test_rewrites_whole_release_mention(catalogue_db):
+    _store_old_way(catalogue_db)
+    report = rederive_sides(catalogue_db)
+    assert [(r["side"], r["matrix_raw"], r["title"], r["side_uncertain"], r["names"]) for r in _sides(catalogue_db)] == [
+        ("A", "", "One", False, ["Writer A"]), ("B", "", "Two", False, ["Writer B"])]
+    assert (report.records_read, report.records_rewritten, report.mentions_before, report.mentions_after) == (1, 1, 1, 2)
+
+
+def test_second_run_writes_nothing(catalogue_db):
+    _store_old_way(catalogue_db)
+    rederive_sides(catalogue_db)
+    ids = [r["id"] for r in _sides(catalogue_db)]
+    report = rederive_sides(catalogue_db)
+    assert report.records_rewritten == 0
+    assert [r["id"] for r in _sides(catalogue_db)] == ids
+
+
+def test_unchanged_record_keeps_ids(catalogue_db):
+    ids = [{"type": "Matrix / Runout", "desc": "Side A", "value": "XY 1"},
+           {"type": "Matrix / Runout", "desc": "Side B", "value": "XY 2"}]
+    run_import(catalogue_db, discogs, [SourceRecord("900001", _release(ids))], complete=False)
+    before = [r["id"] for r in _sides(catalogue_db)]
+    assert len(before) == 2
+    report = rederive_sides(catalogue_db)
+    assert (report.records_read, report.records_rewritten) == (1, 0)
+    assert [r["id"] for r in _sides(catalogue_db)] == before
+
+
+def test_work_recheck_rows(catalogue_db):
+    mid = _store_old_way(catalogue_db)
+    wid = catalogue_db.execute("insert into work (title, origin, status, work_key)"
+                               " values ('One / Two', 'local', 'candidate', '|one / two') returning id").fetchone()["id"]
+    catalogue_db.execute("insert into mention_work (mention_id, work_id, status, method, build_version)"
+                         " values (%s, %s, 'candidate', 'local', 'test')", (mid, wid))
+    catalogue_db.execute("insert into mention_work_state (mention_id, digest, unmatched_keys)"
+                         " values (%s, 'd', '{|two,|one}')", (mid,))
+    catalogue_db.commit()
+    report = rederive_sides(catalogue_db)
+    assert report.work_recheck_rows == 1
+    [row] = catalogue_db.execute("select r.external_id, w.work_ids, w.keys from work_recheck w"
+                                 " join source_record r on r.id = w.source_record_id").fetchall()
+    assert (row["external_id"], row["work_ids"], row["keys"]) == ("900001", [wid], ["|one", "|two"])
+
+
+def test_dry_run_writes_nothing(catalogue_db):
+    mid = _store_old_way(catalogue_db)
+    wid = catalogue_db.execute("insert into work (title, origin, status, work_key)"
+                               " values ('One / Two', 'local', 'candidate', '|one / two') returning id").fetchone()["id"]
+    catalogue_db.execute("insert into mention_work (mention_id, work_id, status, method, build_version)"
+                         " values (%s, %s, 'candidate', 'local', 'test')", (mid, wid))
+    catalogue_db.commit()
+    before = (_count(catalogue_db, "mention"), _count(catalogue_db, "work_recheck"), _sides(catalogue_db))
+    report = rederive_sides(catalogue_db, dry_run=True)
+    assert report.records_rewritten == 1   # reported as a real run would
+    assert (_count(catalogue_db, "mention"), _count(catalogue_db, "work_recheck"), _sides(catalogue_db)) == before
+
+
+def test_stops_on_ambiguous_work_decision(catalogue_db):
+    _store_old_way(catalogue_db)
+    wid = catalogue_db.execute("insert into work (title, origin, status, work_key)"
+                               " values ('One', 'local', 'candidate', '|one') returning id").fetchone()["id"]
+    catalogue_db.execute("insert into work_link_decision (source_id, external_id, matrix_raw, work_id, status, decided_by)"
+                         " select id, '900001', '', %s, 'confirmed', 'test' from source where code = 'discogs'", (wid,))
+    catalogue_db.commit()
+    with pytest.raises(RuntimeError, match="ask the owner"):
+        rederive_sides(catalogue_db)
+
+
+def test_limit_caps_records_read(catalogue_db):
+    _store_old_way(catalogue_db)
+    run_import(catalogue_db, discogs, [SourceRecord("900002", {**_release(), "id": 900002})], complete=False)
+    assert rederive_sides(catalogue_db, limit=1, batch_size=1).records_read == 1
+
+
+def test_recordings_emptied_counts_recordings_left_without_mention(catalogue_db):
+    # Stored the old way: two side-less values as two mentions; now they go to the two sides in order.
+    ids = [{"type": "Matrix / Runout", "desc": "", "value": "XY 1"},
+           {"type": "Matrix / Runout", "desc": "", "value": "XY 2"}]
+    run_import(catalogue_db, discogs, [SourceRecord("900001", _release(ids))], complete=False)
+    catalogue_db.execute("update mention set side = null, side_uncertain = false")
+    # a value the current derive no longer yields, alone on its recording
+    gone = catalogue_db.execute("insert into recording (matrix_key, family, number) values ('test|gone', 'test', '1') returning id").fetchone()["id"]
+    catalogue_db.execute("insert into mention (source_record_id, matrix_raw, normalizer_version, recording_id)"
+                         " select source_record_id, 'GONE 1', 'old', %s from mention limit 1", (gone,))
+    catalogue_db.commit()
+    report = rederive_sides(catalogue_db)
+    assert report.records_rewritten == 1
+    assert report.recordings_emptied == 1   # XY 1 and XY 2 keep their recordings
+    assert [(r["side"], r["matrix_raw"], r["side_uncertain"]) for r in _sides(catalogue_db)] == [
+        ("A", "XY 1", True), ("B", "XY 2", True)]
+
+
+def test_run_holds_lock_and_links_credits(catalogue_db, capsys):
+    _store_old_way(catalogue_db)
+    run(batch_size=10, limit=None, dry_run=False)
+    assert "records rewritten" in capsys.readouterr().out
+    catalogue_db.rollback()
+    linked = catalogue_db.execute("select count(*) n from mention_person where person_id is not null").fetchone()["n"]
+    assert linked == 1   # Writer A carries a Discogs id
