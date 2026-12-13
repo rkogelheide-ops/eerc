@@ -12,6 +12,12 @@ FIELD_END, SUBFIELD, RECORD_END = b"\x1e", b"\x1f", b"\x1d"
 IN_SCOPE_CODES = ("ad", "fu")
 SPEED = re.compile(r"(\d+)(?:[.,]\d+)?\s*(?:rpm|giri)", re.IGNORECASE)
 CYLINDER = re.compile(r"cilindr", re.IGNORECASE)
+# Record sets put the disc number where the label belongs (071 ind1 0 $c "disco 1", "parte 2").
+SET_NUMBERING = re.compile(r"^(disco|parte)\s*\d+\.?$", re.IGNORECASE)
+
+
+def is_set_numbering(text: str) -> bool:
+    return bool(SET_NUMBERING.match(text.strip()))
 
 
 def _record(raw: bytes) -> dict:
@@ -104,6 +110,6 @@ def labels_of(record: dict) -> list[str]:
     out = []
     for name in names:
         clean = name.strip().strip("[]").strip()
-        if clean and clean not in out:
+        if clean and clean not in out and not is_set_numbering(clean):
             out.append(clean)
     return out

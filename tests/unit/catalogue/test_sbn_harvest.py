@@ -39,6 +39,7 @@ class FakeRunner:
 
 
 def run(runner, tmp_path, labels=("Odeon",), **kw):
+    kw.setdefault("direct_limit", 0)          # these tests exercise the label x year path
     return harvest(runner, tmp_path, list(labels), YEARS, pause=0, sleep=lambda s: None, **kw)
 
 
@@ -141,8 +142,33 @@ def test_report_labels_counts_unsearched_labels(tmp_path):
 
 
 def test_queries():
-    assert label_query('La "Voce"') == '@attr 1=1018 "La \\"Voce\\""'
-    assert year_query("Odeon", 1930) == '@and @attr 1=1018 "Odeon" @attr 1=31 1930'
+    # Phrase search (4=1): as a word search, "M-G-M" found 491,813 records, as a phrase 410.
+    assert label_query('La "Voce"') == '@attr 1=1018 @attr 4=1 "La \\"Voce\\""'
+    assert year_query("Odeon", 1930) == '@and @attr 1=1018 @attr 4=1 "Odeon" @attr 1=31 1930'
     rest = rest_query("Odeon")
-    assert rest.startswith('@not @attr 1=1018 "Odeon" @or')
+    assert rest.startswith('@not @attr 1=1018 @attr 4=1 "Odeon" @or')
     assert rest.count("@attr 1=31") == 231 and "@attr 1=31 1800" in rest and "@attr 1=31 2030" in rest
+
+
+def test_small_label_is_paged_directly_without_years(tmp_path):
+    records = [rec(i) for i in range(120)]
+    runner = FakeRunner({label_query("Odeon"): records})
+    report = run(runner, tmp_path, direct_limit=2000)
+    assert {q for q, _ in runner.fetches} == {label_query("Odeon")}
+    assert report["Odeon"] == {"total": 120, "years_sum": None, "rest": None, "kept": 120}
+    assert len(lines(tmp_path)) == 120
+
+
+def test_big_label_is_split_by_year(tmp_path):
+    many = [rec(i) for i in range(30)]
+    runner = FakeRunner({label_query("Odeon"): many, year_query("Odeon", 1930): many})
+    run(runner, tmp_path, direct_limit=10)
+    assert {q for q, _ in runner.fetches} == {year_query("Odeon", 1930)}
+
+
+def test_report_labels_skips_names_containing_a_searched_label(tmp_path):
+    # A phrase search for "Grammofono" also finds "Disco Grammofono"; "disco 3" is set numbering.
+    runner = FakeRunner({year_query("Odeon", 1930): [rec(1, label="Disco Grammofono"), rec(2, label="disco 3"),
+                                                     rec(3, label="Hit of the Week")]})
+    run(runner, tmp_path)
+    assert report_labels(tmp_path, ["Odeon", "Grammofono"]) == [("Hit of the Week", 1)]

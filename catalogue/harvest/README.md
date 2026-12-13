@@ -50,16 +50,21 @@ Issue #151; design `docs/superpowers/specs/2026-12-13-sbn-import-design.md`.
 - **Selection:** a record is kept if `126 $a` starts with `ad` (disc, 78 rpm) or `fu`
   (cylinder), or `215` states 60-100 rpm/giri or "Cilindro". The rule was measured on a
   sample of 3,250 records (#151); "78 rpm" in free text alone missed records.
-- **Queries:** the server cannot filter by carrier, and deep pages time out after ~20 s
-  (from about offset 5,000). So every label in `sbn_labels.txt` is searched per year
-  (`--years`, default 1890-1970), plus its undated rest (`@not` over the years 1800-2030).
+- **Queries:** labels are searched as a phrase in the publisher index (`@attr 1=1018 @attr 4=1`;
+  as words, "M-G-M" matched 491,813 records, as a phrase 410). The server cannot filter by
+  carrier, and deep pages time out after ~20 s (from about offset 5,000). So a label with at
+  most 2,000 hits is paged directly; a bigger one is searched per year (`--years`, default
+  1890-1970) plus its undated rest (`@not` over the years 1800-2030).
   Side records are not kept; a side whose disc did not turn up gets the disc fetched by ID.
 - **Label list:** `sbn_labels.txt`. `--report-labels` writes `sbn_labels_found.tsv`, the
-  labels the kept records state (`210 $c`, `071 0_ $c`) that are not searched yet. Add
+  labels the kept records state (`210 $c`, `071 0_ $c`) that no search covers (a name
+  containing a searched label, such as "Disco Grammofono", is covered). Add
   those with at least 5 records and run again; the run resumes and only searches the new
   labels.
 - **Gaps:** a page that stays empty while hits remain stops the run with an error naming
   label, year and offset. Run again to retry from that page.
 - **Licence:** CC BY 3.0 IT (strictest documented); attribution "OPAC SBN (ICCU)" with the
   holding library.
-- **Size and time:** measured on the sample run, see #151.
+- **Size and time** (2026-12-13, #151): 286 labels have hits, 261,795 in all years. The
+  sample (10,033 records kept in 888 s, about 1.4 s per request with the 1 s pause) gives
+  about 6,400 requests, so roughly 2.5 hours for the full harvest.

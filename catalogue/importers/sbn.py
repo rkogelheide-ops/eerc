@@ -19,6 +19,7 @@ from collections.abc import Iterator
 from functools import lru_cache
 from pathlib import Path
 
+from catalogue.harvest.sbn_marc import is_set_numbering
 from catalogue.importers.common import marc_fields, parse_year_range, read_jsonl, subfields
 from catalogue.importers.model import CopyData, IssueData, MentionData, PersonCredit, SourceRecord
 
@@ -123,18 +124,23 @@ def record_title(payload: dict) -> str | None:
     return _title(marc_fields(payload, "200"))
 
 
+def _label(field: list | None, payload: dict) -> str | None:
+    """$c of an 071 ind1 0 field, else 210 $c (also when $c is set numbering such as "disco 1")."""
+    label = _first(field, "c") if field else None
+    if not label or is_set_numbering(label):
+        label = next((v for f in marc_fields(payload, "210") for v in subfields(f, "c")), None)
+    label = label.strip().strip("[]").strip() if label else None
+    return label or None
+
+
 def issues(payload: dict) -> list[IssueData]:
     """Every 071 ind1 0 field ($c label, $a catalogue number)."""
-    return [IssueData(_first(f, "c"), _first(f, "a")) for f in marc_fields(payload, "071", ind1="0")]
+    return [IssueData(_label(f, payload), _first(f, "a")) for f in marc_fields(payload, "071", ind1="0")]
 
 
 def _label_and_number(payload: dict) -> tuple[str | None, str | None]:
     issue = next(iter(marc_fields(payload, "071", ind1="0")), None)
-    label = _first(issue, "c") if issue else None
-    if not label:
-        label = next((v for f in marc_fields(payload, "210") for v in subfields(f, "c")), None)
-    label = label.strip().strip("[]").strip() if label else None
-    return label or None, _first(issue, "a") if issue else None
+    return _label(issue, payload), _first(issue, "a") if issue else None
 
 
 def _date(payload: dict) -> str | None:

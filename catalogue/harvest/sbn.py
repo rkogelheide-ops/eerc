@@ -47,6 +47,9 @@ PAGE = 50
 REQUEST_TIMEOUT = 60
 RETRIES = 5
 REST_YEARS = range(1800, 2031)
+# A label with at most this many hits is paged directly (offset 1,001 took 6 s, 2,501 took
+# 15 s, ~5,000 times out); bigger labels are split by year. Measured 2026-12-13, #151.
+DIRECT_LIMIT = 2000
 LABELS_FILE = Path(__file__).with_name("sbn_labels.txt")
 
 
@@ -96,8 +99,9 @@ class YazRunner:
 
 
 def label_query(label: str) -> str:
+    """Publisher search as a phrase (4=1): as words, "M-G-M" matched 491,813 records, as a phrase 410."""
     escaped = label.replace("\\", "\\\\").replace('"', '\\"')
-    return f'@attr 1=1018 "{escaped}"'
+    return f'@attr 1=1018 @attr 4=1 "{escaped}"'
 
 
 def year_query(label: str, year: int) -> str:
@@ -209,8 +213,10 @@ class _Harvest:
 
 
 def harvest(runner: Runner, out: Path, labels: list[str], years: range, pause: float = 1.0,
-            limit: int | None = None, sleep=time.sleep) -> dict:
-    """Harvest every label year by year plus its undated rest; returns the per-label report.
+            limit: int | None = None, sleep=time.sleep, direct_limit: int = DIRECT_LIMIT) -> dict:
+    """Harvest every label (small ones directly, big ones year by year plus their undated rest).
+
+    Returns the per-label report.
 
     Writes sbn_done.json only when every query finished (not with limit).
     """
@@ -220,19 +226,24 @@ def harvest(runner: Runner, out: Path, labels: list[str], years: range, pause: f
     progress = Progress("sbn queries", len(labels) * (len(years) + 2))
     try:
         for label in labels:
-            queries = [(year_query(label, y), f"year {y}") for y in years] + [(rest_query(label), "undated rest")]
-            if h.hits(label_query(label)) == 0:
-                progress.advance(len(queries) + 1)
+            total = h.hits(label_query(label))
+            if total <= direct_limit:
+                queries = [(label_query(label), "all years")] if total else []
+            else:
+                queries = [(year_query(label, y), f"year {y}") for y in years] + [(rest_query(label), "undated rest")]
+            if not queries:
+                progress.advance(len(years) + 2)
                 continue
+            progress.advance(1 + len(years) + 1 - len(queries))     # the count, and the queries not needed
             progress.advance()
             for query, what in queries:
                 if query not in h.state["done"]:
                     h.run_query(query, label, what)
                     if h.limit_reached():
-                        return _report(h, labels, years)
+                        return _report(h, labels, years, direct_limit)
                 progress.advance()
         h.sides_pass()
-        report = _report(h, labels, years)
+        report = _report(h, labels, years, direct_limit)
         records = sum(1 for _ in open(h.records_path, encoding="utf-8"))
         done = {"records": records, "date": date.today().isoformat(), "labels": labels,
                 "years": [years[0], years[-1]], "report": report}
@@ -244,22 +255,33 @@ def harvest(runner: Runner, out: Path, labels: list[str], years: range, pause: f
         h.file.close()
 
 
-def _report(h: _Harvest, labels: list[str], years: range) -> dict:
+def _report(h: _Harvest, labels: list[str], years: range, direct_limit: int) -> dict:
+    """Per label: total hits, the sum over the years and the undated rest (None if paged
+    directly), and the records kept under it."""
     hits = h.state["hits"]
-    return {label: {"total": hits.get(label_query(label), 0),
-                    "years_sum": sum(hits.get(year_query(label, y), 0) for y in years),
-                    "rest": hits.get(rest_query(label), 0),
-                    "kept": h.state["kept"].get(label, 0)} for label in labels}
+    report = {}
+    for label in labels:
+        total = hits.get(label_query(label), 0)
+        split = total > direct_limit
+        report[label] = {"total": total,
+                         "years_sum": sum(hits.get(year_query(label, y), 0) for y in years) if split else None,
+                         "rest": hits.get(rest_query(label), 0) if split else None,
+                         "kept": h.state["kept"].get(label, 0)}
+    return report
 
 
 def report_labels(out: Path, labels: list[str]) -> list[tuple[str, int]]:
-    """Labels stated by kept records that are not searched yet, with counts; also written as TSV."""
-    searched = {label.casefold() for label in labels}
+    """Labels stated by kept records that no search covers, with counts; also written as TSV.
+
+    A name that contains a searched label ("Disco Grammofono") is covered: the phrase
+    search for "Grammofono" finds it.
+    """
+    searched = [label.casefold() for label in labels]
     counts = Counter()
     with open(Path(out) / "sbn_records.jsonl", encoding="utf-8") as f:
         for line in f:
             for name in labels_of(json.loads(line)):
-                if name.casefold() not in searched:
+                if not any(s in name.casefold() for s in searched):
                     counts[name] += 1
     found = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
     (Path(out) / "sbn_labels_found.tsv").write_text("".join(f"{n}\t{c}\n" for n, c in found), encoding="utf-8")

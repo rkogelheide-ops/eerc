@@ -131,3 +131,13 @@ def test_sbn_id_in_wikidata_form():
     # Wikidata P396 stores "DDSV025927" (format \D{2}[A-Z0-3]V\d{6}), SBN writes IT\ICCU\DDSV\025927.
     assert sbn.sbn_id("IT\\ICCU\\DDSV\\025927") == "DDSV025927"
     assert sbn.sbn_id("DDSV025927") == "DDSV025927"
+
+
+def test_set_numbering_in_071_c_falls_back_to_210_label():
+    # In record sets 071 ind1 0 $c sometimes holds "disco 1" / "parte 2" instead of the label.
+    payload = {"leader": "00000njm0", "cf": {"001": "x"}, "df": [
+        ["071", "0", "1", [["a", "S 10340"], ["c", "disco 1"]]],
+        ["210", " ", " ", [["c", "La Voce del Padrone"]]]]}
+    [m] = sbn.derive(payload)
+    assert (m.label, m.catalog_no) == ("La Voce del Padrone", "S 10340")
+    assert sbn.issues(payload)[0].label_raw == "La Voce del Padrone"

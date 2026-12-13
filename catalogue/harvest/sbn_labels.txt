@@ -3,6 +3,8 @@
 # duplicates (case-insensitive) are skipped. Start: the 13 labels of the sample on #151
 # plus the names and aliases of catalogue/data/labels.csv; extended from the labels the
 # kept records state (--report-labels), see catalogue/harvest/README.md.
+# Left out as too generic for a phrase search (each matched thousands of unrelated
+# records): Music, "X", Classic, SM (measured 2026-12-13, #151).
 La Voce del Padrone
 Grammofono
 Fonotipia
@@ -455,7 +457,6 @@ Globe (13)
 Velvet Face Record
 Sofradi
 Bell Records (6)
-Music
 Rythme (2)
 Perfectaphone
 Roulette (3)
@@ -520,7 +521,6 @@ Swing Time (2)
 VOX (6)
 Apex Francais
 Cosmo
-"X"
 FM Recording Co.
 Bell Record (2)
 Disclair
@@ -530,7 +530,6 @@ Pléïade
 Voix des nôtres
 Pagode
 Hot Record Society
-Classic
 Cameo
 Florilège
 Variety
@@ -560,9 +559,10 @@ Colisée
 Excelsior
 Lutétia
 Music De Wolfe-Hudson
-SM
 Cantoria
 Etoile musette
 American Music
 Gnom
 Grammophon Meisterklasse
+Parlaphon
+Hit of the Week
