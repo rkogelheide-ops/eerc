@@ -1,0 +1,74 @@
+import tempfile
+from pathlib import Path
+
+import pytest
+from conftest import IMPORTERS, fixture_sources
+
+from rebuild import build as build_module
+from rebuild.build import STEPS, build
+from rebuild.compare import compare, unexplained
+from rebuild.db import connect_build
+from rebuild.samples import write_sample
+from rebuild.snapshot import snapshot
+from rebuild.stage_c import carry_over, run_figures
+from rebuild.state import done_steps
+from tests.rebuild.known_deviations import KNOWN_DEVIATIONS
+from tests.rebuild.today import fixture_dirs
+from tests.works_helpers import GND_LINES, write_snapshot
+
+
+def _inputs(tmp: Path) -> tuple[Path, Path]:
+    keys = {f"{code}:{r.external_id}" for code, records in fixture_sources().items() for r in records}
+    sample = tmp / "fixtures.txt"
+    write_sample(sample, keys)
+    return sample, write_snapshot(tmp / "works", GND_LINES)
+
+
+def test_full_build_on_fixtures_has_no_unexplained_deviation(rebuild_url, today_snapshot, fixture_store, tmp_path):
+    sample, works = _inputs(tmp_path)
+    result = build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works)
+    with connect_build("live", rebuild_url) as conn:
+        built = snapshot(conn)
+    c = compare(today_snapshot, built)
+    assert unexplained(c.deviations, KNOWN_DEVIATIONS) == []
+    assert set(result["steps"]) == set(STEPS) and "seconds" in result["steps"]["A"]
+
+
+def test_build_resumes_after_a_failed_step(rebuild_url, fixture_store, tmp_path, monkeypatch):
+    sample, works = _inputs(tmp_path)
+    real, calls = build_module.run_works, []
+
+    def failing(conn, path):
+        calls.append("works")
+        if len(calls) == 1:
+            raise RuntimeError("works failed")
+        return real(conn, path)
+
+    monkeypatch.setattr(build_module, "run_works", failing)
+    with pytest.raises(RuntimeError):
+        build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works)
+    with connect_build("core", rebuild_url) as conn:
+        assert done_steps(conn, f"{sample.stem}@1") == {"A", "B1", "B2"}
+    result = build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works, resume=True)
+    assert set(result["steps"]) == set(STEPS[STEPS.index("B3"):]) and len(calls) == 2
+
+
+def test_withdrawn_records_and_unpublished_sources_stay_out_of_figures(rebuild_url, fixture_store, tmp_path):
+    from conftest import build_through
+    schema = build_through(rebuild_url, "b5", store=fixture_store)
+    with connect_build(schema, rebuild_url) as conn:
+        run_figures(conn)
+        before = conn.execute("select statements from public_figures where source_id is null").fetchone()["statements"]
+        conn.execute("update source set publishable = false where code = 'bnf'")
+        conn.execute("update source_record set withdrawn_at = now() where id = (select min(r.id)"
+                     " from source_record r join source s on s.id = r.source_id where s.code = 'dnb')")
+        hidden = conn.execute(
+            "select count(*) n from mention m join source_record r on r.id = m.source_record_id"
+            " join source s on s.id = r.source_id where s.code = 'bnf' or r.withdrawn_at is not null").fetchone()["n"]
+        run_figures(conn)
+        after = conn.execute("select statements from public_figures where source_id is null").fetchone()["statements"]
+    assert hidden > 0 and after == before - hidden
+
+
+def test_carry_over_finds_every_id_of_an_identical_build(today_snapshot):
+    assert set(carry_over(today_snapshot, today_snapshot).values()) == {1.0}

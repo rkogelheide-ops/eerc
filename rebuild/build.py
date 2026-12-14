@@ -1,0 +1,130 @@
+"""The whole rebuild of one sample: stage A, B1-B5, figures and prerender into build_<n>, then the swap.
+
+Every step is recorded in core.build_state (start, end, rows, database size) under the
+sample's name and the build number, and logs its wall time and rows per second. With
+resume, the steps already done for this sample and build are skipped, so a failed run goes
+on where it stopped.
+
+Usage: python -m rebuild build --sample /data/rebuild/samples/<file> --build <n> [--resume]
+       python -m rebuild swap --build <n>
+"""
+
+import logging
+import time
+from pathlib import Path
+
+from rebuild.cli import command
+from rebuild.db import connect_build, create_build_schema, rebuild_url, swap
+from rebuild.samples import read_sample, sampled_records
+from rebuild.stage_a import IMPORTERS, ORDER, run_stage_a
+from rebuild.stage_b_discs import run_discs
+from rebuild.stage_b_merges import run_recording_merges
+from rebuild.stage_b_persons import run_persons
+from rebuild.stage_b_recordings import run_recordings
+from rebuild.stage_b_works import run_works
+from rebuild.stage_c import run_figures, run_prerender
+from rebuild.state import done_steps, finish_step, start_step
+
+log = logging.getLogger(__name__)
+
+STEPS = ("A", "B1", "B2", "B3", "B4", "B5", "figures", "prerender")
+
+
+def data_dirs(root: Path) -> dict[str, Path]:
+    """The harvest folder of every source under the data root (README: sbn has its own folder)."""
+    return {code: root / "sbn" if code == "sbn" else root for code in ORDER}
+
+
+def _rows(result) -> int:
+    if isinstance(result, dict):
+        for key in ("source_record", "mentions", "created", "sides", "pairs", "records", "statements", "pages"):
+            if isinstance(result.get(key), int):
+                return result[key]
+    return 0
+
+
+def build(url: str, sample: Path, n: int, dirs: dict[str, Path], store_dir: Path, works_snapshot: Path,
+          resume: bool = False, prerender_limit: int | None = None) -> dict:
+    """Build the sample into build_<n> and swap it live; returns the result of every step run."""
+    schema = f"build_{n}"
+    name = f"{Path(sample).stem}@{n}"
+    with connect_build("core", url) as conn:
+        done = done_steps(conn, name) if resume else set()
+    if not done:
+        create_build_schema(url, n)
+    keys = read_sample(sample)
+
+    def in_schema(run):
+        def step():
+            with connect_build(schema, url) as conn:
+                result = run(conn)
+                conn.commit()
+            return result
+        return step
+
+    steps = {
+        "A": lambda: run_stage_a(url, schema, {c: sampled_records(IMPORTERS[c], dirs[c], keys) for c in ORDER}),
+        "B1": in_schema(run_recordings),
+        "B2": in_schema(lambda conn: run_persons(conn, store_dir)),
+        "B3": in_schema(lambda conn: run_works(conn, works_snapshot)),
+        "B4": in_schema(run_recording_merges),
+        "B5": in_schema(run_discs),
+        "figures": in_schema(run_figures),
+        "prerender": lambda: run_prerender(url, schema, prerender_limit),
+    }
+    results: dict[str, dict] = {}
+    for step in STEPS:
+        if step in done:
+            continue
+        with connect_build("core", url) as conn:
+            step_id = start_step(conn, step, name)
+        started = time.monotonic()
+        try:
+            result = steps[step]()
+        except BaseException:
+            with connect_build("core", url) as conn:
+                finish_step(conn, step_id, 0, "failed")
+            raise
+        seconds = time.monotonic() - started
+        rows = _rows(result)
+        with connect_build("core", url) as conn:
+            finish_step(conn, step_id, rows, "done")
+            size = conn.execute("select pg_database_size(current_database()) b").fetchone()["b"]
+        results[step] = {**(result if isinstance(result, dict) else {}), "seconds": round(seconds, 1),
+                         "rows_per_s": round(rows / seconds) if seconds else 0, "db_bytes": size}
+        log.info("%s %s: %.1f s, %d rows (%s/s), database %d MB", name, step, seconds, rows,
+                 results[step]["rows_per_s"], size // 2**20)
+    swap_s = swap(url, schema)
+    return {"schema": schema, "steps": results, "swap_s": swap_s}
+
+
+def run_build(args) -> None:
+    result = build(rebuild_url(), args.sample, args.build, data_dirs(args.data), args.store, args.works,
+                   resume=args.resume, prerender_limit=args.prerender_limit)
+    for step, values in result["steps"].items():
+        print(step, values)
+    print("swap:", result["swap_s"], "s")
+
+
+def _build_arguments(parser) -> None:
+    parser.add_argument("--sample", type=Path, required=True)
+    parser.add_argument("--build", type=int, required=True)
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--data", type=Path, default=Path("/data"))
+    parser.add_argument("--store", type=Path, required=True, help="authority store folder")
+    parser.add_argument("--works", type=Path, required=True, help="GND works snapshot file")
+    parser.add_argument("--prerender-limit", type=int)
+
+
+def run_swap(args) -> None:
+    print("swap:", swap(rebuild_url(), f"build_{args.build}"), "s")
+
+
+def _swap_arguments(parser) -> None:
+    parser.add_argument("--build", type=int, required=True)
+
+
+run_build.arguments = _build_arguments
+run_swap.arguments = _swap_arguments
+command("build")(run_build)
+command("swap")(run_swap)
