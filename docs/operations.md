@@ -173,10 +173,14 @@ Replaces the old caches (`gnd/ bnf/ isni/ discogs/ person-names/` in the `wikida
 Migration 019 adds the source `sbn` (OPAC SBN, ICCU; CC BY 3.0 IT) and the column `person.sbn` (SBN authority ID in the Wikidata P396 form, e.g. `DDSV025927`). Design: `docs/superpowers/specs/2026-12-13-sbn-import-design.md`; issue #151. Each job below needs the owner's OK.
 
 1. Merge; the deploy brings the new image and runs `migrate` (019).
-2. Upload the SBN harvest under its own date: `bash infra/scripts/upload_harvest.sh <storage account> D:/catalogue-data/sbn <YYYY-MM-DD> sbn`.
+2. Upload the SBN harvest under its own date: `bash infra/scripts/upload_harvest.sh <storage account> D:/catalogue-data/sbn/<YYYY-MM-DD> <YYYY-MM-DD> sbn` (a fresh harvest goes into its own folder, see `catalogue/harvest/README.md`).
 3. `import sbn <YYYY-MM-DD> --complete`. The job refuses `--complete` without `sbn_done.json`. On a repeat import, check the withdrawn count in the log: if it is above 1 % of the SBN records, stop and ask the owner before the next steps (a label list or SBN change, not a broken harvest, must explain it).
-4. `fetch-authorities` with `fetch_kinds=sbn` (Wikidata items for the persons' SBN IDs; new store file `wikidata-by-sbn.json`), then `wikidata`, then `person-names`.
-5. `catalog-keys`, then `disc-candidates`; post the overlap with the other sources on #151.
+4. `persons`: the import writes credits with SBN hints, this job creates the persons and links the credits.
+5. `fetch-authorities` with `fetch_kinds=sbn` (Wikidata items for the persons' SBN IDs; store file `wikidata-by-sbn.json`), then `wikidata`, then `person-names`.
+6. `catalog-keys`, then `disc-candidates`; post the overlap with the other sources on #151.
+7. `build-works`, then `prerender` (end of every sequence).
+
+First run on staging, 2026-12-13/14 (harvest 2026-12-13, 36,412 records): all steps took 5 h 10 min, including `renormalize` and `merge-recordings` for the `labels.csv` change of #185. Per step: import 27 min, persons 18 min, fetch-authorities 15 min, wikidata 9 min, person-names 15 min, catalog-keys 20 min, disc-candidates 15 min, build-works 41 min, prerender 54 min. Figures are on #151.
 
 ## One-time rollout: work level v1 (migration 012)
 
