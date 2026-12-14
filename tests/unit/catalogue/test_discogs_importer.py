@@ -1,7 +1,7 @@
 # Discogs importer (releases of the Discogs monthly dump, re-extracted with IDs).
 
 from catalogue.importers import discogs
-from catalogue.importers.discogs import side_of
+from catalogue.importers.discogs import side_of, side_token
 from catalogue.importers.model import PersonCredit
 from tests.catalogue_helpers import pick
 
@@ -43,10 +43,10 @@ def test_researched_runout_value_is_preferred():
     assert (m.matrix_raw, m.matrix_variants) == ("CA 1234-2", ["CA 1234"])
 
 
-def test_values_without_side_are_separate_mentions():
-    ms = discogs.derive(fixture("772209"))
-    assert [(m.side, m.matrix_raw, m.matrix_variants) for m in ms] == [(None, "MSD 1644", []), (None, "MSD 1645", [])]
-    assert ms[0].title == "Why Baby Why / I'm Just Waiting For You"
+def test_values_without_side_follow_the_track_sides():
+    ms = discogs.derive(fixture("772209"))    # two values, tracks A and B: assigned in order, a guess
+    assert [(m.side, m.matrix_raw, m.side_uncertain) for m in ms] == [("A", "MSD 1644", True), ("B", "MSD 1645", True)]
+    assert ms[0].title != "Why Baby Why / I'm Just Waiting For You"
 
 
 def test_release_without_identifiers_gives_one_empty_mention():
@@ -102,3 +102,116 @@ def test_issues_are_all_labels_with_their_ids():
     payload["labels"] = payload["labels"] + [{"id": "1", "name": "Co-Label", "catno": "CL 1"}]
     assert discogs.issues(payload) == [IssueData("Vogue Productions", "V. 3137", discogs_label_id=33633),
                                        IssueData("Co-Label", "CL 1", discogs_label_id=1)]
+
+
+def test_side_of_more_forms():
+    assert side_of("Runout side-A")[0] == "A"
+    assert side_of("A label")[0] == "A"
+    assert side_of("Etching A")[0] == "A"
+    assert side_of("A stamped")[0] == "A"
+    assert side_of("Stamped Runout B")[0] == "B"
+    assert side_of("Runout A")[0] == "A"
+    assert side_of("Stamped Runout A (under label)")[0] == "A"
+    assert side_of("Α-side label")[0] == "A"            # Greek Alpha
+    assert side_of("В")[0] == "B"                       # Cyrillic Ve looks like B
+    assert side_of("Side В runout - stamped")[0] == "B"
+    assert side_of("F label")[0] == "F"
+    assert side_of("Stamped Runout E")[0] == "E"
+
+
+def test_side_of_words_without_side():
+    for desc in ("Etched", "Runout", "Stamped", "Label", "Matrix", "Runout (variant 2)"):
+        assert side_of(desc)[0] is None, desc
+
+
+def test_side_of_kind_unchanged():
+    assert side_of("Runout A") == ("A", "runout")
+    assert side_of("A label") == ("A", "label")
+
+
+def test_side_token():
+    assert [side_token(p) for p in ("A1", "AA", "b2", "2", "10", "", "1-2")] == ["A", "AA", "B", "2", "10", None, "1"]
+
+
+def release(identifiers, tracks, qty=1):
+    return {"id": 1, "title": "A / B", "labels": [], "artists": [], "extraartists": [],
+            "identifiers": identifiers, "tracks": tracks, "formats": [{"qty": str(qty)}]}
+
+
+def track(pos, title, writer=None):
+    extra = [{"name": writer, "role": "Written-By", "id": 9}] if writer else []
+    return {"position": pos, "title": title, "extraartists": extra}
+
+
+def test_no_matrix_splits_by_tracks():
+    a, b = discogs.derive(release([], [track("A", "Divoké Husy", "Josef Tichý"),
+                                       track("B", "Snubní Prstýnek", "Jaromír Vejvoda")]))
+    assert (a.side, a.matrix_raw, a.title, a.side_uncertain) == ("A", "", "Divoké Husy", False)
+    assert (b.side, b.title) == ("B", "Snubní Prstýnek")
+    assert [p.name_as_credited for p in a.persons] == ["Josef Tichý"]
+    assert [p.name_as_credited for p in b.persons] == ["Jaromír Vejvoda"]
+
+
+def test_sideless_values_assigned_in_order():
+    ids = [{"type": "Matrix / Runout", "desc": "", "value": "CL 8231"},
+           {"type": "Matrix / Runout", "value": "CL 8233"}]
+    a, b = discogs.derive(release(ids, [track("A", "One"), track("B", "Two")]))
+    assert (a.side, a.matrix_raw, a.title, a.side_uncertain) == ("A", "CL 8231", "One", True)
+    assert (b.side, b.matrix_raw, b.title, b.side_uncertain) == ("B", "CL 8233", "Two", True)
+
+
+def test_sideless_values_count_mismatch_stays_as_today():
+    ids = [{"type": "Matrix / Runout", "value": v} for v in ("X 1", "X 2", "X 3")]
+    ms = discogs.derive(release(ids, [track("A", "One"), track("B", "Two")]))
+    assert [(m.side, m.title) for m in ms] == [(None, "A / B")] * 3
+
+
+def test_duplicate_sideless_values_stay_as_today():
+    # [X, X] on sides A, B: assigning in order and then deduplicating by raw would drop side B
+    ids = [{"type": "Matrix / Runout", "value": "X 1"}, {"type": "Matrix / Runout", "value": "X 1"}]
+    ms = discogs.derive(release(ids, [track("A", "One"), track("B", "Two")]))
+    assert [(m.side, m.matrix_raw, m.title, m.side_uncertain) for m in ms] == [(None, "X 1", "A / B", False)]
+
+
+def test_missing_side_gets_empty_matrix_mention():
+    ids = [{"type": "Matrix / Runout", "desc": "Runout A", "value": "M 1"}]
+    a, b = discogs.derive(release(ids, [track("A", "One"), track("B", "Two", "W")]))
+    assert (a.side, a.matrix_raw) == ("A", "M 1")
+    assert (b.side, b.matrix_raw, b.title, b.side_uncertain) == ("B", "", "Two", False)
+
+
+def test_album_sides_from_tracks():
+    ms = discogs.derive(release([], [track(p, p) for p in "ABCD"], qty=2))
+    assert [m.side for m in ms] == ["A", "B", "C", "D"]
+
+
+def test_guard_keeps_numbered_tracks_unsplit():
+    ms = discogs.derive(release([], [track(p, p) for p in "1234"], qty=1))
+    assert [(m.side, m.title) for m in ms] == [(None, "A / B")]
+
+
+def test_single_side_and_no_positions_stay_one_mention():
+    assert len(discogs.derive(release([], [track("A1", "x"), track("A2", "y")]))) == 1
+    assert len(discogs.derive(release([], [track("", "x"), track("", "y")]))) == 1
+
+
+def test_track_sides_ignores_unparsable_positions_and_bad_qty():
+    p = release([], [track("A1", "x"), track("", "y"), track("B", "z"), track("A2", "w")])
+    assert discogs.track_sides(p) == ["A", "B"]
+    p["formats"] = [{"qty": "x"}, {"qty": None}]
+    assert len(discogs.derive(p)) == 2
+
+
+def test_side_of_ordinary_words_are_not_sides():
+    for desc in ("No matrix", "Etched in", "Stamped on"):
+        assert side_of(desc)[0] is None, desc
+
+
+def test_identifier_sides_in_other_notation_add_no_empty_mentions():
+    def ids(a, b):
+        return [{"type": "Matrix / Runout", "desc": f"Side {a}", "value": "M1"},
+                {"type": "Matrix / Runout", "desc": f"Side {b}", "value": "M2"}]
+    ms = discogs.derive(release(ids("A", "B"), [track("1", "x"), track("2", "y")]))
+    assert [(m.side, m.matrix_raw) for m in ms] == [("A", "M1"), ("B", "M2")]
+    ms = discogs.derive(release(ids("1", "2"), [track("A", "x"), track("B", "y")]))
+    assert [(m.side, m.matrix_raw) for m in ms] == [("1", "M1"), ("2", "M2")]

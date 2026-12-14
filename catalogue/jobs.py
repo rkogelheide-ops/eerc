@@ -8,6 +8,7 @@
     python -m catalogue.jobs person-names
     python -m catalogue.jobs renormalize [--batch-size N] [--limit N] [--dry-run]
     python -m catalogue.jobs rederive-credits <dnb|discogs> [...]
+    python -m catalogue.jobs rederive-sides [--batch-size N] [--limit N] [--dry-run]
     python -m catalogue.jobs backfill-discs
     python -m catalogue.jobs link-unparsed
     python -m catalogue.jobs catalog-keys
@@ -134,6 +135,13 @@ def _rederive_credits(args) -> None:
     rederive_credits.run(args.sources)
 
 
+def _rederive_sides(args) -> None:
+    from catalogue import rederive_sides
+
+    rederive_sides.main(["--batch-size", str(args.batch_size)] + (["--dry-run"] if args.dry_run else [])
+                        + (["--limit", str(args.limit)] if args.limit is not None else []))
+
+
 def _backfill_discs(_args) -> None:
     from catalogue import discs
 
@@ -242,6 +250,11 @@ def _parser() -> argparse.ArgumentParser:
     rederive = commands.add_parser("rederive-credits")
     rederive.add_argument("sources", nargs="+", choices=["dnb", "discogs"])
     rederive.set_defaults(func=_rederive_credits)
+    sides = commands.add_parser("rederive-sides")
+    sides.add_argument("--batch-size", type=int, default=1000, help="records per commit")
+    sides.add_argument("--limit", type=int, help="only the first N Discogs records by id (runtime estimate)")
+    sides.add_argument("--dry-run", action="store_true", help="roll every batch back, write nothing")
+    sides.set_defaults(func=_rederive_sides)
     commands.add_parser("backfill-discs").set_defaults(func=_backfill_discs)
     commands.add_parser("link-unparsed").set_defaults(func=_link_unparsed)
     commands.add_parser("catalog-keys").set_defaults(func=_catalog_keys)

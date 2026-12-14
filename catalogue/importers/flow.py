@@ -80,9 +80,11 @@ def _merge_equal_keys(pending: list[_Pending]) -> list[_Pending]:
     """
     out, by_key, raws = [], {}, set()
     for p in pending:
-        if p.data.matrix_raw in raws:
+        # an empty raw (Discogs side without a matrix) is told apart by side
+        raw_key = (p.data.matrix_raw, p.data.side) if p.data.matrix_raw == "" else p.data.matrix_raw
+        if raw_key in raws:
             continue
-        raws.add(p.data.matrix_raw)
+        raws.add(raw_key)
         if p.key.linkable:
             first = by_key.get(p.key.key)
             if first is not None:
@@ -181,15 +183,15 @@ def _insert_mentions(conn, pending: list[_Pending], recordings: dict[str, int], 
         params.append((
             p.source_record_id, d.matrix_raw, list(d.matrix_variants) + p.variants, d.side, d.label,
             d.catalog_no, k.take, k.uncertain, version, d.title, d.date_text,
-            d.year_from, d.year_to, d.catalog_url, linked.get(own, own), own if own in linked else None,
+            d.year_from, d.year_to, d.catalog_url, linked.get(own, own), own if own in linked else None, d.side_uncertain,
         ))
     ids = []
     with conn.cursor() as cur:
         cur.executemany(
             "insert into mention (source_record_id, matrix_raw, matrix_variants, side, label, catalog_no,"
             " take, matrix_uncertain, normalizer_version, title, date_text, year_from, year_to,"
-            " catalog_url, recording_id, own_recording_id)"
-            " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+            " catalog_url, recording_id, own_recording_id, side_uncertain)"
+            " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
             " returning id", params, returning=True)
         while True:
             ids.append(cur.fetchone()["id"])
@@ -235,6 +237,7 @@ def apply_decisions(conn, source_id: int, external_ids: list[str]) -> set[int]:
         return set()
     from catalogue.merge_recordings import linked_target   # merge_recordings imports this module
 
+    # Decisions are keyed by matrix_raw: on a record with several mentions with matrix_raw = '' (Discogs sides without a matrix, #77) a decision applies to all of them.
     rows = conn.execute(
         "select d.external_id, d.matrix_raw, d.recording_id, d.status, m.id mention_id,"
         " m.recording_id current, coalesce(m.own_recording_id, m.recording_id) own from link_decision d"
@@ -279,6 +282,7 @@ def relink_recordings(conn, recording_ids: set[int]) -> None:
     ids = sorted(recording_ids)
     for start in range(0, len(ids), RELINK_CHUNK):
         chunk = ids[start:start + RELINK_CHUNK]
+        # Decisions are keyed by matrix_raw: on a record with several mentions with matrix_raw = '' (Discogs sides without a matrix, #77) a decision applies to all of them.
         rows = conn.execute(
             "select m.id, m.recording_id, m.source_record_id, r.source_id, s.kind = 'holding' holding, m.title,"
             " m.matrix_uncertain, r.withdrawn_at is not null withdrawn,"

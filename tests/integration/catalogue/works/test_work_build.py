@@ -2,6 +2,10 @@
 
 import pytest
 
+from catalogue.importers import discogs
+from catalogue.importers.flow import run_import
+from catalogue.importers.model import SourceRecord
+from catalogue.rederive_sides import rederive_sides
 from catalogue.works import anchors, build, clustering
 from tests.works_helpers import gnd_work, import_sides, mention_id, record, write_snapshot
 
@@ -314,3 +318,150 @@ def test_only_generic_keys_with_a_local_work_are_reclustered(gnd_loaded):
     build.build_works(conn)
     keys = ["-|morgenlied ohne namen", "-|potpourri"]
     assert build.formed_local_keys(conn, keys) == {"-|morgenlied ohne namen"}
+
+
+# work_recheck (#77): rederive-sides deletes a Discogs record's mentions and their work links; build-works
+# re-clusters the noted keys and redirects the noted local works.
+
+def _release(rid, *tracks):
+    """A Discogs release without matrix values; tracks are (position, title, composer or None)."""
+    return SourceRecord(str(rid), {
+        "id": rid, "title": " / ".join(t for _, t, _ in tracks), "labels": [], "artists": [], "extraartists": [],
+        "released": None, "identifiers": [], "formats": [{"qty": "1"}],
+        "tracks": [{"position": pos, "title": title,
+                    "extraartists": [{"name": composer, "role": "Composed By"}] if composer else []}
+                   for pos, title, composer in tracks]})
+
+
+def _import_old_way(conn, release, title):
+    """Import the release, then store it as the code before #77 did: one mention without side
+    with the release title and a release credit."""
+    run_import(conn, discogs, [release], complete=False)
+    rid = conn.execute("select id from source_record where external_id = %s", (release.external_id,)).fetchone()["id"]
+    conn.execute("delete from mention where source_record_id = %s", (rid,))
+    mid = conn.execute("insert into mention (source_record_id, matrix_raw, side, title, normalizer_version)"
+                       " values (%s, '', null, %s, 'old') returning id", (rid, title)).fetchone()["id"]
+    conn.execute("insert into mention_person (mention_id, position, name_as_credited, role)"
+                 " values (%s, 0, 'Release Credit', 'Vocals')", (mid,))
+    conn.commit()
+
+
+def _side_ids(conn, external_id):
+    return [r["id"] for r in conn.execute(
+        "select m.id from mention m join source_record r on r.id = m.source_record_id"
+        " where r.external_id = %s order by m.side", (external_id,))]
+
+
+def _rewritten(conn, side_b):
+    """R1 stored the old way ("Mio babbino caro", no composer) shares local work L with a side of R2;
+    rederive-sides splits R1 into side A (Puccini's O mio babbino caro) and side_b. Returns L."""
+    _import_old_way(conn, _release(900001, ("A", "Mio babbino caro", "Giacomo Puccini"), side_b),
+                    "Mio babbino caro")
+    run_import(conn, discogs, [_release(900002, ("A", "Mio babbino caro", None), ("B", "Andere Seite", None))],
+               complete=False)
+    build.build_works(conn)
+    [local] = [r["id"] for r in conn.execute("select id from work where origin = 'local'")]
+    assert rederive_sides(conn).records_rewritten == 1
+    assert conn.execute("select count(*) n from work_recheck").fetchone()["n"] == 1
+    return local
+
+
+def test_recheck_redirects_work_to_single_successor(gnd_loaded):
+    conn = gnd_loaded
+    local = _rewritten(conn, ("B", "Mio babbino caro", "Giacomo Puccini"))
+    stats = build.build_works(conn)
+    babbino = gnd_work(conn, "300122241")
+    assert {w for m in _side_ids(conn, "900001") for w, _, _ in links(conn, m)} == {babbino}
+    assert conn.execute("select new_id from work_redirect where old_id = %s", (local,)).fetchone()["new_id"] == babbino
+    assert stats.local_works_redirected == 1 and stats.emptied_without_successor == 0
+    assert links(conn, _side_ids(conn, "900002")[0]) == set()   # the key lost its second side
+    assert conn.execute("select count(*) n from work_recheck").fetchone()["n"] == 0
+
+
+def test_recheck_redirects_past_sides_left_without_work(gnd_loaded):
+    # Two records stored the old way share the local work "-|mio babbino caro". After the split one
+    # side links to the GND work and the other (no composer, its key now alone) links to no work:
+    # the emptied work redirects to the one work its former sides still link to.
+    conn = gnd_loaded
+    _import_old_way(conn, _release(900001, ("A", "Mio babbino caro", "Giacomo Puccini"), ("B", "Erstes", None)),
+                    "Mio babbino caro")
+    _import_old_way(conn, _release(900002, ("A", "Mio babbino caro", None), ("B", "Zweites", None)),
+                    "Mio babbino caro")
+    build.build_works(conn)
+    [local] = [r["id"] for r in conn.execute("select id from work where origin = 'local'")]
+    assert rederive_sides(conn).records_rewritten == 2
+    stats = build.build_works(conn)
+    assert links(conn, _side_ids(conn, "900002")[0]) == set()
+    assert conn.execute("select new_id from work_redirect where old_id = %s", (local,)).fetchone()["new_id"] \
+        == gnd_work(conn, "300122241")
+    assert stats.local_works_redirected == 1 and stats.emptied_without_successor == 0
+    assert conn.execute("select count(*) n from work_recheck").fetchone()["n"] == 0
+
+
+def test_recheck_keeps_work_with_same_key(gnd_loaded):
+    conn = gnd_loaded
+    _import_old_way(conn, _release(900001, ("A", "Ein Lied ohne Namen", None), ("B", "Zweites Lied", None)),
+                    "Ein Lied ohne Namen / Zweites Lied")
+    run_import(conn, discogs, [_release(900002, ("A", "Ein Lied ohne Namen", None), ("B", "Andere Seite", None))],
+               complete=False)
+    build.build_works(conn)
+    [local] = [r["id"] for r in conn.execute("select id from work where origin = 'local'")]
+    rederive_sides(conn)
+    stats = build.build_works(conn)
+    side_a = _side_ids(conn, "900001")[0]
+    assert links(conn, side_a) == {(local, "candidate", "local")}
+    assert links(conn, _side_ids(conn, "900002")[0]) == {(local, "candidate", "local")}
+    assert conn.execute("select count(*) n from work_redirect").fetchone()["n"] == 0
+    assert stats.local_works_redirected == 0 and stats.emptied_without_successor == 0
+    assert conn.execute("select count(*) n from work_recheck").fetchone()["n"] == 0
+
+
+def test_recheck_redirects_each_title_to_its_side(gnd_loaded):
+    # "Mio babbino caro / Zweites Lied" stored the old way formed two local works with R2's sides;
+    # after the split side A links to the GND work and side B to a new local work with composer.
+    conn = gnd_loaded
+    _import_old_way(conn, _release(900001, ("A", "Mio babbino caro", "Giacomo Puccini"),
+                                   ("B", "Zweites Lied", "Bernhard Grün")), "Mio babbino caro / Zweites Lied")
+    run_import(conn, discogs, [_release(900002, ("A", "Mio babbino caro", None), ("B", "Zweites Lied", None))],
+               complete=False)
+    build.build_works(conn)
+    old = {r["work_key"]: r["id"] for r in conn.execute("select id, work_key from work where origin = 'local'")}
+    assert set(old) == {"-|mio babbino caro", "-|zweites lied"}
+    rederive_sides(conn)
+    stats = build.build_works(conn)
+    side_a, side_b = _side_ids(conn, "900001")
+    [(work_b, _, _)] = links(conn, side_b)
+    assert work_b not in old.values()
+    redirects = {r["old_id"]: r["new_id"] for r in conn.execute("select old_id, new_id from work_redirect")}
+    assert redirects == {old["-|mio babbino caro"]: gnd_work(conn, "300122241"), old["-|zweites lied"]: work_b}
+    assert stats.local_works_redirected == 2 and stats.emptied_without_successor == 0
+    assert conn.execute("select count(*) n from work_recheck").fetchone()["n"] == 0
+
+
+def test_recheck_counts_empty_work_without_successor_and_keeps_its_row(gnd_loaded):
+    # No side of the rewritten record carries the work's title any more: nothing to redirect to.
+    conn = gnd_loaded
+    _import_old_way(conn, _release(900001, ("A", "Vissi d'arte", "Giacomo Puccini"),
+                                   ("B", "Recondita armonia", "Giacomo Puccini")), "Mio babbino caro")
+    run_import(conn, discogs, [_release(900002, ("A", "Mio babbino caro", None), ("B", "Andere Seite", None))],
+               complete=False)
+    build.build_works(conn)
+    [local] = [r["id"] for r in conn.execute("select id from work where origin = 'local'")]
+    rederive_sides(conn)
+    stats = build.build_works(conn)
+    assert conn.execute("select count(*) n from work_redirect where old_id = %s", (local,)).fetchone()["n"] == 0
+    assert conn.execute("select count(*) n from mention_work where work_id = %s", (local,)).fetchone()["n"] == 0
+    assert stats.local_works_redirected == 0 and stats.emptied_without_successor == 1
+    # kept, so a later full build retries it
+    assert conn.execute("select work_ids from work_recheck").fetchone()["work_ids"] == [local]
+    again = build.build_works(conn)
+    assert again.emptied_without_successor == 1
+    assert conn.execute("select count(*) n from work_recheck").fetchone()["n"] == 1
+
+
+def test_recheck_rows_kept_on_dry_run_and_partial_build(gnd_loaded):
+    conn = gnd_loaded
+    _rewritten(conn, ("B", "Mio babbino caro", "Giacomo Puccini"))
+    build.build_works(conn, dry_run=True)
+    build.build_works(conn, mention_ids=_side_ids(conn, "900001"))
+    assert conn.execute("select count(*) n from work_recheck").fetchone()["n"] == 1

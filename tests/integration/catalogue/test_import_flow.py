@@ -284,3 +284,33 @@ def test_catalogue_number_value_gets_no_recording(catalogue_db):
     ], complete=False)
     [m] = mentions_of(catalogue_db, "b1")
     assert m["recording_id"] is None
+
+
+def _discogs_release(identifiers):
+    return {"id": 900001, "title": "One / Two", "labels": [], "artists": [], "extraartists": [],
+            "released": None, "identifiers": identifiers, "formats": [{"qty": "1"}],
+            "tracks": [{"position": "A", "title": "One",
+                        "extraartists": [{"name": "X", "role": "Written-By", "id": 9}]},
+                       {"position": "B", "title": "Two", "extraartists": []}]}
+
+
+def _side_rows(conn, external_id):
+    return conn.execute(
+        "select m.side, m.matrix_raw, m.title, m.side_uncertain from mention m join source_record r"
+        " on r.id = m.source_record_id where r.external_id = %s order by m.side", (external_id,)).fetchall()
+
+
+def test_discogs_release_without_matrix_imports_two_side_mentions(catalogue_db):
+    run_import(catalogue_db, discogs, [SourceRecord("900001", _discogs_release([]))], complete=False)
+    rows = _side_rows(catalogue_db, "900001")
+    assert [(r["side"], r["matrix_raw"], r["title"], r["side_uncertain"]) for r in rows] == [
+        ("A", "", "One", False), ("B", "", "Two", False)]
+
+
+def test_side_uncertain_is_stored(catalogue_db):
+    ids = [{"type": "Matrix / Runout", "desc": "", "value": "XY 1"},
+           {"type": "Matrix / Runout", "desc": "", "value": "XY 2"}]
+    run_import(catalogue_db, discogs, [SourceRecord("900001", _discogs_release(ids))], complete=False)
+    rows = _side_rows(catalogue_db, "900001")
+    assert [(r["side"], r["matrix_raw"], r["side_uncertain"]) for r in rows] == [
+        ("A", "XY 1", True), ("B", "XY 2", True)]

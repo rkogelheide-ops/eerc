@@ -357,3 +357,11 @@ def test_catalogue_job_offers_figures_and_prerender():
 def test_prerender_job_takes_the_limit(tmp_path):
     assert _job_args({"COMMAND": "prerender", "FETCH_LIMIT": "100"}, tmp_path) == "prerender --limit 100"
     assert _job_args({"COMMAND": "prerender", "FETCH_LIMIT": ""}, tmp_path) == "prerender"
+
+
+def test_rederive_sides_job_takes_dry_run_and_limit(tmp_path):
+    options = workflow("catalogue-job.yml")[True]["workflow_dispatch"]["inputs"]["command"]["options"]
+    assert "rederive-sides" in options
+    assert _job_args({"COMMAND": "rederive-sides", "DRY_RUN": "true", "FETCH_LIMIT": "10000"},
+                     tmp_path) == "rederive-sides --limit 10000 --dry-run"
+    assert _job_args({"COMMAND": "rederive-sides", "DRY_RUN": "false", "FETCH_LIMIT": ""}, tmp_path) == "rederive-sides"

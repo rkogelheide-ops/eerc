@@ -21,25 +21,47 @@ MATRIX_TYPE = "Matrix / Runout"
 KIND_ORDER = {"runout": 0, "label": 1, "other": 2}
 
 SIDE_TOKEN = r"([A-Za-z]{1,2}|\d{1,2})"
+SIDE_WORD = r"(?:runout|run-out|stamped|etched|etching|label|side|matrix)"
 SIDE_PATTERNS = [
-    re.compile(rf"(?i)\bside\s*{SIDE_TOKEN}\b"),
+    re.compile(rf"(?i)\bside[\s-]*{SIDE_TOKEN}\b"),
     re.compile(rf"(?i)\b{SIDE_TOKEN}[\s-]*side\b"),
     re.compile(rf"(?i)\blabel\s+{SIDE_TOKEN}\b"),
     re.compile(rf"^\s*{SIDE_TOKEN}\s*$"),
 ]
-RUNOUT = re.compile(r"(?i)runout|run-out|etched|stamped|matrix")
+# A token next to a descriptive word: "A label", "Stamped Runout A (under label)". Ordinary words
+# sit there too ("No matrix", "Etched in"), so a letter counts only as A-H or a doubled letter.
+NEXT_TO_WORD_PATTERNS = [
+    re.compile(rf"(?i)^\s*{SIDE_TOKEN}[\s-]+{SIDE_WORD}\b"),
+    re.compile(rf"(?i)\b{SIDE_WORD}[\s-]+{SIDE_TOKEN}(?:\s*\([^)]*\))?\s*$"),
+]
+SIDE_LETTER = re.compile(r"(?i)[A-H]|([A-Z])\1")
+RUNOUT = re.compile(r"(?i)runout|run-out|etched|etching|stamped|matrix")
 LABEL = re.compile(r"(?i)label")
+# Look-alike letters from other alphabets (Cyrillic, Greek) that stand for Latin side letters.
+LOOKALIKES = str.maketrans("АВСЕНΑΒΕΗ", "ABCEHABEH")
+LEADING_TOKEN = re.compile(r"[A-Za-z]+|\d+")
 
 
 def side_of(desc: str | None) -> tuple[str | None, str]:
     """(side, kind) from an identifier description such as 'Runout side A'."""
-    desc = desc or ""
+    desc = (desc or "").translate(LOOKALIKES)
     kind = "runout" if RUNOUT.search(desc) else "label" if LABEL.search(desc) else "other"
     for pattern in SIDE_PATTERNS:
         m = pattern.search(desc)
         if m:
             return m.group(1).upper(), kind
+    for pattern in NEXT_TO_WORD_PATTERNS:
+        m = pattern.search(desc)
+        if m and (m.group(1).isdigit() or SIDE_LETTER.fullmatch(m.group(1))):
+            return m.group(1).upper(), kind
     return None, kind
+
+
+def side_token(position: str) -> str | None:
+    """Leading side token of a track position, upper case: "A1" -> "A", "AA" -> "AA",
+    "10" -> "10", "1-2" -> "1". None when there is none (or it is longer than two characters)."""
+    m = LEADING_TOKEN.match(position.strip())
+    return m.group().upper() if m and len(m.group()) <= 2 else None
 
 
 def read(data_dir: Path) -> Iterator[SourceRecord]:
@@ -80,11 +102,27 @@ def _credits(entries: list[dict] | None) -> list[PersonCredit]:
 def _on_side(position: str, side: str) -> bool:
     """Whether a track position ("A1", "B", "1-2") is on the side: the side token must
     not continue in the same kind of character ("10" is not on side "1", "AA1" not on "A")."""
-    position = position.upper()
-    if not position.startswith(side):
-        return False
-    following = position[len(side):len(side) + 1]
-    return not (following.isdigit() if side.isdigit() else following.isalpha())
+    return side_token(position) == side
+
+
+def track_sides(payload: dict) -> list[str]:
+    """Side tokens of the track positions in order of first appearance; positions without one are ignored."""
+    out: list[str] = []
+    for t in payload.get("tracks") or []:
+        side = side_token(t.get("position") or "")
+        if side and side not in out:
+            out.append(side)
+    return out
+
+
+def _qty(payload: dict) -> int:
+    total = 0
+    for f in payload.get("formats") or []:
+        try:
+            total += int(f.get("qty"))
+        except (TypeError, ValueError):
+            pass
+    return total
 
 
 def _side_tracks(release: dict, side: str | None) -> list[dict]:
@@ -130,16 +168,32 @@ def derive(payload: dict) -> list[MentionData]:
         else:
             no_side.append(value)
 
+    sides = track_sides(payload)
+    split = len(sides) >= 2 and len(sides) <= 2 * max(1, _qty(payload))
+    uncertain: set[str] = set()
     entries = [(side, *_choose(values, label)) for side, values in groups.items()]
+    if split and not groups and no_side and len(no_side) == len(sides) and len(set(no_side)) == len(no_side):
+        # side-less values: value n belongs to side n, a guess (only distinct values: a repeated
+        # value would be deduplicated below and drop a side)
+        entries = [(side, value, []) for side, value in zip(sides, no_side)]
+        uncertain = set(sides)
+        no_side = []
     entries += [(None, value, []) for value in no_side]
+    # Side-less values alone stay as they are; identifier sides in another notation than the
+    # track positions ("Side A" vs tracks "1", "2") add nothing.
+    if split and (groups or not no_side) and set(groups) <= set(sides):
+        have = {side for side, _, _ in entries}
+        entries += [(side, "", []) for side in sides if side not in have]
     if not entries:
         entries = [(None, "", [])]
 
     mentions, used = [], set()
     for side, raw, variants in entries:
-        if raw in used:       # one mention per record and raw value (unique in the database)
+        # one mention per record and raw value (unique in the database); empty values are told apart by side
+        key = (raw, side) if raw == "" else raw
+        if key in used:
             continue
-        used.add(raw)
+        used.add(key)
         tracks = _side_tracks(payload, side)
         persons = list(release_persons)
         for t in tracks:
@@ -149,6 +203,6 @@ def derive(payload: dict) -> list[MentionData]:
             title=tracks[0].get("title") if tracks else payload.get("title"),
             date_text=payload.get("released"), year_from=year_from, year_to=year_to,
             catalog_url=url, side=side, matrix_variants=variants, persons=persons,
-            discogs_label_id=discogs_label_id,
+            discogs_label_id=discogs_label_id, side_uncertain=side in uncertain,
         ))
     return mentions
