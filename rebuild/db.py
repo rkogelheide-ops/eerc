@@ -45,15 +45,14 @@ def _schema_exists(conn, name: str) -> bool:
     return conn.execute("select 1 from pg_namespace where nspname = %s", (name,)).fetchone() is not None
 
 
-def create_build_schema(url: str, n: int) -> str:
-    """Create schema build_<n> with today's tables (migrations) and return its name."""
+def create_schema(url: str, schema: str) -> str:
+    """Create a schema with today's tables (migrations); it must not exist yet."""
     url = rebuild_url(url)
     ensure_database(url)
-    schema = f"build_{n}"
     with connect_build("public", url) as conn:
         if _schema_exists(conn, schema):
-            raise RuntimeError(f"schema {schema} exists already: use a new build number")
-        # The extensions stay in public, so dropping a build never drops them.
+            raise RuntimeError(f"schema {schema} exists already")
+        # The extensions stay in public, so dropping a schema never drops them.
         for ext in EXTENSIONS:
             conn.execute(f"create extension if not exists {ext} with schema public")
         conn.execute(f'create schema "{schema}"')
@@ -61,6 +60,14 @@ def create_build_schema(url: str, n: int) -> str:
     with connect_build(schema, url) as conn:
         apply_migrations(conn)
     return schema
+
+
+def create_build_schema(url: str, n: int) -> str:
+    """Create schema build_<n> with today's tables and return its name; a number is used once."""
+    try:
+        return create_schema(url, f"build_{n}")
+    except RuntimeError as exc:
+        raise RuntimeError(f"{exc}: use a new build number") from exc
 
 
 def swap(url: str, schema: str) -> float:

@@ -28,3 +28,70 @@ def rebuild_url(monkeypatch):
     monkeypatch.setenv("REBUILD_DATABASE_URL", url)
     _drop_rebuild_schemas(url)
     return url
+
+
+# --- today's pipeline on the fixtures (the reference) ---------------------------------
+
+from pathlib import Path  # noqa: E402
+
+from catalogue.authorities.store import AuthorityStore  # noqa: E402
+from catalogue.importers import bnf, discogs, dnb, sbn, slub  # noqa: E402
+from tests.catalogue_helpers import FIXTURES  # noqa: E402
+from tests.works_helpers import GND_LINES  # noqa: E402
+
+IMPORTERS = {m.SOURCE_CODE: m for m in (slub, dnb, bnf, discogs, sbn)}
+
+
+def make_fixture_store(folder: Path) -> Path:
+    """An authority store for the fixtures: a GND name, a Wikidata item and its label for every GND ID
+    the fixture credits carry."""
+    from datetime import date
+    folder.mkdir(parents=True, exist_ok=True)
+    store = AuthorityStore(folder)
+    for code, records in fixture_sources().items():
+        for rec in records:
+            for mention in IMPORTERS[code].derive(rec.payload):
+                for credit in mention.persons:
+                    for hint in credit.authority_hints:
+                        if hint.startswith("gnd:"):
+                            gnd, day = hint[4:], date(2026, 12, 14)
+                            qid = f"Q{sum(map(ord, gnd))}{len(gnd)}"
+                            store.put("gnd-names", gnd, f"Person {gnd}", day)
+                            store.put("wikidata-by-gnd", gnd, [{"wikidata": qid, "gnd": [gnd], "birth": ["1873"]}], day)
+                            store.put("wikidata-labels", qid, f"Label {gnd}", day)
+    store.save()
+    return folder
+
+
+@pytest.fixture(scope="session")
+def fixture_store(tmp_path_factory) -> Path:
+    return make_fixture_store(tmp_path_factory.mktemp("store"))
+
+
+def fixture_sources() -> dict:
+    return {code: importer.read(FIXTURES) for code, importer in IMPORTERS.items()}
+
+
+@pytest.fixture(scope="session")
+def today_url(tmp_path_factory, fixture_store):
+    """Schema `today` of the test database, filled by today's pipeline on the fixtures."""
+    from tests.rebuild.today import fixture_dirs, run_today
+    url = os.environ.get("CATALOGUE_DATABASE_URL")
+    assert_test_database(url)
+    with connect(url) as conn:
+        conn.execute("drop schema if exists today cascade")
+        conn.commit()
+    return run_today(url, "today", fixture_dirs(), fixture_store, GND_LINES, tmp_path_factory.mktemp("today"))
+
+
+@pytest.fixture(scope="session")
+def today_snapshot(today_url):
+    from rebuild.snapshot import snapshot
+    with connect(today_url) as conn:
+        return snapshot(conn)
+
+
+@pytest.fixture
+def today_conn(today_url):
+    with connect(today_url) as conn:
+        yield conn
