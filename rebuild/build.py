@@ -9,6 +9,7 @@ Usage: python -m rebuild build --sample /data/rebuild/samples/<file> --build <n>
        python -m rebuild swap --build <n>
 """
 
+import json
 import logging
 import time
 from pathlib import Path
@@ -16,6 +17,7 @@ from pathlib import Path
 from rebuild.cli import command
 from rebuild.db import connect_build, create_build_schema, rebuild_url, swap
 from rebuild.samples import read_sample, sampled_records
+from rebuild.snapshot import save_snapshot, snapshot
 from rebuild.stage_a import IMPORTERS, ORDER, run_stage_a
 from rebuild.stage_b_discs import run_discs
 from rebuild.stage_b_merges import run_recording_merges
@@ -90,7 +92,7 @@ def build(url: str, sample: Path, n: int, dirs: dict[str, Path], store_dir: Path
         with connect_build("core", url) as conn:
             finish_step(conn, step_id, rows, "done")
             size = conn.execute("select pg_database_size(current_database()) b").fetchone()["b"]
-        results[step] = {**(result if isinstance(result, dict) else {}), "seconds": round(seconds, 1),
+        results[step] = {**(result if isinstance(result, dict) else {}), "rows": rows, "seconds": round(seconds, 1),
                          "rows_per_s": round(rows / seconds) if seconds else 0, "db_bytes": size}
         log.info("%s %s: %.1f s, %d rows (%s/s), database %d MB", name, step, seconds, rows,
                  results[step]["rows_per_s"], size // 2**20)
@@ -98,9 +100,25 @@ def build(url: str, sample: Path, n: int, dirs: dict[str, Path], store_dir: Path
     return {"schema": schema, "steps": results, "swap_s": swap_s}
 
 
+def save_result(url: str, sample: Path, n: int, result: dict, results_dir: Path) -> Path:
+    """Keep what the report needs after the next swap drops this build: the step results as
+    JSON and the build's snapshot as "build:<sample>" in core."""
+    with connect_build("live", url) as conn:
+        built = snapshot(conn)
+    with connect_build("core", url) as conn:
+        save_snapshot(conn, f"build:{Path(sample).stem}", built)
+        conn.commit()
+    results_dir.mkdir(parents=True, exist_ok=True)
+    path = results_dir / f"{Path(sample).stem}@{n}.json"
+    path.write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
+    return path
+
+
 def run_build(args) -> None:
-    result = build(rebuild_url(), args.sample, args.build, data_dirs(args.data), args.store, args.works,
+    url = rebuild_url()
+    result = build(url, args.sample, args.build, data_dirs(args.data), args.store, args.works,
                    resume=args.resume, prerender_limit=args.prerender_limit)
+    save_result(url, args.sample, args.build, result, args.results)
     for step, values in result["steps"].items():
         print(step, values)
     print("swap:", result["swap_s"], "s")
@@ -114,6 +132,7 @@ def _build_arguments(parser) -> None:
     parser.add_argument("--store", type=Path, required=True, help="authority store folder")
     parser.add_argument("--works", type=Path, required=True, help="GND works snapshot file")
     parser.add_argument("--prerender-limit", type=int)
+    parser.add_argument("--results", type=Path, default=Path("/data/rebuild/results"))
 
 
 def run_swap(args) -> None:
