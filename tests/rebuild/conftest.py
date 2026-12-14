@@ -95,3 +95,24 @@ def today_snapshot(today_url):
 def today_conn(today_url):
     with connect(today_url) as conn:
         yield conn
+
+
+# --- builds of the fixtures, stage by stage ----------------------------------------------
+
+def build_through(url: str, last: str, n: int = 1) -> str:
+    """Create build_<n>, run stage A on the fixtures and the B stages up to `last` ("a", "b1", ...)."""
+    from rebuild.db import connect_build, create_build_schema
+    from rebuild.stage_a import run_stage_a
+    from rebuild.stage_b_recordings import run_recordings
+    stages = [("b1", run_recordings)]
+    schema = create_build_schema(url, n)
+    run_stage_a(url, schema, fixture_sources(), workers=1)
+    if last == "a":
+        return schema
+    with connect_build(schema, url) as conn:
+        for name, run in stages:
+            run(conn)
+            conn.commit()
+            if name == last:
+                return schema
+    raise ValueError(f"unknown stage {last!r}")
