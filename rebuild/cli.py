@@ -9,7 +9,7 @@ import importlib
 import logging
 
 COMMANDS: dict[str, tuple] = {}   # name -> (add_arguments, run)
-MODULES = ()                      # modules that register commands, filled by later tasks
+MODULES = ("rebuild.samples",)    # modules that register commands, filled by later tasks
 
 
 def command(name: str):
