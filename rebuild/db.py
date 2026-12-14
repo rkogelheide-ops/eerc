@@ -18,6 +18,9 @@ from catalogue.db.migrate import apply_migrations, ensure_database
 ENV_VAR = "REBUILD_DATABASE_URL"
 DATABASE = "eerc_rebuild"
 EXTENSIONS = ("pg_trgm", "unaccent")
+# The database container has a 64 MB /dev/shm: parallel hash joins over large samples fail
+# with "could not resize shared memory segment".
+SESSION_OPTIONS = "-c max_parallel_workers_per_gather=0"
 
 
 def _name(url: str) -> str:
@@ -38,7 +41,7 @@ def rebuild_url(url: str | None = None) -> str:
 def connect_build(schema: str, url: str | None = None, **kwargs) -> psycopg.Connection:
     """A connection to the rebuild database whose search_path is the schema, then public."""
     return psycopg.connect(rebuild_url(url), row_factory=dict_row, connect_timeout=5,
-                           options=f"-c search_path={schema},public", **kwargs)
+                           options=f"-c search_path={schema},public {SESSION_OPTIONS}", **kwargs)
 
 
 def _schema_exists(conn, name: str) -> bool:

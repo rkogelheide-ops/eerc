@@ -21,6 +21,7 @@ from psycopg.types.json import Jsonb
 
 from catalogue.name_linking import link_by_name
 from catalogue.person_names import refresh_person_names
+from catalogue.progress import Progress
 from catalogue.persons import SCALAR_IDS, UNIQUE_IDS, create_persons_from_hints, normalise_isni, resolve_credits
 from catalogue.wikidata import ITEM_KINDS, open_store, person_ids, rows_from_items
 
@@ -107,7 +108,10 @@ def apply_rows(conn, rows: list[dict]) -> dict:
     persons = _Persons(conn.execute(f"select {', '.join(columns)} from person").fetchall())
     result = {"updated": 0, "merged": 0, "conflicts": 0}
     conflicts: list[tuple[list[int], dict, str]] = []
+    seen_conflicts: set[tuple[tuple[int, ...], str]] = set()
+    progress = Progress("B2 wikidata rows", len(rows), logger=log)
     for row in rows:
+        progress.advance()
         found = persons.matching(row)
         if not found:
             continue
@@ -115,7 +119,8 @@ def apply_rows(conn, rows: list[dict]) -> dict:
             values = {p[k] for p in found if p[k]} | ({row[k]} if row.get(k) else set())
             if len(values) > 1:
                 ids, reason = [p["id"] for p in found], f"different {k.upper()} IDs: {sorted(values)}"
-                if all((ids, reason) != (c[0], c[2]) for c in conflicts):
+                if (tuple(ids), reason) not in seen_conflicts:
+                    seen_conflicts.add((tuple(ids), reason))
                     conflicts.append((ids, row, reason))
                 break
         else:
@@ -127,6 +132,7 @@ def apply_rows(conn, rows: list[dict]) -> dict:
             else:
                 targets = found
             result["updated"] += sum(persons.fill(p, row) for p in targets)
+    log.info("%s", progress.line())
     result["conflicts"] = len(conflicts)
     _write(conn, persons, conflicts)
     return result

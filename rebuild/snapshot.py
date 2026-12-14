@@ -11,7 +11,8 @@ baseline or a build) and keeps, per kind, member -> the ids of its groups:
 
 An empty set means "not linked". methods holds the link method(s) per member, anchors the
 natural anchor of every group id (recording: matrix key; person: authority IDs; work: GND ID
-or work key; disc: its member records), for the ID carry-over. Withdrawn records are left out.
+or work key; disc: its member records), for the ID carry-over. Withdrawn records and records of unpublished sources are left out,
+as on the website.
 """
 
 from dataclasses import dataclass, field
@@ -33,7 +34,7 @@ def _records_cte(restricted: bool) -> str:
     where = " and k.key is not null" if restricted else ""
     join = " left join _snap_keys k on k.key = " + RECORD_KEY_SQL if restricted else ""
     return (f"rec as (select r.id, {RECORD_KEY_SQL} k, r.disc_id from source_record r"
-            f" join source s on s.id = r.source_id{join} where r.withdrawn_at is null{where}),"
+            f" join source s on s.id = r.source_id{join} where r.withdrawn_at is null and s.publishable{where}),"
             f" men as (select m.id, rec.k || '#' || {MENTION_N_SQL} mk, m.recording_id,"
             "  coalesce(m.own_recording_id, m.recording_id) own_id, m.link_status, m.link_method"
             "  from mention m join rec on rec.id = m.source_record_id)")

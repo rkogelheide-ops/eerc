@@ -51,3 +51,10 @@ def test_samples_round_trip_through_a_file(tmp_path):
 def test_sampled_records_filter_the_fixture_harvest():
     keys = {"dnb:" + next(dnb.read(FIXTURES)).external_id}
     assert [r.external_id for r in sampled_records(dnb, FIXTURES, keys)] == [k[4:] for k in keys]
+
+
+def test_blocks_joined_by_a_cross_label_merge_are_drawn_together():
+    from rebuild.samples import join_blocks
+    blocks = {"family:a": {"a1", "a2"}, "family:b": {"b1"}, "family:c": {"c1"}}
+    joined = join_blocks(blocks, [["a2", "b1"]])
+    assert sorted(map(sorted, joined.values())) == [["a1", "a2", "b1"], ["c1"]]

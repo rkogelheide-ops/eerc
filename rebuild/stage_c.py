@@ -13,6 +13,7 @@ import time
 from catalogue import db as catalogue_db
 from catalogue.figures import refresh_figures
 from catalogue.prerender import candidate_paths, rendering_app
+from rebuild.db import SESSION_OPTIONS
 from rebuild.snapshot import ANCHOR_KINDS, Snapshot
 
 
@@ -26,7 +27,7 @@ def _search_path(schema: str):
     real = catalogue_db.connect
 
     def connect(url=None, **kwargs):
-        kwargs["options"] = f"-c search_path={schema},public " + kwargs.get("options", "")
+        kwargs["options"] = f"-c search_path={schema},public {SESSION_OPTIONS} " + kwargs.get("options", "")
         return real(url, **kwargs)
 
     catalogue_db.connect = connect

@@ -12,7 +12,10 @@ Usage: python -m rebuild build --sample /data/rebuild/samples/<file> --build <n>
 import json
 import logging
 import time
+from collections.abc import Iterator
 from pathlib import Path
+
+from catalogue.importers.model import SourceRecord
 
 from rebuild.cli import command
 from rebuild.db import connect_build, create_build_schema, rebuild_url, swap
@@ -29,7 +32,7 @@ from rebuild.state import done_steps, finish_step, start_step
 
 log = logging.getLogger(__name__)
 
-STEPS = ("A", "B1", "B2", "B3", "B4", "B5", "figures", "prerender")
+STEPS = ("read", "A", "B1", "B2", "B3", "B4", "B5", "figures", "prerender")
 
 
 def data_dirs(root: Path) -> dict[str, Path]:
@@ -37,9 +40,31 @@ def data_dirs(root: Path) -> dict[str, Path]:
     return {code: root / "sbn" if code == "sbn" else root for code in ORDER}
 
 
+def extract_records(dirs: dict[str, Path], keys: set[str], files: dict[str, Path]) -> dict[str, int]:
+    """Read the whole harvests once and keep the sample's records, one JSON file per source.
+    Its own step, so stage A's time is deriving and writing only: reading the harvests costs
+    the same for a sample as for all data."""
+    counts = {}
+    for code in ORDER:
+        n = 0
+        with open(files[code], "w", encoding="utf-8") as f:
+            for rec in sampled_records(IMPORTERS[code], dirs[code], keys):
+                f.write(json.dumps([rec.external_id, rec.payload], ensure_ascii=False) + "\n")
+                n += 1
+        counts[code] = n
+    return {"records": sum(counts.values()), **counts}
+
+
+def read_extract(path: Path) -> Iterator[SourceRecord]:
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            external_id, payload = json.loads(line)
+            yield SourceRecord(external_id, payload)
+
+
 def _rows(result) -> int:
     if isinstance(result, dict):
-        for key in ("source_record", "mentions", "created", "sides", "pairs", "records", "statements", "pages"):
+        for key in ("source_record", "records", "mentions", "created", "sides", "pairs", "records", "statements", "pages"):
             if isinstance(result.get(key), int):
                 return result[key]
     return 0
@@ -55,6 +80,7 @@ def build(url: str, sample: Path, n: int, dirs: dict[str, Path], store_dir: Path
     if not done:
         create_build_schema(url, n)
     keys = read_sample(sample)
+    extract = {code: Path(sample).with_name(f"{name}.{code}.jsonl") for code in ORDER}
 
     def in_schema(run):
         def step():
@@ -65,7 +91,8 @@ def build(url: str, sample: Path, n: int, dirs: dict[str, Path], store_dir: Path
         return step
 
     steps = {
-        "A": lambda: run_stage_a(url, schema, {c: sampled_records(IMPORTERS[c], dirs[c], keys) for c in ORDER}),
+        "read": lambda: extract_records(dirs, keys, extract),
+        "A": lambda: run_stage_a(url, schema, {c: read_extract(extract[c]) for c in ORDER}, total=len(keys)),
         "B1": in_schema(run_recordings),
         "B2": in_schema(lambda conn: run_persons(conn, store_dir)),
         "B3": in_schema(lambda conn: run_works(conn, works_snapshot)),

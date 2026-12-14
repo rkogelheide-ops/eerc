@@ -12,12 +12,24 @@ def step(name, sample, rows, seconds):
     return {"step": name, "sample": sample, "rows": rows, "seconds": seconds}
 
 
-def test_extrapolation_is_linear_for_stage_a_and_fits_growth_for_stage_b():
-    r = extrapolate([step("A", "s1", rows=100, seconds=10), step("B3", "s2-05", rows=100, seconds=10),
-                     step("B3", "s2-10", rows=200, seconds=40)], full_counts={"records": 1000})
-    assert r["A"]["local_s"] == pytest.approx(100)
-    assert r["B3"]["k"] == pytest.approx(2.0) and r["B3"]["local_s"] == pytest.approx(1000)
-    assert r["B3"]["staging_s"] == (pytest.approx(2000), pytest.approx(5000))
+def test_extrapolation_is_linear_for_stage_a_and_fits_growth_on_records_for_stage_b():
+    estimates, skipped = extrapolate(
+        [step("A", "s1", rows=100, seconds=10), step("A", "s2-05", rows=100, seconds=10),
+         step("A", "s2-10", rows=200, seconds=20), step("B3", "s2-05", rows=7, seconds=10),
+         step("B3", "s2-10", rows=9, seconds=40)], full_counts={"records": 1000})
+    assert estimates["A"]["local_s"] == pytest.approx(100)
+    assert estimates["B3"]["k"] == pytest.approx(2.0) and estimates["B3"]["local_s"] == pytest.approx(1000)
+    assert estimates["B3"]["staging_s"] == (pytest.approx(2000), pytest.approx(5000))
+    assert skipped == []
+
+
+def test_reading_the_harvests_is_a_fixed_cost_and_missing_fits_are_listed():
+    estimates, skipped = extrapolate(
+        [step("read", "s1", rows=100, seconds=30), step("A", "s2-05", rows=100, seconds=10),
+         step("A", "s2-10", rows=200, seconds=20), step("B4", "s2-05", rows=0, seconds=0),
+         step("B4", "s2-10", rows=0, seconds=0)], full_counts={"records": 1000})
+    assert estimates["read"]["local_s"] == pytest.approx(30) and estimates["read"]["k"] == 0
+    assert "B4" in skipped and "A" in skipped        # A needs S1
 
 
 def test_unclassified_deviations_are_reported_as_unexplained(tmp_path):

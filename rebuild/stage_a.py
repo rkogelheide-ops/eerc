@@ -13,7 +13,6 @@ trigger is off: the loader writes one disc per record itself, as the trigger wou
 import json
 import logging
 import multiprocessing
-import time
 from itertools import islice
 from types import SimpleNamespace
 from collections.abc import Iterable, Iterator
@@ -25,6 +24,7 @@ from catalogue.importers.flow import derive_pending, issue_rows, issues_of, payl
 from catalogue.importers.model import SourceRecord
 from catalogue.labels import default_registry, sync_labels
 from catalogue.matrix_keys import matrix_normalizer_version
+from catalogue.progress import Progress
 from rebuild.cli import command
 from rebuild.db import connect_build, rebuild_url
 from rebuild.samples import read_sample, sampled_records
@@ -169,7 +169,7 @@ def _items(sources: dict[str, Iterable[SourceRecord]]) -> Iterator[tuple[str, st
 
 
 def run_stage_a(url: str, schema: str, sources: dict[str, Iterable[SourceRecord]],
-                workers: int = 2) -> dict[str, int]:
+                workers: int = 2, total: int = 0) -> dict[str, int]:
     """Load the records of sources into the build schema; returns the row counts per table."""
     unknown = set(sources) - set(ORDER)
     if unknown:
@@ -182,14 +182,14 @@ def run_stage_a(url: str, schema: str, sources: dict[str, Iterable[SourceRecord]
         conn.execute("alter table source_record disable trigger source_record_disc_insert")
         pool = multiprocessing.get_context("fork").Pool(workers) if workers > 1 else None
         try:
-            started, done = time.monotonic(), 0
+            progress = Progress("A records", total, logger=log)
             for batch in _batches(_items(sources), BATCH):
                 results = pool.map(_derive, batch, CHUNK) if pool else map(_derive, batch)
                 for item, result in zip(batch, results):
                     writer.add(*item, result)
                 writer.flush()
-                done += len(batch)
-                log.info("stage A: %d records (%.0f/s)", done, done / (time.monotonic() - started))
+                progress.advance(len(batch))
+            log.info("%s", progress.line())
         finally:
             if pool:
                 pool.close()

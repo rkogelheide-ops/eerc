@@ -33,3 +33,12 @@ def test_every_linked_mention_gets_a_link_status(rebuild_url):
                              " and link_status is null").fetchone()["n"]
         linked = conn.execute("select count(*) n from mention where link_status is not null").fetchone()["n"]
     assert open_ == 0 and linked > 0
+
+
+def test_b1_reports_progress(rebuild_url, caplog):
+    import logging
+    schema = build_through(rebuild_url, "a")
+    with caplog.at_level(logging.INFO), connect_build(schema, rebuild_url) as conn:
+        from rebuild.stage_b_recordings import run_recordings
+        counts = run_recordings(conn)
+    assert f"B1 recordings: {counts['recordings']}/{counts['recordings']}" in caplog.text

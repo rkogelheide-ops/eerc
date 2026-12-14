@@ -32,6 +32,7 @@ def test_full_build_on_fixtures_has_no_unexplained_deviation(rebuild_url, today_
     c = compare(today_snapshot, built)
     assert unexplained(c.deviations, KNOWN_DEVIATIONS) == []
     assert set(result["steps"]) == set(STEPS) and "seconds" in result["steps"]["A"]
+    assert STEPS[:2] == ("read", "A") and result["steps"]["read"]["rows"] == result["steps"]["A"]["rows"]
 
 
 def test_build_resumes_after_a_failed_step(rebuild_url, fixture_store, tmp_path, monkeypatch):
@@ -48,7 +49,7 @@ def test_build_resumes_after_a_failed_step(rebuild_url, fixture_store, tmp_path,
     with pytest.raises(RuntimeError):
         build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works)
     with connect_build("core", rebuild_url) as conn:
-        assert done_steps(conn, f"{sample.stem}@1") == {"A", "B1", "B2"}
+        assert done_steps(conn, f"{sample.stem}@1") == {"read", "A", "B1", "B2"}
     result = build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works, resume=True)
     assert set(result["steps"]) == set(STEPS[STEPS.index("B3"):]) and len(calls) == 2
 

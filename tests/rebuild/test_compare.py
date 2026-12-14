@@ -78,3 +78,14 @@ def test_snapshot_can_be_restricted_to_records(today_conn, today_snapshot):
     small = snapshot(today_conn, {one})
     assert set(small.groups["disc"]) == {one}
     assert all(m.startswith(one + "#") for m in small.groups["recording"])
+
+
+def test_snapshot_leaves_out_records_of_unpublished_sources(rebuild_url):
+    from conftest import build_through
+    from rebuild.db import connect_build
+    from rebuild.snapshot import snapshot
+    schema = build_through(rebuild_url, "a")
+    with connect_build(schema, rebuild_url) as conn:
+        conn.execute("update source set publishable = false where code = 'bnf'")
+        snap = snapshot(conn)
+    assert snap.groups["disc"] and not any(k.startswith("bnf:") for k in snap.groups["disc"])

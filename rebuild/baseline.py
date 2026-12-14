@@ -46,6 +46,7 @@ def freeze(catalogue_url: str | None, url: str, samples: list[Path]) -> dict[str
         # nothing else and ends with a rollback.
         with connect(catalogue_url) as cat:   # an `options` argument would replace one in the URL
             cat.execute(f"set statement_timeout = {TIMEOUT_MS}")
+            cat.execute("set max_parallel_workers_per_gather = 0")   # 64 MB /dev/shm
             snap = snapshot(cat, keys)
         with connect_build("core", url) as core:
             save_snapshot(core, baseline_name(sample.stem), snap)

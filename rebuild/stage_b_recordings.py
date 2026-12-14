@@ -11,6 +11,7 @@ import logging
 from itertools import groupby
 
 from catalogue.linking import LinkInput, evaluate_recording
+from catalogue.progress import Progress
 
 log = logging.getLogger(__name__)
 
@@ -28,6 +29,9 @@ def run_recordings(conn) -> dict[str, int]:
     conn.execute("create temporary table _links (id bigint, status text, method text, confidence numeric)"
                  " on commit drop")
     results, recordings = [], 0
+    total = conn.execute("select count(distinct recording_id) n from mention where recording_id is not null"
+                         ).fetchone()["n"]
+    progress = Progress("B1 recordings", total, logger=log)
     with conn.cursor(name="b1_read") as read:
         read.execute(READ_SQL)
         for _, rows in groupby(read, key=lambda r: r["recording_id"]):
@@ -36,6 +40,8 @@ def run_recordings(conn) -> dict[str, int]:
             results += [(mid, res.status, res.method, res.confidence)
                         for mid, res in evaluate_recording(inputs).items()]
             recordings += 1
+            progress.advance()
+    log.info("%s", progress.line())
     # one operation at a time per connection: the read is finished before the COPY starts
     with conn.cursor() as write, write.copy("copy _links (id, status, method, confidence) from stdin") as copy:
         for row in results:

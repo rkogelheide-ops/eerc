@@ -75,3 +75,9 @@ def test_failed_steps_do_not_count_as_done(rebuild_url):
     with connect_build("public", rebuild_url) as conn:
         finish_step(conn, start_step(conn, "b3", "s1"), rows=0, status="failed")
         assert done_steps(conn, "s1") == set()
+
+
+def test_build_sessions_run_without_parallel_workers(rebuild_url):
+    # the database container has a 64 MB /dev/shm: parallel hash joins fail on large samples
+    with connect_build("public", rebuild_url) as conn:
+        assert conn.execute("show max_parallel_workers_per_gather").fetchone()["max_parallel_workers_per_gather"] == "0"

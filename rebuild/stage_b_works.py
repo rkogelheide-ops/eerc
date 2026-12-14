@@ -14,6 +14,7 @@ import logging
 import time
 from pathlib import Path
 
+from catalogue.progress import Progress
 from catalogue.works import anchors
 from catalogue.works.build import (BUILD_VERSION, BATCH, PUBLIC, _credits, _persons, load_index)
 from catalogue.works.clustering import UnmatchedSide, is_non_musical, local_work_key, plan_local_works
@@ -53,6 +54,7 @@ def run_works(conn, snapshot_path: Path) -> dict[str, int]:
     uncertain: dict[int, bool] = {}
     sides = linked = 0
     last = 0
+    progress = Progress("B3 sides", conn.execute(f"select count(*) n {PUBLIC}").fetchone()["n"], logger=log)
     while True:
         batch = conn.execute(f"select m.id, m.title, m.side, s.code {PUBLIC} and m.id > %s order by m.id limit %s",
                              (last, BATCH)).fetchall()
@@ -61,6 +63,7 @@ def run_works(conn, snapshot_path: Path) -> dict[str, int]:
         last = batch[-1]["id"]
         ids = [m["id"] for m in batch]
         credits, persons = _credits(conn, ids), _persons(conn, ids)
+        progress.advance(len(batch))
         for m in batch:
             sides += 1
             keys, primary, categories = credits.get(m["id"], (set(), None, set()))
@@ -86,6 +89,7 @@ def run_works(conn, snapshot_path: Path) -> dict[str, int]:
                 if key not in done:
                     done.add(key)
                     unmatched.append(UnmatchedSide(m["id"], seg, primary))
+    log.info("%s", progress.line())
     counts["match_s"] = round(time.monotonic() - started)
 
     started = time.monotonic()
