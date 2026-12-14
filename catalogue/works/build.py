@@ -252,7 +252,8 @@ def _cluster(conn, keys: list[str]) -> tuple[int, int]:
 
 
 def redirect_emptied_local_works(conn, left: dict[int, set[int]]) -> int:
-    """Redirect local works that lost all their sides to the one work all of them now link to.
+    """Redirect local works that lost all their sides to the one work all of them that have a
+    link now link to.
 
     A local duplicate of an anchor work (issue #105) keeps its public id: once every side it
     had links to the same other work and the local work has no link left, its id redirects
@@ -275,7 +276,10 @@ def redirect_emptied_local_works(conn, left: dict[int, set[int]]) -> int:
             now[r["mention_id"]].add(r["work_id"])
         pairs = []
         for work in empty:
-            common = set.intersection(*(now.get(m, set()) for m in left[work])) - {work}
+            # Sides now linked to no work (a key without composer left alone) say nothing about
+            # the successor; the others must all link to the same work.
+            linked = [now[m] for m in left[work] if now.get(m)]
+            common = set.intersection(*linked) - {work} if linked else set()
             if len(common) == 1:
                 pairs.append((work, common.pop()))
         if pairs:

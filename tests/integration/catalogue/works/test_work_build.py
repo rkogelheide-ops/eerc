@@ -378,6 +378,26 @@ def test_recheck_redirects_work_to_single_successor(gnd_loaded):
     assert conn.execute("select count(*) n from work_recheck").fetchone()["n"] == 0
 
 
+def test_recheck_redirects_past_sides_left_without_work(gnd_loaded):
+    # Two records stored the old way share the local work "-|mio babbino caro". After the split one
+    # side links to the GND work and the other (no composer, its key now alone) links to no work:
+    # the emptied work redirects to the one work its former sides still link to.
+    conn = gnd_loaded
+    _import_old_way(conn, _release(900001, ("A", "Mio babbino caro", "Giacomo Puccini"), ("B", "Erstes", None)),
+                    "Mio babbino caro")
+    _import_old_way(conn, _release(900002, ("A", "Mio babbino caro", None), ("B", "Zweites", None)),
+                    "Mio babbino caro")
+    build.build_works(conn)
+    [local] = [r["id"] for r in conn.execute("select id from work where origin = 'local'")]
+    assert rederive_sides(conn).records_rewritten == 2
+    stats = build.build_works(conn)
+    assert links(conn, _side_ids(conn, "900002")[0]) == set()
+    assert conn.execute("select new_id from work_redirect where old_id = %s", (local,)).fetchone()["new_id"] \
+        == gnd_work(conn, "300122241")
+    assert stats.local_works_redirected == 1 and stats.emptied_without_successor == 0
+    assert conn.execute("select count(*) n from work_recheck").fetchone()["n"] == 0
+
+
 def test_recheck_keeps_work_with_same_key(gnd_loaded):
     conn = gnd_loaded
     _import_old_way(conn, _release(900001, ("A", "Ein Lied ohne Namen", None), ("B", "Zweites Lied", None)),
