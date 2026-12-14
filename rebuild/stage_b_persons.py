@@ -1,0 +1,178 @@
+"""Stage B2: persons, their IDs and names, and the name links, once over all credits.
+
+On a fresh build today's person steps that are already one set-based pass are used as they
+are: persons from the credits' authority IDs (create_persons_from_hints, in credit order, so
+equal input gives equal person IDs), the links by those IDs (resolve_credits), the display
+names (refresh_person_names) and the name links over all credits (link_by_name).
+
+What changes is the Wikidata step. Today it asks the database once per Wikidata row and
+merges persons one by one with redirects. Here the rows are applied to the persons in
+memory, with today's rule and in today's row order (equal GND or Wikidata ID merges; a row
+joining different GND or Wikidata IDs merges nothing and is logged), and the result is
+written back at once: merged-away persons are deleted and their credits moved. A build
+starts empty, so there are no redirects to keep.
+"""
+
+import logging
+from collections import defaultdict
+from pathlib import Path
+
+from psycopg.types.json import Jsonb
+
+from catalogue.name_linking import link_by_name
+from catalogue.person_names import refresh_person_names
+from catalogue.persons import SCALAR_IDS, UNIQUE_IDS, create_persons_from_hints, normalise_isni, resolve_credits
+from catalogue.wikidata import ITEM_KINDS, open_store, person_ids, rows_from_items
+
+log = logging.getLogger(__name__)
+
+DATES = ("birth_text", "death_text")
+
+
+class _Persons:
+    """The persons in memory, with an index from every ID value to the persons carrying it."""
+
+    def __init__(self, rows: list[dict]):
+        self.by_id = {r["id"]: {**r, "isni": list(r["isni"] or [])} for r in rows}
+        self.index: dict[tuple[str, str], set[int]] = defaultdict(set)
+        for p in self.by_id.values():
+            self._add(p)
+        self.changed: set[int] = set()
+        self.moved: dict[int, int] = {}          # merged-away id -> kept id
+
+    def _add(self, p: dict) -> None:
+        for k in SCALAR_IDS:
+            if p[k]:
+                self.index[(k, p[k])].add(p["id"])
+        for i in p["isni"]:
+            self.index[("isni", i)].add(p["id"])
+
+    def _remove(self, p: dict) -> None:
+        for key in [(k, p[k]) for k in SCALAR_IDS if p[k]] + [("isni", i) for i in p["isni"]]:
+            self.index[key].discard(p["id"])
+
+    def matching(self, row: dict) -> list[dict]:
+        """As persons._matching: every person sharing an ID value with the row, by id."""
+        ids: set[int] = set()
+        for k in SCALAR_IDS:
+            values = ([row[k]] if row.get(k) else []) + (row.get("also") or {}).get(k, [])
+            for v in values:
+                ids |= self.index.get((k, v), set())
+        for i in row.get("isni") or []:
+            if i:
+                ids |= self.index.get(("isni", normalise_isni(i)), set())
+        return [self.by_id[i] for i in sorted(ids)]
+
+    def merge(self, keep: dict, drop: dict) -> None:
+        """As persons.merge_persons, in memory."""
+        self._remove(keep)
+        self._remove(drop)
+        for k in SCALAR_IDS + DATES:
+            if not keep[k] and drop[k]:
+                keep[k] = drop[k]
+        keep["isni"] = list(dict.fromkeys(keep["isni"] + drop["isni"]))
+        del self.by_id[drop["id"]]
+        self.moved[drop["id"]] = keep["id"]
+        self.changed.discard(drop["id"])
+        self.changed.add(keep["id"])
+        self._add(keep)
+
+    def fill(self, p: dict, row: dict) -> bool:
+        """As persons._fill, in memory."""
+        before = dict(p, isni=list(p["isni"]))
+        self._remove(p)
+        for k in SCALAR_IDS:
+            if row.get(k) and not p[k]:
+                p[k] = row[k]
+        if row.get("birth") and not p["birth_text"]:
+            p["birth_text"] = row["birth"]
+        if row.get("death") and not p["death_text"]:
+            p["death_text"] = row["death"]
+        p["isni"] = list(dict.fromkeys(p["isni"] + [normalise_isni(i) for i in row.get("isni") or [] if i]))
+        self._add(p)
+        if p == before:
+            return False
+        self.changed.add(p["id"])
+        return True
+
+    def target(self, pid: int) -> int:
+        while pid in self.moved:
+            pid = self.moved[pid]
+        return pid
+
+
+def apply_rows(conn, rows: list[dict]) -> dict:
+    """persons.apply_authority_rows, applied in memory and written back at once."""
+    columns = ("id",) + SCALAR_IDS + DATES + ("isni",)
+    persons = _Persons(conn.execute(f"select {', '.join(columns)} from person").fetchall())
+    result = {"updated": 0, "merged": 0, "conflicts": 0}
+    conflicts: list[tuple[list[int], dict, str]] = []
+    for row in rows:
+        found = persons.matching(row)
+        if not found:
+            continue
+        for k in UNIQUE_IDS:
+            values = {p[k] for p in found if p[k]} | ({row[k]} if row.get(k) else set())
+            if len(values) > 1:
+                ids, reason = [p["id"] for p in found], f"different {k.upper()} IDs: {sorted(values)}"
+                if all((ids, reason) != (c[0], c[2]) for c in conflicts):
+                    conflicts.append((ids, row, reason))
+                break
+        else:
+            if len(found) > 1 and any(row.get(k) for k in UNIQUE_IDS):
+                for p in found[1:]:
+                    persons.merge(found[0], p)
+                    result["merged"] += 1
+                targets = [found[0]]
+            else:
+                targets = found
+            result["updated"] += sum(persons.fill(p, row) for p in targets)
+    result["conflicts"] = len(conflicts)
+    _write(conn, persons, conflicts)
+    return result
+
+
+def _write(conn, persons: _Persons, conflicts: list) -> None:
+    moves = [(old, persons.target(old)) for old in persons.moved]
+    with conn.cursor() as cur:
+        if moves:
+            cur.execute("create temporary table _moved (old_id bigint primary key, new_id bigint) on commit drop")
+            with cur.copy("copy _moved (old_id, new_id) from stdin") as copy:
+                for move in moves:
+                    copy.write_row(move)
+            cur.execute("update mention_person mp set person_id = m.new_id from _moved m where mp.person_id = m.old_id")
+            cur.execute("delete from person where id in (select old_id from _moved)")
+        changed = [persons.by_id[i] for i in sorted(persons.changed)]
+        if changed:
+            sets = ", ".join(f"{k} = %({k})s" for k in SCALAR_IDS + DATES + ("isni",))
+            cur.executemany(f"update person set {sets} where id = %(id)s", changed)
+        if conflicts:
+            cur.executemany("insert into person_conflict (person_ids, ids, reason) values (%s, %s, %s)",
+                            [(ids, Jsonb(row), reason) for ids, row, reason in conflicts])
+
+
+def wikidata_rows(conn, store) -> list[dict]:
+    """The Wikidata rows of all persons' IDs, as wikidata.apply_from_store reads them."""
+    items = []
+    for id_type, ids in person_ids(conn).items():
+        for ident in dict.fromkeys(normalise_isni(i) if id_type == "isni" else i for i in ids):
+            value, present = store.get(f"wikidata-by-{id_type}", ident)
+            if present:
+                items += value
+    rows, ambiguous = rows_from_items(items)
+    for name, value in ambiguous:
+        log.info("ambiguous: %s %s", name, value)
+    return rows
+
+
+def run_persons(conn, store_dir: Path) -> dict[str, int]:
+    """Persons, Wikidata IDs and dates, names and name links; returns counts."""
+    counts = {"created": create_persons_from_hints(conn), "linked": resolve_credits(conn)}
+    store = open_store(store_dir, ITEM_KINDS)
+    counts |= apply_rows(conn, wikidata_rows(conn, store))
+    conn.commit()
+    counts["names"] = refresh_person_names(conn, store)
+    by_name = link_by_name(conn)
+    counts |= {f"by_name_{k}": v for k, v in by_name.items()}
+    log.info("B2: %s", counts)
+    return counts

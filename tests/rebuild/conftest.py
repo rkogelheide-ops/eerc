@@ -99,12 +99,13 @@ def today_conn(today_url):
 
 # --- builds of the fixtures, stage by stage ----------------------------------------------
 
-def build_through(url: str, last: str, n: int = 1) -> str:
+def build_through(url: str, last: str, n: int = 1, store: Path | None = None) -> str:
     """Create build_<n>, run stage A on the fixtures and the B stages up to `last` ("a", "b1", ...)."""
     from rebuild.db import connect_build, create_build_schema
     from rebuild.stage_a import run_stage_a
     from rebuild.stage_b_recordings import run_recordings
-    stages = [("b1", run_recordings)]
+    from rebuild.stage_b_persons import run_persons
+    stages = [("b1", run_recordings), ("b2", lambda conn: run_persons(conn, store))]
     schema = create_build_schema(url, n)
     run_stage_a(url, schema, fixture_sources(), workers=1)
     if last == "a":
