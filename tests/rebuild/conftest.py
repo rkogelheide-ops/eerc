@@ -105,7 +105,12 @@ def build_through(url: str, last: str, n: int = 1, store: Path | None = None) ->
     from rebuild.stage_a import run_stage_a
     from rebuild.stage_b_recordings import run_recordings
     from rebuild.stage_b_persons import run_persons
-    stages = [("b1", run_recordings), ("b2", lambda conn: run_persons(conn, store))]
+    from rebuild.stage_b_works import run_works
+    import tempfile
+    from tests.works_helpers import write_snapshot
+    works = write_snapshot(Path(tempfile.mkdtemp()) / "works", GND_LINES)
+    stages = [("b1", run_recordings), ("b2", lambda conn: run_persons(conn, store)),
+              ("b3", lambda conn: run_works(conn, works))]
     schema = create_build_schema(url, n)
     run_stage_a(url, schema, fixture_sources(), workers=1)
     if last == "a":
