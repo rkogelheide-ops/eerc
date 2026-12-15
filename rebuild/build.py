@@ -35,9 +35,10 @@ log = logging.getLogger(__name__)
 STEPS = ("read", "A", "B1", "B2", "B3", "B4", "B5", "figures", "prerender")
 
 
-def data_dirs(root: Path) -> dict[str, Path]:
-    """The harvest folder of every source under the data root (README: sbn has its own folder)."""
-    return {code: root / "sbn" if code == "sbn" else root for code in ORDER}
+def data_dirs(root: Path, sbn: Path | None = None) -> dict[str, Path]:
+    """The harvest folder of every source under the data root (README: sbn has its own folder;
+    a newer SBN harvest lies in a date folder below it, so it can be given)."""
+    return {code: (sbn or root / "sbn") if code == "sbn" else root for code in ORDER}
 
 
 def extract_records(dirs: dict[str, Path], keys: set[str], files: dict[str, Path]) -> dict[str, int]:
@@ -143,7 +144,7 @@ def save_result(url: str, sample: Path, n: int, result: dict, results_dir: Path)
 
 def run_build(args) -> None:
     url = rebuild_url()
-    result = build(url, args.sample, args.build, data_dirs(args.data), args.store, args.works,
+    result = build(url, args.sample, args.build, data_dirs(args.data, args.sbn), args.store, args.works,
                    resume=args.resume, prerender_limit=args.prerender_limit)
     save_result(url, args.sample, args.build, result, args.results)
     for step, values in result["steps"].items():
@@ -156,6 +157,7 @@ def _build_arguments(parser) -> None:
     parser.add_argument("--build", type=int, required=True)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--data", type=Path, default=Path("/data"))
+    parser.add_argument("--sbn", type=Path, help="SBN harvest folder (default <data>/sbn)")
     parser.add_argument("--store", type=Path, required=True, help="authority store folder")
     parser.add_argument("--works", type=Path, required=True, help="GND works snapshot file")
     parser.add_argument("--prerender-limit", type=int)

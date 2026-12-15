@@ -73,3 +73,10 @@ def test_withdrawn_records_and_unpublished_sources_stay_out_of_figures(rebuild_u
 
 def test_carry_over_finds_every_id_of_an_identical_build(today_snapshot):
     assert set(carry_over(today_snapshot, today_snapshot).values()) == {1.0}
+
+
+def test_the_sbn_harvest_folder_can_be_chosen():
+    from rebuild.build import data_dirs
+    dirs = data_dirs(Path("/data"), sbn=Path("/data/sbn/2026-12-13"))
+    assert dirs["sbn"] == Path("/data/sbn/2026-12-13") and dirs["dnb"] == Path("/data")
+    assert data_dirs(Path("/data"))["sbn"] == Path("/data/sbn")
