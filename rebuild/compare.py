@@ -5,7 +5,7 @@ its signature is the set of member sets of its groups. Per kind:
 
     member_agreement  share of members, linked on both sides, whose signature is equal (main figure)
     pairs_*           pairs of members together in both / only today / only in the build
-                      (per shared group: a pair sharing two works counts twice)
+                      (each pair once, however many groups it shares)
     links             link methods counted on each side
 
 Every member whose signature differs, that is linked on one side only, or that exists on one
@@ -52,10 +52,6 @@ class Comparison:
             raise AttributeError(name) from exc
 
 
-def _pairs(n: int) -> int:
-    return n * (n - 1) // 2
-
-
 def _members_of(groups: dict[str, frozenset[int]], common: set[str]) -> dict[int, frozenset[str]]:
     out: dict[int, set[str]] = defaultdict(set)
     for member, ids in groups.items():
@@ -94,15 +90,16 @@ def _compare_kind(kind: str, today: dict[str, frozenset[int]], build: dict[str, 
                                             ("<linked>",) if build[member] else ()))
     result.members = len(common)
     result.member_agreement = agree / len(common) if common else 1.0
-    # pairs through the contingency of (today group, build group) over the common members
-    cells: Counter = Counter()
+    # distinct pairs: per member, its partners in any of its groups on each side
+    both_n = today_n = build_n = 0
     for member in common:
-        for tg in today[member]:
-            for bg in build[member]:
-                cells[(tg, bg)] += 1
-    result.pairs_both = sum(_pairs(n) for n in cells.values())
-    result.pairs_today_only = sum(_pairs(len(m)) for m in t_members.values()) - result.pairs_both
-    result.pairs_build_only = sum(_pairs(len(m)) for m in b_members.values()) - result.pairs_both
+        t_with = frozenset().union(*(t_members[g] for g in today[member])) - {member}
+        b_with = frozenset().union(*(b_members[g] for g in build[member])) - {member}
+        shared = len(t_with & b_with)
+        both_n += shared
+        today_n += len(t_with) - shared
+        build_n += len(b_with) - shared
+    result.pairs_both, result.pairs_today_only, result.pairs_build_only = both_n // 2, today_n // 2, build_n // 2
     out.kinds[kind] = result
 
 
