@@ -80,3 +80,15 @@ def test_the_sbn_harvest_folder_can_be_chosen():
     dirs = data_dirs(Path("/data"), sbn=Path("/data/sbn/2026-12-13"))
     assert dirs["sbn"] == Path("/data/sbn/2026-12-13") and dirs["dnb"] == Path("/data")
     assert data_dirs(Path("/data"))["sbn"] == Path("/data/sbn")
+
+
+def test_every_step_leaves_fresh_statistics(rebuild_url, fixture_store, tmp_path):
+    # a step that rewrites a column (B1: link_status) leaves the planner with stale statistics,
+    # and the next step's queries get bad plans (S1: one name-link query took 67 min)
+    sample, works = _inputs(tmp_path)
+    build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works)
+    with connect_build("live", rebuild_url) as conn:
+        conn.execute("select pg_stat_force_next_flush()")
+        stale = conn.execute("select relname from pg_stat_user_tables where schemaname = 'live'"
+                             " and n_mod_since_analyze > 0").fetchall()
+    assert stale == []

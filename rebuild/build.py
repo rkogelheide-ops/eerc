@@ -63,6 +63,19 @@ def read_extract(path: Path) -> Iterator[SourceRecord]:
             yield SourceRecord(external_id, payload)
 
 
+def analyze(conn) -> None:
+    """Fresh planner statistics for the schema's tables after a step: a step that rewrites a
+    column (B1 fills link_status) leaves them stale until autoanalyze catches up, and the next
+    step's queries get bad plans (S1: one name-link context query took 67 min instead of seconds)."""
+    conn.autocommit = True
+    # Send this session's pending change counts first, or they land after the analyze and the
+    # tables look modified again.
+    conn.execute("select pg_stat_force_next_flush()")
+    conn.execute("select 1")
+    for r in conn.execute("select tablename from pg_tables where schemaname = current_schema()").fetchall():
+        conn.execute(f'analyze "{r["tablename"]}"')
+
+
 def _rows(result) -> int:
     if isinstance(result, dict):
         for key in ("source_record", "records", "mentions", "created", "sides", "pairs", "records", "statements", "pages"):
@@ -88,6 +101,7 @@ def build(url: str, sample: Path, n: int, dirs: dict[str, Path], store_dir: Path
             with connect_build(schema, url) as conn:
                 result = run(conn)
                 conn.commit()
+                analyze(conn)
             return result
         return step
 
