@@ -53,8 +53,14 @@ def test_sampled_records_filter_the_fixture_harvest():
     assert [r.external_id for r in sampled_records(dnb, FIXTURES, keys)] == [k[4:] for k in keys]
 
 
-def test_blocks_joined_by_a_cross_label_merge_are_drawn_together():
-    from rebuild.samples import join_blocks
-    blocks = {"family:a": {"a1", "a2"}, "family:b": {"b1"}, "family:c": {"c1"}}
-    joined = join_blocks(blocks, [["a2", "b1"]])
-    assert sorted(map(sorted, joined.values())) == [["a1", "a2", "b1"], ["c1"]]
+def test_connected_records_add_the_records_sharing_a_recording_or_a_disc(today_conn):
+    from rebuild.samples import connected_records
+    row = today_conn.execute(
+        "select m.recording_id, min(m.id) mention_id from mention m where m.recording_id is not null"
+        " group by 1 having count(distinct m.source_record_id) > 1 limit 1").fetchone()
+    expected = {r["k"] for r in today_conn.execute(
+        "select s.code || ':' || r.external_id k from mention m join source_record r on r.id = m.source_record_id"
+        " join source s on s.id = r.source_id where m.recording_id = %s", (row["recording_id"],))}
+    found = connected_records(today_conn, {row["mention_id"]})
+    assert len(expected) > 1 and expected <= found
+

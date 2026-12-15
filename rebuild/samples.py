@@ -2,11 +2,15 @@
 
 S1 takes a random share of every source. S2 takes whole blocks: a record's block is the
 matrix family of its first issue, else its registry label, else its cleaned raw label.
-Today's cross-label merges (recording_link) join recordings of *different* families, so the
-blocks whose records share a merged recording are joined into one block (join_blocks):
-otherwise a sample would cut exactly the pairs stage B4 merges. Records without any issue
-form no block; S2 takes the same share of them at random. S3 is every record in the blocks
-that hold a label of the gate's dissertation tables, and S2 leaves those blocks out.
+Blocks are not joined through today's cross-label merges: the merge chains connect 84 % of
+all records into one block. So S2 holds only the merges whose partners all fall into drawn
+blocks (measured 2026-12-15: 364 of 15,935 groups in S2 5 %, 570 in S2 10 %). Records
+without any issue form no block; S2 takes the same share of them at random and leaves out
+the blocks of the gate's labels.
+
+S3 is not the gate's labels (59 % of all records) but the records the gate finds today:
+those of every table row's mentions and raw-text candidates, plus every record sharing a
+recording or a disc with them, so their merges are in the sample too (owner, 2026-12-15).
 """
 
 import json
@@ -47,43 +51,6 @@ def draw_random(records_by_source: dict[str, list[str]], share: float, seed: int
         population = sorted(records_by_source[source])
         keys.update(rng.sample(population, round(share * len(population))))
     return keys
-
-
-def join_blocks(by_block: dict[str, set[str]], record_groups: Iterable[Iterable[str]]) -> dict[str, set[str]]:
-    """Join the blocks whose records share a group (the records of one merged recording).
-    A joined block is named by its member block keys, sorted and joined with "+". A record
-    without a block that is in a group becomes a block of its own ("rec:<key>")."""
-    block_of = {r: b for b, records in by_block.items() if b != NO_BLOCK for r in records}
-    blocks = {b: set(r) for b, r in by_block.items() if b != NO_BLOCK}
-    loose = set(by_block.get(NO_BLOCK, ()))
-    parent: dict[str, str] = {}
-
-    def find(x: str) -> str:
-        parent.setdefault(x, x)
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-
-    for group in record_groups:
-        keys = []
-        for r in group:
-            if r in block_of:
-                keys.append(block_of[r])
-            elif r in loose:
-                loose.discard(r)
-                blocks[f"rec:{r}"] = {r}
-                block_of[r] = f"rec:{r}"
-                keys.append(f"rec:{r}")
-        for k in keys[1:]:
-            parent[find(k)] = find(keys[0])
-    members: dict[str, list[str]] = defaultdict(list)
-    for b in blocks:
-        members[find(b)].append(b)
-    out = {"+".join(sorted(m)): set().union(*(blocks[b] for b in m)) for m in members.values()}
-    if loose:
-        out[NO_BLOCK] = loose
-    return out
 
 
 def draw_label_blocks(records_by_label: dict[str, set[str]], share: float, seed: int,
@@ -139,26 +106,8 @@ where r.withdrawn_at is null
 """
 
 
-MERGED_SQL = """
-select m.recording_id, s.code || ':' || r.external_id as key
-from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id
-where r.withdrawn_at is null and m.recording_id in (select into_id from recording_link)
-order by m.recording_id
-"""
-
-
-def merged_groups(conn) -> list[list[str]]:
-    """The records of every merged recording in the catalogue."""
-    groups: dict[int, list[str]] = defaultdict(list)
-    with conn.cursor() as cur:
-        cur.execute(MERGED_SQL)
-        for row in cur:
-            groups[row["recording_id"]].append(row["key"])
-    return list(groups.values())
-
-
 def read_blocks(conn) -> tuple[dict[str, list[str]], dict[str, set[str]]]:
-    """Record keys per source and per block (joined through merged recordings), from the catalogue."""
+    """Record keys per source and per block, read from the catalogue."""
     by_source: dict[str, list[str]] = defaultdict(list)
     by_block: dict[str, set[str]] = defaultdict(set)
     with conn.cursor() as cur:
@@ -166,12 +115,39 @@ def read_blocks(conn) -> tuple[dict[str, list[str]], dict[str, set[str]]]:
         for row in cur:
             by_source[row["source"]].append(row["key"])
             by_block[block_key(row["family"], row["label_id"], row["label_raw"])].add(row["key"])
-    return by_source, join_blocks(by_block, merged_groups(conn))
+    return by_source, by_block
 
 
-def gate_blocks(by_block: dict[str, set[str]], gate: set[str]) -> set[str]:
-    """The (joined) blocks that hold one of the gate's label blocks."""
-    return {b for b in by_block if b != NO_BLOCK and set(b.split("+")) & gate}
+CONNECTED_SQL = """
+with seed as (select m.source_record_id, m.recording_id from mention m where m.id = any(%s)),
+recs as (
+  select source_record_id id from seed
+  union select m.source_record_id from mention m where m.recording_id in (select recording_id from seed)
+  union select r.id from source_record r where r.disc_id in
+    (select x.disc_id from source_record x where x.id in (select source_record_id from seed)))
+select s.code || ':' || r.external_id as key
+from recs join source_record r on r.id = recs.id join source s on s.id = r.source_id
+where r.withdrawn_at is null
+"""
+
+
+def connected_records(conn, mention_ids: set[int]) -> set[str]:
+    """The records of these mentions and every record sharing a recording or a disc with them."""
+    return {r["key"] for r in conn.execute(CONNECTED_SQL, (sorted(mention_ids),))}
+
+
+def gate_records(conn, tables_dir: Path, registry: Registry) -> set[str]:
+    """The records the gate finds today for its table rows (mentions and raw-text candidates),
+    with the records connected to them."""
+    from catalogue.gate.misses import find_candidates
+    from catalogue.gate.rows import look_up_table
+    results = [r for table in TABLES for r in look_up_table(conn, table, tables_dir, registry)]
+    mentions = {m for r in results for m in r.mentions}
+    candidates = find_candidates(conn, [r.row for r in results if not r.found])
+    mentions |= {c.mention_id for found in candidates.values() for c in found}
+    log.info("gate: %d rows, %d found, %d mentions incl. candidates", len(results),
+             sum(r.found for r in results), len(mentions))
+    return connected_records(conn, mentions)
 
 
 def draw_block_sample(by_block: dict[str, set[str]], share: float, seed: int, exclude: set[str]) -> set[str]:
@@ -192,9 +168,9 @@ def run(args) -> None:
     with connect(options="-c default_transaction_read_only=on -c statement_timeout=1800000"
                          " -c max_parallel_workers_per_gather=0") as conn:
         by_source, by_block = read_blocks(conn)
+        s3 = gate_records(conn, args.tables, default_registry())
     total = sum(len(v) for v in by_source.values())
-    gate = gate_blocks(by_block, gate_labels(args.tables, default_registry()))
-    s3 = set().union(*(by_block[b] for b in gate))
+    gate = gate_labels(args.tables, default_registry())
     samples = {"s1": draw_random(by_source, 0.10, SEED), "s3": s3,
                "s2-05": draw_block_sample(by_block, 0.05, SEED, gate),
                "s2-10": draw_block_sample(by_block, 0.10, SEED, gate)}
