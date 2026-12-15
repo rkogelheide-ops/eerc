@@ -171,6 +171,19 @@ def wikidata_rows(conn, store) -> list[dict]:
     return rows
 
 
+def _analyze(conn) -> None:
+    """Fresh statistics before the name links: the steps above rewrite mention_person and person,
+    and link_by_name's context query gets a bad plan on the stale ones (S1: 67 min for the first
+    chunk, S2 5 % build 6: over 22 min; seconds with fresh statistics)."""
+    conn.commit()
+    # send this session's pending change counts first, or they land after the analyze
+    conn.execute("select pg_stat_force_next_flush()")
+    conn.commit()
+    for table in ("mention", "mention_person", "person"):
+        conn.execute(f"analyze {table}")
+    conn.commit()
+
+
 def run_persons(conn, store_dir: Path) -> dict[str, int]:
     """Persons, Wikidata IDs and dates, names and name links; returns counts."""
     counts = {"created": create_persons_from_hints(conn), "linked": resolve_credits(conn)}
@@ -178,6 +191,7 @@ def run_persons(conn, store_dir: Path) -> dict[str, int]:
     counts |= apply_rows(conn, wikidata_rows(conn, store))
     conn.commit()
     counts["names"] = refresh_person_names(conn, store)
+    _analyze(conn)
     by_name = link_by_name(conn)
     counts |= {f"by_name_{k}": v for k, v in by_name.items()}
     log.info("B2: %s", counts)

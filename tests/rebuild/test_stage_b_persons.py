@@ -42,3 +42,25 @@ def test_an_equal_wikidata_id_merges_persons_and_fills_ids(rebuild_url):
         persons = conn.execute("select id, gnd, discogs, wikidata, birth_text from person").fetchall()
     assert result["merged"] == 1 and len(persons) == 1
     assert persons[0] | {"id": 0} == {"id": 0, "gnd": "111", "discogs": "9", "wikidata": "Q1", "birth_text": "1873"}
+
+
+def test_name_links_plan_on_fresh_statistics(rebuild_url, fixture_store, monkeypatch):
+    """B2 rewrites mention_person before the name links; their context query needs fresh statistics
+    (S1 and S2 5 % build 6: one context query ran 67 min / 22+ min instead of seconds)."""
+    import rebuild.stage_b_persons as b2
+    schema = build_through(rebuild_url, "b1")
+    stale = {}
+
+    def check(conn, *args, **kwargs):
+        conn.execute("select pg_stat_force_next_flush()")
+        conn.commit()
+        conn.execute("select pg_stat_clear_snapshot()")
+        stale.update({r["relname"]: r["n_mod_since_analyze"] for r in conn.execute(
+            "select relname, n_mod_since_analyze from pg_stat_user_tables"
+            " where schemaname = current_schema() and relname in ('mention_person', 'person', 'mention')")})
+        return {}
+
+    monkeypatch.setattr(b2, "link_by_name", check)
+    with connect_build(schema, rebuild_url) as conn:
+        b2.run_persons(conn, fixture_store)
+    assert stale and set(stale.values()) == {0}, stale
