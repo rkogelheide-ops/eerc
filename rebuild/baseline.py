@@ -11,6 +11,7 @@ import logging
 from pathlib import Path
 
 from catalogue.db import connect
+from catalogue.db.migrate import ensure_database
 from rebuild.cli import command
 from rebuild.db import connect_build, rebuild_url
 from rebuild.samples import read_sample
@@ -32,6 +33,7 @@ def existing(conn) -> set[str]:
 
 def freeze(catalogue_url: str | None, url: str, samples: list[Path]) -> dict[str, int]:
     """Snapshot the sample records of the catalogue into core; returns members per sample."""
+    ensure_database(rebuild_url(url))
     with connect_build("core", url) as core:
         ensure_core(core)
         core.execute(SNAPSHOT_DDL)
