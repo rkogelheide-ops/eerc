@@ -13,7 +13,8 @@ REBUILD_SCHEMAS = ("live", "previous", "core")
 def _drop_rebuild_schemas(url: str) -> None:
     with connect(url) as conn:
         names = [r["nspname"] for r in conn.execute(
-            "select nspname from pg_namespace where nspname like 'build!_%%' escape '!' or nspname = any(%s)",
+            "select nspname from pg_namespace where (nspname like 'build!_%%' escape '!'"
+            " or nspname like 'reference!_%%' escape '!' or nspname = any(%s))",
             (list(REBUILD_SCHEMAS),))]
         for name in names:
             conn.execute(f'drop schema "{name}" cascade')
