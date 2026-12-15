@@ -11,9 +11,11 @@ file is listed as unexplained.
 """
 
 import csv
+import gc
 import json
 import math
 from collections import defaultdict
+from collections.abc import Iterable
 from pathlib import Path
 
 from catalogue.labels import Registry, default_registry
@@ -155,7 +157,7 @@ def _steps(results: dict[str, dict]) -> list[str]:
     return lines
 
 
-def write_report(out: Path, results: dict[str, dict], comparisons: dict[str, tuple[Snapshot, Snapshot]],
+def write_report(out: Path, results: dict[str, dict], comparisons: Iterable[tuple[str, Snapshot, Snapshot]],
                  classes: dict, full_counts: dict[str, int], gate: dict[str, list[tuple[dict, dict]]]) -> str:
     steps = [{"step": step, "sample": sample.split("@")[0], "rows": v.get("rows", 0), "seconds": v.get("seconds", 0)}
              for sample, r in results.items() for step, v in r["steps"].items()]
@@ -173,7 +175,8 @@ def write_report(out: Path, results: dict[str, dict], comparisons: dict[str, tup
               + (f" Not extrapolated (no S1 or no two S2 points with time > 0): {', '.join(skipped)}." if skipped else ""),
               ""]
     rates = {}
-    for sample, (today, built) in sorted(comparisons.items()):
+    # (sample, baseline, build), one at a time: the snapshots of all samples together do not fit in memory
+    for sample, today, built in comparisons:
         c = compare(today, built)
         rates[sample] = carry_over(today, built)
         lines += [f"## Quality: {sample}", "", *_quality(c), "", "### Links", "", *_links(c), "",
@@ -205,11 +208,15 @@ def write_report(out: Path, results: dict[str, dict], comparisons: dict[str, tup
 def run(args) -> None:
     url = rebuild_url()
     results = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted(args.results.glob("*.json"))}
-    comparisons = {}
-    with connect_build("core", url) as conn:
+    def comparisons():
         for name in results:
             sample = name.split("@")[0]
-            comparisons[sample] = (load_snapshot(conn, f"baseline:{sample}"), load_snapshot(conn, f"build:{sample}"))
+            with connect_build("core", url) as conn:
+                today, built = load_snapshot(conn, f"baseline:{sample}"), load_snapshot(conn, f"build:{sample}")
+            yield sample, today, built
+            del today, built
+            gc.collect()
+
     registry = default_registry()
     gate = {}
     today_rows = {(r["table"], r["row"]): r for r in _read_rows(args.gate / "today")}
@@ -219,7 +226,7 @@ def run(args) -> None:
         gate[sample_dir.name] = [(today_rows[(r["table"], r["row"])], r) for r in gate_rows(sample_dir, blocks, registry)
                                  if (r["table"], r["row"]) in today_rows]
     full = json.loads(args.full_counts.read_text(encoding="utf-8")) if args.full_counts.exists() else {"records": 0}
-    write_report(args.out, results, comparisons, read_classes(args.classes), full, gate)
+    write_report(args.out, results, comparisons(), read_classes(args.classes), full, gate)
     print(f"report written to {args.out}")
 
 

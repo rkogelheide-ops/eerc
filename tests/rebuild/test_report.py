@@ -90,6 +90,13 @@ def test_a_build_saves_its_results_and_snapshot_for_the_report(rebuild_url, fixt
     with connect_build("core", rebuild_url) as conn:
         built = load_snapshot(conn, "build:fixtures")
     assert path.exists() and built.groups["disc"]
-    text = write_report(tmp_path / "report.md", {"fixtures@1": result}, {"fixtures": (built, built)}, {},
-                        {"records": 100}, {})
-    assert "## Quality: fixtures" in text and "**unexplained: 0**" in text
+    loaded = []
+
+    def pairs():        # one sample at a time: the snapshots of all samples do not fit in memory together
+        for name in ("a", "b"):
+            loaded.append(name)
+            yield name, built, built
+
+    text = write_report(tmp_path / "report.md", {"fixtures@1": result}, pairs(), {}, {"records": 100}, {})
+    assert "## Quality: a" in text and "## Quality: b" in text and "**unexplained: 0**" in text
+    assert loaded == ["a", "b"]
