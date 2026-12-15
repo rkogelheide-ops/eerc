@@ -3,7 +3,8 @@
 python -m rebuild report --out docs/rebuild-prototype-report.md
 
 Inputs: the step results each `build` run writes to /data/rebuild/results/<sample>@<n>.json,
-the snapshots in core ("baseline:<sample>", "build:<sample>"), the deviation classes in
+the snapshots in core ("baseline:<sample>", "build:<sample>" and, where `reference` ran,
+"reference:<sample>"), the deviation classes in
 /data/rebuild/deviations.csv (kind, member_key, class, reason; class one of prototype,
 chain, improvement) and, where present, the gate's rows.csv per sample under
 /data/rebuild/gate/<sample>/ and /data/rebuild/gate/today/. A deviation not in the classes
@@ -148,6 +149,16 @@ def _deviations(c: Comparison, today: Snapshot, built: Snapshot, classes: dict) 
     return lines
 
 
+def _reference(sample: str, today: Snapshot, built: Snapshot, reference: Snapshot) -> list[str]:
+    """The build against today's jobs run on the same records (rebuild deviations), and the baseline
+    against that reference (what the full data and today's job history add: sample and history effects)."""
+    rebuild_c, effects_c = compare(reference, built), compare(today, reference)
+    return ["### Against today's jobs on the same sample", "",
+            "| sample | rebuild deviations | sample and history effects |", "|---|---|---|",
+            f"| {sample} | {len(rebuild_c.deviations)} | {len(effects_c.deviations)} |", "",
+            "Build against the reference (columns \"today\" = reference):", "", *_quality(rebuild_c), ""]
+
+
 def _steps(results: dict[str, dict]) -> list[str]:
     lines = ["| sample | step | seconds | rows | rows/s | database MB |", "|---|---|---|---|---|---|"]
     for sample, result in sorted(results.items()):
@@ -176,11 +187,16 @@ def write_report(out: Path, results: dict[str, dict], comparisons: Iterable[tupl
               ""]
     rates = {}
     # (sample, baseline, build), one at a time: the snapshots of all samples together do not fit in memory
-    for sample, today, built in comparisons:
+    for sample, today, built, *rest in comparisons:
         c = compare(today, built)
         rates[sample] = carry_over(today, built)
         lines += [f"## Quality: {sample}", "", *_quality(c), "", "### Links", "", *_links(c), "",
                   "### Deviations", "", *_deviations(c, today, built, classes)]
+        if rest and rest[0] is not None:
+            lines += _reference(sample, today, built, rest[0])
+        # free this sample before the next one loads: three snapshots of S1 or S2 10 % fill the memory
+        del c, today, built, rest
+        gc.collect()
     lines += ["## Gate rows (A, D, F, G compared; B, C, E reported only)", ""]
     for sample, pairs in sorted(gate.items()):
         changed = [(t, b) for t, b in pairs if t["state"] != b["state"]]
@@ -213,8 +229,11 @@ def run(args) -> None:
             sample = name.split("@")[0]
             with connect_build("core", url) as conn:
                 today, built = load_snapshot(conn, f"baseline:{sample}"), load_snapshot(conn, f"build:{sample}")
-            yield sample, today, built
-            del today, built
+                has_reference = conn.execute("select 1 from core.snapshot_member where name = %s limit 1",
+                                             (f"reference:{sample}",)).fetchone()
+                reference = load_snapshot(conn, f"reference:{sample}") if has_reference else None
+            yield sample, today, built, reference
+            del today, built, reference
             gc.collect()
 
     registry = default_registry()

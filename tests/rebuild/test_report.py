@@ -100,3 +100,19 @@ def test_a_build_saves_its_results_and_snapshot_for_the_report(rebuild_url, fixt
     text = write_report(tmp_path / "report.md", {"fixtures@1": result}, pairs(), {}, {"records": 100}, {})
     assert "## Quality: a" in text and "## Quality: b" in text and "**unexplained: 0**" in text
     assert loaded == ["a", "b"]
+
+
+def test_a_reference_separates_rebuild_deviations_from_sample_effects(tmp_path):
+    from rebuild.report import write_report
+    from rebuild.snapshot import Snapshot
+
+    def snap(disc):
+        return Snapshot(groups={"disc": disc}, methods={"disc": {}}, anchors={"disc": {}})
+
+    today = snap({"dnb:1": frozenset({1}), "dnb:2": frozenset({1})})       # joined through a record outside
+    built = snap({"dnb:1": frozenset({7}), "dnb:2": frozenset({8})})
+    reference = snap({"dnb:1": frozenset({3}), "dnb:2": frozenset({4})})   # today's jobs on the sample
+    text = write_report(tmp_path / "r.md", {}, [("s2-05", today, built, reference)], {}, {"records": 1}, {})
+    assert "### Against today's jobs on the same sample" in text
+    assert "| s2-05 | 0 | 2 |" in text                    # rebuild deviations, sample and history effects
+    assert "| disc | 2 | 1.0000 |" in text

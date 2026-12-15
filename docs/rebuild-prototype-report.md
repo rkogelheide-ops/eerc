@@ -188,6 +188,22 @@ Total local: 1.95 h.
 - person `discogs:10142687#1/1`: today discogs:10008880#1/2, discogs:10142687#1/1, discogs:10143859#1/1, discogs:10534672#1/5, discogs:10594979#1/1, discogs:10838381#1/1, discogs:10933312#0/3, discogs:10965850#0/8, discogs:11564018#0/37, discogs:11564018#1/37 / build discogs:10008880#1/2, discogs:10142687#1/1, discogs:10143859#1/1, discogs:10534672#1/5, discogs:10594979#1/1, discogs:10838381#1/1, discogs:10933312#0/3, discogs:10965850#0/8, discogs:11564018#0/37, discogs:11564018#1/37
 - person `discogs:10143859#1/1`: today discogs:10008880#1/2, discogs:10142687#1/1, discogs:10143859#1/1, discogs:10534672#1/5, discogs:10594979#1/1, discogs:10838381#1/1, discogs:10933312#0/3, discogs:10965850#0/8, discogs:11564018#0/37, discogs:11564018#1/37 / build discogs:10008880#1/2, discogs:10142687#1/1, discogs:10143859#1/1, discogs:10534672#1/5, discogs:10594979#1/1, discogs:10838381#1/1, discogs:10933312#0/3, discogs:10965850#0/8, discogs:11564018#0/37, discogs:11564018#1/37
 
+### Against today's jobs on the same sample
+
+| sample | rebuild deviations | sample and history effects |
+|---|---|---|
+| s2-05 | 0 | 12591 |
+
+Build against the reference (columns "today" = reference):
+
+| kind | members | agreement | pairs both | today only | build only |
+|---|---|---|---|---|---|
+| disc | 48817 | 1.0000 | 6470 | 0 | 0 |
+| recording | 57820 | 1.0000 | 10328 | 0 | 0 |
+| recording_own | 57820 | 1.0000 | 9406 | 0 | 0 |
+| works | 68566 | 1.0000 | 269540 | 0 | 0 |
+| person | 274784 | 1.0000 | 14934229 | 0 | 0 |
+
 ## Quality: s2-10
 
 | kind | members | agreement | pairs both | today only | build only |
@@ -314,6 +330,22 @@ Total local: 1.95 h.
 - person `dnb:1042801134#1/0`: today <linked> / build 
 - person `dnb:1042801134#1/1`: today <linked> / build 
 - person `dnb:1042801193#0/0`: today  / build <linked>
+
+### Against today's jobs on the same sample
+
+| sample | rebuild deviations | sample and history effects |
+|---|---|---|
+| s3 | 0 | 399 |
+
+Build against the reference (columns "today" = reference):
+
+| kind | members | agreement | pairs both | today only | build only |
+|---|---|---|---|---|---|
+| disc | 689 | 1.0000 | 420 | 0 | 0 |
+| recording | 970 | 1.0000 | 894 | 0 | 0 |
+| recording_own | 970 | 1.0000 | 857 | 0 | 0 |
+| works | 974 | 1.0000 | 10963 | 0 | 0 |
+| person | 2866 | 1.0000 | 51651 | 0 | 0 |
 
 ## Gate rows (A, D, F, G compared; B, C, E reported only)
 
