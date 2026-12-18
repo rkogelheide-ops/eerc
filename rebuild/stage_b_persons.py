@@ -14,6 +14,7 @@ starts empty, so there are no redirects to keep.
 """
 
 import logging
+import time
 from collections import defaultdict
 from pathlib import Path
 
@@ -184,15 +185,25 @@ def _analyze(conn) -> None:
     conn.commit()
 
 
+def _timed(label: str, run):
+    """Run one part of B2 and log its wall time, so a slow part shows in the build log."""
+    started = time.monotonic()
+    result = run()
+    log.info("B2 %s: %.1f s", label, time.monotonic() - started)
+    return result
+
+
 def run_persons(conn, store_dir: Path) -> dict[str, int]:
     """Persons, Wikidata IDs and dates, names and name links; returns counts."""
-    counts = {"created": create_persons_from_hints(conn), "linked": resolve_credits(conn)}
+    counts = {"created": _timed("persons from hints", lambda: create_persons_from_hints(conn))}
+    counts["linked"] = _timed("authority links", lambda: resolve_credits(conn))
     store = open_store(store_dir, ITEM_KINDS)
-    counts |= apply_rows(conn, wikidata_rows(conn, store))
+    rows = _timed("wikidata rows", lambda: wikidata_rows(conn, store))
+    counts |= _timed("wikidata apply", lambda: apply_rows(conn, rows))
     conn.commit()
-    counts["names"] = refresh_person_names(conn, store)
-    _analyze(conn)
-    by_name = link_by_name(conn)
+    counts["names"] = _timed("names", lambda: refresh_person_names(conn, store))
+    _timed("analyze", lambda: _analyze(conn))
+    by_name = _timed("name links", lambda: link_by_name(conn))
     counts |= {f"by_name_{k}": v for k, v in by_name.items()}
     log.info("B2: %s", counts)
     return counts

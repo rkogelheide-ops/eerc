@@ -8,6 +8,7 @@ temporary table and one update. No diff against stored links: a build starts emp
 """
 
 import logging
+import time
 from itertools import groupby
 
 from catalogue.linking import LinkInput, evaluate_recording
@@ -47,7 +48,9 @@ def run_recordings(conn) -> dict[str, int]:
         for row in results:
             copy.write_row(row)
     mentions = len(results)
+    started = time.monotonic()
     conn.execute("update mention m set link_status = l.status, link_method = l.method,"
                  " link_confidence = l.confidence from _links l where m.id = l.id")
+    log.info("B1 update: %.1f s", time.monotonic() - started)
     log.info("B1: %d recordings, %d mentions", recordings, mentions)
     return {"recordings": recordings, "mentions": mentions}
