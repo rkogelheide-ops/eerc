@@ -105,3 +105,21 @@ def test_build_without_a_sample_takes_every_record_of_the_harvests(rebuild_url, 
     assert result["steps"]["A"]["rows"] == result["steps"]["read"]["rows"] > 0
     assert (tmp_path / "all" / "all@2.dnb.jsonl").exists()
     assert compare(sampled, everything).deviations == []
+
+
+def test_build_creates_a_missing_rebuild_database(rebuild_url, fixture_store, tmp_path):
+    import psycopg
+    from urllib.parse import urlparse, urlunparse
+    parts = urlparse(rebuild_url)
+    fresh = urlunparse(parts._replace(path="/eerc_rebuild_fresh_test"))
+    admin = urlunparse(parts._replace(path="/postgres"))
+    with psycopg.connect(admin, autocommit=True) as conn:
+        conn.execute("drop database if exists eerc_rebuild_fresh_test with (force)")
+    sample, works = _inputs(tmp_path)
+    try:
+        build(fresh, sample, 1, fixture_dirs(), fixture_store, works)
+        with connect_build("core", fresh) as conn:
+            assert done_steps(conn, f"{sample.stem}@1") == set(STEPS)
+    finally:
+        with psycopg.connect(admin, autocommit=True) as conn:
+            conn.execute("drop database if exists eerc_rebuild_fresh_test with (force)")

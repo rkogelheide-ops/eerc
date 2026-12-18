@@ -16,6 +16,7 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
+from catalogue.db.migrate import ensure_database
 from catalogue.importers.model import SourceRecord
 
 from rebuild.cli import command
@@ -104,6 +105,7 @@ def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_di
     schema = f"build_{n}"
     stem = Path(sample).stem if sample else ALL
     name = f"{stem}@{n}"
+    ensure_database(rebuild_url(url))   # a first build on an empty server has no rebuild database yet
     with connect_build("core", url) as conn:
         done = done_steps(conn, name) if resume else set()
     if not done:
