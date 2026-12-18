@@ -19,8 +19,9 @@ ENV_VAR = "REBUILD_DATABASE_URL"
 DATABASE = "eerc_rebuild"
 EXTENSIONS = ("pg_trgm", "unaccent")
 # The database container has a 64 MB /dev/shm: parallel hash joins over large samples fail
-# with "could not resize shared memory segment".
-SESSION_OPTIONS = "-c max_parallel_workers_per_gather=0"
+# with "could not resize shared memory segment". work_mem: the default 4 MB sends the B steps'
+# sorts and hashes over millions of credits to disk in many batches; one build session at a time.
+SESSION_OPTIONS = "-c max_parallel_workers_per_gather=0 -c work_mem=256MB"
 
 
 def _name(url: str) -> str:

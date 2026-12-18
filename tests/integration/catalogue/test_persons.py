@@ -171,3 +171,23 @@ def test_wikidata_item_with_two_sbn_ids_merges_both_sbn_persons(catalogue_db):
     assert result["merged"] == 1
     [p] = catalogue_db.execute("select wikidata, sbn from person").fetchall()
     assert (p["wikidata"], p["sbn"]) == ("Q7", "CFIV000002")
+
+
+
+def test_resolve_prefers_gnd_then_bnf_discogs_sbn_isni(catalogue_db):
+    run_import(catalogue_db, slub, slub.read(FIXTURES), complete=True)
+    first, second = catalogue_db.execute("select mention_id, position from mention_person order by 1, 2 limit 2"
+                                         ).fetchall()
+    ids = {col: catalogue_db.execute(f"insert into person (name, {col}) values (%s, %s) returning id",
+                                     (col, value)).fetchone()["id"]
+           for col, value in [("isni", ["0000000099990002"]), ("discogs", "77"), ("gnd", "999999999")]}
+    hints = {(first["mention_id"], first["position"]): ["isni:0000000099990002", "discogs:77", "gnd:999999999"],
+             (second["mention_id"], second["position"]): ["isni:0000000099990002", "discogs:77"]}
+    for (mention_id, position), values in hints.items():
+        catalogue_db.execute("update mention_person set authority_hints = %s, person_id = null"
+                             " where mention_id = %s and position = %s", (values, mention_id, position))
+    resolve_credits(catalogue_db)
+    linked = {(r["mention_id"], r["position"]): r["person_id"] for r in catalogue_db.execute(
+        "select mention_id, position, person_id from mention_person")}
+    assert linked[(first["mention_id"], first["position"])] == ids["gnd"]         # gnd before discogs and isni
+    assert linked[(second["mention_id"], second["position"])] == ids["discogs"]   # discogs before isni
