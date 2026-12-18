@@ -147,12 +147,14 @@ def _write(conn, persons: _Persons, conflicts: list) -> None:
             with cur.copy("copy _moved (old_id, new_id) from stdin") as copy:
                 for move in moves:
                     copy.write_row(move)
-            cur.execute("update mention_person mp set person_id = m.new_id from _moved m where mp.person_id = m.old_id")
-            cur.execute("delete from person where id in (select old_id from _moved)")
+            _timed("remap credits", lambda: cur.execute(
+                "update mention_person mp set person_id = m.new_id from _moved m where mp.person_id = m.old_id"))
+            _timed("delete merged persons", lambda: cur.execute(
+                "delete from person where id in (select old_id from _moved)"))
         changed = [persons.by_id[i] for i in sorted(persons.changed)]
         if changed:
             sets = ", ".join(f"{k} = %({k})s" for k in SCALAR_IDS + DATES + ("isni",))
-            cur.executemany(f"update person set {sets} where id = %(id)s", changed)
+            _timed("update persons", lambda: cur.executemany(f"update person set {sets} where id = %(id)s", changed))
         if conflicts:
             cur.executemany("insert into person_conflict (person_ids, ids, reason) values (%s, %s, %s)",
                             [(ids, Jsonb(row), reason) for ids, row, reason in conflicts])
