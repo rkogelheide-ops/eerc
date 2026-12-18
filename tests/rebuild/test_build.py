@@ -92,3 +92,16 @@ def test_every_step_leaves_fresh_statistics(rebuild_url, fixture_store, tmp_path
         stale = conn.execute("select relname from pg_stat_user_tables where schemaname = 'live'"
                              " and n_mod_since_analyze > 0").fetchall()
     assert stale == []
+
+
+def test_build_without_a_sample_takes_every_record_of_the_harvests(rebuild_url, fixture_store, tmp_path):
+    sample, works = _inputs(tmp_path)
+    build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works)
+    with connect_build("live", rebuild_url) as conn:
+        sampled = snapshot(conn)
+    result = build(rebuild_url, None, 2, fixture_dirs(), fixture_store, works, extract_dir=tmp_path / "all")
+    with connect_build("live", rebuild_url) as conn:
+        everything = snapshot(conn)
+    assert result["steps"]["A"]["rows"] == result["steps"]["read"]["rows"] > 0
+    assert (tmp_path / "all" / "all@2.dnb.jsonl").exists()
+    assert compare(sampled, everything).deviations == []

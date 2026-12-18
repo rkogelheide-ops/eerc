@@ -88,8 +88,10 @@ def read_sample(path: Path) -> set[str]:
     return {line for line in Path(path).read_text(encoding="utf-8").splitlines() if line}
 
 
-def sampled_records(importer, data_dir: Path, keys: set[str]) -> Iterator[SourceRecord]:
-    """The importer's records of data_dir whose keys are in the sample."""
+def sampled_records(importer, data_dir: Path, keys: set[str] | None) -> Iterator[SourceRecord]:
+    """The importer's records of data_dir whose keys are in the sample; all of them for keys None."""
+    if keys is None:
+        return importer.read(data_dir)
     prefix = f"{importer.SOURCE_CODE}:"
     wanted = {k[len(prefix):] for k in keys if k.startswith(prefix)}
     return (r for r in importer.read(data_dir) if r.external_id in wanted)

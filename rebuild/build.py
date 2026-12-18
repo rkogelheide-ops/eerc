@@ -6,6 +6,7 @@ resume, the steps already done for this sample and build are skipped, so a faile
 on where it stopped.
 
 Usage: python -m rebuild build --sample /data/rebuild/samples/<file> --build <n> [--resume]
+       python -m rebuild build --all --build <n> [--resume]     (every record of the harvests)
        python -m rebuild swap --build <n>
 """
 
@@ -41,8 +42,8 @@ def data_dirs(root: Path, sbn: Path | None = None) -> dict[str, Path]:
     return {code: (sbn or root / "sbn") if code == "sbn" else root for code in ORDER}
 
 
-def extract_records(dirs: dict[str, Path], keys: set[str], files: dict[str, Path]) -> dict[str, int]:
-    """Read the whole harvests once and keep the sample's records, one JSON file per source.
+def extract_records(dirs: dict[str, Path], keys: set[str] | None, files: dict[str, Path]) -> dict[str, int]:
+    """Read the whole harvests once and keep the sample's records (all for keys None), one JSON file per source.
     Its own step, so stage A's time is deriving and writing only: reading the harvests costs
     the same for a sample as for all data."""
     counts = {}
@@ -54,6 +55,15 @@ def extract_records(dirs: dict[str, Path], keys: set[str], files: dict[str, Path
                 n += 1
         counts[code] = n
     return {"records": sum(counts.values()), **counts}
+
+
+def extract_lines(files: dict[str, Path]) -> int:
+    """The number of records in the extract files (for the progress total of a build without a sample)."""
+    total = 0
+    for path in files.values():
+        with open(path, encoding="utf-8") as f:
+            total += sum(1 for _ in f)
+    return total
 
 
 def read_extract(path: Path) -> Iterator[SourceRecord]:
@@ -84,17 +94,24 @@ def _rows(result) -> int:
     return 0
 
 
-def build(url: str, sample: Path, n: int, dirs: dict[str, Path], store_dir: Path, works_snapshot: Path,
-          resume: bool = False, prerender_limit: int | None = None) -> dict:
-    """Build the sample into build_<n> and swap it live; returns the result of every step run."""
+ALL = "all"
+
+
+def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_dir: Path, works_snapshot: Path,
+          resume: bool = False, prerender_limit: int | None = None, extract_dir: Path | None = None) -> dict:
+    """Build the sample (every record for sample None) into build_<n> and swap it live; returns
+    the result of every step run. Without a sample the extract files go to <data>/rebuild/all/."""
     schema = f"build_{n}"
-    name = f"{Path(sample).stem}@{n}"
+    stem = Path(sample).stem if sample else ALL
+    name = f"{stem}@{n}"
     with connect_build("core", url) as conn:
         done = done_steps(conn, name) if resume else set()
     if not done:
         create_build_schema(url, n)
-    keys = read_sample(sample)
-    extract = {code: Path(sample).with_name(f"{name}.{code}.jsonl") for code in ORDER}
+    keys = read_sample(sample) if sample else None
+    folder = Path(sample).parent if sample else (extract_dir or Path("/data/rebuild") / ALL)
+    folder.mkdir(parents=True, exist_ok=True)
+    extract = {code: folder / f"{name}.{code}.jsonl" for code in ORDER}
 
     def in_schema(run):
         def step():
@@ -107,7 +124,8 @@ def build(url: str, sample: Path, n: int, dirs: dict[str, Path], store_dir: Path
 
     steps = {
         "read": lambda: extract_records(dirs, keys, extract),
-        "A": lambda: run_stage_a(url, schema, {c: read_extract(extract[c]) for c in ORDER}, total=len(keys)),
+        "A": lambda: run_stage_a(url, schema, {c: read_extract(extract[c]) for c in ORDER},
+                                 total=len(keys) if keys is not None else extract_lines(extract)),
         "B1": in_schema(run_recordings),
         "B2": in_schema(lambda conn: run_persons(conn, store_dir)),
         "B3": in_schema(lambda conn: run_works(conn, works_snapshot)),
@@ -142,16 +160,19 @@ def build(url: str, sample: Path, n: int, dirs: dict[str, Path], store_dir: Path
     return {"schema": schema, "steps": results, "swap_s": swap_s}
 
 
-def save_result(url: str, sample: Path, n: int, result: dict, results_dir: Path) -> Path:
+def save_result(url: str, sample: Path | None, n: int, result: dict, results_dir: Path) -> Path:
     """Keep what the report needs after the next swap drops this build: the step results as
-    JSON and the build's snapshot as "build:<sample>" in core."""
-    with connect_build("live", url) as conn:
-        built = snapshot(conn)
-    with connect_build("core", url) as conn:
-        save_snapshot(conn, f"build:{Path(sample).stem}", built)
-        conn.commit()
+    JSON and, for a sample, the build's snapshot as "build:<sample>" in core. A build of all
+    records keeps no snapshot: it is held in memory, too large for all data."""
+    stem = Path(sample).stem if sample else ALL
+    if sample:
+        with connect_build("live", url) as conn:
+            built = snapshot(conn)
+        with connect_build("core", url) as conn:
+            save_snapshot(conn, f"build:{stem}", built)
+            conn.commit()
     results_dir.mkdir(parents=True, exist_ok=True)
-    path = results_dir / f"{Path(sample).stem}@{n}.json"
+    path = results_dir / f"{stem}@{n}.json"
     path.write_text(json.dumps(result, indent=1, default=str), encoding="utf-8")
     return path
 
@@ -159,7 +180,8 @@ def save_result(url: str, sample: Path, n: int, result: dict, results_dir: Path)
 def run_build(args) -> None:
     url = rebuild_url()
     result = build(url, args.sample, args.build, data_dirs(args.data, args.sbn), args.store, args.works,
-                   resume=args.resume, prerender_limit=args.prerender_limit)
+                   resume=args.resume, prerender_limit=args.prerender_limit,
+                   extract_dir=args.data / "rebuild" / ALL)
     save_result(url, args.sample, args.build, result, args.results)
     for step, values in result["steps"].items():
         print(step, values)
@@ -167,7 +189,9 @@ def run_build(args) -> None:
 
 
 def _build_arguments(parser) -> None:
-    parser.add_argument("--sample", type=Path, required=True)
+    which = parser.add_mutually_exclusive_group(required=True)
+    which.add_argument("--sample", type=Path)
+    which.add_argument("--all", action="store_true", help="every record of the harvests")
     parser.add_argument("--build", type=int, required=True)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--data", type=Path, default=Path("/data"))
