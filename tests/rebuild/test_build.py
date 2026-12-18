@@ -7,7 +7,7 @@ from conftest import IMPORTERS, fixture_sources
 from rebuild import build as build_module
 from rebuild.build import STEPS, build
 from rebuild.compare import compare, unexplained
-from rebuild.db import connect_build
+from rebuild.db import connect_build, create_build_schema
 from rebuild.samples import write_sample
 from rebuild.snapshot import snapshot
 from rebuild.stage_c import carry_over, run_figures
@@ -33,6 +33,13 @@ def test_full_build_on_fixtures_has_no_unexplained_deviation(rebuild_url, today_
     assert unexplained(c.deviations, KNOWN_DEVIATIONS) == []
     assert set(result["steps"]) == set(STEPS) and "seconds" in result["steps"]["A"]
     assert STEPS[:2] == ("read", "A") and result["steps"]["read"]["rows"] == result["steps"]["A"]["rows"]
+    with connect_build("live", rebuild_url) as conn:
+        built = {r["indexname"] for r in conn.execute("select indexname from pg_indexes where schemaname = 'live'")}
+    fresh = create_build_schema(rebuild_url, 99)
+    with connect_build(fresh, rebuild_url) as conn:
+        wanted = {r["indexname"] for r in conn.execute("select indexname from pg_indexes where schemaname = %s",
+                                                       (fresh,))}
+    assert built == wanted   # the deferred GIN indexes are back once the build is live
 
 
 def test_build_resumes_after_a_failed_step(rebuild_url, fixture_store, tmp_path, monkeypatch):

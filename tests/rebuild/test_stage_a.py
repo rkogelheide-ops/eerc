@@ -3,7 +3,7 @@ from conftest import IMPORTERS, fixture_sources
 from rebuild.db import connect_build, create_build_schema
 from rebuild.keys import MENTION_N_SQL, RECORD_KEY_SQL
 from rebuild.snapshot import snapshot
-from rebuild.stage_a import run_stage_a
+from rebuild.stage_a import TABLES, create_deferred_indexes, run_stage_a
 
 MATRIX_KEY_SQL = (
     f"select {RECORD_KEY_SQL} || '#' || {MENTION_N_SQL} mk, rc.matrix_key from mention m"
@@ -31,19 +31,28 @@ def test_stage_a_gives_every_mention_todays_matrix_key(rebuild_url, today_conn):
     assert build == today and any(today.values())
 
 
+INDEXES_SQL = "select indexname, tablename, indexdef from pg_indexes where schemaname = %s"
+
+
 def test_stage_a_restores_indexes_constraints_and_the_disc_trigger(rebuild_url):
     schema = create_build_schema(rebuild_url, 1)
     with connect_build(schema, rebuild_url) as conn:
-        before = conn.execute("select count(*) n from pg_indexes where schemaname = %s", (schema,)).fetchone()["n"]
+        rows = conn.execute(INDEXES_SQL, (schema,)).fetchall()
+        before = {r["indexname"]: r["indexdef"] for r in rows}
+        gin = {r["indexname"] for r in rows if r["tablename"] in TABLES and " USING gin " in r["indexdef"]}
     run_stage_a(rebuild_url, schema, fixture_sources(), workers=1)
     with connect_build(schema, rebuild_url) as conn:
-        after = conn.execute("select count(*) n from pg_indexes where schemaname = %s", (schema,)).fetchone()["n"]
+        loaded = {r["indexname"] for r in conn.execute(INDEXES_SQL, (schema,))}
+        create_deferred_indexes(conn)
+        after = {r["indexname"]: r["indexdef"] for r in conn.execute(INDEXES_SQL, (schema,))}
+        left = conn.execute("select to_regclass('_deferred_index') t").fetchone()["t"]
         enabled = conn.execute("select tgenabled from pg_trigger where tgname = 'source_record_disc_insert'"
                                " and tgrelid = 'source_record'::regclass").fetchone()["tgenabled"]
         next_disc = conn.execute("insert into source_record (source_id, external_id, payload, payload_hash)"
                                  " select id, 'new', '{}', '' from source limit 1 returning disc_id"
                                  ).fetchone()["disc_id"]
         top = conn.execute("select max(id) m from disc").fetchone()["m"]
+    assert gin and loaded == set(before) - gin and left is None   # GIN indexes wait for the B steps
     assert after == before and enabled == "O" and next_disc == top
 
 

@@ -8,6 +8,11 @@ and the tie-breaks match today's import. Links between mentions are left to stag
 During the load the secondary indexes, unique constraints and foreign keys of the written
 tables are dropped (their definitions are read first and restored afterwards) and the disc
 trigger is off: the loader writes one disc per record itself, as the trigger would.
+
+The GIN indexes (trigram and full-text search of the website) are not restored here: no B step
+reads them, and every B step's update of mention or mention_person would rewrite them (two
+thirds of an update's time on the full data). Their definitions wait in _deferred_index until
+create_deferred_indexes, after the B steps.
 """
 
 import json
@@ -195,12 +200,31 @@ def run_stage_a(url: str, schema: str, sources: dict[str, Iterable[SourceRecord]
                 pool.close()
                 pool.join()
         conn.execute("alter table source_record enable trigger source_record_disc_insert")
+        deferred = [st for st in restore if " USING gin " in st]
         for statement in restore:
-            conn.execute(statement)
+            if statement not in deferred:
+                conn.execute(statement)
+        conn.execute("create table _deferred_index (position int not null, statement text not null)")
+        with conn.cursor().copy("copy _deferred_index (position, statement) from stdin") as copy:
+            for position, statement in enumerate(deferred):
+                copy.write_row((position, statement))
         writer.set_sequences()
         conn.execute("analyze")
         conn.commit()
     return writer.counts
+
+
+def create_deferred_indexes(conn) -> int:
+    """Create the GIN indexes stage A left out, then drop their list; returns how many were created."""
+    if conn.execute("select to_regclass('_deferred_index') t").fetchone()["t"] is None:
+        return 0
+    conn.execute("set maintenance_work_mem = '512MB'")   # 64 MB by default: an index build in many passes
+    statements = [r["statement"] for r in conn.execute("select statement from _deferred_index order by position")]
+    for statement in statements:
+        conn.execute(statement)
+    conn.execute("drop table _deferred_index")
+    conn.execute("reset maintenance_work_mem")
+    return len(statements)
 
 
 def _batches(items: Iterator, size: int) -> Iterator[list]:

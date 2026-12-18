@@ -23,7 +23,7 @@ from rebuild.cli import command
 from rebuild.db import connect_build, create_build_schema, rebuild_url, swap
 from rebuild.samples import read_sample, sampled_records
 from rebuild.snapshot import save_snapshot, snapshot
-from rebuild.stage_a import IMPORTERS, ORDER, run_stage_a
+from rebuild.stage_a import IMPORTERS, ORDER, create_deferred_indexes, run_stage_a
 from rebuild.stage_b_discs import run_discs
 from rebuild.stage_b_merges import run_recording_merges
 from rebuild.stage_b_persons import run_persons
@@ -34,7 +34,7 @@ from rebuild.state import done_steps, finish_step, start_step
 
 log = logging.getLogger(__name__)
 
-STEPS = ("read", "A", "B1", "B2", "B3", "B4", "B5", "figures", "prerender")
+STEPS = ("read", "A", "B1", "B2", "B3", "B4", "B5", "indexes", "figures", "prerender")
 
 
 def data_dirs(root: Path, sbn: Path | None = None) -> dict[str, Path]:
@@ -89,7 +89,7 @@ def analyze(conn) -> None:
 
 def _rows(result) -> int:
     if isinstance(result, dict):
-        for key in ("source_record", "records", "mentions", "created", "sides", "pairs", "records", "statements", "pages"):
+        for key in ("source_record", "indexes", "records", "mentions", "created", "sides", "pairs", "records", "statements", "pages"):
             if isinstance(result.get(key), int):
                 return result[key]
     return 0
@@ -133,6 +133,7 @@ def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_di
         "B3": in_schema(lambda conn: run_works(conn, works_snapshot)),
         "B4": in_schema(run_recording_merges),
         "B5": in_schema(run_discs),
+        "indexes": in_schema(lambda conn: {"indexes": create_deferred_indexes(conn)}),
         "figures": in_schema(run_figures),
         "prerender": lambda: run_prerender(url, schema, prerender_limit),
     }
