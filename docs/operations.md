@@ -30,7 +30,7 @@ Every deploy runs `infra/scripts/deploy.sh <environment> <image>` (CI job `deplo
 |---|---|
 | `settings` | a setting Terraform passes to the web container is missing or empty (`CATALOGUE_DATABASE_URL`, `CATALOGUE_LANGUAGES`, `PLATFORM_NAME`, `STATEMENT_TIMEOUT_MS`, `RATE_LIMIT_DEFAULT`, `RATE_LIMIT_SEARCH`; in production also `IMPRINT_*`) |
 | `read_only_role` | the website connects with a role that may write (the web secret does not point at `eerc_web`, see "Database roles") |
-| `search` | the search for "Caruso" finds no disc although the catalogue has records, or the query failed (timeout, missing table) |
+| `search` | the search for "Sembach" (a name with a few dozen discs, light enough for a cold cache, #160) finds no disc although the catalogue has records, or the query failed (timeout, missing table) |
 | `person_page` | the first person of that search does not render with 200 |
 
 `empty` (search and person page) means the catalogue has no records: a new environment before its first import. The deploy accepts that only with `--allow-empty` ("Start staging" passes it when it created staging). The reason of a failed check is in the website's log (Log Analytics, `ContainerAppConsoleLogs_CL`, "smoke check ... failed"); the route itself never says it. Check by hand from a browser signed in to staging: `https://<host>/health/smoke`.
