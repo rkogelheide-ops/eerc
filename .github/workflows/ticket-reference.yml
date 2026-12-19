@@ -5,6 +5,11 @@
 #   - neither its title nor its description names an issue ("#123", or a
 #     link to an issue of this repository), or
 #   - one of its commits (merge commits excepted) names none.
+# Dependabot writes no issue reference. Its pull requests skip the title and
+# description check, and its own commits are skipped too; commits a person
+# pushes onto a Dependabot branch are still checked. The job always runs, so
+# it reports a result (pass or fail) instead of being skipped. The PR author
+# is used rather than github.actor, which is whoever re-runs or pushes.
 # It reads the pull request and its commits only; it changes nothing.
 
 name: Ticket reference
@@ -27,6 +32,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           # Passed through the environment, never pasted into the script:
           # title and body are text anyone with access can write.
           PR_TITLE: ${{ github.event.pull_request.title }}
@@ -35,8 +41,11 @@ jobs:
           set -euo pipefail
           ref='(#[0-9]+|github\.com/[^/ ]+/[^/ ]+/issues/[0-9]+)'
           failed=0
+          bot='dependabot[bot]'
 
-          if ! printf '%s\n%s\n' "$PR_TITLE" "$PR_BODY" | grep -Eq "$ref"; then
+          if [ "$PR_AUTHOR" = "$bot" ]; then
+            echo "Pull request opened by $bot: title and description not checked."
+          elif ! printf '%s\n%s\n' "$PR_TITLE" "$PR_BODY" | grep -Eq "$ref"; then
             echo "::error::The pull request names no issue. Add 'Closes #<n>' or 'Refs #<n>' to its description."
             failed=1
           fi
@@ -45,10 +54,11 @@ jobs:
           page=1
           while :; do
             batch=$(gh api "repos/$REPO/pulls/$PR_NUMBER/commits?per_page=100&page=$page" \
-              --jq '.[] | "\(.sha[0:7])\t\(.parents | length)\t\(.commit.message | gsub("\n"; " "))"')
+              --jq '.[] | "\(.sha[0:7])\t\(.parents | length)\t\(.author.login // "-")\t\(.commit.message | gsub("\n"; " "))"')
             [ -z "$batch" ] && break
-            while IFS=$'\t' read -r sha parents message; do
+            while IFS=$'\t' read -r sha parents author message; do
               [ "$parents" -gt 1 ] && continue
+              [ "$author" = "$bot" ] && continue
               if ! printf '%s\n' "$message" | grep -Eq "$ref"; then
                 echo "::error::Commit $sha names no issue: ${message:0:80}"
                 failed=1
