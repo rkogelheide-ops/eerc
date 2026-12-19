@@ -76,7 +76,8 @@ def load_index(conn) -> tuple[WorkIndex, str]:
     """
     with conn.cursor() as cur:
         cur.execute(f"select {RESOLVED.format('w.id')} work_id, wt.normalized, wt.kind, w.composer_key"
-                    " from work_title wt join work w on w.id = wt.work_id where w.origin <> 'local'")
+                    " from work_title wt join work w on w.id = wt.work_id where w.origin <> 'local'"
+                    " order by w.id, wt.normalized, wt.kind")   # a fixed order: the index's lists decide ties (#208)
         rows = [(r["work_id"], r["normalized"], r["kind"], r["composer_key"]) for r in cur]
     parents: dict[int, int] = {}
     for r in conn.execute(f"select {RESOLVED.format('from_work_id')} child, {RESOLVED.format('to_work_id')} parent"

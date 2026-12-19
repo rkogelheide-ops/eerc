@@ -39,7 +39,10 @@ def run_works(conn, snapshot_path: Path) -> dict[str, int]:
     """Anchor works, links of every public side, local works; returns counts and timings."""
     counts: dict[str, int] = {}
     started = time.monotonic()
-    anchors.load(conn, anchors.snapshot.read_gnd(snapshot_path))
+    # In GND id order, not the file's: the ids decide ties between works (a part's parent, a
+    # merged work), so the same snapshot in another line order must give the same ids (#208).
+    # All anchor works in memory: about 0.5 GB for the full snapshot.
+    anchors.load(conn, sorted(anchors.snapshot.read_gnd(snapshot_path), key=lambda w: w.external_id))
     counts["anchors_s"] = round(time.monotonic() - started)
 
     started = time.monotonic()
