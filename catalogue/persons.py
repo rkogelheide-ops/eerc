@@ -69,30 +69,28 @@ def create_persons_from_hints(conn) -> int:
 
 
 def resolve_credits(conn) -> int:
-    """Link unresolved credits to persons by their hints; returns the number linked."""
-    total = 0
-    # Each person's hint strings, in order of preference. Unnesting the credits'
-    # hints turns the match into an equality join (hash join); "= any(array)"
-    # compared every person with every credit.
-    person_keys = [
-        "select id, 'gnd:' || gnd hint from person where gnd is not null",
-        "select id, 'bnf:' || left(bnf, 8) hint from person where bnf is not null",
-        "select id, 'discogs:' || discogs hint from person where discogs is not null",
-        "select id, 'sbn:' || sbn hint from person where sbn is not null",
-        "select p.id, 'isni:' || i hint from person p, unnest(p.isni) i",
-    ]
-    for keys in person_keys:
-        cur = conn.execute(
-            "update mention_person mp set person_id = x.person_id, link_method = 'authority' from ("
-            "  select distinct on (h.mention_id, h.position) h.mention_id, h.position, k.id person_id"
-            "  from (select mention_id, position, unnest(authority_hints) hint from mention_person"
-            "        where person_id is null and cardinality(authority_hints) > 0) h"
-            f"  join ({keys}) k on k.hint = h.hint"
-            "  order by h.mention_id, h.position, k.id) x"
-            " where mp.mention_id = x.mention_id and mp.position = x.position and mp.person_id is null")
-        total += cur.rowcount
+    """Link unresolved credits to persons by their hints; returns the number linked.
+
+    A credit takes the person of its most preferred hint kind (GND, BnF, Discogs, SBN, ISNI),
+    and of those the lowest person id. One statement for all kinds: unnesting the credits'
+    hints turns the match into an equality join (hash join; "= any(array)" compared every
+    person with every credit), and one pass writes each credit once (five passes, one per
+    kind, took 30 min on the full data, most of it scanning and sorting mention_person again).
+    """
+    cur = conn.execute(
+        "update mention_person mp set person_id = x.person_id, link_method = 'authority' from ("
+        "  select distinct on (h.mention_id, h.position) h.mention_id, h.position, k.id person_id"
+        "  from (select mention_id, position, unnest(authority_hints) hint from mention_person"
+        "        where person_id is null and cardinality(authority_hints) > 0) h"
+        "  join (select id, 'gnd:' || gnd hint, 1 preference from person where gnd is not null"
+        "        union all select id, 'bnf:' || left(bnf, 8), 2 from person where bnf is not null"
+        "        union all select id, 'discogs:' || discogs, 3 from person where discogs is not null"
+        "        union all select id, 'sbn:' || sbn, 4 from person where sbn is not null"
+        "        union all select p.id, 'isni:' || i, 5 from person p, unnest(p.isni) i) k on k.hint = h.hint"
+        "  order by h.mention_id, h.position, k.preference, k.id) x"
+        " where mp.mention_id = x.mention_id and mp.position = x.position and mp.person_id is null")
     conn.commit()
-    return total
+    return cur.rowcount
 
 
 def backfill_roles(conn) -> int:

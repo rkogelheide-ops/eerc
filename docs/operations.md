@@ -216,6 +216,19 @@ When to run again:
 - Hand decisions (`work_link_decision`, keyed by source record and matrix) survive re-imports and rebuilds.
 - A new build version (`BUILD_VERSION` in `catalogue/works/build.py`) makes `build-works` process every side again (first-run time). `works-5` (#163, #121: composer keys, person match, genre titles) comes with a change to the DNB author-line parser: run `rederive-credits` with `rederive_sources` = `dnb` first, then `build-works`, then `prerender`.
 
+## First full build on staging (#195)
+
+The rebuild (`rebuild/`, `python -m catalogue.jobs rebuild`) builds the whole catalogue from the harvests into the database `eerc_rebuild` on the staging server, next to `catalogue`. The website keeps reading `catalogue`; switching it to the build is a separate decision. Plan, runtime and cost: #195 (comment of 2026-12-19). Every step below that starts something in Azure needs the owner's OK.
+
+Inputs, checked on 2026-12-19: the harvest folders `2026-11-30` (slub, dnb, bnf, discogs) and `2026-12-13` (sbn), the authority store and the GND works snapshot in Blob Storage hold the same data as the local build 12. So the staging build must group exactly like build 12 (`rebuild/snapshot-all-b12` on the local data disk).
+
+1. After "Start staging", within one day window (the drift check runs at 20:00 UTC, "Stop staging" at 21:00 UTC): check the database size and free storage in the portal (the build adds about 6.5 GB).
+2. Scale the server to General Purpose D2ds_v5 (restart, a few minutes without website): `az postgres flexible-server update -g rg-eerc-staging -n <server> --tier GeneralPurpose --sku-name Standard_D2ds_v5`.
+3. Part 1: `gh workflow run catalogue-job.yml -f command=rebuild -f rebuild_args="--build 1 --harvest 2026-11-30 --sbn-harvest 2026-12-13 --until B1"`. Local: 31 min; estimated 0.8-1.3 h. Extrapolate from the step times in the log before going on; well above 1.3 h points at the disk's IOPS (portal metric `disk_iops_consumed_percentage`).
+4. Part 2: the same with `--until B3 --resume` (local 43 min), part 3 with `--resume` only (local 30 min). The build goes live in `eerc_rebuild` (schema `live`) at the end of part 3. A part that fails is started again with `--resume`; it goes on at the failed step (a new container reads the harvests again if stage A is not done yet).
+5. `gh workflow run catalogue-job.yml -f command=rebuild-export -f rebuild_args="--build 1"` uploads the grouping to the store container under `rebuild/staging/build-1/`. Download it and compare locally: `python -m rebuild compare-exports /data/rebuild/snapshot-all-b12 /data/rebuild/staging-b1` (in the `catalogue` container with `REBUILD_DATABASE_URL` set to the local `eerc_rebuild`). Expected: no member differs.
+6. Scale back to B1ms **before 20:00 UTC**: `az postgres flexible-server update -g rg-eerc-staging -n <server> --tier Burstable --sku-name Standard_B1ms`. Terraform holds B1ms, so a server left on D2ds_v5 turns the drift check red.
+
 ## Page cache
 
 Heavy person and work pages (Puccini, Čajkovskij, the most recorded works) take seconds or hit the website's 10 s statement timeout under job load or on a cold database. So their page 1 is pre-rendered by the pipeline and served from the table `page_cache` (#111, design `docs/superpowers/specs/2026-12-13-page-cache-design.md`).

@@ -83,7 +83,8 @@ def test_migrate_job_commits_what_it_applies(catalogue_db, _catalogue_schema):
         assert fresh.execute("select count(*) n from schema_migrations"
                              " where filename = '008_person_name_source.sql'").fetchone()["n"] == 1
         assert fresh.execute("select count(*) n from information_schema.columns"
-                             " where table_name = 'person' and column_name = 'name_source'").fetchone()["n"] == 1
+                             " where table_schema = current_schema() and table_name = 'person'"
+                             " and column_name = 'name_source'").fetchone()["n"] == 1
 
 
 def test_migrate_job_waits_for_no_running_import(catalogue_db):
