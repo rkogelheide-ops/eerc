@@ -1,9 +1,9 @@
-"""The rebuild database: guard, build schemas and the swap.
+"""The build schemas of the catalogue database, their guard and the swap.
 
-A build writes into its own schema build_<n> of the rebuild database (never into the
-catalogue database). Today's migrations create the schema's tables, so the website and the
-gate read a build without changes. swap() makes a finished build the schema "live" and keeps
-the one before as "previous" for a rollback.
+A build writes into its own schema build_<n> of the catalogue database, never into the schema
+"live" the website reads. Today's migrations create the schema's tables, so the website reads a
+build without changes. swap() makes a finished build the schema "live" (and readable for the
+website's role) and keeps the one before as "previous" for a rollback.
 """
 
 import os
@@ -16,7 +16,7 @@ from psycopg.rows import dict_row
 from catalogue.db.migrate import apply_migrations, ensure_database
 
 ENV_VAR = "REBUILD_DATABASE_URL"
-DATABASE = "eerc_rebuild"
+DATABASE = "catalogue"
 EXTENSIONS = ("pg_trgm", "unaccent")
 # The database container has a 64 MB /dev/shm: parallel hash joins over large samples fail
 # with "could not resize shared memory segment". work_mem: the default 4 MB sends the B steps'
@@ -29,10 +29,13 @@ def _name(url: str) -> str:
 
 
 def rebuild_url(url: str | None = None) -> str:
-    """The rebuild database URL (REBUILD_DATABASE_URL); refuses any database but eerc_rebuild or *_test."""
-    url = url or os.environ.get(ENV_VAR)
+    """The URL of the database to build in: REBUILD_DATABASE_URL, else CATALOGUE_DATABASE_URL.
+
+    Refuses any database but catalogue or a *_test one."""
+    url = url or os.environ.get(ENV_VAR) or os.environ.get("CATALOGUE_DATABASE_URL")
     if not url:
-        raise RuntimeError(f"{ENV_VAR} is not set, e.g. postgresql://eerc:dev-password@db:5432/{DATABASE}")
+        raise RuntimeError(f"neither {ENV_VAR} nor CATALOGUE_DATABASE_URL is set,"
+                           f" e.g. postgresql://eerc:dev-password@db:5432/{DATABASE}")
     name = _name(url)
     if name != DATABASE and not name.endswith("_test"):
         raise RuntimeError(f"refusing to build into database {name!r}: only {DATABASE!r} or a *_test database")
@@ -75,7 +78,15 @@ def create_build_schema(url: str, n: int) -> str:
 
 
 def swap(url: str, schema: str) -> float:
-    """Make schema the live one in one transaction; the live one before becomes previous."""
+    """Make schema the live one in one transaction; the live one before becomes previous.
+
+    In the same transaction the website's read-only role (if the server has it) may read the new
+    live schema, and the catalogue database's search path makes "live" the default for every
+    connection."""
+    from psycopg import sql
+
+    from catalogue.db.web_role import DEFAULT_ROLE
+
     started = time.monotonic()
     with connect_build("public", url) as conn:
         with conn.transaction():
@@ -84,4 +95,11 @@ def swap(url: str, schema: str) -> float:
             if _schema_exists(conn, "live"):
                 conn.execute('alter schema "live" rename to "previous"')
             conn.execute(f'alter schema "{schema}" rename to "live"')
+            if conn.execute("select 1 from pg_roles where rolname = %s", (DEFAULT_ROLE,)).fetchone():
+                role = sql.Identifier(DEFAULT_ROLE)
+                conn.execute(sql.SQL("grant usage on schema live to {}").format(role))
+                conn.execute(sql.SQL("grant select on all tables in schema live to {}").format(role))
+            # Not on a test database: its other tests read schema public.
+            if conn.execute("select current_database() d").fetchone()["d"] == DATABASE:
+                conn.execute(f"alter database {DATABASE} set search_path = live, public")
     return time.monotonic() - started

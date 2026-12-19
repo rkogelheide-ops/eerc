@@ -13,7 +13,7 @@ from rebuild.snapshot import snapshot
 from rebuild.stage_c import carry_over, run_figures
 from rebuild.state import done_steps
 from tests.rebuild.known_deviations import KNOWN_DEVIATIONS
-from tests.rebuild.today import fixture_dirs
+from tests.rebuild_helpers import fixture_dirs
 from tests.works_helpers import GND_LINES, write_snapshot
 
 

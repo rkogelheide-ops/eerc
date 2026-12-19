@@ -33,12 +33,6 @@ def clients(fixture_store, tmp_path, monkeypatch):
     return harvest, store
 
 
-def test_rebuild_url_is_the_rebuild_database_on_the_catalogue_server():
-    url = "postgresql://eerc_admin:pw@psql-eerc-staging.postgres.database.azure.com:5432/catalogue?sslmode=require"
-    assert job.rebuild_url_for(url) == ("postgresql://eerc_admin:pw@psql-eerc-staging.postgres.database.azure.com"
-                                        ":5432/eerc_rebuild?sslmode=require")
-
-
 def test_sbn_may_have_its_own_harvest_date():
     assert job.harvest_dates(DATE) == {code: DATE for code in ("slub", "dnb", "bnf", "discogs", "sbn")}
     assert job.harvest_dates(DATE, "2026-12-13")["sbn"] == "2026-12-13"

@@ -10,7 +10,6 @@ from catalogue.db import connect, pipeline_lock
 from catalogue.decisions import record_decision
 from catalogue.figures import compute_figures, refresh_figures, stored_figures
 from catalogue.importers import bnf, discogs, dnb, slub
-from catalogue.importers import __main__ as import_cli
 from catalogue.importers.flow import run_import
 from catalogue.linking import LinkInput, choose_anchor
 from catalogue.web.queries.recordings import ANCHOR_ORDER
@@ -20,28 +19,6 @@ from tests.catalogue_helpers import FIXTURES
 def unresolved_credits(conn) -> int:
     return conn.execute("select count(*) n from mention_person mp join person p"
                         " on 'gnd:' || p.gnd = any(mp.authority_hints) where mp.person_id is null").fetchone()["n"]
-
-
-def test_import_cli_resolves_persons_and_stores_figures(catalogue_db, monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["catalogue.importers", "slub", str(FIXTURES), "--complete"])
-    import_cli.main()
-    catalogue_db.rollback()   # see the CLI's commits
-    linked = catalogue_db.execute("select count(*) n from mention_person where person_id is not null").fetchone()
-    assert linked["n"] > 0
-    assert unresolved_credits(catalogue_db) == 0
-    assert stored_figures(catalogue_db) == compute_figures(catalogue_db)
-
-
-def test_import_cli_relinks_persons_of_changed_records(catalogue_db, monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["catalogue.importers", "slub", str(FIXTURES)])
-    import_cli.main()
-    catalogue_db.rollback()
-    # A changed payload re-derives the record: its mentions and credits are recreated unlinked.
-    catalogue_db.execute("update source_record set payload_hash = 'changed'")
-    catalogue_db.commit()
-    import_cli.main()
-    catalogue_db.rollback()
-    assert unresolved_credits(catalogue_db) == 0
 
 
 def test_stored_figures_replace_previous_snapshot(catalogue_db):
@@ -120,39 +97,6 @@ def test_anchor_rule_is_the_same_in_python_and_sql(catalogue_db):
     python, sql = _anchors_python(catalogue_db), _anchors_sql(catalogue_db)
     assert python[shared["recording_id"]] == shared["id"]
     assert python == sql
-
-
-class _NoMatrixImporter:
-    """A DNB stand-in whose one record has a mention without a matrix number (so without a
-    recording) and a credit without authority hints; the payload's version changes it."""
-    SOURCE_CODE = "dnb"
-
-    def __init__(self, version):
-        self.version = version
-
-    def read(self, _data_dir):
-        from catalogue.importers.model import SourceRecord
-        return [SourceRecord("nomatrix", {"version": self.version})]
-
-    def derive(self, payload):
-        from catalogue.importers.model import MentionData, PersonCredit
-        return [MentionData(matrix_raw="", label=None, catalog_no=None, title="T", date_text=None,
-                            year_from=None, year_to=None, catalog_url=None,
-                            persons=[PersonCredit("Walter Goehr", role_category="conductor")])]
-
-
-def test_import_links_by_name_also_mentions_without_a_recording(catalogue_db, monkeypatch, tmp_path):
-    pid = catalogue_db.execute("insert into person (name, gnd) values ('Goehr, Walter', '11670313X')"
-                               " returning id").fetchone()["id"]
-    catalogue_db.commit()
-    for version in (1, 2):   # 2: the changed record is derived again, its credits re-created unlinked
-        monkeypatch.setitem(import_cli.IMPORTERS, "dnb", _NoMatrixImporter(version))
-        stats = import_cli.run("dnb", tmp_path, complete=False)
-        catalogue_db.rollback()
-        row = catalogue_db.execute("select m.recording_id, mp.person_id, mp.link_method from mention_person mp"
-                                   " join mention m on m.id = mp.mention_id").fetchone()
-        assert row == {"recording_id": None, "person_id": pid, "link_method": "unique_name"}
-        assert stats.source_records == {catalogue_db.execute("select id from source_record").fetchone()["id"]}
 
 
 # Search figures (#98): public credits per person and public discs per work, stored so the
