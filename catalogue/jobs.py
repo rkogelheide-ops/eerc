@@ -23,11 +23,14 @@
     python -m catalogue.jobs db-health
     python -m catalogue.jobs rebuild --build N --harvest DATE [--sbn-harvest DATE] [--until STEP] [--resume]
     python -m catalogue.jobs rebuild-export --build N
+    python -m catalogue.jobs adopt-rebuild
 
 `rebuild` builds the whole catalogue from the harvests into the database eerc_rebuild on the
 same server, in steps that resume (#195, rebuild/job.py); `--until` splits it into several
 executions under the job's time limit. `rebuild-export` uploads the live build's grouping, so
 it can be compared with another environment's build. Neither touches the catalogue database.
+`adopt-rebuild` (one-off, rebuild/adopt.py) drops the catalogue database and renames
+eerc_rebuild to catalogue, so website and jobs read the build with their configuration.
 
 `figures` refreshes the stored figures (start and sources pages, and the person and work
 counts of the search, catalogue/figures.py). Every job that changes credits, person or work
@@ -238,6 +241,12 @@ def _rebuild_export(args) -> None:
     job.run_export_job(args)
 
 
+def _adopt_rebuild(args) -> None:
+    from rebuild import adopt
+
+    adopt.run_job(args)
+
+
 def _db_health(_args) -> None:
     from catalogue import db_health
 
@@ -309,6 +318,8 @@ def _parser() -> argparse.ArgumentParser:
     export = commands.add_parser("rebuild-export", help="the live build's grouping to Blob Storage")
     export.add_argument("--build", type=int, required=True, help="the live build's number")
     export.set_defaults(func=_rebuild_export)
+    commands.add_parser("adopt-rebuild", help="one-off: eerc_rebuild replaces the catalogue database").set_defaults(
+        func=_adopt_rebuild)
     return parser
 
 
