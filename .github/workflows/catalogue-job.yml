@@ -53,6 +53,8 @@
 #                                   --until B1", then "... --resume" for the next part
 #   rebuild-export                  the live build's grouping to Blob Storage
 #                                   (rebuild_args "--build N")
+#   adopt-rebuild                   one-off: drop the catalogue database and rename
+#                                   eerc_rebuild to catalogue (the website reads the build)
 # A stopped database server is started first and left running; the nightly
 # "Stop staging" stops it again.
 #
@@ -78,7 +80,7 @@ on:
       command:
         description: Command
         type: choice
-        options: [migrate, import, persons, fetch-authorities, wikidata, person-names, renormalize, rederive-credits, rederive-sides, backfill-discs, link-unparsed, catalog-keys, disc-candidates, merge-discs, merge-recordings, fetch-gnd-works, load-works, build-works, figures, prerender, rebuild, rebuild-export]
+        options: [migrate, import, persons, fetch-authorities, wikidata, person-names, renormalize, rederive-credits, rederive-sides, backfill-discs, link-unparsed, catalog-keys, disc-candidates, merge-discs, merge-recordings, fetch-gnd-works, load-works, build-works, figures, prerender, rebuild, rebuild-export, adopt-rebuild]
         default: import
       source:
         description: Source (import only)
