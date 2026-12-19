@@ -390,6 +390,38 @@ def test_renormalize_merge_of_linked_rows_keeps_links_valid(catalogue_db, side):
     assert links_are_consistent(catalogue_db)
 
 
+def test_renormalize_merges_a_linked_pair_that_now_shares_a_key(catalogue_db):
+    # Issue #196: merge-recordings linked v into h (h has more mentions, so the link runs from
+    # the lower id into the higher). A rule change gives both the same key: renormalize merges
+    # h into v (lowest id survives), and the link between them must go instead of becoming v -> v.
+    from catalogue.labels import default_registry
+    from catalogue.renormalize import renormalize, stored_key_for
+
+    strong_tosca(catalogue_db, rec("h2", "HMV", "A 8346", "E lucevan le stelle"))
+    v, h = tosca_id(catalogue_db, "v"), tosca_id(catalogue_db, "h")
+    merge_recordings(catalogue_db)
+    assert [(r["from_id"], r["into_id"]) for r in catalogue_db.execute(
+        "select from_id, into_id from recording_link")] == [(v, h)]
+    assert v < h
+    base = stored_key_for(default_registry())
+
+    def key_for(row):
+        # The new rule reads Victor 'A 8346' in HMV's (Gramophone) scope: both recordings get one key.
+        return base({**row, "label": "HMV", "label_id": None} if row["label"] == "Victor" else row)
+
+    result = renormalize(catalogue_db, key_for=key_for, version="next")
+
+    assert result["merged"] == 1
+    assert catalogue_db.execute("select count(*) n from recording_link").fetchone()["n"] == 0
+    assert {m["recording_id"] for m in catalogue_db.execute("select recording_id from mention")} == {v}
+    assert catalogue_db.execute("select count(*) n from mention where own_recording_id is not null"
+                                ).fetchone()["n"] == 0
+    assert [(r["old_id"], r["new_id"]) for r in catalogue_db.execute(
+        "select old_id, new_id from recording_redirect")] == [(h, v)]
+    merge_recordings(catalogue_db)
+    assert links_are_consistent(catalogue_db)
+
+
 def test_renormalize_merge_moves_up_to_date_mentions_of_a_linked_loser(catalogue_db):
     # _merge's first statement: mentions merged away from the loser (on its link target, with
     # own_recording_id = loser) that renormalize did not take apart (not stale) come to the

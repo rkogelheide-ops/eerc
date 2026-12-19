@@ -79,9 +79,11 @@ def _merge(conn, loser: int, survivor: int) -> set[int]:
         " returning (select recording_id from mention o where o.id = m.id) recording_id", (survivor, loser))}
     conn.execute("update mention set recording_id = %(s)s, own_recording_id = nullif(own_recording_id, %(s)s)"
                  " where recording_id = %(l)s", {"s": survivor, "l": loser})
-    conn.execute("delete from recording_link where from_id = %s", (loser,))
+    # The loser's own link and a link from the survivor into the loser go before the re-point:
+    # the latter would become survivor -> survivor, which the check constraint refuses (#196).
+    conn.execute("delete from recording_link where from_id = %(l)s or (from_id = %(s)s and into_id = %(l)s)",
+                 {"l": loser, "s": survivor})
     conn.execute("update recording_link set into_id = %s where into_id = %s", (survivor, loser))
-    conn.execute("delete from recording_link where from_id = into_id")
     # Decisions are keyed by matrix_raw: on a record with several mentions with matrix_raw = '' (Discogs sides without a matrix, #77) a decision applies to all of them.
     conn.execute("delete from link_decision d where d.recording_id = %s and exists (select 1 from link_decision s"
                  " where s.recording_id = %s and s.source_id = d.source_id and s.external_id = d.external_id"
