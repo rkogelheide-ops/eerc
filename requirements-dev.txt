@@ -21,7 +21,7 @@ pytest-playwright==0.10.0
 # playwright: the browser automation library itself. pytest-playwright
 # would install it anyway; pinning it keeps the browser version stable,
 # because each Playwright version downloads one specific Chromium build.
-playwright==1.65.3
+playwright==1.66.0
 
 # PyYAML: reads the GitHub workflow files in tests/unit/test_workflows.py, which
 # check that the Diagnose workflow only reads.
