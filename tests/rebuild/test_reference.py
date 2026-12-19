@@ -7,13 +7,14 @@ from rebuild.reference import run_reference
 from rebuild.snapshot import snapshot
 from rebuild.stage_a import ORDER
 from tests.rebuild.today import fixture_dirs
+from tests.rebuild_helpers import fixture_sources
 from tests.works_helpers import GND_LINES, write_snapshot
 
 
 def test_reference_on_all_fixture_records_equals_todays_pipeline(rebuild_url, today_snapshot, fixture_store,
                                                                   tmp_path):
     keys = set()
-    for code, records in __import__("tests.rebuild.conftest", fromlist=["fixture_sources"]).fixture_sources().items():
+    for code, records in fixture_sources().items():
         keys |= {f"{code}:{r.external_id}" for r in records}
     files = {code: tmp_path / f"s@1.{code}.jsonl" for code in ORDER}
     extract_records(fixture_dirs(), keys, files)

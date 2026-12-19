@@ -1,4 +1,4 @@
-from conftest import build_through
+from tests.rebuild_helpers import build_through
 
 from rebuild.compare import compare, unexplained
 from rebuild.db import connect_build, create_build_schema

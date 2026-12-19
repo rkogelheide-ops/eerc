@@ -2,7 +2,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
-from conftest import IMPORTERS, fixture_sources
+from tests.rebuild_helpers import IMPORTERS, fixture_sources
 
 from rebuild import build as build_module
 from rebuild.build import STEPS, build
@@ -62,7 +62,7 @@ def test_build_resumes_after_a_failed_step(rebuild_url, fixture_store, tmp_path,
 
 
 def test_withdrawn_records_and_unpublished_sources_stay_out_of_figures(rebuild_url, fixture_store, tmp_path):
-    from conftest import build_through
+    from tests.rebuild_helpers import build_through
     schema = build_through(rebuild_url, "b5", store=fixture_store)
     with connect_build(schema, rebuild_url) as conn:
         run_figures(conn)

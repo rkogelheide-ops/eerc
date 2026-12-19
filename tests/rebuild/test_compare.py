@@ -90,7 +90,7 @@ def test_snapshot_can_be_restricted_to_records(today_conn, today_snapshot):
 
 
 def test_snapshot_leaves_out_records_of_unpublished_sources(rebuild_url):
-    from conftest import build_through
+    from tests.rebuild_helpers import build_through
     from rebuild.db import connect_build
     from rebuild.snapshot import snapshot
     schema = build_through(rebuild_url, "a")

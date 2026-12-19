@@ -1,4 +1,4 @@
-from conftest import IMPORTERS, fixture_sources
+from tests.rebuild_helpers import IMPORTERS, fixture_sources
 
 from rebuild.db import connect_build, create_build_schema
 from rebuild.keys import MENTION_N_SQL, RECORD_KEY_SQL

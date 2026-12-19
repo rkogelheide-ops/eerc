@@ -1,6 +1,6 @@
 from dataclasses import replace
 
-from conftest import build_through
+from tests.rebuild_helpers import build_through
 
 from rebuild.compare import compare
 from rebuild.db import connect_build
