@@ -53,8 +53,16 @@ def test_sampled_records_filter_the_fixture_harvest():
     assert [r.external_id for r in sampled_records(dnb, FIXTURES, keys)] == [k[4:] for k in keys]
 
 
-def test_connected_records_add_the_records_sharing_a_recording_or_a_disc(today_conn):
+def test_connected_records_add_the_records_sharing_a_recording_or_a_disc(rebuild_url, fixture_store):
+    from rebuild.db import connect_build
     from rebuild.samples import connected_records
+    from tests.rebuild_helpers import build_through
+    schema = build_through(rebuild_url, "b1", store=fixture_store)
+    with connect_build(schema, rebuild_url) as conn:
+        _check_connected_records(conn, connected_records)
+
+
+def _check_connected_records(today_conn, connected_records):
     row = today_conn.execute(
         "select m.recording_id, min(m.id) mention_id from mention m where m.recording_id is not null"
         " group by 1 having count(distinct m.source_record_id) > 1 limit 1").fetchone()

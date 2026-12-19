@@ -6,7 +6,7 @@ from rebuild.snapshot import snapshot
 from tests.rebuild.known_deviations import KNOWN_DEVIATIONS
 
 
-def test_discs_group_records_as_today(rebuild_url, today_snapshot, today_conn, fixture_store):
+def test_discs_group_records_as_today(rebuild_url, today_snapshot, today_reference, fixture_store):
     schema = build_through(rebuild_url, "b5", store=fixture_store)
     with connect_build(schema, rebuild_url) as conn:
         build = snapshot(conn)
@@ -18,7 +18,7 @@ def test_discs_group_records_as_today(rebuild_url, today_snapshot, today_conn, f
     assert not unexplained(c.deviations, KNOWN_DEVIATIONS)
     assert c.kinds["disc"].member_agreement == 1.0
     assert any(len(g) > 1 for g in _groups(build.groups["disc"]))     # the fixtures merge some discs
-    assert candidates == today_conn.execute("select count(*) n from disc_candidate").fetchone()["n"]
+    assert candidates == today_reference["disc_candidates"]
     assert orphans == 0
 
 

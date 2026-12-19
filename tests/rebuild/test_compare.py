@@ -81,10 +81,13 @@ def test_snapshot_is_saved_and_loaded_unchanged(rebuild_url, today_snapshot):
         assert load_snapshot(conn, "fixtures") == today_snapshot
 
 
-def test_snapshot_can_be_restricted_to_records(today_conn, today_snapshot):
+def test_snapshot_can_be_restricted_to_records(rebuild_url, fixture_store, today_snapshot):
+    from rebuild.db import connect_build
     from rebuild.snapshot import snapshot
+    from tests.rebuild_helpers import build_through
     one = next(iter(today_snapshot.groups["disc"]))
-    small = snapshot(today_conn, {one})
+    with connect_build(build_through(rebuild_url, "a", store=fixture_store), rebuild_url) as conn:
+        small = snapshot(conn, {one})
     assert set(small.groups["disc"]) == {one}
     assert all(m.startswith(one + "#") for m in small.groups["recording"])
 

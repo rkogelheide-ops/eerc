@@ -22,12 +22,12 @@ def test_stage_a_writes_the_same_records_mentions_and_credits_as_todays_import(r
     assert set(build.groups["person"]) == set(today_snapshot.groups["person"])
 
 
-def test_stage_a_gives_every_mention_todays_matrix_key(rebuild_url, today_conn):
+def test_stage_a_gives_every_mention_todays_matrix_key(rebuild_url, today_reference):
     schema = create_build_schema(rebuild_url, 1)
     run_stage_a(rebuild_url, schema, fixture_sources(), workers=1)
     with connect_build(schema, rebuild_url) as conn:
         build = {r["mk"]: r["matrix_key"] for r in conn.execute(MATRIX_KEY_SQL)}
-    today = {r["mk"]: r["matrix_key"] for r in today_conn.execute(MATRIX_KEY_SQL)}
+    today = today_reference["matrix_keys"]
     assert build == today and any(today.values())
 
 

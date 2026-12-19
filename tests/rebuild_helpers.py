@@ -37,6 +37,11 @@ def fixture_sources() -> dict:
     return {code: importer.read(FIXTURES) for code, importer in IMPORTERS.items()}
 
 
+def fixture_dirs() -> dict[str, Path]:
+    """The harvest folder of every source: the fixtures."""
+    return {code: FIXTURES for code in IMPORTERS}
+
+
 
 # --- builds of the fixtures, stage by stage ----------------------------------------------
 
