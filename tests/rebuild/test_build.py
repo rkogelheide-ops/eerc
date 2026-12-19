@@ -130,3 +130,37 @@ def test_build_creates_a_missing_rebuild_database(rebuild_url, fixture_store, tm
     finally:
         with psycopg.connect(admin, autocommit=True) as conn:
             conn.execute("drop database if exists eerc_rebuild_fresh_test with (force)")
+
+
+def _schemas(url: str) -> set[str]:
+    with connect_build("public", url) as conn:
+        return {r["nspname"] for r in conn.execute("select nspname from pg_namespace")}
+
+
+def test_a_build_stopped_early_goes_live_only_after_its_last_step(rebuild_url, fixture_store, tmp_path):
+    sample, works = _inputs(tmp_path)
+    first = build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works, until="B1")
+    assert set(first["steps"]) == {"read", "A", "B1"} and first["swap_s"] is None
+    assert "live" not in _schemas(rebuild_url)
+    for path in tmp_path.glob("fixtures@1.*.jsonl"):   # a new container: the extract files are gone
+        path.unlink()
+    rest = build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works, resume=True)
+    assert set(rest["steps"]) == set(STEPS[STEPS.index("B2"):]) and rest["swap_s"] is not None
+    assert "live" in _schemas(rebuild_url)
+
+
+def test_a_resumed_build_reads_the_harvests_again_when_its_extract_files_are_gone(rebuild_url, fixture_store,
+                                                                                 tmp_path):
+    sample, works = _inputs(tmp_path)
+    build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works, until="read")
+    for path in tmp_path.glob("fixtures@1.*.jsonl"):
+        path.unlink()
+    result = build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works, resume=True, until="A")
+    assert set(result["steps"]) == {"read", "A"}
+    assert result["steps"]["A"]["rows"] == result["steps"]["read"]["rows"] > 0
+
+
+def test_until_must_name_a_step(rebuild_url, fixture_store, tmp_path):
+    sample, works = _inputs(tmp_path)
+    with pytest.raises(ValueError):
+        build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works, until="B9")

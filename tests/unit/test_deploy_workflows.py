@@ -365,3 +365,11 @@ def test_rederive_sides_job_takes_dry_run_and_limit(tmp_path):
     assert _job_args({"COMMAND": "rederive-sides", "DRY_RUN": "true", "FETCH_LIMIT": "10000"},
                      tmp_path) == "rederive-sides --limit 10000 --dry-run"
     assert _job_args({"COMMAND": "rederive-sides", "DRY_RUN": "false", "FETCH_LIMIT": ""}, tmp_path) == "rederive-sides"
+
+
+def test_every_command_of_the_job_workflow_is_a_job_command():
+    from catalogue.jobs import _parser
+    sub = next(a for a in _parser()._actions if a.dest == "command")
+    wf = workflow("catalogue-job.yml")
+    options = wf[True]["workflow_dispatch"]["inputs"]["command"]["options"]
+    assert set(options) <= set(sub.choices) and {"rebuild", "rebuild-export"} <= set(options)

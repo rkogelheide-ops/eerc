@@ -99,9 +99,17 @@ ALL = "all"
 
 
 def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_dir: Path, works_snapshot: Path,
-          resume: bool = False, prerender_limit: int | None = None, extract_dir: Path | None = None) -> dict:
+          resume: bool = False, prerender_limit: int | None = None, extract_dir: Path | None = None,
+          until: str | None = None) -> dict:
     """Build the sample (every record for sample None) into build_<n> and swap it live; returns
-    the result of every step run. Without a sample the extract files go to <data>/rebuild/all/."""
+    the result of every step run. Without a sample the extract files go to <data>/rebuild/all/.
+
+    until stops after that step, so a build can run as several job executions (each resumes the
+    one before). The swap follows only once every step is done; until then swap_s is None. A
+    resumed build whose extract files are gone (a new container) reads the harvests again
+    before stage A, if stage A is still to run."""
+    if until is not None and until not in STEPS:
+        raise ValueError(f"unknown step {until!r}: one of {', '.join(STEPS)}")
     schema = f"build_{n}"
     stem = Path(sample).stem if sample else ALL
     name = f"{stem}@{n}"
@@ -114,6 +122,9 @@ def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_di
     folder = Path(sample).parent if sample else (extract_dir or Path("/data/rebuild") / ALL)
     folder.mkdir(parents=True, exist_ok=True)
     extract = {code: folder / f"{name}.{code}.jsonl" for code in ORDER}
+    if "read" in done and "A" not in done and not all(path.exists() for path in extract.values()):
+        log.info("%s: extract files missing, reading the harvests again", name)
+        done = done - {"read"}
 
     def in_schema(run):
         def step():
@@ -138,7 +149,8 @@ def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_di
         "prerender": lambda: run_prerender(url, schema, prerender_limit),
     }
     results: dict[str, dict] = {}
-    for step in STEPS:
+    last = STEPS.index(until) if until else len(STEPS) - 1
+    for step in STEPS[:last + 1]:
         if step in done:
             continue
         with connect_build("core", url) as conn:
@@ -159,7 +171,8 @@ def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_di
                          "rows_per_s": round(rows / seconds) if seconds else 0, "db_bytes": size}
         log.info("%s %s: %.1f s, %d rows (%s/s), database %d MB", name, step, seconds, rows,
                  results[step]["rows_per_s"], size // 2**20)
-    swap_s = swap(url, schema)
+    complete = set(STEPS) <= done | set(results)
+    swap_s = swap(url, schema) if complete else None
     return {"schema": schema, "steps": results, "swap_s": swap_s}
 
 
@@ -168,7 +181,7 @@ def save_result(url: str, sample: Path | None, n: int, result: dict, results_dir
     JSON and, for a sample, the build's snapshot as "build:<sample>" in core. A build of all
     records keeps no snapshot: it is held in memory, too large for all data."""
     stem = Path(sample).stem if sample else ALL
-    if sample:
+    if sample and result["swap_s"] is not None:   # a build stopped early is not live yet
         with connect_build("live", url) as conn:
             built = snapshot(conn)
         with connect_build("core", url) as conn:
@@ -184,11 +197,11 @@ def run_build(args) -> None:
     url = rebuild_url()
     result = build(url, args.sample, args.build, data_dirs(args.data, args.sbn), args.store, args.works,
                    resume=args.resume, prerender_limit=args.prerender_limit,
-                   extract_dir=args.data / "rebuild" / ALL)
+                   extract_dir=args.data / "rebuild" / ALL, until=args.until)
     save_result(url, args.sample, args.build, result, args.results)
     for step, values in result["steps"].items():
         print(step, values)
-    print("swap:", result["swap_s"], "s")
+    print("swap:", result["swap_s"], "s" if result["swap_s"] is not None else "(not yet: steps left)")
 
 
 def _build_arguments(parser) -> None:
@@ -202,6 +215,7 @@ def _build_arguments(parser) -> None:
     parser.add_argument("--store", type=Path, required=True, help="authority store folder")
     parser.add_argument("--works", type=Path, required=True, help="GND works snapshot file")
     parser.add_argument("--prerender-limit", type=int)
+    parser.add_argument("--until", choices=STEPS, help="stop after this step (resume later with --resume)")
     parser.add_argument("--results", type=Path, default=Path("/data/rebuild/results"))
 
 
