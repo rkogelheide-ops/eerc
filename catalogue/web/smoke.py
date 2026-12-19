@@ -19,7 +19,11 @@ from catalogue.web.model import SearchFilters
 from catalogue.web.queries.search import search
 from catalogue.web.search_input import parse_query
 
-SMOKE_QUERY = "Caruso"
+# A name with a few dozen discs (about 30), not a star like "Caruso" (about 800 discs,
+# the 1,000-match cap): the check proves that search and person page work, not how
+# fast a heavy search is. Staging's cache is cold after every nightly stop, and a
+# cold Caruso search there took over 25 s (#160).
+SMOKE_QUERY = "Sembach"
 # Per statement. The whole route must finish before gunicorn kills the worker
 # (30 s, its default timeout): the search runs about six statements, the person
 # page shares the connection. Right after "Start staging" the database cache is

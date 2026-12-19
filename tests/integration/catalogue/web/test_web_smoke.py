@@ -9,14 +9,14 @@ from tests.catalogue_web_data import add_person, add_statement
 WORDS = {"ok", "fail", "empty", "skipped"}
 
 
-def _caruso(conn) -> int:
-    pid = add_person(conn, "Caruso, Enrico")
-    add_statement(conn, external_id="c1", title="Caruso sings", credits=(("Enrico Caruso", "Tenor", pid),))
+def _sembach(conn) -> int:
+    pid = add_person(conn, "Sembach, Johannes")
+    add_statement(conn, external_id="c1", title="Sembach sings", credits=(("Johannes Sembach", "Tenor", pid),))
     return pid
 
 
 def test_smoke_ok_with_data(web, catalogue_db):
-    _caruso(catalogue_db)
+    _sembach(catalogue_db)
     response = web.get("/health/smoke")
     body = response.get_json()
     assert response.status_code == 200, body
@@ -34,20 +34,20 @@ def test_smoke_empty_catalogue(web, catalogue_db):
 
 
 def test_smoke_fails_without_person_hit(web, catalogue_db):
-    add_statement(catalogue_db, external_id="c1", title="Caruso")
+    add_statement(catalogue_db, external_id="c1", title="Sembach")
     response = web.get("/health/smoke")
     assert response.status_code == 503
     assert response.get_json()["checks"]["person_page"] == "fail"
 
 
 def test_smoke_response_contains_no_data(web, catalogue_db):
-    pid = _caruso(catalogue_db)
+    pid = _sembach(catalogue_db)
     response = web.get("/health/smoke")
     body = response.get_json()
     assert set(body) == {"status", "checks"}
     assert set(body["checks"].values()) <= WORDS
     text = response.get_data(as_text=True)
-    assert "Caruso" not in text and str(pid) not in text.replace('"', " ").split()
+    assert "Sembach" not in text and str(pid) not in text.replace('"', " ").split()
 
 
 def test_read_only_role_fails_for_writer(catalogue_db):
