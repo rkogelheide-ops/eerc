@@ -3,8 +3,8 @@
     python -m catalogue.jobs rebuild --build N --harvest DATE [--sbn-harvest DATE] [--until STEP] [--resume]
     python -m catalogue.jobs rebuild-export --build N
 
-The build writes into the database eerc_rebuild on the server of CATALOGUE_DATABASE_URL (or
-REBUILD_DATABASE_URL, if set); the catalogue database and the website stay untouched. Its
+The build writes into a schema build_<N> of the catalogue database (CATALOGUE_DATABASE_URL)
+and makes it the live schema at the end; the live schema stays untouched until then. Its
 inputs are the same files every environment reads: the harvest folders (one date for every
 source, SBN may have its own), the authority store and the GND works snapshot. They go to a
 temporary folder of the job container, as do the extract files of the step "read", so "read"
@@ -21,11 +21,10 @@ import logging
 import os
 import tempfile
 from pathlib import Path
-from urllib.parse import urlparse, urlunparse
 
 from catalogue import harvest_store
 from rebuild.build import ALL, STEPS, build
-from rebuild.db import DATABASE, ENV_VAR, connect_build
+from rebuild.db import connect_build
 from rebuild.snapshot import KINDS, QUERIES, _records_cte
 from rebuild.stage_a import ORDER
 from rebuild.state import done_steps, ensure_core
@@ -35,14 +34,9 @@ log = logging.getLogger(__name__)
 EXPORT_PREFIX = "rebuild/"
 
 
-def rebuild_url_for(catalogue_url: str) -> str:
-    """The URL of the rebuild database on the catalogue's server: same role, host and options."""
-    return urlunparse(urlparse(catalogue_url)._replace(path=f"/{DATABASE}"))
-
-
 def job_url() -> str:
-    from catalogue.db import database_url
-    return os.environ.get(ENV_VAR) or rebuild_url_for(database_url())
+    from rebuild.db import rebuild_url
+    return rebuild_url()
 
 
 def harvest_dates(date: str, sbn_date: str | None = None) -> dict[str, str]:

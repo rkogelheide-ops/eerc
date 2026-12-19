@@ -118,15 +118,6 @@ def test_strip_nonsort():
     assert sbn.strip_nonsort("\x88The \x89Waltz") == "The Waltz"
 
 
-def test_complete_import_refused_without_done_marker(tmp_path):
-    import pytest
-
-    from catalogue.importers.__main__ import run
-    (tmp_path / "sbn_records.jsonl").write_text("")
-    with pytest.raises(RuntimeError, match="sbn_done.json"):
-        run("sbn", tmp_path, complete=True)       # refused before connecting to a database
-
-
 def test_sbn_id_in_wikidata_form():
     # Wikidata P396 stores "DDSV025927" (format \D{2}[A-Z0-3]V\d{6}), SBN writes IT\ICCU\DDSV\025927.
     assert sbn.sbn_id("IT\\ICCU\\DDSV\\025927") == "DDSV025927"

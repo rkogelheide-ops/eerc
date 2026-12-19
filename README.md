@@ -5,7 +5,8 @@ EERC is a catalogue of early recordings (shellac era): it imports library and di
 | Folder | Content |
 |---|---|
 | `catalogue/db/` | Schema migrations and database access |
-| `catalogue/importers/` | Import of the harvested sources (SLUB, DNB, BnF, Discogs, SBN) |
+| `catalogue/importers/` | Parsers of the harvested sources (SLUB, DNB, BnF, Discogs, SBN) |
+| `rebuild/` | The build of the whole catalogue from the harvests (`docs/pipeline.md`) |
 | `catalogue/` (other modules) | Matrix normalisation, persons, Wikidata, figures |
 | `catalogue/web/` | The website |
 | `infra/` | Azure infrastructure (Terraform) and helper scripts |
@@ -42,7 +43,7 @@ The website is then at http://localhost:5001. It needs a filled catalogue databa
 | `docker compose ps` | Show running containers |
 | `docker compose logs -f catalogue` | Follow the website's output (`Ctrl + C` to leave) |
 | `docker compose stop` | Stop everything, data is kept |
-| `docker compose down -v` | Remove containers **and** all data (a full re-import takes hours) |
+| `docker compose down -v` | Remove containers **and** all data (a full rebuild takes about 2 hours) |
 
 ### Database
 
@@ -52,7 +53,7 @@ The password is only for this local development database, which is reachable fro
 
 ### Python on your machine
 
-The import commands run directly with Python, using the database container:
+Read-only tools (gate, reports) can run directly with Python, using the database container:
 
 ```
 py -m venv .venv
@@ -99,40 +100,22 @@ The pipeline runs on GitHub-hosted runners (`ubuntu-latest`): GitHub starts a fr
 
 The `runtime` stage of the `Dockerfile` starts the website with gunicorn (`gunicorn "catalogue.web:create_app()"`, settings in `gunicorn.conf.py`) on port 5000. `GET /health` answers `{"status": "ok", "env": ...}` without touching the database; it is meant for readiness probes and deploy checks. Behind a proxy (one hop), the `X-Forwarded-*` headers are trusted, so external URLs (citation, JSON-LD) use the original scheme and host.
 
-## Create and fill the catalogue database
+## Build the catalogue
 
-The commands run on your machine (not in a container), because the harvested data lives in `D:/catalogue-data`. They need the virtual environment from "Python on your machine" above and the database container:
+The catalogue is built as a whole from the raw harvests and the reference data (#195): `docs/pipeline.md` explains the steps, the inputs and when to build. Locally the harvests live in `D:/catalogue-data`, the authority store in `.cache/authorities` and the GND works snapshot in `D:/catalogue-data/works`. A full local build takes about 1 h 45 min and writes a schema `build_<N>` of the database `catalogue`, which becomes the schema `live` the website reads:
 
 ```
 docker compose up -d db
-$env:CATALOGUE_DATABASE_URL = "postgresql://eerc:dev-password@localhost:5432/catalogue"
-.venv\Scripts\python -m catalogue.db.migrate
-.venv\Scripts\python -m catalogue.importers slub D:/catalogue-data --complete
-.venv\Scripts\python -m catalogue.importers dnb D:/catalogue-data --complete
-.venv\Scripts\python -m catalogue.importers bnf D:/catalogue-data --complete
-.venv\Scripts\python -m catalogue.importers discogs D:/catalogue-data --complete
-.venv\Scripts\python -m catalogue.importers sbn D:/catalogue-data/sbn --complete
-.venv\Scripts\python -m catalogue.authorities pull
-.venv\Scripts\python -m catalogue.wikidata
+MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps -v D:/catalogue-data:/data   -v "$(pwd -W)/.cache/authorities":/store:ro   catalogue python -m rebuild build --all --build <N>   --sbn /data/sbn/2026-12-13 --store /store --works /data/works/gnd-musical-works.jsonl.gz
 ```
 
-- The SBN data (Italian union catalogue, mainly ICBSA) is harvested over Z39.50 in its own container into `D:/catalogue-data/sbn`: `docker compose --profile harvest run --rm harvest-sbn /data` (selection, queries and the label list: `catalogue/harvest/README.md`). `import sbn --complete` refuses to run until the harvest wrote `sbn_done.json`.
-- `catalogue.db.migrate` creates the database if it is missing and applies the SQL files in `catalogue/db/migrations/` (only those not applied yet).
-- Each import reads one source from the data folder, matches matrix numbers and links the recordings. `--complete` means the harvest of that source has finished, so records missing from it are withdrawn; leave it out for a partial run.
-- After each import, the same command creates persons from new authority IDs, links the credits to them (re-imported records lose their links, so this is part of every import) and stores the figures shown on the start and sources pages (table `public_figures`). `python -m catalogue.persons` and `python -m catalogue.figures` run these steps on their own.
-- Which job runs when, in which order and what it depends on: `docs/pipeline.md`.
-- Only one pipeline command (import, `renormalize`, `rederive_credits`, `rederive_sides`, `wikidata`, `person_names`, `persons`, `discs`, `catalog_keys`, `merge_recordings`, `disc_candidates`, `works load`, `works build`) can run at a time; a second one stops at once with "another pipeline run is in progress".
-- External reference data (Wikidata items for the persons' GND, BnF, ISNI and Discogs IDs, GND names from lobid.org, Wikidata labels) lives in the **authority store**: six JSON map files, one entry per ID with the date it was fetched, in the `wikidata-cache` container under `authorities/` (design: `docs/superpowers/specs/2026-12-03-authority-store-design.md`). Only the job `fetch-authorities` asks lobid and Wikidata, and only for IDs the store lacks or that are older than 180 days (GND IDs lobid keeps failing on wait 7 days, `gnd-failures`); it uploads its answers every 10 minutes and at the end, so a stopped run continues where it stopped. Locally, `python -m catalogue.authorities pull` downloads the store to `.cache/authorities` (signed in with `az login`, `HARVEST_ACCOUNT_URL` set); a local `fetch` needs the owner's OK (AGENTS.md).
-- `catalogue.wikidata [store_dir]` adds authority IDs and life dates to the persons from the store; IDs not in the store yet are reported, not asked.
-- `python -m catalogue.person_names [store_dir]` (job `person-names`, run after `wikidata`) sets `person.name` for persons with a GND or Wikidata ID, in this order: the GND name from our own DNB records, the GND name from the store, else the Wikidata label from the store; persons without such an ID keep their name. It asks no service. It also records where each name came from (`person.name_source`: `gnd` or `wikidata`; the website shows only GND names in direct order) and then re-evaluates all name links (`link_by_name`), which compare credits with `person.name` and depend on the IDs `wikidata` adds.
-- After a change to the matrix normalisation or to `catalogue/data/labels.csv` (the label registry decides the key scope), `python -m catalogue.renormalize` recomputes the matrix keys and links (and the stored figures) in resumable batches; `--dry-run --limit N` measures the runtime without writing. `python -m catalogue.matrix_keys_report OUT_DIR` shows, read-only, what a rule change would merge and split. After every `renormalize`, run `python -m catalogue.jobs merge-recordings [--dry-run] [--limit N]`: it merges recordings with the same matrix in different label scopes when their mentions agree on title and performer or work (strong evidence), undoes merges whose evidence is gone, and counts weak pairs. The review files (weak pairs, a strong sample, conflicting keys) come from the read-only report `python -m catalogue.merge_recordings_report --out DIR`; see `docs/catalogue-matrix-notes.md`, "Matrix series across labels".
-- The launch quality gate (check questions A–G of #100, targets decided in #174) is measured read-only with `python -m catalogue.gate TABLES_DIR OUT_DIR --held FILE` (about 2 minutes locally): `TABLES_DIR` holds the dissertation tables, `FILE` the hand-checked list of missed rows (`held` / `not_held`); both stay outside Git (locally `D:\catalogue-data\reference\dissertation-tables\` and `D:\catalogue-data\reference\gate\held.csv`). It prints one line per question (measured, target, pass/fail) and writes `checks.csv`, `rows.csv` and `candidates.csv`: rows the keys miss that have raw-text candidates and no verdict yet; check them and add them to the list. Run it after every normalisation step.
-- Order after migrations `007_credit_normalization.sql` and `008_person_name_source.sql` on an existing full import: `catalogue.db.migrate`, `catalogue.wikidata` (if not run since the last import), `python -m catalogue.person_names`, `python -m catalogue.rederive_credits dnb discogs` (both sources in one run, so persons, roles, name links and figures are done once). `python -m catalogue.check_credit_sample tests/fixtures/catalogue/dnb_credit_sample.jsonl` compares the links with the hand-labelled sample (exit code 1 on any wrong link). The run on the real data happens after the merge through the pipeline jobs on staging (with the owner's OK), and then on prod (owner decision 2026-12-02); the local run is the dress rehearsal (see `docs/catalogue-import-report.md`, "Person normalisation on the full import"; staging steps in `docs/operations.md`, "One-time rollout: person normalisation").
-- After a change to the credit parsing, `python -m catalogue.rederive_credits {dnb,discogs} [...]` derives the credits of the stored records again (only `mention_person` rows whose credits changed are replaced; IDs and unchanged links stay), then links persons and names and stores the figures, once for all named sources. Also available as job `rederive-credits <source> [...]`.
-- `python -m catalogue.rederive_sides [--batch-size N] [--limit N] [--dry-run]` splits stored Discogs records into one mention per side (#77): only records whose derived mentions differ from the stored ones are rewritten, like a changed import; the local works they were linked to go to `work_recheck` for `build-works`. `--dry-run` rolls every batch back (runtime estimate). Also available as job `rederive-sides`.
-- Label + catalogue-number keys (migration `010_catalog_keys.sql`): every import writes `record_issue` rows (label/number pairs as the record states them, with a normalised key; `catalogue/catalog.py`, label registry `catalogue/data/labels.csv` via `catalogue/labels.py`). `python -m catalogue.catalog_keys [--limit N]` (job `catalog-keys`) writes them for records without current ones: once after migration 010, and again after every change of `labels.csv`. The label list `catalogue/data/labels.csv` (stable IDs, canonical name, matrix family, parent label, DNB label code, Discogs label IDs, aliases) is changed only by pull request: `python -m catalogue.labels propose --out <file.csv>` writes proposals from the label spellings in the database (grouped by DNB code, Discogs ID, shared recordings and cleaned name) for review; it never writes `labels.csv` itself. A different label is a different disc, so only the owner merges spellings. `python -m catalogue.catalog_evidence report --out <file.md>` writes the evidence report (label inventory, number shapes, ground truth from shared recordings, baseline and over-merges); both commands only read, but scan every mention, so run them when no import runs. `python -m catalogue.disc_candidates` (job `disc-candidates`) then rebuilds the scored pairs of records of different sources with an equal key (`disc_candidate`, hand decisions in `disc_match_decision`) and prints a report. `python -m catalogue.disc_merge [--dry-run] [--limit N]` (job `merge-discs`) puts the two side records of one DNB or SLUB disc on one disc (reversible through `source_record.own_disc_id`, old ids redirect) and prints a report; see `docs/operations.md`, "One-time rollout: disc merge v1".
-- Works (migration `012_works.sql`, `catalogue/works/`): `python -m catalogue.works fetch <dir>` writes the GND musical works snapshot from lobid into `<dir>` (network; on the laptop only with the owner's OK), `python -m catalogue.works load <dir>` loads it into the work tables, `python -m catalogue.works build [--sample N] [--dry-run]` links every side to its work(s) and forms local works for the rest (only changed sides on a repeat run). Jobs: `fetch-gnd-works`, `load-works`, `build-works`; order and run times in `docs/operations.md`. `python -m catalogue.works report recall <testlist.csv>` and `report sample <method>` measure the result (`docs/works-testlist.md`).
-- An existing database from before migration `005_public_figures.sql`: run `catalogue.db.migrate` and then `python -m catalogue.figures` once. Until figures are stored, the start page computes them live, which takes seconds to minutes on the full data.
+- The SBN data (Italian union catalogue, mainly ICBSA) is harvested over Z39.50 in its own container into `D:/catalogue-data/sbn`: `docker compose --profile harvest run --rm harvest-sbn /data` (selection, queries and the label list: `catalogue/harvest/README.md`).
+- `catalogue.db.migrate` creates the database if it is missing and applies the SQL files in `catalogue/db/migrations/` (only those not applied yet) to the live schema; a build creates its own schema with all of them.
+- External reference data (Wikidata items for the persons' GND, BnF, ISNI and Discogs IDs, GND names from lobid.org, Wikidata labels) lives in the **authority store**: JSON map files, one entry per ID with the date it was fetched, in the `wikidata-cache` container under `authorities/` (design: `docs/superpowers/specs/2026-12-03-authority-store-design.md`). Only the job `fetch-authorities` asks lobid and Wikidata, and only for IDs the store lacks or that are older than 180 days. Locally, `python -m catalogue.authorities pull` downloads the store to `.cache/authorities` (signed in with `az login`, `HARVEST_ACCOUNT_URL` set); a local `fetch` needs the owner's OK (AGENTS.md).
+- The GND works snapshot comes from the job `fetch-gnd-works` (lobid; on the laptop `python -m catalogue.works fetch <dir>` only with the owner's OK).
+- The launch quality gate (check questions A–G of #100, targets decided in #174) is measured read-only with `python -m catalogue.gate TABLES_DIR OUT_DIR --held FILE` (about 2 minutes locally): `TABLES_DIR` holds the dissertation tables, `FILE` the hand-checked list of missed rows (`held` / `not_held`); both stay outside Git (locally `D:\catalogue-data\reference\dissertation-tables\` and `D:\catalogue-data\reference\gate\held.csv`). It prints one line per question (measured, target, pass/fail) and writes `checks.csv`, `rows.csv` and `candidates.csv`. Run it after every build that changes rules.
+- Read-only checks of a build: `python -m catalogue.check_credit_sample tests/fixtures/catalogue/dnb_credit_sample.jsonl` (credit links against the hand-labelled sample, exit code 1 on any wrong link), `python -m catalogue.works report recall <testlist.csv>` and `report sample <method>` (`docs/works-testlist.md`), `python -m catalogue.merge_recordings_report --out DIR` (review files of the recording merges), `python -m catalogue.web.perfcheck` (query timings).
+- The label list `catalogue/data/labels.csv` (stable IDs, canonical name, matrix family, parent label, DNB label code, Discogs label IDs, aliases) is changed only by pull request: `python -m catalogue.labels propose --out <file.csv>` writes proposals from the label spellings in the database for review; it never writes `labels.csv` itself. A different label is a different disc, so only the owner merges spellings. `python -m catalogue.catalog_evidence report --out <file.md>` writes the evidence report (label inventory, number shapes, ground truth from shared recordings). A change of `labels.csv` reaches the data with the next build.
 
 ## Start the website
 
@@ -140,7 +123,7 @@ $env:CATALOGUE_DATABASE_URL = "postgresql://eerc:dev-password@localhost:5432/cat
 docker compose up -d --build catalogue
 ```
 
-The site is then at http://localhost:5001 (it redirects `/` to the language of your browser). The `catalogue` service needs the database from the previous section.
+The site is then at http://localhost:5001 (it redirects `/` to the language of your browser). The `catalogue` service reads the live build of the database `catalogue` (previous section).
 
 ## Configuration
 
@@ -209,14 +192,14 @@ The website asks for a Microsoft login; only accounts assigned to the app `eerc-
 | Start staging (`staging-up.yml`) | every morning 05:00 UTC (06:00 CET) and by hand | Starts the database server, then deploys `main`'s newest commit with `infra/scripts/deploy.sh` (creates staging the first time). Runs the whole deploy also when the image is current, so the smoke test checks staging every morning. |
 | Check drift (`drift-check.yml`) | every evening 20:00 UTC and by hand | `terraform plan` against staging; fails when Azure differs from `infra/environment`. Changes nothing; skips when staging is stopped. |
 | Stop staging (`staging-down.yml`) | nightly 21:00 UTC (retry 23:00) and by hand | Stops the database server. Nothing is deleted. |
-| Run catalogue job (`catalogue-job.yml`) | by hand | Runs `migrate`, `import <source> <date> [--complete]`, `persons`, `fetch-authorities`, `wikidata`, `person-names`, `renormalize`, `rederive-credits`, `rederive-sides`, `backfill-discs`, `link-unparsed`, `catalog-keys`, `disc-candidates`, `merge-discs` or `merge-recordings` in Azure with the image of `main`'s newest commit (deploys `main` first if the environment runs an older one; start it from `main`), waits for it, fails red if it fails. |
+| Run catalogue job (`catalogue-job.yml`) | by hand | Runs `migrate`, `fetch-authorities`, `fetch-gnd-works`, `rebuild` (the build, in parts; `docs/operations.md`, "Build the catalogue"), `rebuild-export`, `figures` or `prerender` in Azure with the image of `main`'s newest commit (deploys `main` first if the environment runs an older one; start it from `main`), waits for it, fails red if it fails. |
 | Diagnose (`diagnose.yml`) | by hand | Read-only report: server state, resource health, metrics, job executions, errors from Log Analytics and a `db-health` report from the job `eerc-diag-<env>`. Never starts or stops anything else and waits for no other workflow. See `docs/operations.md`, "The website shows 'Something went wrong'". |
 
 ```
 gh workflow run staging-up.yml
-gh workflow run catalogue-job.yml -f command=import -f source=dnb -f harvest_date=2026-11-30 -f complete=true
+gh workflow run catalogue-job.yml -f command=rebuild -f rebuild_args="--build 2 --harvest 2026-11-30 --sbn-harvest 2026-12-13 --until B1"
 gh workflow run catalogue-job.yml -f command=fetch-authorities
-gh workflow run catalogue-job.yml -f command=wikidata
+gh workflow run catalogue-job.yml -f command=prerender
 gh workflow run staging-down.yml
 ```
 
@@ -224,7 +207,7 @@ Infrastructure changes (`infra/environment`) reach staging with the deploy of `m
 
 ### Harvest files
 
-The importers in Azure read from Blob Storage, not from `D:`. Upload a finished harvest once, under the date of the harvest (Git Bash, signed in with `az login`):
+The build in Azure reads the harvests from Blob Storage, not from `D:`. Upload a finished harvest once, under the date of the harvest (Git Bash, signed in with `az login`):
 
 ```
 bash infra/scripts/upload_harvest.sh <storage account> D:/catalogue-data 2026-11-30

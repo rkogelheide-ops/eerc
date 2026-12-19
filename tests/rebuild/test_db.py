@@ -11,15 +11,15 @@ def schemas(url):
         return {r["nspname"] for r in conn.execute("select nspname from pg_namespace")}
 
 
-@pytest.mark.parametrize("name", ["catalogue", "eerc", "catalogue_dev"])
+@pytest.mark.parametrize("name", ["eerc_rebuild", "eerc", "catalogue_dev"])
 def test_rebuild_url_refuses_other_databases(monkeypatch, name):
     monkeypatch.setenv("REBUILD_DATABASE_URL", f"postgresql://u:p@db:5432/{name}")
     with pytest.raises(RuntimeError):
         configured_url()
 
 
-@pytest.mark.parametrize("name", ["eerc_rebuild", "catalogue_test"])
-def test_rebuild_url_accepts_the_rebuild_and_test_databases(monkeypatch, name):
+@pytest.mark.parametrize("name", ["catalogue", "catalogue_test"])
+def test_rebuild_url_accepts_the_catalogue_and_test_databases(monkeypatch, name):
     monkeypatch.setenv("REBUILD_DATABASE_URL", f"postgresql://u:p@db:5432/{name}")
     assert configured_url().endswith(name)
 
@@ -58,6 +58,21 @@ def test_swap_makes_the_build_live_and_keeps_the_previous(rebuild_url):
     assert {"live", "previous"} <= found and not {"build_1", "build_2"} & found
     with connect_build("live", rebuild_url) as conn:
         assert conn.execute("select count(*) n from source").fetchone()["n"] >= 5
+
+
+def test_swap_lets_the_web_role_read_the_new_live_schema(rebuild_url):
+    from catalogue.db.web_role import DEFAULT_ROLE
+    with connect_build("public", rebuild_url) as conn:
+        if not conn.execute("select 1 from pg_roles where rolname = %s", (DEFAULT_ROLE,)).fetchone():
+            conn.execute(f'create role "{DEFAULT_ROLE}" login')
+            conn.commit()
+    create_build_schema(rebuild_url, 1)
+    swap(rebuild_url, "build_1")
+    with connect_build("public", rebuild_url) as conn:
+        row = conn.execute("select has_schema_privilege(%s, 'live', 'usage') u,"
+                           " has_table_privilege(%s, 'live.source', 'select') s",
+                           (DEFAULT_ROLE, DEFAULT_ROLE)).fetchone()
+    assert row["u"] and row["s"]
 
 
 def test_build_state_records_steps(rebuild_url):
