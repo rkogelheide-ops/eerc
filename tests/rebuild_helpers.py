@@ -45,8 +45,11 @@ def fixture_dirs() -> dict[str, Path]:
 
 # --- builds of the fixtures, stage by stage ----------------------------------------------
 
-def build_through(url: str, last: str, n: int = 1, store: Path | None = None) -> str:
-    """Create build_<n>, run stage A on the fixtures and the B stages up to `last` ("a", "b1", ...)."""
+def build_through(url: str, last: str, n: int = 1, store: Path | None = None,
+                  works_lines: list[str] | None = None) -> str:
+    """Create build_<n>, run stage A on the fixtures and the B stages up to `last` ("a", "b1", ...).
+
+    works_lines: the GND works snapshot's lines (default GND_LINES)."""
     from rebuild.db import connect_build, create_build_schema
     from rebuild.stage_a import run_stage_a
     from rebuild.stage_b_recordings import run_recordings
@@ -56,7 +59,7 @@ def build_through(url: str, last: str, n: int = 1, store: Path | None = None) ->
     from rebuild.stage_b_discs import run_discs
     import tempfile
     from tests.works_helpers import write_snapshot
-    works = write_snapshot(Path(tempfile.mkdtemp()) / "works", GND_LINES)
+    works = write_snapshot(Path(tempfile.mkdtemp()) / "works", GND_LINES if works_lines is None else works_lines)
     stages = [("b1", run_recordings), ("b2", lambda conn: run_persons(conn, store)),
               ("b3", lambda conn: run_works(conn, works)), ("b4", run_recording_merges),
               ("b5", run_discs)]

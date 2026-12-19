@@ -25,3 +25,22 @@ def test_works_write_no_incremental_state(rebuild_url, fixture_store):
         state = conn.execute("select (select count(*) from mention_work_state) + (select count(*) from work_recheck)"
                              " + (select count(*) from work_redirect) n").fetchone()["n"]
     assert state == 0
+
+
+def test_works_do_not_depend_on_the_order_of_the_snapshot(rebuild_url, fixture_store):
+    # #208: staging's snapshot lists the same records in another order than the local copy, and
+    # 25 sides linked to other works. The links must follow from the content alone.
+    from tests.works_helpers import GND_LINES
+    builds = []
+    for n, lines in ((1, GND_LINES), (2, list(reversed(GND_LINES)))):
+        schema = build_through(rebuild_url, "b3", n=n, store=fixture_store, works_lines=lines)
+        with connect_build(schema, rebuild_url) as conn:
+            builds.append(snapshot(conn))
+            gnd = {r["id"]: r["gnd"] for r in conn.execute("select id, coalesce(gnd, work_key) gnd from work")}
+        builds[-1] = (builds[-1], gnd)
+    (a, gnd_a), (b, gnd_b) = builds
+    assert gnd_a == gnd_b          # every work gets the same id: ties between works go the same way
+    links_a = {m: {gnd_a[w] for w in ws} for m, ws in a.groups["works"].items()}
+    links_b = {m: {gnd_b[w] for w in ws} for m, ws in b.groups["works"].items()}
+    assert links_a == links_b and any(links_a.values())
+    assert a.methods["works"] == b.methods["works"]
