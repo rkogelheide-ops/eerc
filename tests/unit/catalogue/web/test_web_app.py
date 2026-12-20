@@ -196,7 +196,9 @@ def _timeout_app(path):
 def test_query_timeout_gives_friendly_503():
     r = _timeout_app("/en/slow").test_client().get("/en/slow")
     html = r.get_data(as_text=True)
-    assert r.status_code == 503 and r.headers["Retry-After"] == "60"
+    # Flask-Limiter (headers_enabled) rewrites Retry-After as whole seconds from now,
+    # so our 60 arrives as 60 or, depending on the fraction of the second, 59.
+    assert r.status_code == 503 and r.headers["Retry-After"] in {"59", "60"}
     assert "This page is taking too long" in html
     assert "Please try again in a minute." in html
     assert "Cache-Control" not in r.headers
