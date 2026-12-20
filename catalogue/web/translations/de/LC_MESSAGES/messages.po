@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-20 06:02+0000\n"
+"POT-Creation-Date: 2026-12-20 09:47+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -276,21 +276,33 @@ msgstr ""
 "Diese Adresse gibt es nicht (mehr). Versuch es mit der Suche oder geh zur"
 " Startseite."
 
-#: catalogue/web/views.py:549
+#: catalogue/web/views.py:540
+msgid "Entry removed"
+msgstr "Eintrag entfernt"
+
+#: catalogue/web/views.py:541
+msgid ""
+"This entry was removed from the catalogue. Try the search or go to the "
+"start page."
+msgstr ""
+"Dieser Eintrag wurde aus dem Katalog entfernt. Versuch es mit der Suche "
+"oder geh zur Startseite."
+
+#: catalogue/web/views.py:558
 msgid "This page is taking too long"
 msgstr "Diese Seite braucht gerade zu lange"
 
-#: catalogue/web/views.py:550
+#: catalogue/web/views.py:559
 msgid "The catalogue is busy right now. Please try again in a minute."
 msgstr ""
-"Der Katalog ist gerade ausgelastet. Bitte versuch es in einer Minute noch "
-"einmal."
+"Der Katalog ist gerade ausgelastet. Bitte versuch es in einer Minute noch"
+" einmal."
 
-#: catalogue/web/views.py:560
+#: catalogue/web/views.py:569
 msgid "Something went wrong"
 msgstr "Etwas ist schiefgelaufen"
 
-#: catalogue/web/views.py:561
+#: catalogue/web/views.py:570
 msgid "The page could not be loaded. Please try again in a moment."
 msgstr ""
 "Die Seite konnte nicht geladen werden. Bitte versuch es gleich noch "
@@ -970,10 +982,10 @@ msgid ""
 "page, whichever catalogue lists them."
 msgstr ""
 "Eine Suche über Bibliotheks- und Diskografie-Kataloge, die nie verbunden "
-"waren. Interpreten, die "
-"nur im Freitext von Bibliotheksnotizen stehen, werden mit Personen "
-"verknüpft, die eine GND-Identität haben. Die Aufnahmen eines Sängers "
-"stehen auf einer Personenseite, egal welcher Katalog sie verzeichnet."
+"waren. Interpreten, die nur im Freitext von Bibliotheksnotizen stehen, "
+"werden mit Personen verknüpft, die eine GND-Identität haben. Die "
+"Aufnahmen eines Sängers stehen auf einer Personenseite, egal welcher "
+"Katalog sie verzeichnet."
 
 #: catalogue/web/templates/start.html:70
 msgid "How it works"

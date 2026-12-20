@@ -41,6 +41,12 @@ def resolve_id(conn, table: str, id: int) -> int | None:
     return None
 
 
+def is_gone(conn, kind: str, id: int) -> bool:
+    """Whether the ID was removed from the catalogue without a successor (id_gone, #199)."""
+    return conn.execute("select exists (select 1 from id_gone where kind = %s and id = %s) g",
+                        (kind, id)).fetchone()["g"]
+
+
 def page_number(value: str | None) -> int:
     """Page number from a query argument: an integer >= 1, otherwise 1."""
     try:

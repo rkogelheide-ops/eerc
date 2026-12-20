@@ -19,7 +19,7 @@ from catalogue.web.language import DEFAULT, SUPPORTED, choose_language
 from catalogue.web.model import SearchFilters
 from catalogue.web.page_cache import PAGE_CACHE_CONTROL, cached_page, current_data_version, page_etag
 from catalogue.web.names import display_name
-from catalogue.web.queries.common import page_number, resolve_id
+from catalogue.web.queries.common import is_gone, page_number, resolve_id
 from catalogue.web.queries.discs import disc_of_record, get_disc
 from catalogue.web.queries.persons import get_person
 from catalogue.web.queries.recordings import (
@@ -285,7 +285,7 @@ def recording(id):
         return redirect(url_for("views.recording", id=final), 301)
     page = get_recording(conn, id)
     if page is None:
-        abort(404)
+        abort(410 if is_gone(conn, "recording", id) else 404)
 
     anchor = page.anchor
     performers = credit_entries(page.statements, performing)
@@ -353,7 +353,7 @@ def disc(id):
         return redirect(url_for("views.disc", id=final), 301)
     page = get_disc(conn, id)
     if page is None:
-        abort(404)
+        abort(410 if is_gone(conn, "disc", id) else 404)
     if page.withdrawn:
         return render_template("disc.html", page=page, anchor=None, title=_("Entry withdrawn")), 410
 
@@ -438,7 +438,7 @@ def person(id):
         return redirect(url_for("views.person", id=final, **query_args()), 301)
     page = get_person(conn, id, page=page_number(request.args.get("page")))
     if page is None:
-        abort(404)
+        abort(410 if is_gone(conn, "person", id) else 404)
     html = render_template(
         "person.html", page=page,
         counts={key: format_decimal(value) for key, value in page.counts.items()},
@@ -468,7 +468,7 @@ def work(id):
         return redirect(url_for("views.work", id=final, **query_args()), 301)
     page = get_work(conn, id, page=page_number(request.args.get("page")))
     if page is None:
-        abort(404)
+        abort(410 if is_gone(conn, "work", id) else 404)
     html = render_template("work.html", page=page, title=page.title)
     return _conditional(make_response(html), current_data_version(conn))
 
@@ -530,6 +530,15 @@ def not_found(_e):
     return render_template(
         "error.html", title=_("Page not found"),
         message=_("This address does not exist (any more). Try the search or go to the start page.")), 404
+
+
+@bp.app_errorhandler(410)
+def gone(_e):
+    """An ID removed from the catalogue without a successor (#199)."""
+    g.setdefault("lang", _error_language())
+    return render_template(
+        "error.html", title=_("Entry removed"),
+        message=_("This entry was removed from the catalogue. Try the search or go to the start page.")), 410
 
 
 @bp.before_app_request
