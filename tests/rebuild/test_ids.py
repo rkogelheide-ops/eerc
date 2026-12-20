@@ -240,3 +240,28 @@ def test_a_redirected_id_is_recorded_in_the_registry(rebuild_url, fixture_store,
     row = _one(rebuild_url, "select last_build, redirect_to from core.id_registry"
                             " where scope = 'fixtures' and kind = 'disc' and id = %s", (disc,))[0]
     assert row["last_build"] == 1 and row["redirect_to"] is None     # gone: neither active nor redirected
+
+
+# --- robustness (final review) ----------------------------------------------------------------
+
+def test_ids_can_run_again_on_the_same_schema(rebuild_url, fixture_store, tmp_path):
+    # a crash after the step's commit but before it is marked done reruns it on --resume
+    _build(rebuild_url, fixture_store, tmp_path, 1)
+    key, _ = _single_record_disc(rebuild_url)
+    _build(rebuild_url, fixture_store, tmp_path, 2, keys=_keys() - {key}, until="ids")
+    with connect_build("build_2", rebuild_url) as conn:
+        run_ids(conn, "fixtures", 2)     # no duplicate redirect or id_gone rows
+        conn.commit()
+    gone = _one(rebuild_url, "select count(*) n, count(distinct (kind, id)) d from build_2.id_gone")[0]
+    assert gone["n"] >= 1 and gone["n"] == gone["d"]
+
+
+def test_a_stale_build_swapped_after_a_newer_one_ran_ids_keeps_its_plan(rebuild_url, fixture_store, tmp_path):
+    _build(rebuild_url, fixture_store, tmp_path, 1)
+    _build(rebuild_url, fixture_store, tmp_path, 2, until="ids")
+    _build(rebuild_url, fixture_store, tmp_path, 3, until="ids")
+    _build(rebuild_url, fixture_store, tmp_path, 2, resume=True)
+    live = {r["id"] for r in _one(rebuild_url, public_ids_sql("disc", "live"))}
+    active = {r["id"] for r in _one(rebuild_url, "select id from core.id_registry where scope = 'fixtures'"
+                                                 " and kind = 'disc' and last_build = 2")}
+    assert live and active == live

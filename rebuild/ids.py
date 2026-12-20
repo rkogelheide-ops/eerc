@@ -100,7 +100,7 @@ def start_sequences(conn, schema: str, scope: str) -> None:
 import logging  # noqa: E402
 
 from catalogue.progress import Progress  # noqa: E402
-from rebuild.ids_match import Assignment, Pair, assign  # noqa: E402
+from rebuild.ids_match import Assignment, Pair, assign, combine  # noqa: E402
 from rebuild.keys import MENTION_N_SQL, RECORD_KEY_SQL  # noqa: E402
 
 log = logging.getLogger(__name__)
@@ -215,7 +215,7 @@ def renumber(conn, kind: str, mapping: dict[int, int]) -> int:
             rows += conn.execute(
                 f"update {table} t set {column} = (select array_agg(coalesce(m.r, u.x) order by u.n)"
                 f" from unnest(t.{column}) with ordinality u(x, n) left join _ids_map m on m.b = u.x)"
-                f" where t.{column} && (select array_agg(b) from _ids_map)").rowcount
+                f" where exists (select 1 from unnest(t.{column}) x join _ids_map m on m.b = x)").rowcount
         else:
             rows += conn.execute(f"update {table} t set {column} = m.r from _ids_map m"
                                  f" where t.{column} = m.b").rowcount
@@ -240,10 +240,15 @@ def _carry_kind(conn, kind: str, scope: str, build: int, matching: bool) -> dict
     if matching:
         olds = old_ids(conn, kind, scope)
         pairs, old_size, new_size = member_pairs(conn, kind, scope)
-        pairs += anchor_pairs(conn, kind, scope)
+        pairs = combine(pairs + anchor_pairs(conn, kind, scope))
     else:
         olds, pairs, old_size, new_size = [], [], {}, {}
     a: Assignment = assign(pairs, olds, old_size, new_size)
+    # A rerun (crash after the step's commit, then --resume) starts from its own rows again:
+    # the redirects of registry IDs and the gone IDs are all this step's.
+    conn.execute("delete from id_gone where kind = %s", (kind,))
+    conn.execute(f"delete from {REDIRECT[kind]} where old_id in"
+                 " (select id from core.id_registry where scope = %s and kind = %s)", (scope, kind))
     renumber(conn, kind, a.carried)
     public = {r["id"] for r in conn.execute(public_ids_sql(kind, schema))}
     new_ids = public - set(a.carried.values())
@@ -292,7 +297,7 @@ def run_ids(conn, scope: str, build: int) -> dict:
     if matching and state is not None and state["build"] != live[1]:
         log.warning("ids: live is build %s but the registry reflects build %s (rolled back?); matching against live",
                     live[1], state["build"])
-    conn.execute("delete from core.id_plan where scope = %s", (scope,))
+    conn.execute("delete from core.id_plan where scope = %s and build = %s", (scope, build))
     result, progress = {}, Progress("ids", len(KINDS), logger=log)
     for kind in KINDS:
         result[kind] = _carry_kind(conn, kind, scope, build, matching)
@@ -320,5 +325,6 @@ def apply_plan(conn, scope: str, build: int) -> int:
         " and g.scope = p.scope and g.kind = p.kind and g.id = p.id", (scope, build)).rowcount
     conn.execute("insert into core.id_state (scope, build) values (%s, %s)"
                  " on conflict (scope) do update set build = excluded.build", (scope, build))
-    conn.execute("delete from core.id_plan where scope = %s", (scope,))
+    # older plans are void now; a newer build's plan stays for its own swap
+    conn.execute("delete from core.id_plan where scope = %s and build <= %s", (scope, build))
     return changed

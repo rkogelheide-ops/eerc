@@ -49,3 +49,12 @@ def test_redirect_goes_to_most_shared_then_lowest_id():
                [1, 2, 3], {1: 10}, {104: 20, 105: 20})
     assert a.carried == {104: 2, 105: 3}
     assert a.redirects[1] == 104
+
+
+def test_combined_evidence_gives_a_split_id_to_the_larger_anchor_part():
+    from rebuild.ids_match import combine
+    pairs = combine([Pair(100, 4999, True, 0), Pair(100, 5000, True, 0),
+                     Pair(100, 5000, False, 900), Pair(100, 4999, False, 10)])
+    assert sorted(pairs, key=lambda p: p.new) == [Pair(100, 4999, True, 10), Pair(100, 5000, True, 900)]
+    a = assign(pairs, [100], {100: 910}, {4999: 10, 5000: 900})
+    assert a.carried == {5000: 100}

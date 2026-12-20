@@ -28,6 +28,16 @@ class Assignment:
         return self.carried.get(new, new)
 
 
+def combine(pairs: Iterable[Pair]) -> list[Pair]:
+    """One pair per (old, new): anchor if any evidence is an anchor, shared from the member overlap.
+    So among several anchor candidates (a split) the one holding most members wins."""
+    merged: dict[tuple[int, int], Pair] = {}
+    for p in pairs:
+        q = merged.get((p.old, p.new))
+        merged[(p.old, p.new)] = p if q is None else Pair(p.old, p.new, p.anchor or q.anchor, max(p.shared, q.shared))
+    return list(merged.values())
+
+
 def _qualifies(p: Pair, old_size: Mapping[int, int], new_size: Mapping[int, int]) -> bool:
     return p.anchor or 2 * p.shared > old_size.get(p.old, 0) or 2 * p.shared > new_size.get(p.new, 0)
 

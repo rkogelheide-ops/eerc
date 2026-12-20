@@ -42,7 +42,10 @@ def resolve_id(conn, table: str, id: int) -> int | None:
 
 
 def is_gone(conn, kind: str, id: int) -> bool:
-    """Whether the ID was removed from the catalogue without a successor (id_gone, #199)."""
+    """Whether the ID was removed from the catalogue without a successor (id_gone, #199).
+    False while the live schema is older than the table (a build from before migration 022)."""
+    if conn.execute("select to_regclass('id_gone') is null missing").fetchone()["missing"]:
+        return False
     return conn.execute("select exists (select 1 from id_gone where kind = %s and id = %s) g",
                         (kind, id)).fetchone()["g"]
 

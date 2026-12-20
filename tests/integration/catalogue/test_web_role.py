@@ -112,3 +112,21 @@ def test_migrate_skips_web_role_without_password(catalogue_db, monkeypatch, caps
     migrate.main()
     assert "web role" not in capsys.readouterr().out
     assert not catalogue_db.execute("select 1 from pg_roles where rolname = 'eerc_web'").fetchone()
+
+
+def test_web_role_reads_tables_a_migration_adds_to_live(catalogue_db):
+    # A migration run with search path live, public adds its table to live (#199: id_gone).
+    password = secrets.token_hex(16)
+    catalogue_db.execute("drop schema if exists live cascade")
+    catalogue_db.execute("create schema live")
+    catalogue_db.commit()
+    try:
+        ensure_web_role(catalogue_db, password, role=ROLE)
+        catalogue_db.execute("create table live.added_later (id int)")
+        catalogue_db.commit()
+        with connect(_url_as(_admin_url(), ROLE, password)) as web:
+            assert web.execute("select count(*) as n from live.added_later").fetchone()["n"] == 0
+    finally:
+        _drop_role(catalogue_db, ROLE)
+        catalogue_db.execute("drop schema live cascade")
+        catalogue_db.commit()
