@@ -394,5 +394,70 @@ def _diff_arguments(parser) -> None:
 
 run_diff.arguments = _diff_arguments
 
+# --- keys-gate -----------------------------------------------------------------------------
+
+def gate_rows_found(rows: Iterable[KeyRow], gate_rows: Iterable, registry: Registry) -> dict[tuple[str, int], str]:
+    """Per gate row how catalogue.gate.rows.look_up would find it in the dumped keys: "matrix",
+    "catalog", "catalog~family" or "" (same keys, same family fallback, same title filter for
+    records found by catalogue number)."""
+    from catalogue.catalog import normalize_catalog
+    from catalogue.gate.rows import TABLES, catalog_values, matrix_for_lookup
+    from catalogue.matrix_keys import derive_key
+    matrix_keys, by_key, by_body, titles = set(), defaultdict(set), defaultdict(set), defaultdict(set)
+    for r in rows:
+        if r.title:
+            titles[r.record].add(r.title)
+        if not r.key:
+            continue
+        if r.kind == "m":
+            matrix_keys.add(r.key)
+        else:
+            by_key[r.key].add(r.record)
+            by_body[(r.key.split("|", 1)[1], r.family)].add(r.record)
+    out = {}
+    for row in gate_rows:
+        spec = TABLES[row.table]
+        match = registry.resolve(row.label)
+        how, mk = "", None
+        matrix = matrix_for_lookup(row)
+        if matrix:
+            mk = derive_key(matrix, label=row.label, catalog_no=None, match=match)
+            if mk.linkable and mk.key in matrix_keys:
+                how = "matrix"
+        family = match.family or (mk.family if mk is not None and mk.family != "generic" else None)
+        wanted = words(row.title) | set(spec.title_words.split())
+        for value in catalog_values(row, family):
+            keys = normalize_catalog(match, value)
+            found, method = set().union(*(by_key.get(k.key, set()) for k in keys)), "catalog"
+            if not found and family:
+                found, method = set().union(*(by_body.get((k.body, family), set()) for k in keys)), "catalog~family"
+            if any(not wanted or any(words(t) & wanted for t in titles[rec]) for rec in found):
+                how = how or method
+        out[(row.table, row.row)] = how
+    return out
+
+
+def run_gate(args) -> None:
+    from catalogue.gate.misses import read_held
+    from catalogue.gate.rows import TABLES, read_table
+    registry = default_registry()
+    held = read_held(Path(args.held))
+    gate_rows = [row for table in TABLES for row in read_table(table, Path(args.tables_dir))
+                 if held.get((row.table, row.row)) == "held"]
+    found = gate_rows_found(read_dump(Path(args.dump)), gate_rows, registry)
+    for row in gate_rows:
+        log.info("%s/%s %s | mx %s | cat %s | %s", row.table, row.row, row.label, row.matrix, row.catalog,
+                 found[(row.table, row.row)] or "not found")
+
+
+def _gate_arguments(parser) -> None:
+    parser.add_argument("dump")
+    parser.add_argument("tables_dir")
+    parser.add_argument("--held", required=True)
+
+
+run_gate.arguments = _gate_arguments
+
 command("keys-dump")(run_dump)
 command("keys-diff")(run_diff)
+command("keys-gate")(run_gate)

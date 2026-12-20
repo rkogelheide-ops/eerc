@@ -20,3 +20,37 @@ def test_new_joins_lists_keys_that_join_old_keys():
 def test_in_family():
     row = KeyRow("i", "dnb:1", "Gramophone", 7, "gramophone", "GC-52332", "label:7|GC|52332|", "disc", "")
     assert in_family([row], "gramophone") and not in_family([row], "lindstrom")
+
+
+# keys-gate: the gate's key lookup against a dump (#186).
+
+from catalogue.gate.rows import Row   # noqa: E402
+from catalogue.labels import default_registry   # noqa: E402
+from rebuild.keys_report import gate_rows_found   # noqa: E402
+
+
+def gate_row(table, row, title, label, matrix, catalog):
+    return Row(table=table, row=row, title=title, performer="", year="", matrix=matrix, catalog=catalog, label=label)
+
+
+def test_gate_rows_found_by_new_catalogue_keys():
+    dump = [
+        KeyRow("i", "dnb:1", "Gramophone (LC 0010)", 7, "gramophone", "GC-52332", "label:7||52332|", "disc",
+               "Rigoletto - La donna è mobile"),
+        KeyRow("m", "discogs:2", "Disque Pour Gramophone", 7, "gramophone", "4-32247", None, "",
+               "Rigoletto: Comme la plume au vent"),
+        KeyRow("i", "discogs:2", "Disque Pour Gramophone", 7, "gramophone", "4-32247", "label:7||4-32247|",
+               "matrix_field", "Rigoletto: Comme la plume au vent"),
+    ]
+    rows = [gate_row("8", 8, "La donna è mobile", "HMV", "1630b", "52332"),
+            gate_row("8", 97, "Comme la plume au vent", "HMV", "16534u", "4-32247"),
+            gate_row("8", 50, "La donna è mobile", "HMV", "", "99999")]
+    assert gate_rows_found(dump, rows, default_registry()) == {
+        ("8", 8): "catalog~family", ("8", 97): "catalog~family", ("8", 50): ""}
+
+
+def test_gate_title_filter_applies_to_catalogue_hits():
+    dump = [KeyRow("i", "discogs:2", "Disque Pour Gramophone", 7, "gramophone", "4-32247", "label:7||4-32247|",
+                   "matrix_field", "Rigoletto")]
+    rows = [gate_row("8", 97, "Comme la plume au vent", "HMV", "16534u", "4-32247")]
+    assert gate_rows_found(dump, rows, default_registry()) == {("8", 97): ""}
