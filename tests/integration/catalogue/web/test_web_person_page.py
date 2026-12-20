@@ -285,7 +285,10 @@ def test_person_works_name_the_parent_of_a_part(web, catalogue_db):
     stage = add_work(conn, "Berliner Luft", composer_person_id=pid, gnd="1")
     song = add_work(conn, "Berliner Luft", composer_person_id=pid, gnd="2")
     add_part(conn, song, stage)
-    link_work(conn, _linked_side(conn, "a", 1), stage)
+    # A credit, so that the person page exists.
+    _, credited = add_statement(conn, external_id="a", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
+                                credits=(("Lincke", "Komponist", pid),))
+    link_work(conn, credited, stage)
     link_work(conn, _linked_side(conn, "b", 2), song)
     works = {w.id: w for w in person_works(conn, pid)}
     assert (works[song].parent_id, works[song].parent_title) == (stage, "Berliner Luft")

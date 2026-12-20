@@ -110,7 +110,9 @@ def _title_mention(conn, statements: list[Statement]) -> int | None:
     titles: dict[int, str] = {}
     for row in conn.execute(
             "select mw.mention_id, mw.work_id, w.title from mention_work mw join work w on w.id = mw.work_id"
-            " where mw.mention_id = any(%s) and mw.status <> 'rejected' and mw.method <> all(%s)",
+            # side_uncertain: the entry's title covers both sides ("Celeste Aida / O soave fanciulla").
+            " where mw.mention_id = any(%s) and mw.status <> 'rejected' and mw.method <> all(%s)"
+            " and not mw.side_uncertain",
             ([s.mention_id for s in statements], list(WEAK_METHODS))):
         links[row["mention_id"]].add(row["work_id"])
         titles[row["work_id"]] = row["title"]

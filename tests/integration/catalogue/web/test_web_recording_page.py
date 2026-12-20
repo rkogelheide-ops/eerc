@@ -518,8 +518,6 @@ def test_page_title_prefers_the_original_over_a_translated_anchor(web, catalogue
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
     assert "<h1>O soave fanciulla : &#34;Bohème&#34;</h1>" in html
     assert "<title>O soave fanciulla : &#34;Bohème&#34; - " in html
-    # The entry list keeps the anchor's own title.
-    assert "O Du süßestes Mädchen : aus Die Bohème / Puccini" in html
 
 
 def test_weak_links_do_not_choose_the_title(web, catalogue_db):

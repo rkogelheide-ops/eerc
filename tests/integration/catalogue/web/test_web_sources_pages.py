@@ -60,6 +60,16 @@ def test_start_page_explains_what_normalization_costs(web, catalogue_db):
     assert "Was Normalisierung kostet" in de and "Was verloren geht" in de
 
 
+def test_start_page_names_no_number_of_catalogues_and_marks_the_record_title(web, catalogue_db):
+    # #191: the count of sources goes stale with every new source; #141: Discogs quotes the disc's title.
+    en = web.get("/en/").get_data(as_text=True)
+    assert "One search across library and discography catalogues" in en and "four catalogues" not in en
+    assert "Title of the whole record, both sides" in en
+    de = web.get("/de/").get_data(as_text=True)
+    assert "Eine Suche über Bibliotheks- und Diskografie-Kataloge" in de and "vier Kataloge" not in de
+    assert "Titel des ganzen Tonträgers, beide Seiten" in de
+
+
 def test_start_page_is_german_and_has_one_search_form_id(web, catalogue_db):
     load_fixtures(catalogue_db)
     html = web.get("/de/").get_data(as_text=True)

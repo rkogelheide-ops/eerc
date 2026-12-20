@@ -88,7 +88,7 @@ def choose_title_statement(statements: tuple["Statement", ...], links: dict[int,
     The anchor is chosen by source kind and record id, so its title may be a translation
     ("O Du süßestes Mädchen") where most entries name the original. links: per statement,
     the works it is linked to by a method that checked the composer (not title_only or
-    parent_only). The work linked from the most statements (at least two, and more than
+    parent_only), for its own side (not side_uncertain). The work linked from the most statements (at least two, and more than
     any other work) stands for the recording. The anchor keeps the page unless it is linked
     to that work itself and its title is unlike the work's title (similarity below
     TITLE_THRESHOLD, as a translation is): then

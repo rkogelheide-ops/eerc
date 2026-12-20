@@ -21,6 +21,11 @@ MIN_LIKE_LENGTH = 3
 
 RANK_EXACT, RANK_NUMBER, RANK_TITLE, RANK_WORK, RANK_NAME = 0, 1, 2, 3, 4
 
+# SQL: a case-insensitive whole-word regex for the word in {} (an SQL expression), accents
+# folded and every character but a letter or digit escaped.
+WORD_PATTERN = (r"('\m' || regexp_replace(catalogue_unaccent({}), '([^[:alnum:]])', '\\\1', 'g')"
+                r" || '\M')")
+
 # year_to - year_from of a date that names only the century ("19xx", "[19..]"): such a
 # date gives no year, so disc lists leave it out of the years they show, sort and filter by.
 CENTURY_SPAN = 99
@@ -280,13 +285,13 @@ def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
         params += (q.text, like_pattern(q.text))
     candidates = f"(select * from ({matching}) matched order by sim desc, id limit %s)"
     params += (PERSON_CANDIDATES,)
-    # Whole-word patterns (\m, \M: word start and end) of the typed words; letters and
-    # digits only, so nothing in them needs regex escaping.
+    # Whole-word patterns (\m, \M: word start and end) of the typed words. The words hold
+    # letters and digits only, but catalogue_unaccent may turn a letter into a symbol, so
+    # WORD_PATTERN escapes everything but letters and digits after it.
     words = re.findall(r"[^\W_]+", q.text)
     if any(len(w) >= MIN_LIKE_LENGTH for w in words):
         # One regex per word joined by "and": a single regex can use the trigram index.
-        whole = " and ".join("catalogue_unaccent(c.name) ~* ('\\m' || catalogue_unaccent(%s) || '\\M')"
-                             for _ in words)
+        whole = " and ".join(f"catalogue_unaccent(c.name) ~* {WORD_PATTERN.format('%s')}" for _ in words)
         candidates += (f" union ({columns} {counts} where {whole} and {n_credits} > 0"
                        f" order by {n_credits} desc, c.id limit %s)")
         params += (q.text, *words, PERSON_CANDIDATES)
@@ -294,7 +299,7 @@ def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
         f"with candidates as ({candidates})"
         f" select c.id, c.name, c.name_source, c.birth_text, c.death_text, {n_credits} n_credits from candidates c"
         f" {counts} where {n_credits} > 0"
-        " order by catalogue_unaccent(c.name) ~* all(select '\\m' || catalogue_unaccent(w) || '\\M'"
+        f" order by catalogue_unaccent(c.name) ~* all(select {WORD_PATTERN.format('w')}"
         "   from unnest(%s::text[]) w) desc,"
         f" c.identified desc, {n_credits} desc, c.sim desc, c.name, c.id limit %s",
         params + (words, MAX_PERSONS)).fetchall()
