@@ -100,6 +100,21 @@ def _write_issues(conn, record_id: int) -> None:
                                                if (p["label"], p["catalog_no"]) != (None, None)])])
 
 
+def add_numbered_disc(conn, external_id: str, number: int, year: int | None = None, *, label: str = "Zonophone",
+                      prefix: str = "X", title: str = "Vier Worte", source: str = "discogs",
+                      withdrawn: bool = False) -> tuple[int, int]:
+    """A record with one mention whose catalogue number "<prefix>-<number>" gives the disc key
+    "label:10|<prefix>|<number>|" for Zonophone (add_statement writes the record's issue rows, #227);
+    returns (record id, mention id)."""
+    _, mention_id = add_statement(conn, source=source, external_id=external_id, label=label,
+                                  catalog_no=f"{prefix}-{number}", title=title, year_from=year, year_to=year,
+                                  matrix_raw=f"M {external_id}", recording_key=f"zonophone|M|{external_id}|",
+                                  withdrawn=withdrawn)
+    record_id = conn.execute("select source_record_id from mention where id = %s", (mention_id,)).fetchone()[
+        "source_record_id"]
+    return record_id, mention_id
+
+
 def closed_source(conn) -> str:
     """A holding source not cleared for publication (idempotent: source survives truncation)."""
     conn.execute("insert into source (code, name, kind, licence, publishable)"

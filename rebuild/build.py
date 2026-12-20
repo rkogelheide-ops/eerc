@@ -26,6 +26,7 @@ from rebuild.samples import read_sample, sampled_records
 from rebuild.snapshot import save_snapshot, snapshot
 from rebuild.stage_a import IMPORTERS, ORDER, create_deferred_indexes, run_stage_a
 from rebuild.stage_b_discs import run_discs
+from rebuild.stage_b_estimates import run_year_estimates
 from rebuild.stage_b_merges import run_recording_merges
 from rebuild.stage_b_persons import run_persons
 from rebuild.stage_b_recordings import run_recordings
@@ -35,7 +36,7 @@ from rebuild.state import done_steps, finish_step, start_step
 
 log = logging.getLogger(__name__)
 
-STEPS = ("read", "A", "B1", "B2", "B3", "B4", "B5", "ids", "indexes", "figures", "prerender")
+STEPS = ("read", "A", "B1", "B2", "B3", "B4", "B5", "B6", "ids", "indexes", "figures", "prerender")
 
 
 def data_dirs(root: Path, sbn: Path | None = None) -> dict[str, Path]:
@@ -145,6 +146,7 @@ def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_di
         "B3": in_schema(lambda conn: run_works(conn, works_snapshot)),
         "B4": in_schema(run_recording_merges),
         "B5": in_schema(run_discs),
+        "B6": in_schema(run_year_estimates),
         "ids": in_schema(lambda conn: run_ids(conn, stem, n)),
         "indexes": in_schema(lambda conn: {"indexes": create_deferred_indexes(conn)}),
         "figures": in_schema(run_figures),
