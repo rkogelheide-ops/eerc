@@ -121,19 +121,23 @@ def top_performer_check(results: list[RowResult], expected: str) -> Check:
 
 # The work's and its parts' linked sides, each with one year: its own when the side is dated to one
 # year (a range such as "19.." would pile up on its first year), else the year estimated from its
-# record's catalogue-number neighbours (#227, record_year_estimate); null without either.
-# Columns: k (recording, or the side without one), y, estimated. Parameter: gnd.
+# record's catalogue-number neighbours (#227, record_year_estimate); null without either. A recording
+# with an own one-year date on any side ignores the estimates of its other sides, so it never counts
+# again in an estimated year. Columns: k (recording, or the side without one), y, estimated. Parameter: gnd.
 _SIDE_YEARS = """
     with piece as (select id from work where gnd = %(gnd)s
                    union select r.from_work_id from work_relation r join work w on w.id = r.to_work_id
                     where w.gnd = %(gnd)s and r.type = 'part_of'),
-    sides as (
+    linked as (
       select coalesce('r' || m.recording_id, 'm' || m.id) k,
-             case when coalesce(m.year_to, m.year_from) = m.year_from then m.year_from else e.year end y,
-             not coalesce(coalesce(m.year_to, m.year_from) = m.year_from, false) and e.year is not null estimated
+             coalesce(coalesce(m.year_to, m.year_from) = m.year_from, false) own, m.year_from, e.year est
         from mention_work mw join mention m on m.id = mw.mention_id
         left join record_year_estimate e on e.source_record_id = m.source_record_id
-       where mw.work_id in (select id from piece) and mw.status <> 'rejected')
+       where mw.work_id in (select id from piece) and mw.status <> 'rejected'),
+    marked as (select *, bool_or(own) over (partition by k) dated from linked),
+    sides as (
+      select k, case when own then year_from when not dated then est end y, not own and not dated and est is not null estimated
+        from marked)
 """
 
 

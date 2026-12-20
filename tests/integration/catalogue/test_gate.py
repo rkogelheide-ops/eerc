@@ -135,6 +135,24 @@ def test_year_counts_include_estimates(catalogue_db):
     assert ck.undated_count(catalogue_db, "300108508") == 0
 
 
+def test_recording_with_an_own_year_ignores_estimates_of_its_other_sides(catalogue_db):
+    # Review finding: a recording dated 1908 on one record must not count again in the estimated
+    # year of an undated record of the same recording.
+    work = add_work(catalogue_db, "Eine kleine Nachtmusik", gnd="300108508")
+    _, own = add_statement(catalogue_db, external_id="a", recording_key="lindstrom|XXB|1|", title="Nachtmusik",
+                           year_from=1908)
+    _, bare = add_statement(catalogue_db, source="discogs", external_id="b", recording_key="lindstrom|XXB|1|",
+                            title="Nachtmusik")
+    for mid in (own, bare):
+        link_work(catalogue_db, mid, work)
+    record = catalogue_db.execute("select source_record_id from mention where id = %s", (bare,)).fetchone()[
+        "source_record_id"]
+    catalogue_db.execute("insert into record_year_estimate (source_record_id, year, neighbours, year_lo, year_hi,"
+                         " number_lo, number_hi, catalog_key) values (%s, 1910, 3, 1910, 1910, 1, 2, 'k')", (record,))
+    counts = ck.year_counts(catalogue_db, "300108508", 1900, 1930)
+    assert counts[1908] == 1 and counts[1910] == 0
+
+
 def test_own_year_wins_over_an_estimate(catalogue_db):
     work = add_work(catalogue_db, "Eine kleine Nachtmusik", gnd="300108508")
     rid, mid = add_numbered_disc(catalogue_db, "o", 900, 1928, title="Nachtmusik")

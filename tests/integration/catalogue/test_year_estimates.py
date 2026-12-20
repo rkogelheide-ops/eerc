@@ -68,3 +68,14 @@ def test_vague_own_date_still_gets_an_estimate(catalogue_db):
     catalogue_db.execute("update mention set year_from = 1900, year_to = 1999 where id = %s", (mid,))
     run_year_estimates(catalogue_db)
     assert _estimate(catalogue_db, rid)[0] == 1908
+
+
+def test_records_of_one_disc_count_as_one_neighbour(catalogue_db):
+    # Review finding: the A side, the B side and a Discogs release of one dated disc are one neighbour.
+    records = [_disc(catalogue_db, f"s{i}", 800, 1908) for i in range(3)]
+    catalogue_db.execute("update source_record set disc_id = %s where id = any(%s)",
+                         (catalogue_db.execute("select disc_id from source_record where id = %s",
+                                               (records[0],)).fetchone()["disc_id"], records))
+    t = _disc(catalogue_db, "t", 805)
+    run_year_estimates(catalogue_db)
+    assert _estimate(catalogue_db, t) is None

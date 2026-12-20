@@ -19,7 +19,9 @@ Discographers date records this way.
 - **Neighbours:** records of public sources whose own date names one year (`year_to = year_from` or
   null) and that have a disc catalogue key (`record_issue.kind = 'disc'`) with the same label scope and
   prefix (parts 1 and 2 of `catalog_key`, `label:<id>|<prefix>|<number>|<suffix>`) and a numeric number
-  within **±100** of the record's number. An estimate never serves as a neighbour (no chains).
+  within **±100** of the record's number. An estimate never serves as a neighbour (no chains). The
+  records of one disc (sides, copies in several sources) with the same number count as one neighbour
+  (review finding, 2026-12-21).
 - **Estimate:** the median year (lower median) of the neighbours, only if there are **at least 3**
   neighbours whose years span **at most 1** (max - min <= 1). My call from the validation below: it had
   the fewest gross errors.
@@ -36,13 +38,17 @@ Discographers date records this way.
 
 ## Validation (build 15, leave-one-out on dated records)
 
-±100 numbers, span <= 1, >= 3 neighbours:
-- 3,000 dated records 1900-1914: 80 % exact, 96 % within one year, 2 % off by three years or more;
-- per decade 1900-1960: 96-100 % within one year, 0-4 % off by three or more.
+±100 numbers, span <= 1, >= 3 neighbours. First measured with every record as a neighbour (1900-1914:
+80 % exact, 96 % within one year, 2 % off by three or more). That flattered the rule: copies of the
+sample's own disc in other sources were neighbours and always right. Measured again as B6 works now
+(one neighbour per disc and number, never the sample's own disc):
+- dated records 1900-1914: 80 % exact, 95 % within one year, 3 % off by three years or more (500 estimable);
+- dated records 1900-1960: 84 % exact, 97 % within one year, 2 % off by three or more (480 estimable).
 
-Gate B with estimates (build 15, exact count, recordings already dated today excluded):
-B1 peak 1907 (13; 1912-14 average 5) → pass; B3 1908: 5, 1909: 2 → 1907-08 = 71 % → pass.
-B3 rests entirely on 7 estimates (rows in #227).
+Gate B with estimates (build 15, B6 SQL and gate queries of this branch in a rolled-back transaction;
+a recording with an own one-year date never counts again in an estimated year): 73,791 estimates.
+B1 1907: 13, 1908: 12, 1905: 11, 1912-14 average 5 → pass (4 estimated); B2 pass (1 estimated);
+B3 1908: 4, 1909: 2 → 1907-08 = 67 % → pass (all 6 estimated); B4 pass (4 estimated).
 
 ## Approaches considered
 

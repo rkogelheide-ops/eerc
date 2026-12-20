@@ -24,7 +24,7 @@ MAX_NEIGHBOUR_SPREAD = 1     # ESTIMATE_SQL computes the median for a span of at
 
 ESTIMATE_SQL = f"""
 with numbered as (   -- disc keys with a numeric number, of public records
-  select ri.source_record_id rid, ri.position, ri.catalog_key,
+  select ri.source_record_id rid, coalesce(r.disc_id, -r.id) disc, ri.position, ri.catalog_key,
          split_part(ri.catalog_key, '|', 1) scope, split_part(ri.catalog_key, '|', 2) prefix,
          split_part(ri.catalog_key, '|', 3)::bigint num
   from record_issue ri join source_record r on r.id = ri.source_record_id join source s on s.id = r.source_id
@@ -35,10 +35,16 @@ own as (             -- per record: its earliest one-year date, and whether it h
                                     and coalesce(m.year_to, m.year_from) = m.year_from) one_year,
          bool_or({dated_sql('m.')}) dated
   from mention m where m.source_record_id in (select rid from numbered) group by 1),
-keyed as (           -- y: the year of a dated key (a neighbour); targets have no precise year, so no y
-  select n.rid, n.position, n.catalog_key, n.scope, n.prefix, n.num, o.one_year y,
-         not coalesce(o.dated, false) target
-  from numbered n left join own o using (rid)),
+keyed as (           -- targets (no precise year, so no y), and the dated keys as neighbours: once per
+                     -- disc and number, so the sides and copies of one disc are one neighbour
+  select n.rid, n.position, n.catalog_key, n.scope, n.prefix, n.num, null::int y, true target
+  from numbered n left join own o using (rid) where not coalesce(o.dated, false)
+  union all
+  select * from (
+    select distinct on (n.disc, n.scope, n.prefix, n.num)
+           n.rid, n.position, n.catalog_key, n.scope, n.prefix, n.num, o.one_year y, false target
+    from numbered n join own o using (rid) where o.one_year is not null
+    order by n.disc, n.scope, n.prefix, n.num, o.one_year, n.rid) anchors),
 win as (             -- the dated keys within the distance, in one sorted pass per label scope and prefix
   select k.*, count(y) over w n, min(y) over w lo, max(y) over w hi, sum(y) over w total,
          min(num) filter (where y is not null) over w num_lo, max(num) filter (where y is not null) over w num_hi
