@@ -300,3 +300,25 @@ def run_ids(conn, scope: str, build: int) -> dict:
         progress.advance()
     result["groups"] = sum(r["groups"] for r in result.values() if isinstance(r, dict))
     return result
+
+
+def apply_plan(conn, scope: str, build: int) -> int:
+    """Make a build's registry plan the registry (called by the swap, in its transaction); returns rows changed."""
+    ensure_registry(conn)
+    changed = conn.execute(
+        "update core.id_registry g set last_build = p.build, redirect_to = null from core.id_plan p"
+        " where p.scope = %s and p.build = %s and p.action = 'carry'"
+        " and g.scope = p.scope and g.kind = p.kind and g.id = p.id", (scope, build)).rowcount
+    changed += conn.execute(
+        "insert into core.id_registry (scope, kind, id, first_build, last_build)"
+        " select scope, kind, id, build, build from core.id_plan where scope = %s and build = %s and action = 'new'"
+        " on conflict (scope, kind, id) do update set last_build = excluded.last_build, redirect_to = null",
+        (scope, build)).rowcount
+    changed += conn.execute(
+        "update core.id_registry g set redirect_to = p.redirect_to from core.id_plan p"
+        " where p.scope = %s and p.build = %s and p.action = 'redirect'"
+        " and g.scope = p.scope and g.kind = p.kind and g.id = p.id", (scope, build)).rowcount
+    conn.execute("insert into core.id_state (scope, build) values (%s, %s)"
+                 " on conflict (scope) do update set build = excluded.build", (scope, build))
+    conn.execute("delete from core.id_plan where scope = %s", (scope,))
+    return changed

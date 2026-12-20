@@ -191,3 +191,52 @@ def test_stage_a_starts_disc_and_recording_ids_at_the_sequences(rebuild_url):
         row = conn.execute("select (select min(id) from disc) d, (select min(id) from recording) r,"
                            " (select count(*) from source_record where disc_id <> own_disc_id) moved").fetchone()
     assert row["d"] == 1000 and row["r"] == 1000 and row["moved"] == 0
+
+
+# --- the swap applies the plan -------------------------------------------------------------
+
+def _state(url, scope="fixtures"):
+    rows = _one(url, "select build from core.id_state where scope = %s", (scope,))
+    return rows[0]["build"] if rows else None
+
+
+def test_registry_changes_only_when_the_build_goes_live(rebuild_url, fixture_store, tmp_path):
+    _build(rebuild_url, fixture_store, tmp_path, 1)
+    assert _state(rebuild_url) == 1
+    _build(rebuild_url, fixture_store, tmp_path, 2, until="figures")
+    assert _state(rebuild_url) == 1
+    assert _one(rebuild_url, "select 1 from core.id_registry where last_build = 2") == []
+    swap(rebuild_url, "build_2")
+    assert _state(rebuild_url) == 2
+    live = {r["id"] for r in _one(rebuild_url, public_ids_sql("disc", "live"))}
+    active = {r["id"] for r in _one(rebuild_url, "select id from core.id_registry where scope = 'fixtures'"
+                                                 " and kind = 'disc' and last_build = 2")}
+    assert live and active == live
+
+
+def test_an_abandoned_build_leaves_no_plan_behind_its_successor(rebuild_url, fixture_store, tmp_path):
+    _build(rebuild_url, fixture_store, tmp_path, 1)
+    _build(rebuild_url, fixture_store, tmp_path, 2, until="ids")
+    _build(rebuild_url, fixture_store, tmp_path, 3)
+    assert _one(rebuild_url, "select 1 from core.id_plan") == []
+    assert _state(rebuild_url) == 3
+
+
+def test_resume_after_ids_keeps_the_plan(rebuild_url, fixture_store, tmp_path):
+    _build(rebuild_url, fixture_store, tmp_path, 1)
+    _build(rebuild_url, fixture_store, tmp_path, 2, until="ids")
+    planned = {r["id"] for r in _one(rebuild_url, "select id from core.id_plan where kind = 'disc'"
+                                                  " and action in ('carry', 'new')")}
+    _build(rebuild_url, fixture_store, tmp_path, 2, resume=True)
+    active = {r["id"] for r in _one(rebuild_url, "select id from core.id_registry where kind = 'disc'"
+                                                 " and last_build = 2")}
+    assert planned and active == planned
+
+
+def test_a_redirected_id_is_recorded_in_the_registry(rebuild_url, fixture_store, tmp_path):
+    _build(rebuild_url, fixture_store, tmp_path, 1)
+    key, disc = _single_record_disc(rebuild_url)
+    _build(rebuild_url, fixture_store, tmp_path, 2, keys=_keys() - {key})
+    row = _one(rebuild_url, "select last_build, redirect_to from core.id_registry"
+                            " where scope = 'fixtures' and kind = 'disc' and id = %s", (disc,))[0]
+    assert row["last_build"] == 1 and row["redirect_to"] is None     # gone: neither active nor redirected

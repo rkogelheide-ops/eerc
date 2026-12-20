@@ -100,9 +100,14 @@ def swap(url: str, schema: str) -> float:
 
     from catalogue.db.web_role import DEFAULT_ROLE
 
+    from rebuild.ids import apply_plan, schema_build
+
     started = time.monotonic()
     with connect_build("public", url) as conn:
         with conn.transaction():
+            marker = schema_build(conn, schema)
+            if marker is not None:      # a schema from before the ID registry swaps without it
+                apply_plan(conn, *marker)
             if _schema_exists(conn, "previous"):
                 conn.execute('drop schema "previous" cascade')
             if _schema_exists(conn, "live"):
