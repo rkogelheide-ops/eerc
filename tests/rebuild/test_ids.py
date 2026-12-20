@@ -51,3 +51,143 @@ def test_a_sample_scope_does_not_register_a_full_live(rebuild_url, fixture_store
     swap(rebuild_url, "build_1")
     create_build_schema(rebuild_url, 2, "s1")
     assert _one(rebuild_url, "select * from core.id_registry where scope = 's1'") == []
+
+
+# --- step ids -------------------------------------------------------------------------
+
+import pytest  # noqa: E402
+
+from rebuild.build import build  # noqa: E402
+from rebuild.ids import run_ids  # noqa: E402
+from rebuild.samples import write_sample  # noqa: E402
+from rebuild.snapshot import snapshot  # noqa: E402
+from tests.rebuild_helpers import fixture_dirs, fixture_sources  # noqa: E402
+from tests.works_helpers import GND_LINES, write_snapshot  # noqa: E402
+
+ID_KINDS = ("disc", "recording", "works", "person")
+
+
+def _keys() -> set[str]:
+    return {f"{code}:{r.external_id}" for code, records in fixture_sources().items() for r in records}
+
+
+def _build(url, store, tmp, n, keys=None, **kwargs):
+    sample = tmp / "fixtures.txt"
+    write_sample(sample, keys or _keys())
+    works = write_snapshot(tmp / f"works{n}", GND_LINES)
+    return build(url, sample, n, fixture_dirs(), store, works, **kwargs)
+
+
+def _live_groups(url) -> dict:
+    with connect_build("live", url) as conn:
+        snap = snapshot(conn)
+    return {k: snap.groups[k] for k in ID_KINDS}
+
+
+def test_two_builds_from_the_same_data_give_equal_ids(rebuild_url, fixture_store, tmp_path):
+    _build(rebuild_url, fixture_store, tmp_path, 1)
+    first = _live_groups(rebuild_url)
+    result = _build(rebuild_url, fixture_store, tmp_path, 2)
+    assert _live_groups(rebuild_url) == first
+    for kind in KINDS:
+        report = result["steps"]["ids"][kind]
+        assert (report["carry_over"], report["new"], report["gone"]) == (1.0, 0, 0), (kind, report)
+
+
+def _single_record_disc(url) -> tuple[str, int]:
+    """A record alone on its disc (record key, disc id) in live."""
+    row = _one(url, "select s.code || ':' || r.external_id k, r.disc_id from live.source_record r"
+                    " join live.source s on s.id = r.source_id where r.disc_id in"
+                    " (select disc_id from live.source_record group by 1 having count(*) = 1)"
+                    " order by 1 limit 1")[0]
+    return row["k"], row["disc_id"]
+
+
+def test_a_vanished_record_keeps_the_other_ids_and_its_disc_is_gone(rebuild_url, fixture_store, tmp_path):
+    _build(rebuild_url, fixture_store, tmp_path, 1)
+    key, disc = _single_record_disc(rebuild_url)
+    before = {r["k"]: r["disc_id"] for r in _one(
+        rebuild_url, "select s.code || ':' || r.external_id k, r.disc_id from live.source_record r"
+                     " join live.source s on s.id = r.source_id")}
+    result = _build(rebuild_url, fixture_store, tmp_path, 2, keys=_keys() - {key})
+    after = {r["k"]: r["disc_id"] for r in _one(
+        rebuild_url, "select s.code || ':' || r.external_id k, r.disc_id from live.source_record r"
+                     " join live.source s on s.id = r.source_id")}
+    assert after == {k: v for k, v in before.items() if k != key}
+    assert _one(rebuild_url, "select 1 from live.id_gone where kind = 'disc' and id = %s", (disc,))
+    assert result["steps"]["ids"]["disc"]["carry_over"] < 1.0
+    # the next build keeps the gone ID gone
+    _build(rebuild_url, fixture_store, tmp_path, 3, keys=_keys() - {key})
+    assert _one(rebuild_url, "select 1 from live.id_gone where kind = 'disc' and id = %s", (disc,))
+
+
+def test_a_merge_keeps_the_older_number_and_redirects_the_other(rebuild_url, fixture_store, tmp_path):
+    _build(rebuild_url, fixture_store, tmp_path, 1)
+    pair = _one(rebuild_url, "select min(r.disc_id) a, max(r.disc_id) b from live.source_record r"
+                             " where r.disc_id in (select disc_id from live.source_record group by 1"
+                             " having count(*) = 1) group by r.source_id having count(*) > 1"
+                             " order by 1 limit 1")[0]
+    # build 2 by hand: put both records on one disc before step ids, as a changed rule would
+    schema = create_build_schema(rebuild_url, 2, "fixtures")
+    from rebuild.stage_a import run_stage_a
+    from rebuild.stage_b_discs import run_discs
+    run_stage_a(rebuild_url, schema, fixture_sources(), workers=1)
+    with connect_build(schema, rebuild_url) as conn:
+        run_discs(conn)
+        keys = [r["k"] for r in conn.execute(
+            "select s.code || ':' || r.external_id k from live.source_record r join live.source s on s.id = r.source_id"
+            " where r.disc_id = any(%s) order by 1", ([pair["a"], pair["b"]],))]
+        target = conn.execute("select r.disc_id from source_record r join source s on s.id = r.source_id"
+                              " where s.code || ':' || r.external_id = %s", (keys[0],)).fetchone()["disc_id"]
+        other = conn.execute("select r.disc_id from source_record r join source s on s.id = r.source_id"
+                             " where s.code || ':' || r.external_id = %s", (keys[1],)).fetchone()["disc_id"]
+        conn.execute("update source_record set disc_id = %s where disc_id = %s", (target, other))
+        conn.execute("insert into disc_redirect (old_id, new_id) values (%s, %s)", (other, target))
+        run_ids(conn, "fixtures", 2)
+        kept = conn.execute("select r.disc_id from source_record r join source s on s.id = r.source_id"
+                            " where s.code || ':' || r.external_id = %s", (keys[0],)).fetchone()["disc_id"]
+        redirect = conn.execute("select new_id from disc_redirect where old_id = %s", (pair["b"],)).fetchone()
+    assert kept == pair["a"]
+    assert redirect is not None and redirect["new_id"] == pair["a"]
+
+
+def test_ids_refuses_a_full_build_while_a_sample_is_live(rebuild_url, fixture_store, tmp_path):
+    _build(rebuild_url, fixture_store, tmp_path, 1)          # scope "fixtures"
+    schema = build_through(rebuild_url, "b5", n=2, store=fixture_store)   # scope "all"
+    with connect_build(schema, rebuild_url) as conn:
+        conn.execute("insert into core.id_registry (scope, kind, id, first_build, last_build)"
+                     " values ('all', 'disc', 1, 1, 1)")     # full-catalogue IDs exist that would be lost
+    with connect_build(schema, rebuild_url) as conn, pytest.raises(RuntimeError, match="swap a full build back first"):
+        run_ids(conn, "all", 2)
+
+
+def test_ids_refuses_a_schema_without_build_info(rebuild_url, fixture_store):
+    schema = build_through(rebuild_url, "b5", n=1, store=fixture_store)
+    with connect_build(schema, rebuild_url) as conn:
+        conn.execute("drop table build_info")
+        with pytest.raises(RuntimeError, match="new build number"):
+            run_ids(conn, "all", 1)
+
+
+def test_ids_does_not_write_live(rebuild_url, fixture_store, tmp_path):
+    _build(rebuild_url, fixture_store, tmp_path, 1)
+    tables = ("disc", "mention_person", "disc_redirect", "person", "recording", "work")
+    counts = "select " + ", ".join(f"(select count(*) from live.{t}) {t}" for t in tables)
+    ids = "select (select sum(id) from live.disc) d, (select sum(person_id) from live.mention_person) p"
+    before = (_one(rebuild_url, counts), _one(rebuild_url, ids))
+    _build(rebuild_url, fixture_store, tmp_path, 2, until="ids")
+    assert (_one(rebuild_url, counts), _one(rebuild_url, ids)) == before
+
+
+def test_stage_a_starts_disc_and_recording_ids_at_the_sequences(rebuild_url):
+    from rebuild.stage_a import run_stage_a
+    schema = create_build_schema(rebuild_url, 1)
+    with connect_build(schema, rebuild_url) as conn:
+        for kind in ("disc", "recording"):
+            conn.execute("select setval(pg_get_serial_sequence(%s, 'id'), 1000, false)", (kind,))
+        conn.commit()
+    run_stage_a(rebuild_url, schema, fixture_sources(), workers=1)
+    with connect_build(schema, rebuild_url) as conn:
+        row = conn.execute("select (select min(id) from disc) d, (select min(id) from recording) r,"
+                           " (select count(*) from source_record where disc_id <> own_disc_id) moved").fetchone()
+    assert row["d"] == 1000 and row["r"] == 1000 and row["moved"] == 0
