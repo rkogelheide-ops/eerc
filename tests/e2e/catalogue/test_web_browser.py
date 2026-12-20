@@ -203,11 +203,12 @@ def test_mobile_start_page_does_not_scroll_sideways(mobile, catalogue_url, catal
 
 def test_start_page_showcase_titles_stay_readable_at_tablet_width(page, catalogue_url, catalogue_data):
     # Between phone and desktop the showcase must not squeeze the quoted titles into a narrow column.
+    # Measure the title column (the grid cell), not the inline <q>: a short title is only as wide as its text.
     for width in (768, 960, 1280):
         page.set_viewport_size({"width": width, "height": 900})
         page.goto(f"{catalogue_url}/de/")
         narrowest = page.evaluate(
-            "Math.min(...[...document.querySelectorAll('.converge__title')].map(e => e.getBoundingClientRect().width))")
+            "Math.min(...[...document.querySelectorAll('.converge__text')].map(e => e.getBoundingClientRect().width))")
         assert narrowest >= 200, (width, narrowest)
 
 
