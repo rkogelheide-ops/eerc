@@ -44,9 +44,31 @@
 #  10. Anything else -> raw fallback key ("scope|raw:<value>"), uncertain.
 #      It only matches the identical spelling, which is safe.
 #
+# Family rules (only for labels of that matrix family; the general rules
+# still apply to everything they do not read):
+#   Gramophone (#186, spec 2026-12-20-keys-gramophone-design.md; counts from
+#   the build-14 key dump, Gramophone family, review in #186):
+#   G1. "GC", "G.C.", "G. C." before the number repeat the label name
+#       "Gramophone Concert Record" and are dropped ("GC-52332" = "52332";
+#       4,004 values).
+#   G2. Category-hyphen numbers ("2-32607", "GC 2-52696", "X 2-20513",
+#       "32-4824"): the Gramophone Company's numbering, a 1-2 digit category
+#       before the number, kept as "<category>-<number>" (11,971 values).
+#   G3. "GC" with six digits and no hyphen ("GC 232595") is the same number
+#       without its hyphen: 203 of 439 such values have the hyphen form on
+#       another record, 191 of them with the same title (about 6 real
+#       mismatches, 3 %; baseline agreement of shared catalogue keys 80.9 %).
+#   Leading zeros stay ("GC 052332" != "2-52332", general rule 7).
+#   G4. Labels outside the registry that name the Gramophone & Typewriter company
+#       ("G&T" in SBN, "The Gramophone and Typewriter Ltd." in Discogs) key their
+#       numbers in the scope of Gramophone (label 7), so the discs merge with their
+#       copies (#184): 9 of 39 SBN "G&T" issues have a label-7 copy in another
+#       source, 8 of them with the same title. Only the key's scope changes; the
+#       search reads labels outside the registry by key body, family-wide.
+#
 # Version: CATALOG_RULES_VERSION counts rule changes; the label registry's
-# digest is part of the stored version too, so a changed labels.csv makes
-# every record stale for the job `catalog-keys`.
+# digest is part of the stored version too, so a changed labels.csv is a new
+# version. 2: Gramophone family rules.
 
 import re
 import unicodedata
@@ -55,7 +77,7 @@ from dataclasses import dataclass
 from catalogue.labels import LabelMatch, Registry
 from catalogue.matrix import THOUSANDS_DOT
 
-CATALOG_RULES_VERSION = "1"
+CATALOG_RULES_VERSION = "2"
 
 PLACEHOLDER = re.compile(
     r"^\[?\s*(?:none|o\.?\s*nr\.?|ohne\s+nummer|s\.?\s*n\.?|n/?a|-+|\?+)\s*\]?$", re.IGNORECASE)
@@ -71,6 +93,19 @@ LETTER = r"[^\W\d_]"
 # then optionally one letter after a hyphen or space.
 GENERAL = re.compile(
     rf"^(?P<series>{LETTER}(?:[\s.\-]*{LETTER})*)?[\s.\-]*(?P<number>\d+)(?:[\s\-]+(?P<suffix>{LETTER}))?$")
+
+# Gramophone family (rules G1-G3 above).
+GC_PREFIX = re.compile(r"^G\.?\s*C\.?[\s.\-]*(?=\d)", re.IGNORECASE)
+GRAMOPHONE_CATEGORY = re.compile(
+    rf"^(?P<series>{LETTER}{{1,2}})?[\s.\-]*(?P<category>\d{{1,2}})\s*-\s*(?P<number>\d{{3,6}})"
+    rf"(?:[\s\-]*(?P<suffix>{LETTER}))?$")
+GC_SIX_DIGITS = re.compile(r"^(?P<category>[1-9])(?P<number>\d{5})$")
+# A whole value with the shape of a Gramophone catalogue number, as it appears in matrix
+# fields ("4-32247", "G.C.-9-13979", "32-1235"): an optional GC prefix, a 1-2 digit
+# category, a hyphen and 4-6 digits. A matrix with a take ("12849-3") has its long number
+# first, so it never has this shape.
+GRAMOPHONE_CATALOG_SHAPE = re.compile(
+    r"^(?:G\.?\s*C\.?[\s.\-]*)?\d{1,2}\s*-\s*\d{4,6}(?:[\s\-]?[^\W\d_])?$", re.IGNORECASE)
 
 # Two numbers separated by "/", the second optionally without the first's series.
 SLASH = re.compile(r"^(?P<a>[^/]*\d)\s*/\s*(?P<b>[^/]*\d)$")
@@ -115,6 +150,40 @@ def _parse(text: str) -> tuple[str, str, str] | None:
     return series, m.group("number"), m.group("suffix") or ""
 
 
+def is_gramophone_catalog_shape(value: str | None) -> bool:
+    """Whether a value has the shape of a Gramophone catalogue number (GRAMOPHONE_CATALOG_SHAPE)."""
+    return bool(value) and bool(GRAMOPHONE_CATALOG_SHAPE.match(" ".join(value.split())))
+
+
+def _parse_gramophone(text: str) -> tuple[str, str, str] | None:
+    """(series, number, suffix) by the Gramophone family rules, else None."""
+    gc = GC_PREFIX.match(text)
+    rest = text[gc.end():] if gc else text
+    m = GRAMOPHONE_CATEGORY.match(rest)
+    if m:
+        series = (m.group("series") or "").upper()
+        return series, f"{m.group('category')}-{m.group('number')}", m.group("suffix") or ""
+    if not gc:
+        return None
+    six = GC_SIX_DIGITS.match(rest)
+    if six:
+        return "", f"{six.group('category')}-{six.group('number')}", ""
+    return _parse(rest)
+
+
+FAMILY_PARSERS = {"gramophone": _parse_gramophone}
+
+# Rule G4: generic scopes of the Gramophone & Typewriter company -> Gramophone (label 7).
+GRAMOPHONE_AND_TYPEWRITER = re.compile(r"^generic:(?:the )?(?:g&t|gramophone (?:and|&) typewriter\b.*)$")
+GRAMOPHONE_SCOPE = "label:7"
+
+
+def _key_scope(label: LabelMatch) -> str:
+    if label.family == "gramophone" and label.label_id is None and GRAMOPHONE_AND_TYPEWRITER.match(label.scope):
+        return GRAMOPHONE_SCOPE
+    return label.scope
+
+
 def normalize_catalog(label: LabelMatch, raw: str | None) -> list[CatalogKey]:
     """The keys of one raw catalogue number under a resolved label (see top of file)."""
     if label.scope is None or raw is None:
@@ -138,9 +207,14 @@ def normalize_catalog(label: LabelMatch, raw: str | None) -> list[CatalogKey]:
 
     def key(parsed, kind="disc", unc=uncertain) -> CatalogKey:
         series, number, suffix = parsed or ("", "", "")
-        return CatalogKey(label.scope, label.family, raw, series, number, suffix, qualifier, kind,
+        return CatalogKey(_key_scope(label), label.family, raw, series, number, suffix, qualifier, kind,
                           unc or parsed is None, text)
 
+    family_parse = FAMILY_PARSERS.get(label.family)
+    if family_parse and "/" not in text:
+        parsed = family_parse(text)
+        if parsed:
+            return [key(parsed)]
     if "/" in text:
         pair = SLASH.match(text)
         a = _parse(pair.group("a").strip()) if pair else None

@@ -55,6 +55,8 @@ A build (`python -m catalogue.jobs rebuild`, `rebuild/`) builds the whole catalo
 
 Rollback to the build before: in one transaction rename `live` to `broken` and `previous` to `live` (as the admin user), then grant `eerc_web` `usage` on `live` and `select` on its tables.
 
+Key rules (matrix and catalogue numbers, `labels.csv`) take effect with the next build; there is no separate re-key job. Measure a rule change before with `python -m rebuild keys-dump` / `keys-diff` on the extract files of the last local build (README). A migration that only widens a check, like `023_issue_kind_matrix_field.sql` for the Gramophone keys (#131), runs with the deploy against `live` and is created fresh in every build schema.
+
 ### Stable public IDs
 
 Discs, recordings, persons and works keep their ID from build to build, so links keep working (#199, design `docs/superpowers/specs/2026-12-20-stable-ids-design.md`):

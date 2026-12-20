@@ -25,7 +25,8 @@ from pathlib import Path
 
 from catalogue.catalog import catalog_normalizer_version
 from catalogue.importers import bnf, discogs, dnb, sbn, slub
-from catalogue.importers.flow import derive_pending, issue_rows, issues_of, payload_hash, person_rows
+from catalogue.importers.flow import (derive_pending, issue_rows, issues_of, matrix_field_issues, payload_hash,
+                                     person_rows)
 from catalogue.importers.model import SourceRecord
 from catalogue.labels import default_registry, sync_labels
 from catalogue.matrix_keys import matrix_normalizer_version
@@ -72,7 +73,8 @@ def _derive(item: tuple[str, str, dict]):
     title = getattr(importer, "record_title", lambda p: None)(payload)
     pending = derive_pending(importer, 0, external_id, payload, _registry)
     mentions = [(p.data, p.key, p.variants) for p in pending]
-    return payload_hash(payload), title, mentions, issues_of(importer, payload)
+    issues = issues_of(importer, payload) + matrix_field_issues(_registry, [p.data for p in pending])
+    return payload_hash(payload), title, mentions, issues
 
 
 def _drop_load_structures(conn) -> list[str]:

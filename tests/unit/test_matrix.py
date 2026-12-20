@@ -564,7 +564,7 @@ def test_decca_label_variants_share_a_key():
 
 def test_normalizer_version_is_exposed():
     from catalogue.matrix import NORMALIZER_VERSION
-    assert NORMALIZER_VERSION == "7"
+    assert NORMALIZER_VERSION == "8"
 
 
 # --- Unparsed values: compact raw key, recording only with a digit ------------
@@ -621,3 +621,20 @@ def test_lindstrom_take_and_dubbing_letter_o_glued():
 def test_lindstrom_dubbing_alone_unchanged():
     k = normalize_matrix("Odeon", "Be 100-0")
     assert (k.key, k.take) == ("lindstrom|BE|100|", None)
+
+
+# --- Gramophone: take followed by the letter A (#131, gate row 11/18) ----------------
+
+@pytest.mark.parametrize("raw", ["Cc 12849-IIIA", "Cc 12849-3A", "Cc 12849-III", "Cc 12849-3"])
+def test_hmv_take_with_letter_a_is_the_take(raw):
+    k = normalize_matrix("His Master's Voice", raw)
+    assert k.key == "gramophone|CC|12849|" and k.take == 3
+
+
+def test_hmv_take_letter_is_kept_in_take_raw():
+    assert normalize_matrix("His Master's Voice", "OEA 18196-1A").take_raw == "1A"
+    assert normalize_matrix("His Master's Voice", "OEA 18196-1A").key == normalize_matrix("His Master's Voice", "OEA 18196-1").key
+
+
+def test_take_letter_rule_only_in_the_gramophone_family():
+    assert normalize_matrix("Victor", "BVE 37850-2A").key != normalize_matrix("Victor", "BVE 37850-2").key

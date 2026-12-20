@@ -67,3 +67,27 @@ def test_numbers_and_surname():
     row = Row("8", 1, "t", "Caruso, Enrico", "", "xxB 7065", "X 80218", "Odeon")
     assert numbers(row) == ["80218", "7065"]
     assert surname("Hans Heinz Bollmann") == "bollmann" and surname("Caruso, Enrico") == "caruso"
+
+
+# Lookup values (#186): repeated and swapped Gramophone numbers.
+
+from catalogue.gate.rows import catalog_values, matrix_for_lookup   # noqa: E402
+
+
+def gate_row(matrix, catalog, label="Zonophone"):
+    return Row(table="8", row=1, title="", performer="", year="", matrix=matrix, catalog=catalog, label=label)
+
+
+def test_matrix_equal_to_catalogue_number_is_not_looked_up_as_matrix():
+    assert matrix_for_lookup(gate_row("416", "416")) is None
+    assert matrix_for_lookup(gate_row("X-1555", "X 1555")) is None
+    assert matrix_for_lookup(gate_row("?", "416")) is None
+    assert matrix_for_lookup(gate_row("", "416")) is None
+    assert matrix_for_lookup(gate_row("2181h", "52034")) == "2181h"
+
+
+def test_swapped_gramophone_number_is_also_a_catalogue_number():
+    assert catalog_values(gate_row("2-52696", "11258", "HMV"), "gramophone") == ["11258", "2-52696"]
+    assert catalog_values(gate_row("16534u", "4-32247", "HMV"), "gramophone") == ["4-32247"]
+    assert catalog_values(gate_row("2-52696", "11258", "Victor"), None) == ["11258"]
+    assert catalog_values(gate_row("2-52696", "-", "HMV"), "gramophone") == ["2-52696"]

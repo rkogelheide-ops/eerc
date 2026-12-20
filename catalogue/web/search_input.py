@@ -44,6 +44,10 @@ class ParsedQuery:
 
 # Without a label the catalogue number is normalised under this scope; only the body is used.
 ANY_LABEL = LabelMatch(None, None, None, "any")
+# Catalogue numbers of families with their own rules (catalogue.catalog.FAMILY_PARSERS) are
+# stored with family-parsed bodies ("GC 2-32607" -> "|2-32607|"); a number typed without a
+# registry label is read under these too, so it meets them.
+ANY_FAMILY_LABELS = (ANY_LABEL, LabelMatch(None, "gramophone", None, "any"))
 
 
 # Letters a leading digit-free run must have to be read as an unknown label name
@@ -132,21 +136,24 @@ def parse_query(text: str | None) -> ParsedQuery:
     def found(match: LabelMatch, value: str) -> list[CatalogKey]:
         return [k for k in normalize_catalog(match, value) if _long_enough(k)]
 
+    def any_bodies(value: str) -> set[str]:
+        return {k.body for match in ANY_FAMILY_LABELS for k in found(match, value)}
+
     if number_like and label:
         match = default_registry().resolve(label)
         if match.label_id is not None:
             catalog_keys = {k.key for k in found(match, rest)}
             if family:
-                catalog_context = {k.body for k in found(ANY_LABEL, rest)}
+                catalog_context = any_bodies(rest)
         else:
             catalog_bodies = {k.body for k in found(match, rest)}
     elif number_like and (u := _unknown_label(tokens)):
         # An unknown label: its exact spelling (generic scope), and the number on any label.
         number = " ".join(tokens[u:])
         catalog_keys = {k.key for k in found(default_registry().resolve(" ".join(tokens[:u])), number)}
-        catalog_context = {k.body for k in found(ANY_LABEL, number)}
+        catalog_context = any_bodies(number)
     elif number_like:
-        catalog_bodies = {k.body for k in found(ANY_LABEL, rest)}
+        catalog_bodies = any_bodies(rest)
     return ParsedQuery(
         text=text, label=label, family=family, rest=rest,
         number_like=number_like, matrix_keys=frozenset(k.key for k in keys if k.number),

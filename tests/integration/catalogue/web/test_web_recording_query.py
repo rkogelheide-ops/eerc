@@ -184,3 +184,22 @@ def test_discs_carry_group_key_with_raw_fallback(catalogue_db):
     assert discs[k2].group_key == f"disc:{k2}"
     k3 = disc_of(catalogue_db, "slub", "k3")
     assert discs[k3].group_key == f"disc:{k3}"        # half a key never groups unrelated records
+
+
+def test_group_key_prefers_a_stated_number_over_a_matrix_field_one(catalogue_db):
+    # Record m1 states no catalogue number; its only issue comes from the matrix field (#131)
+    # and is written first. Record m2 on the same disc states its number: that one groups.
+    rid, _ = add_statement(catalogue_db, source="slub", external_id="m1", label="Gramophone", catalog_no=None)
+    m1 = catalogue_db.execute("select id, disc_id from source_record where external_id = 'm1'").fetchone()
+    catalogue_db.execute(
+        "insert into record_issue (source_record_id, position, label_raw, catalog_raw, label_id, family,"
+        " catalog_key, catalog_body, kind, normalizer_version)"
+        " values (%s, 0, 'Gramophone', '4-32247', 7, 'gramophone', 'label:7||4-32247|', '|4-32247|', 'matrix_field', 't')",
+        (m1["id"],))
+    add_statement(catalogue_db, source="dnb", external_id="m2", label="Gramophone", catalog_no="GC 2-32607")
+    catalogue_db.execute("update source_record set disc_id = %s where external_id = 'm2'", (m1["disc_id"],))
+    stated = catalogue_db.execute(
+        "select ri.catalog_key from record_issue ri join source_record r on r.id = ri.source_record_id"
+        " where r.external_id = 'm2' and ri.catalog_key is not null").fetchone()["catalog_key"]
+    discs = {d.id: d for d in get_recording(catalogue_db, rid).discs}
+    assert discs[m1["disc_id"]].group_key == stated

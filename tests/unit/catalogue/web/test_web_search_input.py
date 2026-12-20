@@ -133,3 +133,23 @@ def test_registry_label_adds_family_context_for_unknown_spellings():
 def test_registry_label_search_key_matches_stored_key():
     # Issue #104: "Victor" has no family; its keys live in the scope label:14.
     assert "label:14|EV|87044|" in parse_query("Victor EV 87044").matrix_keys
+
+
+# Gramophone catalogue numbers typed without a label meet the stored family-parsed bodies (#186).
+
+import pytest   # noqa: E402
+
+from catalogue.catalog import normalize_catalog   # noqa: E402
+from catalogue.labels import default_registry   # noqa: E402
+
+
+@pytest.mark.parametrize("typed, stored", [("2-32607", "GC 2-32607"), ("GC 52332", "GC-52332"),
+                                           ("GC 2-52410", "GC-2-52410")])
+def test_gramophone_number_without_label_finds_the_stored_body(typed, stored):
+    body = normalize_catalog(default_registry().resolve("Gramophone"), stored)[0].body
+    assert body in parse_query(typed).catalog_bodies
+
+
+def test_gramophone_number_under_another_family_label_is_in_the_context():
+    body = normalize_catalog(default_registry().resolve("Gramophone"), "GC 2-32607")[0].body
+    assert body in parse_query("HMV 2-32607").catalog_context
