@@ -36,9 +36,15 @@
 {{ work_line(works_uncertain, _("On this record (side unknown)"), class="who") }}
 {% set years = page.years %}
 {% if years | length == 1 or (years and page.years_agree) %}
-<p class="years">{{ _("Year") }} {{ years[0][0] }}</p>
+<p class="years">{{ _("Year") }} {{ page.year_shown }}</p>
 {% elif years %}
 <p class="years">{{ _("Year: sources disagree.") }} {% for value, sources in years %}{{ value }} ({{ sources | join(", ") }}){% if not loop.last %}; {% endif %}{% endfor %}</p>
+{% endif %}
+{% set places = page.places %}
+{% if places | length == 1 %}
+<p class="places">{{ _("Recorded in %(place)s", place=places[0][0]) }}</p>
+{% elif places %}
+<p class="places">{{ _("Place: sources disagree.") }} {% for value, sources in places %}{{ value }} ({{ sources | join(", ") }}){% if not loop.last %}; {% endif %}{% endfor %}</p>
 {% endif %}
 
 {% if issues or listen_orphans %}

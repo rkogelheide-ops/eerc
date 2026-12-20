@@ -45,7 +45,20 @@ def test_side_persons_with_sbn_hints_and_roles():
 
 def test_recording_date_from_922():
     m = sbn.derive(fixture(BRUNSWICK))[0]
-    assert (m.date_text, m.year_from, m.year_to) == ("1931-03-16, New York", 1931, 1931)
+    # The place in 922 $s is kept apart from the date (#193).
+    assert (m.date_text, m.year_from, m.year_to) == ("1931-03-16", 1931, 1931)
+    assert m.recording_place == "New York"
+
+
+def test_place_without_922_is_none():
+    [m] = sbn.derive(fixture(NO_MATRIX))
+    assert m.recording_place is None
+
+
+def test_922_s_without_letters_is_no_place():
+    # Real record: 922 $p "3", $s "1917-1919"; the years stay with the date.
+    rec = {"df": [["922", " ", " ", [["p", "3"], ["s", "1917-1919"]]]]}
+    assert (sbn._date(rec), sbn._place(rec)) == ("3, 1917-1919", None)
 
 
 def test_no_matrix_gives_one_mention_with_all_side_persons():
