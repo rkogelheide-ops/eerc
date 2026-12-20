@@ -51,7 +51,7 @@ def test_gate_rows_found_by_new_catalogue_keys():
 
 def test_gate_title_filter_applies_to_catalogue_hits():
     dump = [KeyRow("i", "discogs:2", "Disque Pour Gramophone", 7, "gramophone", "4-32247", "label:7||4-32247|",
-                   "matrix_field", "Rigoletto")]
+                   "matrix_field", "Mattinata")]
     rows = [gate_row("8", 97, "Comme la plume au vent", "HMV", "16534u", "4-32247")]
     assert gate_rows_found(dump, rows, default_registry()) == {("8", 97): ""}
 
