@@ -59,6 +59,12 @@
 #       another record, 191 of them with the same title (about 6 real
 #       mismatches, 3 %; baseline agreement of shared catalogue keys 80.9 %).
 #   Leading zeros stay ("GC 052332" != "2-52332", general rule 7).
+#   G4. Labels outside the registry that name the Gramophone & Typewriter company
+#       ("G&T" in SBN, "The Gramophone and Typewriter Ltd." in Discogs) key their
+#       numbers in the scope of Gramophone (label 7), so the discs merge with their
+#       copies (#184): 9 of 39 SBN "G&T" issues have a label-7 copy in another
+#       source, 8 of them with the same title. Only the key's scope changes; the
+#       search reads labels outside the registry by key body, family-wide.
 #
 # Version: CATALOG_RULES_VERSION counts rule changes; the label registry's
 # digest is part of the stored version too, so a changed labels.csv is a new
@@ -167,6 +173,16 @@ def _parse_gramophone(text: str) -> tuple[str, str, str] | None:
 
 FAMILY_PARSERS = {"gramophone": _parse_gramophone}
 
+# Rule G4: generic scopes of the Gramophone & Typewriter company -> Gramophone (label 7).
+GRAMOPHONE_AND_TYPEWRITER = re.compile(r"^generic:(?:the )?(?:g&t|gramophone (?:and|&) typewriter\b.*)$")
+GRAMOPHONE_SCOPE = "label:7"
+
+
+def _key_scope(label: LabelMatch) -> str:
+    if label.family == "gramophone" and label.label_id is None and GRAMOPHONE_AND_TYPEWRITER.match(label.scope):
+        return GRAMOPHONE_SCOPE
+    return label.scope
+
 
 def normalize_catalog(label: LabelMatch, raw: str | None) -> list[CatalogKey]:
     """The keys of one raw catalogue number under a resolved label (see top of file)."""
@@ -191,7 +207,7 @@ def normalize_catalog(label: LabelMatch, raw: str | None) -> list[CatalogKey]:
 
     def key(parsed, kind="disc", unc=uncertain) -> CatalogKey:
         series, number, suffix = parsed or ("", "", "")
-        return CatalogKey(label.scope, label.family, raw, series, number, suffix, qualifier, kind,
+        return CatalogKey(_key_scope(label), label.family, raw, series, number, suffix, qualifier, kind,
                           unc or parsed is None, text)
 
     family_parse = FAMILY_PARSERS.get(label.family)

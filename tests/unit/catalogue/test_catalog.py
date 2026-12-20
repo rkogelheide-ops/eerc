@@ -138,3 +138,19 @@ def test_gramophone_catalog_shape():
     assert is_gramophone_catalog_shape("32-1235") and is_gramophone_catalog_shape("G.C.-9-13979")
     assert not is_gramophone_catalog_shape("12849-3") and not is_gramophone_catalog_shape("Cc 12849-3")
     assert not is_gramophone_catalog_shape("2181h") and not is_gramophone_catalog_shape("30")
+
+
+# G&T under Gramophone (#184): the scope of the key, not the label.
+
+from catalogue.labels import default_registry   # noqa: E402
+
+REG = default_registry()
+
+
+@pytest.mark.parametrize("label", ["G&T", "The Gramophone And Typewriter Ltd.", "Gramophone and Typewriter Limited (London)"])
+def test_gt_keys_share_gramophone_scope(label):
+    assert one("G.C. 52410", REG.resolve(label)).key == one("GC 52410", REG.resolve("Gramophone")).key
+
+
+def test_other_unregistered_labels_keep_their_scope():
+    assert one("52410", REG.resolve("Gramophone Eagle Record")).key.startswith("generic:gramophone eagle|")
