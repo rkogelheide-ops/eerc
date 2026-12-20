@@ -1434,3 +1434,13 @@ msgstr ""
 #~ msgid "take %(num)s"
 #~ msgstr "Take %(num)s"
 
+
+#: catalogue/web/templates/macros.html:116
+#, python-format
+msgid "Estimated from %(n)s dated records with catalogue numbers %(lo)s–%(hi)s (%(years)s)"
+msgstr "Geschätzt aus %(n)s datierten Einträgen mit Katalognummern %(lo)s–%(hi)s (%(years)s)"
+
+#: catalogue/web/templates/macros.html:118
+#, python-format
+msgid "ca. %(year)s"
+msgstr "ca. %(year)s"

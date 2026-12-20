@@ -1,7 +1,25 @@
 """Queries for the disc page (a disc holds one source record, or the side records of one physical disc)."""
 
-from catalogue.web.model import PER_SIDE_SOURCES, SIDE_TITLE_SEPARATOR, DiscPage
+from dataclasses import replace
+
+from catalogue.web.model import PER_SIDE_SOURCES, SIDE_TITLE_SEPARATOR, DiscPage, YearEstimate
+from catalogue.web.queries.common import PUBLIC_SQL
 from catalogue.web.queries.recordings import load_statements
+
+
+def estimates_by_disc(conn, disc_ids: list[int]) -> dict[int, YearEstimate]:
+    """Per disc, the year estimate of its public records with the most neighbours (then the lowest
+    record id), #227. Callers use it only for discs without an own year."""
+    if not disc_ids:
+        return {}
+    rows = conn.execute(
+        "select distinct on (r.disc_id) r.disc_id, e.year, e.neighbours, e.year_lo, e.year_hi,"
+        " e.number_lo, e.number_hi"
+        " from record_year_estimate e join source_record r on r.id = e.source_record_id"
+        f" join source s on s.id = r.source_id where {PUBLIC_SQL} and r.disc_id = any(%s)"
+        " order by r.disc_id, e.neighbours desc, r.id", (disc_ids,))
+    return {row["disc_id"]: YearEstimate(row["year"], row["neighbours"], row["year_lo"], row["year_hi"],
+                                         row["number_lo"], row["number_hi"]) for row in rows}
 
 
 def get_disc(conn, disc_id: int) -> DiscPage | None:
@@ -15,7 +33,10 @@ def get_disc(conn, disc_id: int) -> DiscPage | None:
         return None
     if row["public"] == 0:
         return DiscPage(id=disc_id, statements=(), withdrawn=True)
-    return DiscPage(id=disc_id, statements=tuple(load_statements(conn, "r.disc_id = %s", (disc_id,))))
+    page = DiscPage(id=disc_id, statements=tuple(load_statements(conn, "r.disc_id = %s", (disc_id,))))
+    if page.year_from is None:
+        page = replace(page, estimate=estimates_by_disc(conn, [disc_id]).get(disc_id))
+    return page
 
 
 def disc_of_record(conn, source_code: str, external_id: str) -> int | None:

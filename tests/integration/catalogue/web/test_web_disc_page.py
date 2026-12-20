@@ -382,3 +382,25 @@ def test_merged_multi_copy_disc_title_and_sides(web, catalogue_db):
     assert _h1(html) == "A · B"
     assert joined_titles(catalogue_db, [disc])[disc] == "A · B"
     assert _section(html, "h-sides").count('<li class="track">') == 2
+
+
+def _year_line(web, disc_id: int) -> str:
+    html = web.get(f"/en/disc/{disc_id}").get_data(as_text=True)
+    return html.split('class="years"', 1)[1].split("</p>", 1)[0] if 'class="years"' in html else ""
+
+
+def test_disc_page_shows_estimate_and_own_year_wins(web, catalogue_db):
+    # Years estimated from catalogue-number neighbours (#227).
+    from rebuild.stage_b_estimates import run_year_estimates
+    from tests.catalogue_web_data import add_numbered_disc
+    for i, n in enumerate((800, 810, 820)):
+        add_numbered_disc(catalogue_db, f"n{i}", n, 1908, title="Other")
+    add_numbered_disc(catalogue_db, "t", 805)
+    add_numbered_disc(catalogue_db, "o", 5000, 1911)   # far from the others: no neighbour
+    run_year_estimates(catalogue_db)
+    catalogue_db.commit()   # the web client reads through its own connection
+    estimated = _year_line(web, disc_of(catalogue_db, "discogs", "t"))
+    assert "Year" in estimated and "ca. 1908" in estimated
+    assert "Estimated from 3 dated records with catalogue numbers 800–820 (1908)" in estimated
+    own = _year_line(web, disc_of(catalogue_db, "discogs", "o"))
+    assert "1911" in own and "ca." not in own

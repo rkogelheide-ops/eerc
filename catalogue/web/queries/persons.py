@@ -17,10 +17,11 @@ ID_COLUMNS = ("gnd", "wikidata", "viaf", "musicbrainz", "discogs", "bnf", "sbn")
 # person credited twice on one mention counts once). anchor_rank 1 marks the anchor
 # statement of each disc among these mentions.
 PERSON_MENTIONS_SQL = (
-    "select m.id, r.disc_id, r.id record_id, m.year_from, m.year_to, m.matrix_raw,"
+    "select m.id, r.disc_id, r.id record_id, m.year_from, m.year_to, m.matrix_raw, e.year est_year,"
     f" row_number() over (partition by r.disc_id order by {ANCHOR_ORDER}) anchor_rank"
     " from mention m join source_record r on r.id = m.source_record_id"
     " join source s on s.id = r.source_id"
+    " left join record_year_estimate e on e.source_record_id = r.id"
     f" where {PUBLIC_SQL} and r.disc_id is not null"
     " and m.id in (select mention_id from mention_person where person_id = %(person)s)"
 )
@@ -36,7 +37,8 @@ PERSON_PAGE_SQL = (
     " counts as (select count(distinct disc_id) discs from pm),"
     " credited as (select mp.name_as_credited, mp.role, mp.role_category, count(*) n from mention_person mp"
     "   join pm on pm.id = mp.mention_id where mp.person_id = %(person)s group by 1, 2, 3),"
-    f" per_disc as (select disc_id, min(year_from) filter (where {dated_sql('')}) year_from,"
+    # the year to sort by: the earliest own year, else the estimated one (#227)
+    f" per_disc as (select disc_id, coalesce(min(year_from) filter (where {dated_sql('')}), min(est_year)) year_from,"
     "   array_agg(id) mention_ids"
     "   from pm group by disc_id),"
     " items as ("
