@@ -2,7 +2,8 @@
 
 import pytest
 
-from catalogue.catalog import CATALOG_RULES_VERSION, CatalogKey, catalog_normalizer_version, normalize_catalog
+from catalogue.catalog import (CATALOG_RULES_VERSION, CatalogKey, catalog_normalizer_version, is_gramophone_catalog_shape,
+                               normalize_catalog)
 from catalogue.labels import LabelMatch, parse_registry
 
 L = LabelMatch(7, None, None, "label:7")
@@ -91,3 +92,49 @@ def test_version_follows_the_registry():
     b = parse_registry(HEADER + b"1,Victor,,,,,,victor records\n")
     assert catalog_normalizer_version(a) != catalog_normalizer_version(b)
     assert catalog_normalizer_version(a).startswith(CATALOG_RULES_VERSION + ".")
+
+
+# Family rules: Gramophone (#186, spec 2026-12-20-keys-gramophone-design.md)
+
+G = LabelMatch(7, "gramophone", None, "label:7")
+ODEON = LabelMatch(3, "lindstrom", None, "label:3")
+
+
+@pytest.mark.parametrize("raw, expected", [
+    ("GC-52332", ("", "52332", "", "", "disc", False)),
+    ("G. C. - 52332", ("", "52332", "", "", "disc", False)),
+    ("G.C.-3-12140", ("", "3-12140", "", "", "disc", False)),
+    ("GC 2-32607", ("", "2-32607", "", "", "disc", False)),
+    ("2 - 52696", ("", "2-52696", "", "", "disc", False)),
+    ("GC-2-42676 x", ("", "2-42676", "x", "", "disc", False)),
+    ("X-2-22247", ("X", "2-22247", "", "", "disc", False)),
+    ("X 2-20513", ("X", "2-20513", "", "", "disc", False)),
+    ("7-250504", ("", "7-250504", "", "", "disc", False)),
+    ("32-4824", ("", "32-4824", "", "", "disc", False)),
+    ("GC 232595", ("", "2-32595", "", "", "disc", False)),
+])
+def test_gramophone_family_numbers(raw, expected):
+    assert parts(one(raw, G)) == expected
+
+
+def test_gramophone_spellings_give_one_key():
+    assert one("GC-52332", G).key == one("52332", G).key
+    assert one("G.C.-2-52696", G).key == one("2-52696", G).key
+    assert one("GC 342092", G).key == one("GC-3-42092", G).key
+
+
+def test_gramophone_leading_zero_is_kept():
+    assert one("2-042065", G).key != one("2-42065", G).key
+    assert one("GC 052332", G).key != one("GC 2-52332", G).key
+
+
+def test_gramophone_rule_does_not_apply_outside_the_family():
+    assert one("GC-52332", ODEON).series == "GC"
+    assert one("2-32607", L).number == ""      # family-less label: raw fallback as before
+
+
+def test_gramophone_catalog_shape():
+    assert is_gramophone_catalog_shape("4-32247") and is_gramophone_catalog_shape("GC-2-52696")
+    assert is_gramophone_catalog_shape("32-1235") and is_gramophone_catalog_shape("G.C.-9-13979")
+    assert not is_gramophone_catalog_shape("12849-3") and not is_gramophone_catalog_shape("Cc 12849-3")
+    assert not is_gramophone_catalog_shape("2181h") and not is_gramophone_catalog_shape("30")
