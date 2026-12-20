@@ -5,7 +5,8 @@ import csv
 from catalogue.gate import checks as ck
 from catalogue.gate.__main__ import run
 from catalogue.gate.rows import TABLES
-from tests.catalogue_web_data import add_part, add_person, add_statement, add_work, link_work
+from rebuild.stage_b_estimates import run_year_estimates
+from tests.catalogue_web_data import add_numbered_disc, add_part, add_person, add_statement, add_work, link_work
 
 HEADER = ["Titel", "Interpret/in", "Jahr", "Mx. Nr.", "Kat. Nr.", "Label"]
 
@@ -119,3 +120,27 @@ def test_year_counts_skip_date_ranges(catalogue_db):
     counts = ck.year_counts(catalogue_db, "300108508", 1900, 1930)
     assert counts[1900] == 0 and counts[1928] == 2
     assert ck.undated_count(catalogue_db, "300108508") == 2
+
+
+def test_year_counts_include_estimates(catalogue_db):
+    # An undated record counts in the year estimated from its catalogue-number neighbours (#227).
+    work = add_work(catalogue_db, "Eine kleine Nachtmusik", gnd="300108508")
+    for i, n in enumerate((700, 710, 720)):
+        add_numbered_disc(catalogue_db, f"e{i}", n, 1928, title="Other")
+    _, mid = add_numbered_disc(catalogue_db, "t", 705, title="Nachtmusik")
+    link_work(catalogue_db, mid, work)
+    run_year_estimates(catalogue_db)
+    assert ck.year_counts(catalogue_db, "300108508", 1900, 1930)[1928] == 1
+    assert ck.estimated_count(catalogue_db, "300108508", 1900, 1930) == 1
+    assert ck.undated_count(catalogue_db, "300108508") == 0
+
+
+def test_own_year_wins_over_an_estimate(catalogue_db):
+    work = add_work(catalogue_db, "Eine kleine Nachtmusik", gnd="300108508")
+    rid, mid = add_numbered_disc(catalogue_db, "o", 900, 1928, title="Nachtmusik")
+    link_work(catalogue_db, mid, work)
+    catalogue_db.execute("insert into record_year_estimate (source_record_id, year, neighbours, year_lo, year_hi,"
+                         " number_lo, number_hi, catalog_key) values (%s, 1925, 3, 1925, 1925, 890, 910, 'k')", (rid,))
+    counts = ck.year_counts(catalogue_db, "300108508", 1900, 1930)
+    assert counts[1928] == 1 and counts[1925] == 0
+    assert ck.estimated_count(catalogue_db, "300108508", 1900, 1930) == 0
