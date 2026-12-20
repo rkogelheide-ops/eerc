@@ -107,3 +107,15 @@ def test_year_counts_include_the_parts_of_the_work(catalogue_db):
         link_work(catalogue_db, m, work)
     counts = ck.year_counts(catalogue_db, "300108508", 1900, 1930)
     assert counts[1925] == 1 and counts[1928] == 2 and ck.rule_b4(counts)
+
+
+def test_year_counts_skip_date_ranges(catalogue_db):
+    # "19.." is stored as 1900-1999: it must not show as a peak in 1900, it counts as without a year.
+    work = add_work(catalogue_db, "Eine kleine Nachtmusik", gnd="300108508")
+    for i, (start, end) in enumerate([(1928, 1928), (1900, 1999), (1900, 1909), (1928, None)]):
+        _, m = add_statement(catalogue_db, external_id=f"r{i}", recording_key=f"lindstrom|XXB|{7200 + i}|",
+                             title="Nachtmusik", year_from=start, year_to=end)
+        link_work(catalogue_db, m, work)
+    counts = ck.year_counts(catalogue_db, "300108508", 1900, 1930)
+    assert counts[1900] == 0 and counts[1928] == 2
+    assert ck.undated_count(catalogue_db, "300108508") == 2
