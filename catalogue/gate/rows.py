@@ -18,7 +18,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from catalogue.catalog import normalize_catalog
+from catalogue.catalog import is_gramophone_catalog_shape, normalize_catalog
 from catalogue.labels import Registry
 from catalogue.matrix_keys import derive_key
 
@@ -150,38 +150,65 @@ def piece_work_ids(conn, gnd: str) -> set[int]:
     return ids
 
 
+def _letters_digits(text: str) -> str:
+    return "".join(c for c in text.lower() if c.isalnum())
+
+
+def matrix_for_lookup(row: Row) -> str | None:
+    """The table row's matrix to look up, or None: empty, "?", or a repeat of the catalogue
+    number (the dissertation repeats the number where it has no matrix: "Zonophone 416 / 416")."""
+    if not row.matrix or row.matrix == "?":
+        return None
+    if row.catalog and _letters_digits(row.matrix) == _letters_digits(row.catalog):
+        return None
+    return row.matrix
+
+
+def catalog_values(row: Row, family: str | None) -> list[str]:
+    """The values to look up as catalogue numbers: the row's number, plus a Gramophone-family
+    matrix of catalogue-number shape (the dissertation swaps them in Tab. 8 row 73:
+    mx "2-52696", cat. "11258")."""
+    values = [row.catalog] if row.catalog and row.catalog not in ("-", "?") else []
+    if family == "gramophone" and is_gramophone_catalog_shape(row.matrix):
+        values.append(row.matrix)
+    return values
+
+
 def look_up(conn, row: Row, registry: Registry, piece_ids: set[int] | None) -> RowResult:
     spec = TABLES[row.table]
     res = RowResult(row)
     match = registry.resolve(row.label)
     rec_ids: set[int] = set()
     mk = None
-    if row.matrix and row.matrix != "?":
-        mk = derive_key(row.matrix, label=row.label, catalog_no=None, match=match)
+    matrix = matrix_for_lookup(row)
+    if matrix:
+        mk = derive_key(matrix, label=row.label, catalog_no=None, match=match)
         res.matrix_key = mk.key
-        hit = conn.execute("select id from recording where matrix_key = %s", (mk.key,)).fetchone()
+        hit = conn.execute("select id from recording where matrix_key = %s", (mk.key,)).fetchone() if mk.linkable else None
         if hit:
             rec_ids.add(hit["id"])
             res.found_by.append("matrix")
 
     record_ids: set[int] = set()
-    if row.catalog and row.catalog not in ("-", "?"):
-        keys = normalize_catalog(match, row.catalog)
-        if keys:
-            record_ids = {r["source_record_id"] for r in conn.execute(
-                "select distinct source_record_id from record_issue where catalog_key = any(%s)",
-                ([k.key for k in keys],))}
-            if record_ids:
-                res.found_by.append("catalog")
-            else:
-                # the same number under another label name of the same matrix family
-                family = match.family or (mk.family if mk is not None and mk.family != "generic" else None)
-                if family:
-                    record_ids = {r["source_record_id"] for r in conn.execute(
-                        "select distinct source_record_id from record_issue where catalog_body = any(%s) and family = %s",
-                        ([k.body for k in keys], family))}
-                    if record_ids:
-                        res.found_by.append("catalog~family")
+    family = match.family or (mk.family if mk is not None and mk.family != "generic" else None)
+    for value in catalog_values(row, family):
+        keys = normalize_catalog(match, value)
+        if not keys:
+            continue
+        found = {r["source_record_id"] for r in conn.execute(
+            "select distinct source_record_id from record_issue where catalog_key = any(%s)",
+            ([k.key for k in keys],))}
+        how = "catalog"
+        if not found and family:
+            # the same number under another label name of the same matrix family
+            found = {r["source_record_id"] for r in conn.execute(
+                "select distinct source_record_id from record_issue where catalog_body = any(%s) and family = %s",
+                ([k.body for k in keys], family))}
+            how = "catalog~family"
+        if found:
+            record_ids |= found
+            if how not in res.found_by:
+                res.found_by.append(how)
 
     mentions: set[int] = set()
     if rec_ids:
