@@ -22,6 +22,7 @@ import logging
 import multiprocessing
 import os
 import random
+import re
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from dataclasses import astuple, dataclass, fields
@@ -41,7 +42,9 @@ EXAMPLES = 50
 MAX_PAIR_RECORDS = 30          # records per key used for title pairs
 ZONOPHONE_LABEL_ID = 10
 GRAMOPHONE_LABEL_ID = 7
-GT_SCOPES = ("generic:g&t|", "generic:gramophone & typewriter|")
+# Issues of the Gramophone & Typewriter company outside the registry ("G&T" in SBN): found by
+# label text, since their keys may carry the scope of label 7 (catalogue.catalog, rule G4).
+GT_LABEL = re.compile(r"^(?:the\s+)?(?:g\s*&\s*t|gramophone\s+(?:and|&)\s+typewriter)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -288,10 +291,10 @@ def _gt(rows: list[KeyRow]) -> tuple[list[list], list[list]]:
     for r in rows:
         if r.kind != "i" or not r.key:
             continue
-        if r.key.startswith(f"label:{GRAMOPHONE_LABEL_ID}|"):
-            gram[r.key.split("|", 1)[1]].append(r)
-        elif r.key.startswith(GT_SCOPES):
+        if r.label_id is None and GT_LABEL.match((r.label_raw or "").strip()):
             gt.append(r)
+        elif r.key.startswith(f"label:{GRAMOPHONE_LABEL_ID}|"):
+            gram[r.key.split("|", 1)[1]].append(r)
     examples, with_copy = [], 0
     for r in gt:
         source = r.record.split(":", 1)[0]

@@ -88,13 +88,14 @@ def get_recording(conn, recording_id: int) -> RecordingPage | None:
                 f" order by r.disc_id, m.recording_id, {ANCHOR_ORDER}", (recording_id, disc_ids)):
             others[r["disc_id"]].append(RecordingRef(id=r["id"], matrix_raw=r["matrix_raw"],
                                                      label=r["label"], title=r["title"]))
-        # The normalised catalogue key of each disc: its first issue row with a key.
+        # The normalised catalogue key of each disc: its first issue row with a key, a number a
+        # record states before one read from a matrix field (kind 'matrix_field', #131).
         keys = {}
         for r in conn.execute(
                 "select r.disc_id, ri.catalog_key from source_record r"
                 " join record_issue ri on ri.source_record_id = r.id"
                 " where r.disc_id = any(%s) and ri.catalog_key is not null"
-                " order by r.disc_id, ri.position, ri.id", (disc_ids,)):
+                " order by r.disc_id, ri.kind = 'matrix_field', ri.position, ri.id", (disc_ids,)):
             keys.setdefault(r["disc_id"], r["catalog_key"])
         seen = set()
         for s in statements:

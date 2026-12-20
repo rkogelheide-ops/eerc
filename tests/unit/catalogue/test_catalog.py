@@ -154,3 +154,10 @@ def test_gt_keys_share_gramophone_scope(label):
 
 def test_other_unregistered_labels_keep_their_scope():
     assert one("52410", REG.resolve("Gramophone Eagle Record")).key.startswith("generic:gramophone eagle|")
+
+
+def test_gramophone_glued_suffix_is_read_like_the_matrix_field_shape():
+    # A matrix-field value "4-32247b" is a catalogue number (is_gramophone_catalog_shape); it must
+    # parse, else it would be lost both as matrix and as joinable number.
+    assert is_gramophone_catalog_shape("4-32247b")
+    assert parts(one("4-32247b", G)) == ("", "4-32247", "b", "", "disc", False)

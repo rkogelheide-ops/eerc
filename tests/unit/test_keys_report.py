@@ -54,3 +54,12 @@ def test_gate_title_filter_applies_to_catalogue_hits():
                    "matrix_field", "Rigoletto")]
     rows = [gate_row("8", 97, "Comme la plume au vent", "HMV", "16534u", "4-32247")]
     assert gate_rows_found(dump, rows, default_registry()) == {("8", 97): ""}
+
+
+def test_gt_section_counts_gt_issues_keyed_under_label_7():
+    from rebuild.keys_report import _gt
+    rows = [KeyRow("i", "sbn:1", "G&T", None, "gramophone", "G.C. 52411", "label:7||52411|", "disc", "Rigoletto"),
+            KeyRow("i", "dnb:2", "Gramophone (LC 0010)", 7, "gramophone", "GC-52411", "label:7||52411|", "disc",
+                   "Rigoletto : La donna è mobile")]
+    summary, examples = _gt(rows)
+    assert summary[0][2] == 1 and summary[1][2] == 1 and examples[0][0] == "sbn:1"

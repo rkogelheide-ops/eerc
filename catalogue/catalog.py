@@ -98,7 +98,7 @@ GENERAL = re.compile(
 GC_PREFIX = re.compile(r"^G\.?\s*C\.?[\s.\-]*(?=\d)", re.IGNORECASE)
 GRAMOPHONE_CATEGORY = re.compile(
     rf"^(?P<series>{LETTER}{{1,2}})?[\s.\-]*(?P<category>\d{{1,2}})\s*-\s*(?P<number>\d{{3,6}})"
-    rf"(?:[\s\-]+(?P<suffix>{LETTER}))?$")
+    rf"(?:[\s\-]*(?P<suffix>{LETTER}))?$")
 GC_SIX_DIGITS = re.compile(r"^(?P<category>[1-9])(?P<number>\d{5})$")
 # A whole value with the shape of a Gramophone catalogue number, as it appears in matrix
 # fields ("4-32247", "G.C.-9-13979", "32-1235"): an optional GC prefix, a 1-2 digit

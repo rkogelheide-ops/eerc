@@ -127,7 +127,9 @@ def issues_of(importer, payload: dict) -> list[IssueData]:
 def matrix_field_issues(registry: Registry, mentions: Sequence[MentionData]) -> list[IssueData]:
     """Gramophone catalogue numbers that sources put in the matrix field ("4-32247" on a disc
     numbered "U 3"): one issue of kind "matrix_field" per label and value. derive_key does not
-    read them as matrices (#131); kept as catalogue numbers, they find and merge the disc.
+    read them as matrices (#131); kept as catalogue numbers, they find the disc (search, gate,
+    disc candidates). The disc merge reads only kind "disc", so they never merge discs: a single-sided
+    original ("4-32247") and its double-sided coupling ("U 3") are different discs.
     A value that is the record's own catalogue number is left out: the record states it."""
     out, seen = [], set()
     for d in mentions:
