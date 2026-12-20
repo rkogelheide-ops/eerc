@@ -27,6 +27,7 @@ import unicodedata
 from collections.abc import Sequence
 from dataclasses import replace
 
+from catalogue.catalog import is_gramophone_catalog_shape
 from catalogue.labels import LabelMatch, Registry
 from catalogue.matrix import LINDSTROM_SHAPE, NORMALIZER_VERSION, MatrixKey, normalize_matrix, raw_label_scope
 
@@ -100,7 +101,8 @@ def split_combined(raw: str, *, label: str | None, catalog_no: str | None, famil
     after it would change the key ("A 8346 AG", "1630 b"), the value stays raw."""
     text = MARKS.sub(" ", SIDE_PREFIX.sub(" ", unicodedata.normalize("NFC", raw)))
     all_tokens = text.split()
-    tokens = [t for t in all_tokens if not is_catalog_number(t, catalog_no)]
+    tokens = [t for t in all_tokens if not is_catalog_number(t, catalog_no)
+              and not (family == "gramophone" and is_gramophone_catalog_shape(t))]
     if not tokens or (len(tokens) == len(all_tokens) and text == raw):
         return None
     with_digits = [i for i, t in enumerate(tokens) if any(c.isdigit() for c in t)]
@@ -179,7 +181,15 @@ def derive_key(raw: str, *, label: str | None, catalog_no: str | None, match: La
     family, scope = matrix_scope(match, label)
     shape_applies = not ({match.label_id, match.parent_id} & LINDSTROM_SHAPE_EXCLUDED_LABEL_IDS)
     for value in (raw, *variants):
-        if is_catalog_number(value, catalog_no):
+        if is_catalog_number(value, catalog_no) or (family == "gramophone" and is_gramophone_catalog_shape(value)):
+            # Rule 1, and its Gramophone extension: a value with the shape of a Gramophone
+            # catalogue number ("4-32247", "32-1235", "G.C.-9-13979") names a disc or a
+            # side, also when it is not the record's own number (#131). Build-14 key dump:
+            # 12,349 such values; 1,097 of the one-digit-category ones and 190 of the
+            # two-digit ones appear in another record's catalogue field (86 % and 82 %
+            # with the same title), and a run-out "32-1232 / Cc 18857" sets the number
+            # next to the real matrix (review in #186). The import keeps them as
+            # catalogue numbers of kind "matrix_field" (catalogue.importers.flow).
             continue
         v_family, v_scope, shaped = family, scope, False
         if shape_applies and family != "lindstrom" and LINDSTROM_SHAPE.match(unicodedata.normalize("NFC", value).strip()):

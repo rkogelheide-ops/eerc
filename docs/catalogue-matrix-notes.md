@@ -303,3 +303,22 @@ Hand review of weak pairs (#128), carrying facts over between mentions of one re
 (#129), keys without a prefix (#130), Gramophone and Columbia catalogue-number shapes
 that look like matrices (#131) and the meaning of `H.1` after a Lindström matrix (#132)
 are separate issues.
+
+## Gramophone family keys (normaliser version 8; #131, #186)
+
+Measured on the key dump of build 14 (`python -m rebuild keys-dump`, Gramophone family), with the
+cross-references posted in #186. Spec: `docs/superpowers/specs/2026-12-20-keys-gramophone-design.md`.
+
+- **Catalogue-number shapes are not matrices.** A Gramophone-family value of the whole shape
+  "optional `GC`, a 1–2 digit category, a hyphen, 4–6 digits" (`4-32247`, `32-1235`,
+  `G.C.-9-13979`) names a disc or a side, also when it is not the record's own number. Of
+  12,349 such values in matrix fields, 1,097 one-digit-category values and 190 two-digit ones
+  appear in another record's catalogue field, with the same title in 86 % and 82 %. A Discogs
+  run-out `32-1232 / Cc 18857` sets the number beside the real matrix. `derive_key` skips them
+  like the record's own catalogue number (next variant, else no recording), `split_combined`
+  drops them as tokens, and the import keeps them as catalogue numbers of kind `matrix_field`.
+  A matrix with a take (`12849-3`) has its long number first and never has this shape.
+- **Take followed by `A`.** `Cc 12849-IIIA`, `OEA 18196-1A`: the take is the take, `take_raw`
+  keeps the letter. Before, these were suffixes (`IIIA`) or raw keys (2,716 values).
+- **Zonophone stays in the `gramophone` scope** (#142): Zonophone/other-Gramophone keys agree in
+  title in 77.8 % of 2,116 pairs, more than keys of two other Gramophone labels (75.5 %).

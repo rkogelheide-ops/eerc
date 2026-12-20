@@ -43,8 +43,8 @@ def test_placeholder_label_keeps_raw_scope():
 
 def test_version_includes_registry_digest():
     version = matrix_normalizer_version(REGISTRY)
-    assert version.startswith("7.")
-    assert version == f"7.{REGISTRY.digest[:8]}"
+    assert version.startswith("8.")
+    assert version == f"8.{REGISTRY.digest[:8]}"
 
 
 # --- Rule 1: the record's own catalogue number is not a matrix ----------------------
@@ -230,3 +230,30 @@ def test_side_glued_to_matrix_stays_raw():
 
 def test_side_prefix_with_colon_unchanged():
     assert key("Side A: A 8346", "Victor").key == "label:14|A|8346|"
+
+
+# --- Gramophone catalogue-number shapes are not matrices (#131) ---------------------
+
+@pytest.mark.parametrize("value", ["4-32247", "7-52002", "GC-2-52696", "2 - 52696", "32-1235", "G.C.-9-13979"])
+def test_gramophone_catalogue_shape_is_not_a_matrix(value):
+    assert not key(value, "Disque Pour Gramophone", catalog_no="U 3").linkable
+
+
+def test_gramophone_catalogue_shape_in_a_combined_value_leaves_the_matrix():
+    assert key("7-52002 A 8346", "Gramophone", catalog_no="054127").key == "gramophone|A|8346|"
+    assert key("2-52696 11258b", "Gramophone Concert Record", catalog_no="G.C.-2-52696").key == "gramophone||11258|b"
+    assert key("32-1232 / Cc 18857", "His Master's Voice", catalog_no="D 1234").key == "gramophone|CC|18857|"
+
+
+@pytest.mark.parametrize("value, k", [("12849-3", "gramophone||12849|"), ("Cc 12849-3", "gramophone|CC|12849|"),
+                                      ("02249½v", "gramophone||02249½|v")])
+def test_gramophone_matrices_keep_their_keys(value, k):
+    assert key(value, "His Master's Voice").key == k
+
+
+def test_catalogue_shape_outside_the_family_stays_a_matrix():
+    assert key("4-32247", "Victor").linkable
+
+
+def test_gramophone_catalogue_shape_falls_back_to_a_variant():
+    assert key("4-32247", "Disque Pour Gramophone", catalog_no="U 3", variants=["16534u"]).key == "gramophone||16534|u"

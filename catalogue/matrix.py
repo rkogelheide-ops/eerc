@@ -68,7 +68,9 @@ FAMILIES = [
 # Version of the rules below. Stored with every normalised value; raising it
 # makes the importer re-normalise (data model design, section 8).
 # 7: Lindström-shaped values on any label read as Lindström (#104 part a).
-NORMALIZER_VERSION = "7"
+# 8: Gramophone takes followed by "A" (#131); Gramophone catalogue-number shapes
+#    are not matrices (catalogue.matrix_keys).
+NORMALIZER_VERSION = "8"
 
 # Families whose rules have been checked against real data. Values of any
 # other label are still parsed with the same general pattern, but marked
@@ -200,6 +202,14 @@ MATRIX = re.compile(
 # "40-11421") is part of a composite matrix, not a take, and such values are
 # left unparsed (uncertain) rather than reduced to their first number.
 # Roman takes must be well-formed numerals (I to XXXIX).
+# Gramophone/EMI: a take followed by the letter "A" ("Cc 12849-IIIA", "OEA 18196-1A",
+# "2EA 841-2A"). The letter's meaning is not researched; the take is the take, so the
+# key is that of the plain take ("Cc 12849-3", dissertation table 11 row 18) and take_raw
+# keeps the letter. 2,716 such values in the build-14 key dump, most of them raw keys
+# before (#131, review in #186).
+GRAMOPHONE_TAKE_LETTER = re.compile(
+    r"^(?P<head>.*\d)\s*-\s*(?P<take>\d{1,2}|(?=[IVX])X{0,3}(?:IX|IV|V?I{0,3}))A$")
+
 REST = re.compile(
     r"^[\s-]*(?P<suffix>[A-Za-z]*?\+?)[\s-]*"
     r"(?P<take>(?=[IVX])X{0,3}(?:IX|IV|V?I{0,3})|\d{1,2})?$"
@@ -349,6 +359,12 @@ def normalize_matrix(label: str | None, raw: str, *, family: str | None = None,
             text = f"{dubbed.group('head')}-{dubbed.group('take')}"
             dub_mark = dubbed.group("mark").upper().replace("O", "0")
 
+    take_letter = ""
+    if family == "gramophone":
+        lettered = GRAMOPHONE_TAKE_LETTER.match(text)
+        if lettered:
+            text, take_letter = f"{lettered.group('head')}-{lettered.group('take')}", "A"
+
     whole = MATRIX.match(text)
     rest = REST.match(whole.group("rest")) if whole else None
     if not (whole and rest):
@@ -430,7 +446,7 @@ def normalize_matrix(label: str | None, raw: str, *, family: str | None = None,
         number=whole.group("number"),
         suffix=suffix,
         take=take,
-        take_raw=f"{take_text}-{dub_mark}" if dub_mark else take_text or "",
+        take_raw=f"{take_text}-{dub_mark}" if dub_mark else f"{take_text or ''}{take_letter}",
         extra=extra,
         process=process,
         size_hint=size_hint,
