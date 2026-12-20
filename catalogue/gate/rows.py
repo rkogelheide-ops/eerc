@@ -37,7 +37,7 @@ class TableSpec:
 TABLES: dict[str, TableSpec] = {
     "2": TableSpec("table-02.csv", "Gramophone"),
     "4": TableSpec("table-04.csv", "Fonotipia"),
-    "8": TableSpec("table-08.csv", None, "donna mobile trügerisch plume fickle", "300166273"),
+    "8": TableSpec("table-08.csv", None, "donna mobile trügerisch plume fickle rigoletto", "300166273"),
     "9": TableSpec("table-09.csv", None, "bel vedremo tages sehen calmée fine day", "300122284"),
     "10": TableSpec("table-10.csv", None, "ringelreih ringel", "300187750"),
     "11": TableSpec("table-11.csv", None, "nachtmusik serenade", "300108508"),
