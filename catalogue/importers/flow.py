@@ -8,18 +8,18 @@ recording again. Hand-made decisions (link_decision) are re-applied each time.
 import hashlib
 import json
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from itertools import islice
 
 from psycopg.types.json import Jsonb
 
-from catalogue.catalog import catalog_normalizer_version, normalize_catalog
+from catalogue.catalog import catalog_normalizer_version, is_gramophone_catalog_shape, normalize_catalog
 from catalogue.importers.model import IssueData, MentionData, SourceRecord
 from catalogue.labels import Registry, default_registry, sync_labels
 from catalogue.linking import LinkInput, evaluate_recording
 from catalogue.matrix import MatrixKey
-from catalogue.matrix_keys import derive_key, matrix_normalizer_version
+from catalogue.matrix_keys import derive_key, is_catalog_number, matrix_normalizer_version, matrix_scope
 from catalogue.roles import role_category, role_term
 
 RELINK_CHUNK = 5000
@@ -124,6 +124,26 @@ def issues_of(importer, payload: dict) -> list[IssueData]:
     return out
 
 
+def matrix_field_issues(registry: Registry, mentions: Sequence[MentionData]) -> list[IssueData]:
+    """Gramophone catalogue numbers that sources put in the matrix field ("4-32247" on a disc
+    numbered "U 3"): one issue of kind "matrix_field" per label and value. derive_key does not
+    read them as matrices (#131); kept as catalogue numbers, they find and merge the disc.
+    A value that is the record's own catalogue number is left out: the record states it."""
+    out, seen = [], set()
+    for d in mentions:
+        match = registry.resolve(d.label, d.discogs_label_id)
+        if matrix_scope(match, d.label)[0] != "gramophone":
+            continue
+        for value in (d.matrix_raw, *d.matrix_variants):
+            for candidate in [value, *value.split()] if value else []:
+                if (is_gramophone_catalog_shape(candidate) and not is_catalog_number(candidate, d.catalog_no)
+                        and (d.label, candidate) not in seen):
+                    seen.add((d.label, candidate))
+                    out.append(IssueData(d.label, candidate, kind="matrix_field", discogs_label_id=d.discogs_label_id))
+                    break
+    return out
+
+
 def issue_rows(registry: Registry, record_id: int, issues: list[IssueData]) -> list[tuple]:
     """record_issue rows of one record: one per key, one without key if there is none."""
     version = catalog_normalizer_version(registry)
@@ -135,7 +155,7 @@ def issue_rows(registry: Registry, record_id: int, issues: list[IssueData]) -> l
             rows.append((
                 record_id, position, issue.label_raw, issue.catalog_raw, match.label_id, match.parent_id,
                 match.family, k.key if k else None, k.body if k else None,
-                k.kind if k else issue.kind, (k.qualifier or None) if k else None,
+                issue.kind if issue.kind == "matrix_field" or not k else k.kind, (k.qualifier or None) if k else None,
                 k.uncertain if k else False, version))
             position += 1
     return rows
@@ -424,6 +444,10 @@ def _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats, 
         mention_ids = _insert_mentions(conn, pending, recordings, matrix_normalizer_version(registry), linked)
         insert_details(conn, pending, mention_ids)
         affected |= {linked.get(rid, rid) for rid in recordings.values()}
-    write_issues(conn, registry, [(rid, issues_of(importer, rec.payload)) for rid, rec in to_derive])
+    by_record = defaultdict(list)
+    for p in pending:
+        by_record[p.source_record_id].append(p.data)
+    write_issues(conn, registry, [(rid, issues_of(importer, rec.payload) + matrix_field_issues(registry, by_record[rid]))
+                                  for rid, rec in to_derive])
     affected |= apply_decisions(conn, source_id, [rec.external_id for _, rec in to_derive])
     return affected
