@@ -158,8 +158,8 @@ def _date(payload: dict) -> str | None:
         m = DAY_MONTH.match(_first(rec, "q") or "")
         if m and 1 <= int(m.group(2)) <= 12 and 1 <= int(m.group(1)) <= 31:
             text = f"{year}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
-        place = (_first(rec, "s") or "").strip()
-        return f"{text}, {place}" if place else text
+        s = (_first(rec, "s") or "").strip()
+        return f"{text}, {s}" if s and not _is_place(s) else text    # "$s 1917-1919": a date, not a place
     d = next((v for f in marc_fields(payload, "210") for v in subfields(f, "d")), None)
     if d and d.strip().lower() not in ("[s.d.]", "s.d."):
         return d.strip()
@@ -167,6 +167,17 @@ def _date(payload: dict) -> str | None:
     if len(coded) == 4 and coded[:2].isdigit():
         return coded.replace(".", "x").replace(" ", "x")
     return None
+
+
+def _is_place(value: str) -> bool:
+    return any(c.isalpha() for c in value)
+
+
+def _place(payload: dict) -> str | None:
+    """The recording place of 922 $s ("Milano", "Camden, New Jersey"), as written (#193)."""
+    rec = next(iter(marc_fields(payload, "922")), None)
+    s = (_first(rec, "s") or "").strip() if rec else ""
+    return s if _is_place(s) else None
 
 
 @lru_cache(maxsize=1)
@@ -190,7 +201,8 @@ def derive(payload: dict) -> list[MentionData]:
     label, catalog_no = _label_and_number(payload)
     date_text = _date(payload)
     year_from, year_to = parse_year_range(date_text)
-    bid = "".join((payload.get("cf", {}).get("001") or "").split("\\")[2:])
+    place = _place(payload)
+    bid ="".join((payload.get("cf", {}).get("001") or "").split("\\")[2:])
     url = f"https://id.sbn.it/bid/{bid}" if bid else None
     copies = _copies(payload)
     disc_persons = _credits(payload.get("df", []))
@@ -200,7 +212,7 @@ def derive(payload: dict) -> list[MentionData]:
     def mention(raw, title, persons, side=None):
         return MentionData(matrix_raw=raw, label=label, catalog_no=catalog_no, title=title,
                            date_text=date_text, year_from=year_from, year_to=year_to, catalog_url=url,
-                           side=side, persons=list(persons), copies=list(copies))
+                           side=side, persons=list(persons), copies=list(copies), recording_place=place)
 
     if sides and len(sides) == len(matrices):
         out = []

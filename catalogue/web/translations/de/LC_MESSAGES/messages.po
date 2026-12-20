@@ -557,6 +557,15 @@ msgstr "Auf diesem Tonträger (Seite unklar)"
 msgid "Year: sources disagree."
 msgstr "Jahr: Quellen uneinig."
 
+#: catalogue/web/templates/recording.html:45
+#, python-format
+msgid "Recorded in %(place)s"
+msgstr "Aufgenommen in %(place)s"
+
+#: catalogue/web/templates/recording.html:47
+msgid "Place: sources disagree."
+msgstr "Ort: Quellen uneinig."
+
 #: catalogue/web/templates/recording.html:46
 msgid "Issued on"
 msgstr "Erschienen auf"

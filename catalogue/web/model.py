@@ -59,6 +59,7 @@ class Statement:
     disc_id: int | None = None           # disc of the statement's record (None before the backfill)
     record_title: str | None = None      # the record's own title (Discogs: release title)
     side_key: str | None = None          # the recording's matrix key without its scope (None: raw key)
+    recording_place: str | None = None   # where it was recorded, as the source writes it (#193)
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,10 @@ class DiscRef:
     source_name: str
     other_sides: tuple[RecordingRef, ...]   # other recordings on the disc's public records
     group_key: str = ""   # discs with equal keys are one issue on the recording page (see get_recording)
+
+
+def _year_to(s: "Statement") -> int:
+    return s.year_to if s.year_to is not None else s.year_from
 
 
 def choose_title_statement(statements: tuple["Statement", ...], links: dict[int, set[int]],
@@ -180,9 +185,18 @@ class RecordingPage:
     def years(self) -> tuple[tuple[str, tuple[str, ...]], ...]:
         """Distinct dates as the sources give them (date text, else the first year), in statement
         order, each with the names of the sources giving it."""
+        return self._by_value(lambda s: s.date_text or (str(s.year_from) if s.year_from is not None else None))
+
+    @property
+    def places(self) -> tuple[tuple[str, tuple[str, ...]], ...]:
+        """Distinct recording places as the sources write them, in statement order, each with the
+        names of the sources giving it (#193)."""
+        return self._by_value(lambda s: s.recording_place)
+
+    def _by_value(self, value_of) -> tuple[tuple[str, tuple[str, ...]], ...]:
         values: dict[str, list[str]] = {}
         for s in self.statements:
-            value = s.date_text or (str(s.year_from) if s.year_from is not None else None)
+            value = value_of(s)
             if value is None:
                 continue
             sources = values.setdefault(value, [])
@@ -190,10 +204,24 @@ class RecordingPage:
                 sources.append(s.source_name)
         return tuple((value, tuple(sources)) for value, sources in values.items())
 
+    def _dated(self) -> list[Statement]:
+        return [s for s in self.statements if s.year_from is not None]
+
     @property
     def years_agree(self) -> bool:
-        """True if the sources give at most one year, however they write it ("[1937]", "1937-05-00")."""
-        return len({s.year_from for s in self.statements if s.year_from is not None}) <= 1
+        """True if one year lies within every date the sources give, however they write it ("[1937]",
+        "1937-05-00"): a range that contains a more specific year agrees with it (#65)."""
+        dated = self._dated()
+        return not dated or max(s.year_from for s in dated) <= min(_year_to(s) for s in dated)
+
+    @property
+    def year_shown(self) -> str | None:
+        """The most specific date (narrowest year range, first in statement order), as years writes it."""
+        dated = self._dated()
+        if not dated:
+            return self.years[0][0] if self.years else None
+        best = min(dated, key=lambda s: _year_to(s) - s.year_from)
+        return best.date_text or str(best.year_from)
 
     @property
     def spellings(self) -> tuple[str, ...]:

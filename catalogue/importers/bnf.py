@@ -1,5 +1,6 @@
 """BnF importer: UNIMARC records of the BnF audiovisual department (bnf_records.jsonl)."""
 
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -9,6 +10,9 @@ from catalogue.importers.model import CopyData, IssueData, MentionData, PersonCr
 SOURCE_CODE = "bnf"
 PERSON_TAGS = ("700", "701", "702", "710", "711", "712")
 DIGITISED_ITEM = "Document numérisé"
+# "[1950 (DL)]", "[DL 1951]", "[1945 [D.L.]]": the year of the legal deposit (dépôt légal) of the
+# copy, often a reissue, not the recording year (#65).
+LEGAL_DEPOSIT = re.compile(r"(?<![^\W\d_])d\.?\s*l\.?(?![^\W\d_])", re.IGNORECASE)
 
 
 def _ark(record: dict) -> str | None:
@@ -40,6 +44,13 @@ def _date(record: dict) -> str | None:
     if len(coded) == 4 and coded[:2].isdigit():
         return coded.replace(".", "x")
     return None
+
+
+def _recording_years(date_text: str | None) -> tuple[int | None, int | None]:
+    """The years of the date; none for a legal-deposit date, which dates the copy, not the recording."""
+    if date_text and LEGAL_DEPOSIT.search(date_text):
+        return None, None
+    return parse_year_range(date_text)
 
 
 def _persons(record: dict) -> list[PersonCredit]:
@@ -84,7 +95,7 @@ def derive(payload: dict) -> list[MentionData]:
     issue = next(iter(marc_fields(payload, "071", ind1="0")), None)
     title = record_title(payload)
     date_text = _date(payload)
-    year_from, year_to = parse_year_range(date_text)
+    year_from, year_to = _recording_years(date_text)
     url = (payload.get("cf", {}).get("003") or "").replace("http://", "https://", 1) or None
     persons, copies = _persons(payload), _copies(payload)
     matrices = [(v, _first(f, "b")) for f in marc_fields(payload, "071", ind1="1") for v in subfields(f, "a")]

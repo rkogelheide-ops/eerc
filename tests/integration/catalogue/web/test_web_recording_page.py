@@ -389,12 +389,37 @@ def test_discogs_only_names_are_folded(web, catalogue_db):
 
 
 def test_year_line_names_disagreeing_sources(web, catalogue_db):
-    # SLUB stores "[19xx]" as year 1900 (real data), so the years really differ.
-    rid, _ = add_statement(catalogue_db, source="slub", external_id="y1", date_text="[19xx]", year_from=1900)
-    add_statement(catalogue_db, source="discogs", external_id="y2", year_from=1937)
+    rid, _ = add_statement(catalogue_db, source="bnf", external_id="y1", date_text="[1938]", year_from=1938)
+    add_statement(catalogue_db, source="discogs", external_id="y2", year_from=1947)
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
     line = html.split('class="years"', 1)[1].split("</p>", 1)[0]
-    assert "sources disagree" in line and "1937 (Discogs" in line and "[19xx] (SLUB" in line
+    assert "sources disagree" in line and "1947 (Discogs" in line and "[1938] (Biblioth" in line
+
+
+def test_year_line_shows_the_year_a_range_contains(web, catalogue_db):
+    # A vague "[19xx]" (no year since #221) and a range containing 1938 agree with "[1938]" (#65).
+    rid, _ = add_statement(catalogue_db, source="slub", external_id="y3", date_text="[19xx]")
+    add_statement(catalogue_db, source="dnb", external_id="y4", date_text="1937-1939", year_from=1937, year_to=1939)
+    add_statement(catalogue_db, source="bnf", external_id="y5", date_text="[1938]", year_from=1938, year_to=1938)
+    line = web.get(f"/en/recording/{rid}").get_data(as_text=True).split('class="years"', 1)[1].split("</p>", 1)[0]
+    assert "disagree" not in line and "Year [1938]" in line
+
+
+def test_recording_place_is_shown(web, catalogue_db):
+    # SBN gives the place apart from the date (#193).
+    rid, _ = add_statement(catalogue_db, source="sbn", external_id="pl", date_text="1925-03-16", year_from=1925,
+                           year_to=1925, recording_place="Milano")
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    line = html.split('class="places"', 1)[1].split("</p>", 1)[0]
+    assert "Recorded in Milano" in line
+    assert "1925-03-16, Milano" not in html
+
+
+def test_disagreeing_places_name_their_sources(web, catalogue_db):
+    rid, _ = add_statement(catalogue_db, source="sbn", external_id="p1", recording_place="Milano")
+    add_statement(catalogue_db, source="sbn", external_id="p2", recording_place="New York")
+    line = web.get(f"/en/recording/{rid}").get_data(as_text=True).split('class="places"', 1)[1].split("</p>", 1)[0]
+    assert "sources disagree" in line and "Milano (" in line and "New York (" in line
 
 
 def test_restricted_listen_keeps_note(web, catalogue_db):

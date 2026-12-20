@@ -69,6 +69,8 @@ class MentionData:
     discogs_label_id: int | None = None
     # The side was guessed (e.g. matrix values without a side assigned to sides in order).
     side_uncertain: bool = False
+    # Where the recording was made, as the source writes it (SBN 922 $s, #193); not part of date_text.
+    recording_place: str | None = None
 
     def __post_init__(self):
         # Every importer's titles: no invisible characters, no placeholders such as "[Titre ?]" (#169, #170).

@@ -1,5 +1,7 @@
 # BnF importer (UNIMARC records of the BnF audiovisual department). Fixture: synthetic.
 
+import pytest
+
 from catalogue.importers import bnf
 from catalogue.importers.model import PersonCredit
 from tests.catalogue_helpers import FIXTURES, pick
@@ -48,6 +50,21 @@ def test_date_skips_a_place_in_an_earlier_d():
 def test_date_without_a_year_in_210_falls_back_to_100():
     assert bnf._date(_record(("a", "[Chatou]"), ("d", "[Chatou]]"), ("c", "Pathé"))) == "1945"
     assert bnf._date(_record(("d", "[[s.d.]]"))) == "1945"
+
+
+@pytest.mark.parametrize("d", [
+    "[1950 (DL)]", "[DL 1951]", "[DL1951]", "1952 (DL)", "[[1955] (DL)]", "[1945 [D.L.]]", "[Dl 1950]", "[1940 DL]",
+])
+def test_legal_deposit_date_gives_no_recording_year(d):
+    # "DL": the year a copy (often a reissue) was deposited, not when it was recorded (#65).
+    # The date text stays as the source writes it.
+    [m] = bnf.derive(_record(("d", d)))
+    assert (m.date_text, m.year_from, m.year_to) == (d, None, None)
+
+
+def test_recording_year_marked_enr_stays():
+    [m] = bnf.derive(_record(("d", "[1937 (enr.)]")))
+    assert (m.year_from, m.year_to) == (1937, 1937)
 
 
 def test_copies_skip_digitised_item_and_use_gallica():
