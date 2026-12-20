@@ -140,6 +140,30 @@ def test_person_tauber(web, catalogue_db):
     assert f'/en/person/{pid}">Richard Tauber</a>' in html
 
 
+def _bachs(conn) -> int:
+    """Three short names more similar to "bach" than the long one, which has the most credits."""
+    for i, name in enumerate(("Bachs", "Bach-Lan", "Bacho")):
+        pid = add_person(conn, name)
+        add_statement(conn, external_id=f"b{i}", matrix_raw=f"Be 5{i}", recording_key=f"lindstrom|BE|5{i}|",
+                      credits=((name, None, pid),))
+    js = add_person(conn, "Bach, Johann Sebastian")
+    for i in range(3):
+        add_statement(conn, external_id=f"js{i}", matrix_raw=f"Be 6{i}", recording_key=f"lindstrom|BE|6{i}|",
+                      credits=(("Bach", None, js),))
+    return js
+
+
+def test_long_name_with_many_credits_is_a_candidate(catalogue_db, monkeypatch):
+    # #204: similarity favours short names; a whole-word match with many credits must not
+    # be lost in the candidate step, with live counts and with the stored figures.
+    from catalogue.web.queries import search as search_module
+    monkeypatch.setattr(search_module, "PERSON_CANDIDATES", 2)
+    js = _bachs(catalogue_db)
+    assert [h.id for h in _search(catalogue_db, "bach").persons][:1] == [js]
+    refresh_figures(catalogue_db)
+    assert [h.id for h in _search(catalogue_db, "bach").persons][:1] == [js]
+
+
 def test_person_without_public_credits_is_hidden(catalogue_db):
     closed = closed_source(catalogue_db)
     pid = add_person(catalogue_db, "Hidden, Person")
@@ -508,6 +532,22 @@ def test_work_hits_rank_after_title_hits(catalogue_db):
     link_work(conn, _side(conn, "b", 2, "O du mein lieber Vater"), w)
     _side(conn, "a", 1, "Babbino")
     assert _disc_ids(_search(conn, "babbino")) == [_disc(conn, "a"), _disc(conn, "b")]
+
+
+def test_works_block_names_the_parent_of_a_part(web, catalogue_db):
+    # #126: a part and its parent with the same title are told apart in the works block.
+    from tests.catalogue_web_data import add_part
+    conn = catalogue_db
+    stage = add_work(conn, "Berliner Luft", gnd="1")
+    song = add_work(conn, "Berliner Luft", gnd="2")
+    add_part(conn, song, stage)
+    link_work(conn, _side(conn, "a", 1, "x"), stage)
+    link_work(conn, _side(conn, "b", 2, "y"), song)
+    hits = {h.id: h for h in search_works(conn, parse_query("berliner luft"))}
+    assert (hits[song].parent_id, hits[song].parent_title) == (stage, "Berliner Luft")
+    assert hits[stage].parent_id is None
+    html = web.get("/en/search?q=berliner+luft").get_data(as_text=True)
+    assert f'from <a href="/en/work/{stage}">Berliner Luft</a>' in html
 
 
 def test_works_block_fuzzy_gnd_first(catalogue_db):

@@ -181,6 +181,40 @@ def test_500_page_in_german():
     assert "Etwas ist schiefgelaufen" in app.test_client().get("/de/boom").get_data(as_text=True)
 
 
+def _timeout_app(path):
+    from psycopg.errors import QueryCanceled
+
+    app = create_app({"DATABASE_URL": "postgresql://x/none_test"})
+
+    def slow():
+        raise QueryCanceled("canceling statement due to statement timeout")
+
+    app.add_url_rule(path, "slow", slow)
+    return app
+
+
+def test_query_timeout_gives_friendly_503():
+    r = _timeout_app("/en/slow").test_client().get("/en/slow")
+    html = r.get_data(as_text=True)
+    assert r.status_code == 503 and r.headers["Retry-After"] == "60"
+    assert "This page is taking too long" in html
+    assert "Please try again in a minute." in html
+    assert "Cache-Control" not in r.headers
+
+
+def test_lost_connection_gives_503():
+    from psycopg import OperationalError
+
+    app = create_app({"DATABASE_URL": "postgresql://x/none_test"})
+    app.add_url_rule("/en/down", "down", lambda: (_ for _ in ()).throw(OperationalError("connection lost")))
+    assert app.test_client().get("/en/down").status_code == 503
+
+
+def test_query_timeout_page_in_german():
+    html = _timeout_app("/de/slow").test_client().get("/de/slow").get_data(as_text=True)
+    assert "Bitte versuch es in einer Minute noch einmal." in html
+
+
 def test_smoke_settings_missing():
     from catalogue.web.smoke import REQUIRED_SETTINGS, check_settings
 

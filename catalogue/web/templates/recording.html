@@ -30,7 +30,7 @@
 {%- if anchor.matrix_uncertain %}<span class="visually-hidden"> ({{ _("Reading not based on a researched label scheme") }})</span>{% endif %}
 {%- if anchor.label %} · {{ anchor.label }}{% endif %}
 {%- endcall %}
-<h1>{{ anchor.title or anchor.matrix_raw }}</h1>
+<h1>{{ page.title or anchor.matrix_raw }}</h1>
 {{ meta_line(people_shown) }}
 {{ work_line(works, _("Work")) }}
 {{ work_line(works_uncertain, _("On this record (side unknown)"), class="who") }}

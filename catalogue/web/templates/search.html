@@ -68,6 +68,7 @@
   <ul class="person-hits">
     {% for w in results.works %}
     <li><a href="{{ url_for('views.work', id=w.id) }}">{{ w.title }}</a>
+      {%- if w.parent_id %} <span class="who">{{ _("from") }} <a href="{{ url_for('views.work', id=w.parent_id) }}">{{ w.parent_title }}</a></span>{% endif %}
       {%- if w.composer %} <span class="who">{{ w.composer }}</span>{% endif %}
       <span class="who">{{ ngettext("%(num)s record", "%(num)s records", w.discs, num=w.discs | decimalformat) }}</span></li>
     {% endfor %}

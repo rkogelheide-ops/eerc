@@ -5,7 +5,9 @@ from collections import defaultdict
 from catalogue.labels import default_registry
 from catalogue.matrix import scope_free_key
 from catalogue.matrix_keys import derive_key
-from catalogue.web.model import CopyInfo, Credit, DiscRef, RecordingPage, RecordingRef, Statement
+from catalogue.web.model import (
+    CopyInfo, Credit, DiscRef, RecordingPage, RecordingRef, Statement, choose_title_statement,
+)
 from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention, resolve_id
 
 # Anchor rule of catalogue.linking.choose_anchor: hand-confirmed first, then
@@ -96,7 +98,25 @@ def get_recording(conn, recording_id: int) -> RecordingPage | None:
                                  source_name=s.source_name, other_sides=tuple(others[s.disc_id]),
                                  group_key=keys.get(s.disc_id) or _raw_group_key(s)))
     return RecordingPage(id=rec["id"], matrix_key=rec["matrix_key"], statements=tuple(statements),
-                         see_also=see_also, discs=tuple(discs))
+                         see_also=see_also, discs=tuple(discs), title_mention_id=_title_mention(conn, statements))
+
+
+def _title_mention(conn, statements: list[Statement]) -> int | None:
+    """The statement naming the page (model.choose_title_statement), from the statements' work links."""
+    if not statements:
+        return None
+    from catalogue.web.queries.works import WEAK_METHODS  # works imports this module
+    links: dict[int, set[int]] = defaultdict(set)
+    titles: dict[int, str] = {}
+    for row in conn.execute(
+            "select mw.mention_id, mw.work_id, w.title from mention_work mw join work w on w.id = mw.work_id"
+            # side_uncertain: the entry's title covers both sides ("Celeste Aida / O soave fanciulla").
+            " where mw.mention_id = any(%s) and mw.status <> 'rejected' and mw.method <> all(%s)"
+            " and not mw.side_uncertain",
+            ([s.mention_id for s in statements], list(WEAK_METHODS))):
+        links[row["mention_id"]].add(row["work_id"])
+        titles[row["work_id"]] = row["title"]
+    return choose_title_statement(tuple(statements), links, titles)
 
 
 def _raw_group_key(s: Statement) -> str:

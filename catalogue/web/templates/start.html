@@ -37,7 +37,9 @@
       <li>
         <span class="converge__src">{{ source }}</span>
         <span class="mx mx--raw" lang="zxx">{{ matrix }}</span>
-        <q class="converge__title" lang="{{ lang }}">{{ title }}</q>
+        <span class="converge__text"><q class="converge__title" lang="{{ lang }}">{{ title }}</q>
+          {#- Discogs lists the disc: its title names both sides, the Aida aria on the other one (#141). -#}
+          {%- if source == "Discogs" %}<span class="converge__note">{{ _("Title of the whole record, both sides") }}</span>{% endif %}</span>
       </li>
       {% endfor %}
     </ul>
@@ -62,7 +64,7 @@
     </div>
     <div>
       <h3>{{ _("What is gained") }}</h3>
-      <p>{{ _("One search across four catalogues that were never connected. Performers named only in free-text library notes are linked to persons with a GND identity. A singer's recordings appear on one person page, whichever catalogue lists them.") }}</p>
+      <p>{{ _("One search across library and discography catalogues that were never connected. Performers named only in free-text library notes are linked to persons with a GND identity. A singer's recordings appear on one person page, whichever catalogue lists them.") }}</p>
     </div>
     <div>
       <h3>{{ _("How it works") }}</h3>

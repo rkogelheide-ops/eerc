@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from catalogue.linking import TITLE_THRESHOLD, title_similarity
+from catalogue.works.text import normalize
 from catalogue.web.search_input import ParsedQuery
 
 
@@ -80,6 +81,52 @@ class DiscRef:
     group_key: str = ""   # discs with equal keys are one issue on the recording page (see get_recording)
 
 
+def choose_title_statement(statements: tuple["Statement", ...], links: dict[int, set[int]],
+                           work_titles: dict[int, str]) -> int | None:
+    """The statement whose title should name a recording page, or None for the anchor (#139).
+
+    The anchor is chosen by source kind and record id, so its title may be a translation
+    ("O Du süßestes Mädchen") where most entries name the original. links: per statement,
+    the works it is linked to by a method that checked the composer (not title_only or
+    parent_only), for its own side (not side_uncertain). The work linked from the most statements (at least two, and more than
+    any other work) stands for the recording. The anchor keeps the page unless it is linked
+    to that work itself and its title is unlike the work's title (similarity below
+    TITLE_THRESHOLD, as a translation is): then
+    the linked statement whose title is most similar to the work's title wins (at least
+    TITLE_THRESHOLD; the earliest in anchor order on a tie). An anchor title that holds the
+    work's title ("You : fox-trot from ..." for "You") stays. A sample of 10,000 recordings
+    showed that replacing every title by the most similar one mostly traded a library's
+    careful title for a discography's capitalised one or dropped the dance form; and where
+    the anchor is not linked to the work, the entries were mostly grouped wrongly.
+    The title always comes from an entry, never from the work: a GND title such as "Suites
+    de pièces, HWV 434-442. Nr. 4. Sarabande" is not what a visitor looks for.
+    """
+    counts: dict[int, int] = {}
+    for works in links.values():
+        for work in works:
+            counts[work] = counts.get(work, 0) + 1
+    if not counts:
+        return None
+    ranked = sorted(counts.values(), reverse=True)
+    if ranked[0] < 2 or (len(ranked) > 1 and ranked[1] == ranked[0]):
+        return None
+    work = next(w for w, n in counts.items() if n == ranked[0])
+    if work not in work_titles or not statements:
+        return None
+    anchor, work_title = statements[0], work_titles[work]
+    if (work not in links.get(anchor.mention_id, ())
+            or title_similarity(anchor.title, work_title) >= TITLE_THRESHOLD
+            or normalize(work_title) in normalize(anchor.title or "")):
+        return None
+    best, best_score = None, TITLE_THRESHOLD - 1e-9
+    for s in statements:
+        if s.title and work in links.get(s.mention_id, ()):
+            score = title_similarity(s.title, work_titles[work])
+            if score > best_score:
+                best, best_score = s.mention_id, score
+    return best
+
+
 @dataclass(frozen=True)
 class RecordingPage:
     id: int
@@ -87,10 +134,19 @@ class RecordingPage:
     statements: tuple[Statement, ...]    # public statements, anchor first
     see_also: tuple[int, ...]            # recordings split off from this one
     discs: tuple[DiscRef, ...] = ()      # discs of the public statements, anchor order
+    title_mention_id: int | None = None  # statement whose title names the page (choose_title_statement)
 
     @property
     def anchor(self) -> Statement | None:
         return self.statements[0] if self.statements else None
+
+    @property
+    def title(self) -> str | None:
+        """The page's title: the chosen statement's title, else the anchor's title (#139)."""
+        chosen = next((s for s in self.statements if s.mention_id == self.title_mention_id), self.anchor)
+        if chosen is not None and chosen.title:
+            return chosen.title
+        return self.anchor.title if self.anchor else None
 
     @property
     def matrix_display(self) -> str | None:
@@ -369,18 +425,26 @@ class WorkPart:
 
 @dataclass(frozen=True)
 class WorkCount:
+    """A work on a person page; parent: its direct part_of parent, if any (#126)."""
+
     id: int
     title: str
     discs: int
+    parent_id: int | None = None
+    parent_title: str | None = None
 
 
 @dataclass(frozen=True)
 class WorkHit:
+    """A work in the search's works block; parent: its direct part_of parent, if any (#126)."""
+
     id: int
     title: str
     composer: str | None
     origin: str
     discs: int
+    parent_id: int | None = None
+    parent_title: str | None = None
 
 
 @dataclass(frozen=True)

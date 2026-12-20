@@ -54,6 +54,13 @@ WORK_PAGE_SQL = (
     "     from page_rows p) page_rows"
 )
 
+# The direct part_of parent of work w (columns par.id, par.title); the same choice as _part_of.
+PARENT_JOIN = (
+    " left join lateral (select pw.id, pw.title from work_relation wr join work pw on pw.id = wr.to_work_id"
+    "   where wr.from_work_id = w.id and wr.type = 'part_of'"
+    "   order by wr.position nulls last, pw.id limit 1) par on true"
+)
+
 # Public discs per work among the given works (non-rejected links). Parameters: works.
 DISC_COUNTS_SQL = (
     "select mw.work_id, count(distinct r.disc_id) discs from mention_work mw"
@@ -143,9 +150,7 @@ def recording_works(conn, recording_id: int) -> tuple[tuple[WorkRef, ...], tuple
         " from mention_work mw join mention m on m.id = mw.mention_id"
         " join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
         " join work w on w.id = mw.work_id left join person p on p.id = w.composer_person_id"
-        " left join lateral (select pw.id, pw.title from work_relation wr join work pw on pw.id = wr.to_work_id"
-        "   where wr.from_work_id = w.id and wr.type = 'part_of'"
-        "   order by wr.position nulls last, pw.id limit 1) par on true"
+        f"{PARENT_JOIN}"
         f" where {PUBLIC_SQL} and m.recording_id = %s and mw.status <> 'rejected'"
         " group by w.id, w.title, w.composer_person_id, p.name, w.composer_text order by w.title, w.id",
         (list(WEAK_METHODS), recording_id)).fetchall()
@@ -156,14 +161,18 @@ def recording_works(conn, recording_id: int) -> tuple[tuple[WorkRef, ...], tuple
 
 
 def person_works(conn, person_id: int) -> tuple[WorkCount, ...]:
-    """Works the person composed (composer_person_id) that have public discs, most discs first."""
+    """Works the person composed (composer_person_id) that have public discs, most discs first;
+    each with its direct part_of parent, so a part and its parent of the same title can be told apart."""
     rows = conn.execute(
-        "select w.id, w.title, count(distinct r.disc_id) discs from work w"
+        "with counts as (select w.id, w.title, count(distinct r.disc_id) discs from work w"
         " join mention_work mw on mw.work_id = w.id join mention m on m.id = mw.mention_id"
         " join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
         f" where w.composer_person_id = %s and {PUBLIC_SQL} and r.disc_id is not null and mw.status <> 'rejected'"
-        " group by w.id, w.title order by discs desc, w.title, w.id", (person_id,)).fetchall()
-    return tuple(WorkCount(id=r["id"], title=r["title"], discs=r["discs"]) for r in rows)
+        " group by w.id, w.title)"
+        " select w.id, w.title, w.discs, par.id parent_id, par.title parent_title from counts w"
+        f"{PARENT_JOIN} order by w.discs desc, w.title, w.id", (person_id,)).fetchall()
+    return tuple(WorkCount(id=r["id"], title=r["title"], discs=r["discs"], parent_id=r["parent_id"],
+                           parent_title=r["parent_title"]) for r in rows)
 
 
 def _words(q: ParsedQuery) -> list[str]:
@@ -238,10 +247,12 @@ def search_works(conn, q: ParsedQuery) -> tuple[WorkHit, ...]:
         "with candidates as (select * from unnest(%s::bigint[], %s::real[]) c(work_id, sim)),"
         f" {counts}"
         " select w.id, w.title, w.origin, coalesce(p.name, w.composer_text) composer, n.discs,"
+        " par.id parent_id, par.title parent_title,"
         f"   exists (select 1 from work_title t where t.work_id = w.id and {whole}) whole"
         " from candidates c join counts n on n.work_id = c.work_id join work w on w.id = c.work_id"
         " left join person p on p.id = w.composer_person_id"
+        f"{PARENT_JOIN}"
         " order by whole desc, w.origin = 'gnd' desc, n.discs desc, c.sim desc, w.title, w.id limit %s",
         ([w for w, _ in ranked], [sim for _, sim in ranked], *whole_params, MAX_WORKS)).fetchall()
-    return tuple(WorkHit(id=r["id"], title=r["title"], composer=r["composer"], origin=r["origin"], discs=r["discs"])
-                 for r in rows)
+    return tuple(WorkHit(id=r["id"], title=r["title"], composer=r["composer"], origin=r["origin"], discs=r["discs"],
+                         parent_id=r["parent_id"], parent_title=r["parent_title"]) for r in rows)
