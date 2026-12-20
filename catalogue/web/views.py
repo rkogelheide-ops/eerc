@@ -1,6 +1,8 @@
 """Routes of the catalogue website."""
 
+import logging
 import os
+import time
 from datetime import date
 from urllib.parse import urlsplit
 
@@ -8,6 +10,7 @@ from flask import (
     Blueprint, Response, abort, current_app, g, make_response, redirect, render_template, request, url_for,
 )
 from flask_babel import format_decimal, gettext as _
+from psycopg import OperationalError
 
 from catalogue.matrix import FAMILIES
 from catalogue.web import get_db, limiter
@@ -34,6 +37,11 @@ from catalogue.web.issues import issue_groups
 from catalogue.web.roles import category_label
 from catalogue.web.sides import record_layout
 from catalogue.web.search_input import LABEL_ALIASES, parse_query
+
+log = logging.getLogger(__name__)
+
+# Seconds a visitor is asked to wait after a timed-out page (#110).
+RETRY_AFTER_SECONDS = 60
 
 FAMILY_NAMES = tuple(name for name, _words in FAMILIES)
 # Shown in the label filter; label names, never translated.
@@ -296,7 +304,7 @@ def recording(id):
             g.lang,
             performer=(display_name(first_performer.person_name, first_performer.person_name_source) or first_performer.name)
             if first_performer else None,
-            title=anchor.title,
+            title=page.title,
             composer=composer_short(first_composer.person_name or first_composer.name)
             if first_composer else None,
             label=anchor.label, catalog_no=anchor.catalog_no, matrix=anchor.matrix_raw,
@@ -304,7 +312,7 @@ def recording(id):
         json_ld = {
             "@context": "https://schema.org",
             "@type": "MusicRecording",
-            "name": anchor.title or anchor.matrix_raw,
+            "name": page.title or anchor.matrix_raw,
             "byArtist": [
                 {"@type": "Person", "name": e["name"],
                  **({"sameAs": [url for _l, url in authorities[e["person_id"]]]}
@@ -325,7 +333,7 @@ def recording(id):
         # Copies of statements without a disc have no issue row; they keep a row of their own.
         listen_orphans=[(url, note) for url, note, disc_id, _record in _listen_links(page.statements)
                         if disc_id is None],
-        title=(anchor.title or anchor.matrix_raw) if anchor else _("Recording"))
+        title=(page.title or anchor.matrix_raw) if anchor else _("Recording"))
 
 
 @bp.route("/disc/<int:id>")
@@ -522,6 +530,26 @@ def not_found(_e):
     return render_template(
         "error.html", title=_("Page not found"),
         message=_("This address does not exist (any more). Try the search or go to the start page.")), 404
+
+
+@bp.before_app_request
+def _start_timer():
+    g.started = time.monotonic()
+
+
+@bp.app_errorhandler(OperationalError)
+def database_unavailable(e):
+    """A query cancelled by statement_timeout (QueryCanceled) or a lost database connection:
+    temporary, so 503 with Retry-After and a page that says so (#110). Rendered without
+    the database."""
+    ms = (time.monotonic() - g.get("started", time.monotonic())) * 1000
+    log.warning("503 %s %s after %d ms: %s", request.endpoint, request.path, ms, type(e).__name__)
+    g.setdefault("lang", _error_language())
+    response = make_response(render_template(
+        "error.html", title=_("This page is taking too long"),
+        message=_("The catalogue is busy right now. Please try again in a minute.")), 503)
+    response.headers["Retry-After"] = str(RETRY_AFTER_SECONDS)
+    return response
 
 
 @bp.app_errorhandler(500)

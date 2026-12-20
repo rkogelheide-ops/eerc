@@ -18,7 +18,8 @@
 {% endif %}
 
 {% if page.works %}
-{%- macro work_item(w) %}<li><a href="{{ url_for('views.work', id=w.id) }}">{{ w.title }}</a> <span class="who">{{ ngettext("%(num)s record", "%(num)s records", w.discs, num=w.discs | decimalformat) }}</span></li>{% endmacro %}
+{#- A part names its parent: a song and the stage work it comes from often share a title (#126). -#}
+{%- macro work_item(w) %}<li><a href="{{ url_for('views.work', id=w.id) }}">{{ w.title }}</a>{% if w.parent_id %} <span class="who">{{ _("from") }} <a href="{{ url_for('views.work', id=w.parent_id) }}">{{ w.parent_title }}</a></span>{% endif %} <span class="who">{{ ngettext("%(num)s record", "%(num)s records", w.discs, num=w.discs | decimalformat) }}</span></li>{% endmacro %}
 <section aria-labelledby="h-works">
   <h2 id="h-works">{{ type_icon("work") }} {{ _("Works") }} <span class="count">{{ page.works | length | decimalformat }}</span></h2>
   <ul class="work-list">

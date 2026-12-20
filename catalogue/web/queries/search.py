@@ -244,29 +244,17 @@ def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
     """Persons whose name is similar to or contains the input (accents and case ignored),
     with public credits only.
 
+    Candidates: the PERSON_CANDIDATES names most similar to the input, and the
+    PERSON_CANDIDATES names holding every typed word as a whole word with the most public
+    credits. Similarity alone favours short names: "Bach, Johann Sebastian" is less similar
+    to "bach" than "Bach-Lan", and was lost among 290 matches (#204).
+
     Order: names that contain every typed word as a whole word (accents and case
     ignored) first, then identified persons (life dates or GND/Wikidata), then by number
     of public credits, then by name similarity.
     """
     if not re.search(r"[^\W_]", q.text):
         return ()  # no letter or digit: nothing to compare
-    # One branch per operator: with "a or b" the planner estimates the similarity test
-    # as cheap and scans every person instead of using the trigram index.
-    # identified: life dates or a GND/Wikidata ID make a person unambiguous.
-    # Names are compared without accents ("Lehar" finds "Lehár"); person_name_unaccent_trgm
-    # indexes catalogue_unaccent(name) for both the similarity and the ILIKE branch.
-    columns = ("select id, name, name_source, birth_text, death_text,"
-               " similarity(catalogue_unaccent(name), catalogue_unaccent(%s)) sim,"
-               " (birth_text is not null or death_text is not null or gnd is not null or wikidata is not null)"
-               " identified from person")
-    matching = f"{columns} where catalogue_unaccent(name) %% catalogue_unaccent(%s)"
-    params: tuple = (q.text, q.text)
-    if _like_source(q.text):
-        matching += f" union {columns} where catalogue_unaccent(name) ilike catalogue_unaccent(%s)"
-        params += (q.text, like_pattern(q.text))
-    # Whole-word patterns (\m, \M: word start and end) of the typed words; letters and
-    # digits only, so nothing in them needs regex escaping.
-    words = re.findall(r"[^\W_]+", q.text)
     if search_figures_stored(conn):
         # Counts from the pipeline's snapshot (#98); a person missing from it has no public credit.
         counts = "join person_figures n on n.person_id = c.id"
@@ -276,14 +264,40 @@ def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
                   "   join mention m on m.id = mp.mention_id join source_record r on r.id = m.source_record_id"
                   f"   join source s on s.id = r.source_id where mp.person_id = c.id and {PUBLIC_SQL}) n")
         n_credits = "n.n_credits"
+    # One branch per operator: with "a or b" the planner estimates the similarity test
+    # as cheap and scans every person instead of using the trigram index.
+    # identified: life dates or a GND/Wikidata ID make a person unambiguous.
+    # Names are compared without accents ("Lehar" finds "Lehár"); person_name_unaccent_trgm
+    # indexes catalogue_unaccent(name) for the similarity, the ILIKE and the regex branch.
+    columns = ("select c.id, c.name, c.name_source, c.birth_text, c.death_text,"
+               " similarity(catalogue_unaccent(c.name), catalogue_unaccent(%s)) sim,"
+               " (c.birth_text is not null or c.death_text is not null or c.gnd is not null or c.wikidata is not null)"
+               " identified from person c")
+    matching = f"{columns} where catalogue_unaccent(c.name) %% catalogue_unaccent(%s)"
+    params: tuple = (q.text, q.text)
+    if _like_source(q.text):
+        matching += f" union {columns} where catalogue_unaccent(c.name) ilike catalogue_unaccent(%s)"
+        params += (q.text, like_pattern(q.text))
+    candidates = f"(select * from ({matching}) matched order by sim desc, id limit %s)"
+    params += (PERSON_CANDIDATES,)
+    # Whole-word patterns (\m, \M: word start and end) of the typed words; letters and
+    # digits only, so nothing in them needs regex escaping.
+    words = re.findall(r"[^\W_]+", q.text)
+    if any(len(w) >= MIN_LIKE_LENGTH for w in words):
+        # One regex per word joined by "and": a single regex can use the trigram index.
+        whole = " and ".join("catalogue_unaccent(c.name) ~* ('\\m' || catalogue_unaccent(%s) || '\\M')"
+                             for _ in words)
+        candidates += (f" union ({columns} {counts} where {whole} and {n_credits} > 0"
+                       f" order by {n_credits} desc, c.id limit %s)")
+        params += (q.text, *words, PERSON_CANDIDATES)
     rows = conn.execute(
-        f"with candidates as (select * from ({matching}) matched order by sim desc, id limit %s)"
+        f"with candidates as ({candidates})"
         f" select c.id, c.name, c.name_source, c.birth_text, c.death_text, {n_credits} n_credits from candidates c"
         f" {counts} where {n_credits} > 0"
         " order by catalogue_unaccent(c.name) ~* all(select '\\m' || catalogue_unaccent(w) || '\\M'"
         "   from unnest(%s::text[]) w) desc,"
         f" c.identified desc, {n_credits} desc, c.sim desc, c.name, c.id limit %s",
-        params + (PERSON_CANDIDATES, words, MAX_PERSONS)).fetchall()
+        params + (words, MAX_PERSONS)).fetchall()
     return tuple(PersonHit(id=r["id"], name=r["name"], name_source=r["name_source"], birth_text=r["birth_text"],
                            death_text=r["death_text"], n_credits=r["n_credits"]) for r in rows)
 

@@ -503,3 +503,30 @@ def test_old_url_redirects_after_merge_recordings(web, catalogue_db):
     r = web.get(f"/en/recording/{b}")
     assert r.status_code == 301 and r.headers["Location"].endswith(f"/en/recording/{a}")
     assert web.get(f"/en/recording/{a}").status_code == 200
+
+
+def test_page_title_prefers_the_original_over_a_translated_anchor(web, catalogue_db):
+    # #139: the SLUB anchor carries the German translation; most entries name the original.
+    conn = catalogue_db
+    duet = add_work(conn, "O soave fanciulla")
+    rid, anchor = add_statement(conn, source="slub", external_id="s",
+                                title="O Du süßestes Mädchen : aus Die Bohème / Puccini")
+    _rid, de = add_statement(conn, external_id="d1", title="O du süssestes Mädchen : aus \"Die Bohème\"")
+    _rid, it = add_statement(conn, external_id="d2", title="O soave fanciulla : \"Bohème\"")
+    for mid in (anchor, de, it):
+        link_work(conn, mid, duet)
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    assert "<h1>O soave fanciulla : &#34;Bohème&#34;</h1>" in html
+    assert "<title>O soave fanciulla : &#34;Bohème&#34; - " in html
+    # The entry list keeps the anchor's own title.
+    assert "O Du süßestes Mädchen : aus Die Bohème / Puccini" in html
+
+
+def test_weak_links_do_not_choose_the_title(web, catalogue_db):
+    conn = catalogue_db
+    duet = add_work(conn, "O soave fanciulla")
+    rid, anchor = add_statement(conn, source="slub", external_id="s", title="O Du süßestes Mädchen")
+    _rid, it = add_statement(conn, external_id="d2", title="O soave fanciulla")
+    for mid in (anchor, it):
+        link_work(conn, mid, duet, method="title_only")
+    assert "<h1>O Du süßestes Mädchen</h1>" in web.get(f"/en/recording/{rid}").get_data(as_text=True)

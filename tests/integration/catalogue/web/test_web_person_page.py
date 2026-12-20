@@ -277,6 +277,23 @@ def test_person_works_skip_unlinked_and_text_only_composers(catalogue_db):
     assert person_works(conn, pid) == ()
 
 
+def test_person_works_name_the_parent_of_a_part(web, catalogue_db):
+    # #126: Lincke's song "Berliner Luft" and the stage work of the same title.
+    from tests.catalogue_web_data import add_part
+    conn = catalogue_db
+    pid = add_person(conn, "Lincke, Paul")
+    stage = add_work(conn, "Berliner Luft", composer_person_id=pid, gnd="1")
+    song = add_work(conn, "Berliner Luft", composer_person_id=pid, gnd="2")
+    add_part(conn, song, stage)
+    link_work(conn, _linked_side(conn, "a", 1), stage)
+    link_work(conn, _linked_side(conn, "b", 2), song)
+    works = {w.id: w for w in person_works(conn, pid)}
+    assert (works[song].parent_id, works[song].parent_title) == (stage, "Berliner Luft")
+    assert works[stage].parent_id is None
+    html = web.get(f"/en/person/{pid}").get_data(as_text=True)
+    assert f'from <a href="/en/work/{stage}">Berliner Luft</a>' in html
+
+
 def test_person_page_folds_works_after_20(web, catalogue_db):
     conn = catalogue_db
     pid = add_person(conn, "Puccini, Giacomo")
