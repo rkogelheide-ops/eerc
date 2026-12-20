@@ -117,7 +117,7 @@ def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_di
     with connect_build("core", url) as conn:
         done = done_steps(conn, name) if resume else set()
     if not done:
-        create_build_schema(url, n)
+        create_build_schema(url, n, stem)
     keys = read_sample(sample) if sample else None
     folder = Path(sample).parent if sample else (extract_dir or Path("/data/rebuild") / ALL)
     folder.mkdir(parents=True, exist_ok=True)

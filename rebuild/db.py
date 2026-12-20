@@ -69,12 +69,25 @@ def create_schema(url: str, schema: str) -> str:
     return schema
 
 
-def create_build_schema(url: str, n: int) -> str:
-    """Create schema build_<n> with today's tables and return its name; a number is used once."""
+def create_build_schema(url: str, n: int, scope: str = "all") -> str:
+    """Create schema build_<n> with today's tables and return its name; a number is used once.
+
+    The schema gets its marker build_info (scope, build); the scope's ID registry is seeded
+    from live on its first build, and the schema's ID sequences start above it (#199)."""
+    from rebuild.ids import seed_registry, start_sequences
+
+    schema = f"build_{n}"
     try:
-        return create_schema(url, f"build_{n}")
+        create_schema(url, schema)
     except RuntimeError as exc:
         raise RuntimeError(f"{exc}: use a new build number") from exc
+    with connect_build(schema, url) as conn:
+        conn.execute("create table build_info (scope text not null, build int not null)")
+        conn.execute("insert into build_info (scope, build) values (%s, %s)", (scope, n))
+        seed_registry(conn, scope)
+        start_sequences(conn, schema, scope)
+        conn.commit()
+    return schema
 
 
 def swap(url: str, schema: str) -> float:
