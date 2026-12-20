@@ -2,6 +2,7 @@
 
 import re
 
+from catalogue.clean import MAX_YEAR_SPAN
 from catalogue.matrix import matrix_family
 from catalogue.web.model import DiscRow, Page, PersonHit, SearchFilters, SearchResults
 from catalogue.web.queries.common import (
@@ -26,15 +27,11 @@ RANK_EXACT, RANK_NUMBER, RANK_TITLE, RANK_WORK, RANK_NAME = 0, 1, 2, 3, 4
 WORD_PATTERN = (r"('\m' || regexp_replace(catalogue_unaccent({}), '([^[:alnum:]])', '\\\1', 'g')"
                 r" || '\M')")
 
-# year_to - year_from of a date that names only the century ("19xx", "[19..]"): such a
-# date gives no year, so disc lists leave it out of the years they show, sort and filter by.
-CENTURY_SPAN = 99
-
-
 def dated_sql(alias: str = "m.") -> str:
-    """Condition: the mention's date says more than the century."""
+    """Condition: the mention's date names a year (catalogue.clean.precise_years): a wider range
+    ("19xx", "[193.]") gives no year, so disc lists leave it out of the years they show, sort and filter by."""
     return (f"{alias}year_from is not null"
-            f" and coalesce({alias}year_to, {alias}year_from) - {alias}year_from < {CENTURY_SPAN}")
+            f" and coalesce({alias}year_to, {alias}year_from) - {alias}year_from <= {MAX_YEAR_SPAN}")
 
 PUBLIC_MENTIONS = (
     "from mention m join source_record r on r.id = m.source_record_id"

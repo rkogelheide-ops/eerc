@@ -16,16 +16,18 @@ import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
 
+from catalogue.clean import strip_for_matching
+
 TITLE_THRESHOLD: float = 0.15  # from 70 owner-judged pairs: "different" <= 0.133, all from 0.142 "same"
 
 NON_ALNUM = re.compile(r"[^0-9a-z]+")
 
 
 def normalise_title(text: str | None) -> str:
-    """NFKD, without accents, casefolded, non-alphanumerics as single spaces."""
+    """NFKD, without accents and invisible characters, casefolded, non-alphanumerics as single spaces."""
     if not text:
         return ""
-    decomposed = unicodedata.normalize("NFKD", text)
+    decomposed = unicodedata.normalize("NFKD", strip_for_matching(text))
     plain = "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
     return NON_ALNUM.sub(" ", plain).strip()
 

@@ -528,3 +528,15 @@ def test_weak_links_do_not_choose_the_title(web, catalogue_db):
     for mid in (anchor, it):
         link_work(conn, mid, duet, method="title_only")
     assert "<h1>O Du süßestes Mädchen</h1>" in web.get(f"/en/recording/{rid}").get_data(as_text=True)
+
+
+def test_wide_date_ranges_are_not_shown(web, catalogue_db):
+    # "1900-1959" says as little as no date (#221): neither the recording nor the disc page shows it.
+    rid, _ = add_statement(catalogue_db, external_id="wide", title="Lied", date_text="1900-1959",
+                           year_from=1900, year_to=1959)
+    add_statement(catalogue_db, source="slub", external_id="near", title="Lied", date_text="[1906/07]",
+                  year_from=1906, year_to=1907)
+    recording = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    assert "1900-1959" not in recording and "[1906/07]" in recording
+    disc = disc_of(catalogue_db, "dnb", "wide")
+    assert "1900-1959" not in web.get(f"/en/disc/{disc}").get_data(as_text=True)

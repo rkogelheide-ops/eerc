@@ -12,6 +12,8 @@ take, matrix_uncertain and normalizer_version are filled by the flow.
 
 from dataclasses import dataclass, field
 
+from catalogue.clean import clean_title
+
 
 @dataclass
 class SourceRecord:
@@ -67,3 +69,7 @@ class MentionData:
     discogs_label_id: int | None = None
     # The side was guessed (e.g. matrix values without a side assigned to sides in order).
     side_uncertain: bool = False
+
+    def __post_init__(self):
+        # Every importer's titles: no invisible characters, no placeholders such as "[Titre ?]" (#169, #170).
+        self.title = clean_title(self.title)

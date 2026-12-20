@@ -6,12 +6,16 @@ import unicodedata
 from collections.abc import Iterator
 from pathlib import Path
 
+from catalogue.clean import precise_years
+
 FIRST, LAST = 1880, 1979   # years outside the shellac era are not dates here
 
 RANGE = re.compile(r"(?<!\d)(1[89]\d\d)\s*[-–/]\s*(1[89]\d\d)(?!\d)")
 YEAR = re.compile(r"(?<!\d)(1[89]\d\d)(?!\d)")
-DECADE = re.compile(r"(?<!\d)(1[89]\d)(?:[-xu.?])(?!\d)")
-CENTURY = re.compile(r"(?<!\d)(1[89])(?:xx|uu|\.\.)", re.IGNORECASE)
+# "19291009": year, month and day written together
+COMPACT_DATE = re.compile(r"(?<!\d)(1[89]\d\d)(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?!\d)")
+# "[19]50": the cataloguer supplied the century
+SUPPLIED_CENTURY = re.compile(r"(?<!\d)\[(1[89])\](\d\d)(?!\d)")
 
 
 def _in_era(year: int) -> bool:
@@ -19,23 +23,24 @@ def _in_era(year: int) -> bool:
 
 
 def parse_year_range(text: str | None) -> tuple[int | None, int | None]:
-    """Earliest and latest possible year of a date as written ('1902-09?', '192-', '19xx')."""
+    """Earliest and latest possible year of a date as written ('1902-09?', '1906-1908', '[19]50').
+
+    A date that allows more than three calendar years ('192-', '19xx', '1900-1959') gives no
+    year (owner, #221); the date text stays as the source writes it.
+    """
     if not text:
         return None, None
     m = RANGE.search(text)
     if m and _in_era(int(m.group(1))) and _in_era(int(m.group(2))):
-        return int(m.group(1)), int(m.group(2))
-    for m in YEAR.finditer(text):
-        if _in_era(int(m.group(1))):
-            return int(m.group(1)), int(m.group(1))
-    m = DECADE.search(text)
-    if m:
-        start = int(m.group(1)) * 10
-        return start, start + 9
-    m = CENTURY.search(text)
-    if m:
-        start = int(m.group(1)) * 100
-        return start, start + 99
+        start, end = int(m.group(1)), int(m.group(2))
+        return (start, end) if precise_years(start, end) else (None, None)
+    for pattern in (YEAR, COMPACT_DATE):
+        for m in pattern.finditer(text):
+            if _in_era(int(m.group(1))):
+                return int(m.group(1)), int(m.group(1))
+    m = SUPPLIED_CENTURY.search(text)
+    if m and _in_era(year := int(m.group(1) + m.group(2))):
+        return year, year
     return None, None
 
 

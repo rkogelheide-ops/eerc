@@ -63,3 +63,12 @@ def test_gnd_non_music_record_is_skipped():
 ])
 def test_split_name(name, expected):
     assert gnd.split_name(name) == expected
+
+
+def test_gnd_titles_drop_invisible_characters():
+    data = dict(record("300122241"))
+    data["preferredName"] = data["preferredName"].replace("babbino", "babbi͏no")
+    data["variantName"] = ["Babbi​no caro"]
+    w = gnd.from_lobid(data)
+    assert w.title == "O mio babbino caro"
+    assert all("͏" not in t and "​" not in t for t, _, _ in w.titles)

@@ -8,6 +8,7 @@ link (as "Il trittico. Gianni Schicchi" has none).
 
 import re
 
+from catalogue.clean import strip_invisible
 from catalogue.works.model import AnchorWork
 
 _ID_TAIL = re.compile(r"[^/]+$")
@@ -68,12 +69,12 @@ def from_lobid(record: dict) -> AnchorWork | None:
     """The record as an AnchorWork; None when it is not a musical work."""
     if "MusicalWork" not in (record.get("type") or []):
         return None
-    name = record["preferredName"]
+    name = strip_invisible(record["preferredName"])
     parent_name, title = split_name(name)
     titles: list[tuple[str, str | None, str]] = [(name, None, "preferred")]
     if title != name:
         titles.append((title, None, "preferred"))
-    for variant in record.get("variantName") or []:
+    for variant in map(strip_invisible, record.get("variantName") or []):
         for t in dict.fromkeys((variant, split_name(variant)[1])):
             if (t, None, "variant") not in titles:
                 titles.append((t, None, "variant"))

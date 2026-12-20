@@ -58,3 +58,9 @@ def test_trigram_similarity():
     assert trigram_similarity("O mio babbino caro", "O mio babino caro") > 0.6
     assert trigram_similarity("babbino caro", "Sonny boy") < 0.2
     assert trigram_similarity("", "x") == 0.0
+
+
+@pytest.mark.parametrize("raw", ["Ai͏̈da", "Aida​", "Ai­da", "﻿Aida", "Ai‌da"])
+def test_invisible_characters_do_not_split_words(raw):
+    # U+034F and the zero-width characters are not "combining" for Python: they used to become a space (#170).
+    assert normalize(raw) == "aida"

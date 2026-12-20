@@ -109,3 +109,7 @@ def test_threshold_from_owner_judged_pairs():
     different = [mk(1, title="La mer m'a chanté"), mk(2, holding=False, title="Le Temps D'aimer")]
     assert evaluate_recording(same)[2].status == "confirmed"
     assert evaluate_recording(different)[2].status == "candidate"
+
+
+def test_normalise_title_drops_invisible_characters():
+    assert normalise_title("Ai͏̈da") == "aida"
