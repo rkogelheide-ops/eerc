@@ -120,7 +120,10 @@ def top_performer_check(results: list[RowResult], expected: str) -> Check:
 # --- B: reception curves --------------------------------------------------------------
 
 def year_counts(conn, gnd: str, first: int, last: int) -> dict[int, int]:
-    """Distinct recordings (a side without recording counts alone) per year, of the work and its parts."""
+    """Distinct recordings (a side without recording counts alone) per year, of the work and its parts.
+
+    Only sides dated to one year count: a range such as "19.." (1900-1999) would pile up on its first year.
+    """
     rows = conn.execute(
         """with piece as (select id from work where gnd = %(gnd)s
                           union select r.from_work_id from work_relation r join work w on w.id = r.to_work_id
@@ -128,7 +131,7 @@ def year_counts(conn, gnd: str, first: int, last: int) -> dict[int, int]:
            select m.year_from y, count(distinct coalesce('r' || m.recording_id, 'm' || m.id)) n
              from mention_work mw join mention m on m.id = mw.mention_id
             where mw.work_id in (select id from piece) and mw.status <> 'rejected'
-              and m.year_from between %(a)s and %(b)s
+              and m.year_from between %(a)s and %(b)s and coalesce(m.year_to, m.year_from) = m.year_from
             group by 1""", {"gnd": gnd, "a": first, "b": last}).fetchall()
     counts = {y: 0 for y in range(first, last + 1)}
     counts.update({r["y"]: r["n"] for r in rows})
@@ -136,14 +139,15 @@ def year_counts(conn, gnd: str, first: int, last: int) -> dict[int, int]:
 
 
 def undated_count(conn, gnd: str) -> int:
-    """Recordings of the work and its parts whose sides carry no year: they cannot show on a curve."""
+    """Recordings of the work and its parts whose sides carry no year or only a range: they cannot show on a curve."""
     return conn.execute(
         """with piece as (select id from work where gnd = %(gnd)s
                           union select r.from_work_id from work_relation r join work w on w.id = r.to_work_id
                            where w.gnd = %(gnd)s and r.type = 'part_of')
            select count(distinct coalesce('r' || m.recording_id, 'm' || m.id)) n
              from mention_work mw join mention m on m.id = mw.mention_id
-            where mw.work_id in (select id from piece) and mw.status <> 'rejected' and m.year_from is null""",
+            where mw.work_id in (select id from piece) and mw.status <> 'rejected'
+              and (m.year_from is null or m.year_to > m.year_from)""",
         {"gnd": gnd}).fetchone()["n"]
 
 
@@ -193,7 +197,7 @@ def b_checks(conn) -> list[Check]:
         curve = ", ".join(f"{y}: {n}" for y, n in sorted(counts.items()) if n)
         undated = undated_count(conn, gnd)
         out.append(Check(cid, question, curve or "no dated recordings", target, PASS if rule(counts) else FAIL,
-                         f"{sum(counts.values())} dated recordings in the period; {undated} linked recordings without a year"))
+                         f"{sum(counts.values())} dated recordings in the period; {undated} linked recordings without an exact year"))
     return out
 
 
