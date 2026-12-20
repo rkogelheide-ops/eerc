@@ -34,6 +34,12 @@ def ensure_web_role(conn, password: str, role: str = DEFAULT_ROLE) -> None:
     # Tables that later migrations create (as the connected admin user) are
     # readable too, without another grant.
     conn.execute(sql.SQL("alter default privileges in schema public grant select on tables to {}").format(ident))
+    # The catalogue's tables live in schema live (rebuild/db.py, swap); a migration run with
+    # search path live, public adds its new tables there (#199: id_gone).
+    if conn.execute("select 1 from pg_namespace where nspname = 'live'").fetchone():
+        conn.execute(sql.SQL("grant usage on schema live to {}").format(ident))
+        conn.execute(sql.SQL("grant select on all tables in schema live to {}").format(ident))
+        conn.execute(sql.SQL("alter default privileges in schema live grant select on tables to {}").format(ident))
     # Commit here, not in a conn.transaction() block: inside a caller's open
     # transaction that block is only a savepoint, and the pipeline lock rolls
     # back on exit (see apply_migrations).

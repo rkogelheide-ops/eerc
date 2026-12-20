@@ -21,6 +21,7 @@ from catalogue.importers.model import SourceRecord
 
 from rebuild.cli import command
 from rebuild.db import connect_build, create_build_schema, rebuild_url, swap
+from rebuild.ids import run_ids
 from rebuild.samples import read_sample, sampled_records
 from rebuild.snapshot import save_snapshot, snapshot
 from rebuild.stage_a import IMPORTERS, ORDER, create_deferred_indexes, run_stage_a
@@ -34,7 +35,7 @@ from rebuild.state import done_steps, finish_step, start_step
 
 log = logging.getLogger(__name__)
 
-STEPS = ("read", "A", "B1", "B2", "B3", "B4", "B5", "indexes", "figures", "prerender")
+STEPS = ("read", "A", "B1", "B2", "B3", "B4", "B5", "ids", "indexes", "figures", "prerender")
 
 
 def data_dirs(root: Path, sbn: Path | None = None) -> dict[str, Path]:
@@ -89,7 +90,7 @@ def analyze(conn) -> None:
 
 def _rows(result) -> int:
     if isinstance(result, dict):
-        for key in ("source_record", "indexes", "records", "mentions", "created", "sides", "pairs", "records", "statements", "pages"):
+        for key in ("source_record", "indexes", "records", "mentions", "created", "sides", "pairs", "records", "statements", "pages", "groups"):
             if isinstance(result.get(key), int):
                 return result[key]
     return 0
@@ -117,7 +118,7 @@ def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_di
     with connect_build("core", url) as conn:
         done = done_steps(conn, name) if resume else set()
     if not done:
-        create_build_schema(url, n)
+        create_build_schema(url, n, stem)
     keys = read_sample(sample) if sample else None
     folder = Path(sample).parent if sample else (extract_dir or Path("/data/rebuild") / ALL)
     folder.mkdir(parents=True, exist_ok=True)
@@ -144,6 +145,7 @@ def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_di
         "B3": in_schema(lambda conn: run_works(conn, works_snapshot)),
         "B4": in_schema(run_recording_merges),
         "B5": in_schema(run_discs),
+        "ids": in_schema(lambda conn: run_ids(conn, stem, n)),
         "indexes": in_schema(lambda conn: {"indexes": create_deferred_indexes(conn)}),
         "figures": in_schema(run_figures),
         "prerender": lambda: run_prerender(url, schema, prerender_limit),

@@ -55,6 +55,18 @@ A build (`python -m catalogue.jobs rebuild`, `rebuild/`) builds the whole catalo
 
 Rollback to the build before: in one transaction rename `live` to `broken` and `previous` to `live` (as the admin user), then grant `eerc_web` `usage` on `live` and `select` on its tables.
 
+### Stable public IDs
+
+Discs, recordings, persons and works keep their ID from build to build, so links keep working (#199, design `docs/superpowers/specs/2026-12-20-stable-ids-design.md`):
+
+- **Where the IDs live.** A registry in schema `core` of each environment's database: `core.id_registry`, `core.id_counter`, `core.id_state`, `core.id_plan`. It is kept per scope: `all` for full builds, the sample's name for a sample build. Staging and production have different registries, so a staging link can show something else in production.
+- **The build.** Step `ids` (after B5, in part 3) matches every group with the IDs live today, by anchor (matrix key, GND ID or work key, authority IDs) and then by shared records, mentions or credits. A group that keeps its ID is renumbered to it. An ID whose group is gone redirects to the group that took most of its members, or answers 410 if none did. Expected runtime: about 25 min locally, 10–15 min on staging (measurement in #199).
+- **What it reports.** Per kind: groups, carried over by anchor or by members, new, redirected, gone and the carry-over rate. You find it in the step's log lines (`ids disc: ...`) and in the build's result JSON.
+- **When it changes.** The registry changes only when a build goes live: the swap applies the build's plan. A build that is never swapped changes nothing, but its numbers are never handed out again.
+- **The first build after this change** registers the IDs of the live schema, so today's staging IDs stay as they are. A build schema created before this change (a build stopped half-way) is refused by step `ids`: start it again with a new build number.
+- **After a rollback** (renaming `previous` back to `live`), the next build logs a warning (`live is build ... but the registry reflects build ...`) and matches against the rolled-back live schema. IDs only the abandoned build had are redirected or gone.
+- **A full build while a sample is live** is refused once the full catalogue has registered IDs ("swap a full build back first"). Don't swap sample builds into a database that holds the full catalogue.
+
 ## Page cache
 
 Heavy person and work pages (Puccini, Čajkovskij, the most recorded works) take seconds or hit the website's 10 s statement timeout under job load or on a cold database. So their page 1 is pre-rendered by the pipeline and served from the table `page_cache` (#111, design `docs/superpowers/specs/2026-12-13-page-cache-design.md`).

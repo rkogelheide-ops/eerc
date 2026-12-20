@@ -99,6 +99,12 @@ def _drop_load_structures(conn) -> list[str]:
     return restore
 
 
+def _start(conn, table: str) -> int:
+    """The next value of the table's ID sequence, without taking it."""
+    row = conn.execute(f"select last_value, is_called from {table}_id_seq").fetchone()
+    return row["last_value"] + 1 if row["is_called"] else row["last_value"]
+
+
 class _Writer:
     """Assigns IDs and buffers the rows of one COPY round."""
 
@@ -108,7 +114,9 @@ class _Writer:
         self.matrix_version = matrix_normalizer_version(registry)
         self.issues_version = catalog_normalizer_version(registry)
         self.sources = {r["code"]: r["id"] for r in conn.execute("select id, code from source")}
-        self.next = {"source_record": 1, "mention": 1, "recording": 1}
+        # Discs and recordings start where the build's sequences start (above every registered
+        # public ID, #199); records and mentions are internal and start at 1.
+        self.next = {"source_record": 1, "mention": 1, "disc": _start(conn, "disc"), "recording": _start(conn, "recording")}
         self.recordings: dict[str, int] = {}
         self.counts = dict.fromkeys(TABLES, 0)
         self.rows = {t: [] for t in TABLES}
@@ -121,9 +129,10 @@ class _Writer:
     def add(self, code: str, external_id: str, payload: dict, derived) -> None:
         h, title, mentions, issues = derived
         rid = self._id("source_record")
-        self.rows["disc"].append((rid,))
+        disc = self._id("disc")
+        self.rows["disc"].append((disc,))
         self.rows["source_record"].append((rid, self.sources[code], external_id,
-                                           json.dumps(payload, ensure_ascii=False), h, title, rid,
+                                           json.dumps(payload, ensure_ascii=False), h, title, disc,
                                            self.issues_version))
         for data, key, variants in mentions:
             recording = None
