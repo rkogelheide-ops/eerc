@@ -81,7 +81,7 @@ def test_cylinder_imports():
     [m] = sbn.derive(fixture(CYLINDER))
     assert m.matrix_raw == ""
     assert (m.label, m.catalog_no) == ("Cylindres Pathe'", "3092")
-    assert (m.year_from, m.year_to) == (1900, 1999)       # 210 $d "19.."
+    assert (m.year_from, m.year_to) == (None, None)       # 210 $d "19..": a century gives no year (#221)
     assert m.title == "Les Mousquetaires au Couvent"
 
 

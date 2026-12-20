@@ -3,14 +3,16 @@
 import re
 import unicodedata
 
+from catalogue.clean import strip_for_matching
+
 ARTICLES = frozenset("the a an der die das ein eine le la les l il lo i el un une".split())
 _NON_ALNUM = re.compile(r"[^0-9a-z]+")
 _BRACKETS = re.compile(r"\([^)]*\)|\[[^\]]*\]")
 
 
 def fold(s: str) -> str:
-    """Lower case, accents stripped, ß -> ss, non-alphanumerics -> single space."""
-    s = unicodedata.normalize("NFKD", s.casefold())
+    """Lower case, accents and invisible characters stripped, ß -> ss, non-alphanumerics -> single space."""
+    s = unicodedata.normalize("NFKD", strip_for_matching(s).casefold())
     s = "".join(c for c in s if not unicodedata.combining(c))
     return _NON_ALNUM.sub(" ", s).strip()
 

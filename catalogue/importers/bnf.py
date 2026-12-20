@@ -30,8 +30,11 @@ def _first(field: list | None, code: str) -> str | None:
 
 
 def _date(record: dict) -> str | None:
-    d = next((v for f in marc_fields(record, "210") for v in subfields(f, "d")), None)
-    if d and d.strip().lower() != "[s.d.]":
+    # The first 210 $d with a digit: an earlier $d may continue the place ("[Hayes] $d [Middlesex]", #214),
+    # and "[s.d.]" in any spelling means no date. Without one, the coded date of 100.
+    d = next((v for f in marc_fields(record, "210") for v in subfields(f, "d") if any(c.isdigit() for c in v)),
+             None)
+    if d:
         return d.strip()
     coded = next((v for f in marc_fields(record, "100") for v in subfields(f, "a")), "")[9:13]
     if len(coded) == 4 and coded[:2].isdigit():

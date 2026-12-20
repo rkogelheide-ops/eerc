@@ -31,8 +31,23 @@ def test_title_date_and_url():
 
 def test_undated_record_falls_back_to_100():
     [m] = bnf.derive(fixture(ARK2))
-    assert (m.date_text, m.year_from, m.year_to) == ("19xx", 1900, 1999)
+    assert (m.date_text, m.year_from, m.year_to) == ("19xx", None, None)    # a century gives no year (#221)
     assert m.label == "Pathé"
+
+
+def _record(*subfields_210, coded="20021001d1945    u  y0frey50      ba"):
+    return {"df": [["100", " ", " ", [["a", coded]]], ["210", " ", " ", [list(sf) for sf in subfields_210]]]}
+
+
+def test_date_skips_a_place_in_an_earlier_d():
+    # "[Hayes] $d [Middlesex] $c [the Gramophone Co] $d [[ca 1945]]": the first $d continues the place (#214).
+    rec = _record(("a", "[Hayes]"), ("d", "[Middlesex]"), ("c", "[the Gramophone Co]"), ("d", "[[ca 1945]]"))
+    assert bnf._date(rec) == "[[ca 1945]]"
+
+
+def test_date_without_a_year_in_210_falls_back_to_100():
+    assert bnf._date(_record(("a", "[Chatou]"), ("d", "[Chatou]]"), ("c", "Pathé"))) == "1945"
+    assert bnf._date(_record(("d", "[[s.d.]]"))) == "1945"
 
 
 def test_copies_skip_digitised_item_and_use_gallica():

@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 
+from catalogue.clean import precise_years
 from catalogue.labels import default_registry
 from catalogue.matrix import scope_free_key
 from catalogue.matrix_keys import derive_key
@@ -44,17 +45,23 @@ def load_statements(conn, where_sql: str, params: tuple) -> list[Statement]:
             institution=c["institution"], rism_siglum=c["rism_siglum"], shelfmark=c["shelfmark"],
             digitised=c["digitised"], listen_url=c["listen_url"], access_note=c["access_note"]))
 
-    return [Statement(
+    return [_statement(row, credits, copies) for row in rows]
+
+
+def _statement(row, credits, copies) -> Statement:
+    # A date that names no year ("19xx", "1900-1959") says as little as none: not shown (#221).
+    dated = precise_years(row["year_from"], row["year_to"])
+    return Statement(
         mention_id=row["id"], source_code=row["code"], source_name=row["source_name"],
         source_kind=row["kind"], external_id=row["external_id"], label=row["label"],
         matrix_raw=row["matrix_raw"], matrix_variants=tuple(row["matrix_variants"]), side=row["side"],
-        catalog_no=row["catalog_no"], take=row["take"], title=row["title"], date_text=row["date_text"],
-        year_from=row["year_from"], year_to=row["year_to"], catalog_url=row["catalog_url"],
+        catalog_no=row["catalog_no"], take=row["take"], title=row["title"],
+        date_text=row["date_text"] if dated else None, year_from=row["year_from"] if dated else None,
+        year_to=row["year_to"] if dated else None, catalog_url=row["catalog_url"],
         recording_id=row["recording_id"], link_status=row["link_status"], link_method=row["link_method"],
         matrix_uncertain=row["matrix_uncertain"], credits=tuple(credits.get(row["id"], ())), copies=tuple(copies[row["id"]]),
         disc_id=row["disc_id"], record_title=row["record_title"],
         side_key=scope_free_key(row["matrix_key"]))
-        for row in rows]
 
 
 def get_recording(conn, recording_id: int) -> RecordingPage | None:
