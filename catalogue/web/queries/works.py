@@ -39,9 +39,11 @@ WORK_PAGE_SQL = (
     " per_disc as (select disc_id,"
     "   min(coalesce(array_position(%(groups)s::text[], title_kind), 1)) grank,"
     "   bool_and(method = any(%(weak)s::text[])) weak,"
-    f"   coalesce(min(year_from) filter (where {dated_sql('')}), min(rec_year), min(est_year)) year_from"   # else the recording year (#129), else estimated (#227)
+    f"   coalesce(min(year_from) filter (where {dated_sql('')}), min(rec_year), min(est_year)) year_from,"   # else the recording year (#129), else estimated (#227)
+    "   array_agg(id) mention_ids"
     "   from links group by disc_id),"
-    " items as (select a.disc_id, a.id anchor_id, d.grank, d.weak, d.year_from, a.matrix_raw sort_key, a.record_id"
+    " items as (select a.disc_id, a.id anchor_id, d.grank, d.weak, d.year_from, a.matrix_raw sort_key, a.record_id,"
+    "   d.mention_ids"
     "   from links a join per_disc d on d.disc_id = a.disc_id where a.anchor_rank = 1),"
     " clamped as (select least(greatest(%(page)s, 1),"
     "   greatest(1, ceil(count(*) / %(per_page)s::numeric)::int)) page from items),"

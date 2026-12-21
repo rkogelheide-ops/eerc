@@ -191,7 +191,9 @@ def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | N
     title is the anchor record's title, or the joined side titles of a merged disc). The listen link is the first listenable copy of
     the disc's public mentions, unrestricted copies and the anchor first. categories:
     per disc, the role categories of a list's subject (person page). marks: per disc,
-    (group, weak) on the work page."""
+    (group, weak) on the work page. A row's mention_ids (work and person page: the disc's mentions
+    linked to the list's subject) restrict the recording year of a disc without an own year to
+    the recordings of those mentions, so it never comes from the other side of the disc (#129)."""
     if not rows:
         return ()
     ids = [row["anchor_id"] for row in rows]
@@ -220,7 +222,8 @@ def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | N
         + PUBLIC_MENTIONS + f" and r.disc_id = any(%s) and {dated_sql()} group by r.disc_id",
         (disc_ids,))}
     # without an own year: the recording year (#129), else the estimate (#227)
-    derived = recording_years_by_disc(conn, [d for d in disc_ids if d not in years])
+    subject = [mid for row in rows for mid in row.get("mention_ids") or ()] or None
+    derived = recording_years_by_disc(conn, [d for d in disc_ids if d not in years], subject)
     estimates = estimates_by_disc(conn, [d for d in disc_ids if d not in years and d not in derived])
     joined = joined_titles(conn, disc_ids)
     credits = credits_by_mention(conn, ids)

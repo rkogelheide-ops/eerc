@@ -354,3 +354,16 @@ def test_derived_recording_year_shown_and_sorted(catalogue_db):
     run_recording_years(catalogue_db)
     items = get_person(catalogue_db, pid).rows.items
     assert [(r.year_from, r.year_source) for r in items] == [(1907, "Discogs"), (1911, None)]
+
+
+def test_recording_year_of_the_other_side_is_not_shown(catalogue_db):
+    from rebuild.stage_b_years import run_recording_years
+    pid = add_person(catalogue_db, "Tauber, Richard")
+    add_statement(catalogue_db, source="dnb", external_id="two", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
+                  credits=(("Tauber, Richard", "Tenor", pid),))
+    add_statement(catalogue_db, source="dnb", external_id="two", matrix_raw="Be 2", recording_key="lindstrom|BE|2|")
+    add_statement(catalogue_db, source="discogs", external_id="other", matrix_raw="Be 2",
+                  recording_key="lindstrom|BE|2|", year_from=1905)
+    run_recording_years(catalogue_db)
+    [row] = get_person(catalogue_db, pid).rows.items
+    assert (row.year_from, row.year_source) == (None, None)

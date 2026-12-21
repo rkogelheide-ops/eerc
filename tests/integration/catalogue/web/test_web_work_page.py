@@ -262,3 +262,17 @@ def test_recording_year_range_and_order_with_own_years_and_estimates(catalogue_d
     rows = get_work(catalogue_db, work).rows.items
     assert [(r.year_from, r.year_to, r.year_source, r.estimate.year if r.estimate else None) for r in rows] == [
         (1905, 1905, None, None), (1907, 1909, "Bibliothèque nationale de France", None), (None, None, None, 1908)]
+
+
+def test_recording_year_of_the_other_side_is_not_shown(catalogue_db):
+    # Review finding: the derived year must come from a recording the work is on, not from the
+    # other side of the disc (another recording).
+    work = add_work(catalogue_db, "Vier Worte", gnd="w-side")
+    _, a = add_statement(catalogue_db, source="dnb", external_id="two", matrix_raw="Be 1", recording_key="lindstrom|BE|1|")
+    add_statement(catalogue_db, source="dnb", external_id="two", matrix_raw="Be 2", recording_key="lindstrom|BE|2|")
+    add_statement(catalogue_db, source="discogs", external_id="other", matrix_raw="Be 2",
+                  recording_key="lindstrom|BE|2|", year_from=1905)
+    link_work(catalogue_db, a, work)
+    _recording_years(catalogue_db)
+    [row] = get_work(catalogue_db, work).rows.items
+    assert (row.year_from, row.year_source) == (None, None)

@@ -22,10 +22,11 @@ def estimates_by_disc(conn, disc_ids: list[int]) -> dict[int, YearEstimate]:
                                          row["number_lo"], row["number_hi"]) for row in rows}
 
 
-def recording_years_by_disc(conn, disc_ids: list[int]) -> dict[int, tuple[int, int, str]]:
+def recording_years_by_disc(conn, disc_ids: list[int],
+                            mention_ids: list[int] | None = None) -> dict[int, tuple[int, int, str]]:
     """Per disc, the earliest recording year (#129, build step B7) of the recordings of its confirmed
-    public mentions: (year_from, year_to, name of the source that gave it), ties by the anchor order.
-    Callers use it only for discs without an own year."""
+    public mentions, only of mention_ids when given: (year_from, year_to, name of the source that
+    gave it), ties by the anchor order. Callers use it only for discs without an own year."""
     if not disc_ids:
         return {}
     rows = conn.execute(
@@ -35,7 +36,8 @@ def recording_years_by_disc(conn, disc_ids: list[int]) -> dict[int, tuple[int, i
         " join mention ym on ym.id = rec.year_mention_id join source_record yr on yr.id = ym.source_record_id"
         " join source ys on ys.id = yr.source_id"
         f" where {PUBLIC_SQL} and r.disc_id = any(%s) and m.link_status = 'confirmed' and rec.year_from is not null"
-        f" order by r.disc_id, rec.year_from, rec.year_to, {ANCHOR_ORDER}", (disc_ids,))
+        " and (%s::bigint[] is null or m.id = any(%s))"
+        f" order by r.disc_id, rec.year_from, rec.year_to, {ANCHOR_ORDER}", (disc_ids, mention_ids, mention_ids))
     return {row["disc_id"]: (row["year_from"], row["year_to"], row["source_name"]) for row in rows}
 
 
