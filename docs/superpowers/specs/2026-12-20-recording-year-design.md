@@ -90,6 +90,37 @@ mention of the same recording, and the year curves that result. The numbers go i
 - Owner checked a sample of derived years (real rows: recording, own years per source, derived year).
 - Rule documented in `docs/pipeline.md` (step B7) and on the work/person page marker.
 
+## Addendum 2026-12-21: order of years, aligned with the year estimates (#227, PR #231)
+
+This design predates #227. PR #231 already makes gate B and the work, person and search lists read
+`record_year_estimate` (build step B6) for sides and discs without an own year. Both kinds of derived
+year are used in one order, the first that exists wins:
+
+1. **Own year.** Lists: the disc's earliest precise year of its public mentions (`dated_sql`, ranges of
+   up to three calendar years included). Gate B: a one-year date on any work-linked side of the
+   recording, as in #231.
+2. **Recording year (#129).** Only through confirmed mentions. Lists show it with the "derived" marker
+   and its source. Gate B counts it only when it is one year (`year_to = year_from`).
+3. **Estimate (#227).** "ca. 1908", as in #231.
+
+Consequences:
+
+- An own year beats an earlier recording year (also in gate B). A recording whose linked sides carry
+  different own one-year dates still counts in each of them, as before #129; the recording year only
+  fills sides without one. This replaces the sentence in "Gate B" above that a confirmed mention always
+  counts in its recording year.
+- A recording year that is a range (1907–1909) shows as a range in the lists. In gate B it does not
+  count, and the estimate is used if there is one, as #231 already does for an own range.
+- `estimated_count` counts only recordings that have neither an own one-year date nor a one-year
+  recording year; the new `derived_count` counts those dated through the recording year. Gate B's text
+  names both.
+- The disc page keeps #231's estimate until #225 brings the recording year there in the same order.
+  Until then a disc without an own year can read "1907*" in a list and "ca. 1908" on its page.
+- B7 runs after B6 and does not read the estimates; B6 does not read the recording year (estimates
+  rest on own years only). Migration `026`, schema only.
+- Runtime of B7 is measured on the full build 15 data in a transaction that is rolled back, instead of
+  the 10,000-record sample (owner, 2026-12-21).
+
 ## Left to the builder
 
 Names of functions and the step, the exact SQL, where the marker's CSS goes, the test data.
