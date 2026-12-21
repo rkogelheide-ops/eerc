@@ -322,3 +322,21 @@ def test_person_page_links_sbn_authority(web, catalogue_db):
     catalogue_db.commit()
     html = web.get(f"/en/person/{pid}").get_data(as_text=True)
     assert 'href="https://opac.sbn.it/nome/DDSV025927"' in html and ">SBN</a>" in html
+
+
+def test_estimated_year_shown_and_sorted_with_own_years(catalogue_db):
+    # Years estimated from catalogue-number neighbours (#227) sort between own years.
+    from rebuild.stage_b_estimates import run_year_estimates
+    from tests.catalogue_web_data import add_numbered_disc
+    pid = add_person(catalogue_db, "Tauber, Richard")
+    for i, n in enumerate((800, 810, 820)):
+        add_numbered_disc(catalogue_db, f"n{i}", n, 1908, title="Other")
+    mentions = [add_numbered_disc(catalogue_db, "late", 5000, 1911)[1], add_numbered_disc(catalogue_db, "t", 805)[1],
+                add_numbered_disc(catalogue_db, "early", 9000, 1905)[1]]
+    for mid in mentions:
+        catalogue_db.execute("insert into mention_person (mention_id, position, name_as_credited, role, person_id)"
+                             " values (%s, 0, 'Tauber, Richard', 'Tenor', %s)", (mid, pid))
+    run_year_estimates(catalogue_db)
+    items = get_person(catalogue_db, pid).rows.items
+    assert [(r.year_from, r.estimate.year if r.estimate else None) for r in items] == [
+        (1905, None), (None, 1908), (1911, None)]

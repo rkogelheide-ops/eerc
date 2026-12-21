@@ -253,16 +253,30 @@ SIDE_TITLE_SEPARATOR = " · "
 
 
 @dataclass(frozen=True)
+class YearEstimate:
+    """A year estimated from dated records with nearby catalogue numbers of the same label (#227):
+    `neighbours` records dated year_lo..year_hi, catalogue numbers number_lo..number_hi."""
+
+    year: int
+    neighbours: int
+    year_lo: int
+    year_hi: int
+    number_lo: int
+    number_hi: int
+
+
+@dataclass(frozen=True)
 class DiscPage:
     """A disc: the public statements of its records (one record, or the side records of one physical disc).
 
     withdrawn: the disc has records of publishable sources, but none is public any more;
-    statements are empty then.
+    statements are empty then. estimate: the disc's estimated year when no statement has a year.
     """
 
     id: int
     statements: tuple[Statement, ...]    # public statements, anchor first
     withdrawn: bool = False
+    estimate: YearEstimate | None = None
 
     @property
     def anchor(self) -> Statement | None:
@@ -363,6 +377,7 @@ class DiscRow:
     categories: tuple[str, ...] = ()
     group: str | None = None   # work page: how the work's title matched ('original', 'translation', 'contained_in')
     weak: bool = False         # work page: every link of the disc to the work is weak (title or parent only)
+    estimate: YearEstimate | None = None   # estimated year when no statement has one (#227)
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import listen_link, type_icon, kicker, meta_line, people_list, credits_inline with context %}
+{% from "macros.html" import listen_link, type_icon, kicker, meta_line, people_list, credits_inline, year_estimate with context %}
 {% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
 {% block head_extra %}
 {% if json_ld %}<script type="application/ld+json">{{ json_ld | tojson }}</script>{% endif %}
@@ -26,6 +26,8 @@
 <p class="years">
   {%- if year is not none %}{{ _("Year") }} {{ year }}{% endif %}
 </p>
+{% elif page.estimate %}
+<p class="years">{{ _("Year") }} {{ year_estimate(page.estimate) }}</p>
 {% endif %}
 
 <section aria-labelledby="h-sides">

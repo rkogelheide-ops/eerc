@@ -20,11 +20,12 @@ MAX_DEPTH = 5
 
 # The work's public, non-rejected links whose record has a disc. Parameters: work.
 _LINKS_SQL = (
-    "select m.id, r.disc_id, r.id record_id, m.year_from, m.year_to, m.matrix_raw,"
+    "select m.id, r.disc_id, r.id record_id, m.year_from, m.year_to, m.matrix_raw, e.year est_year,"
     " coalesce(mw.title_kind, 'original') title_kind, mw.method,"
     f" row_number() over (partition by r.disc_id order by {ANCHOR_ORDER}) anchor_rank"
     " from mention_work mw join mention m on m.id = mw.mention_id"
     " join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
+    " left join record_year_estimate e on e.source_record_id = r.id"
     f" where {PUBLIC_SQL} and r.disc_id is not null and mw.work_id = %(work)s and mw.status <> 'rejected'"
 )
 
@@ -37,7 +38,7 @@ WORK_PAGE_SQL = (
     " per_disc as (select disc_id,"
     "   min(coalesce(array_position(%(groups)s::text[], title_kind), 1)) grank,"
     "   bool_and(method = any(%(weak)s::text[])) weak,"
-    f"   min(year_from) filter (where {dated_sql('')}) year_from"
+    f"   coalesce(min(year_from) filter (where {dated_sql('')}), min(est_year)) year_from"   # else estimated (#227)
     "   from links group by disc_id),"
     " items as (select a.disc_id, a.id anchor_id, d.grank, d.weak, d.year_from, a.matrix_raw sort_key, a.record_id"
     "   from links a join per_disc d on d.disc_id = a.disc_id where a.anchor_rank = 1),"

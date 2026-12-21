@@ -8,7 +8,7 @@ from catalogue.web.model import DiscRow, Page, PersonHit, SearchFilters, SearchR
 from catalogue.web.queries.common import (
     PUBLIC_SQL, credits_by_mention, like_pattern, performer_names, search_figures_stored,
 )
-from catalogue.web.queries.discs import joined_titles
+from catalogue.web.queries.discs import estimates_by_disc, joined_titles
 from catalogue.web.queries.recordings import ANCHOR_ORDER
 from catalogue.web.search_input import ParsedQuery
 
@@ -219,6 +219,7 @@ def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | N
         "select r.disc_id, min(m.year_from) year_from, max(coalesce(m.year_to, m.year_from)) year_to "
         + PUBLIC_MENTIONS + f" and r.disc_id = any(%s) and {dated_sql()} group by r.disc_id",
         (disc_ids,))}
+    estimates = estimates_by_disc(conn, [d for d in disc_ids if d not in years])
     joined = joined_titles(conn, disc_ids)
     credits = credits_by_mention(conn, ids)
     items = []
@@ -232,7 +233,8 @@ def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | N
             catalog_no=d["catalog_no"], label=d["label"], listen_url=d["listen_url"],
             access_note=d["access_note"], categories=(categories or {}).get(row["disc_id"], ()),
             group=(marks or {}).get(row["disc_id"], (None, False))[0],
-            weak=(marks or {}).get(row["disc_id"], (None, False))[1]))
+            weak=(marks or {}).get(row["disc_id"], (None, False))[1],
+            estimate=estimates.get(row["disc_id"])))
     return tuple(items)
 
 

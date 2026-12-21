@@ -182,3 +182,31 @@ def test_arrangement_links_get_their_own_group(web, catalogue_db):
     page = get_work(conn, w)
     assert [r.group for r in page.rows.items] == ["original", "arrangement"]
     assert "Arrangements" in web.get(f"/en/work/{w}").get_data(as_text=True)
+
+
+# Years estimated from catalogue-number neighbours (#227).
+
+def _estimated_work(conn):
+    from rebuild.stage_b_estimates import run_year_estimates
+    from tests.catalogue_web_data import add_numbered_disc
+    work = add_work(conn, "Vier Worte", gnd="w-est")
+    for i, (n, y) in enumerate([(24392, 1907), (24450, 1908), (24512, 1908)]):
+        add_numbered_disc(conn, f"n{i}", n, y, title="Other")
+    link_work(conn, add_numbered_disc(conn, "t", 24428)[1], work)
+    link_work(conn, add_numbered_disc(conn, "o", 30000, 1911)[1], work)   # far from the others: no neighbour
+    run_year_estimates(conn)
+    conn.commit()   # the web client reads through its own connection
+    return work
+
+
+def test_work_list_shows_estimate_with_its_basis(web, catalogue_db):
+    work = _estimated_work(catalogue_db)
+    html = web.get(f"/en/work/{work}").get_data(as_text=True)
+    assert "ca. 1908" in html
+    assert "Estimated from 3 dated records with catalogue numbers 24392–24512 (1907–1908)" in html
+
+
+def test_work_list_own_year_has_no_estimate_and_sorts_with_estimates(catalogue_db):
+    work = _estimated_work(catalogue_db)
+    rows = get_work(catalogue_db, work).rows.items
+    assert [(r.year_from, r.estimate.year if r.estimate else None) for r in rows] == [(None, 1908), (1911, None)]

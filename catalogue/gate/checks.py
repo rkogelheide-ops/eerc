@@ -119,36 +119,52 @@ def top_performer_check(results: list[RowResult], expected: str) -> Check:
 
 # --- B: reception curves --------------------------------------------------------------
 
-def year_counts(conn, gnd: str, first: int, last: int) -> dict[int, int]:
-    """Distinct recordings (a side without recording counts alone) per year, of the work and its parts.
+# The work's and its parts' linked sides, each with one year: its own when the side is dated to one
+# year (a range such as "19.." would pile up on its first year), else the year estimated from its
+# record's catalogue-number neighbours (#227, record_year_estimate); null without either. A recording
+# with an own one-year date on any side ignores the estimates of its other sides, so it never counts
+# again in an estimated year. Columns: k (recording, or the side without one), y, estimated. Parameter: gnd.
+_SIDE_YEARS = """
+    with piece as (select id from work where gnd = %(gnd)s
+                   union select r.from_work_id from work_relation r join work w on w.id = r.to_work_id
+                    where w.gnd = %(gnd)s and r.type = 'part_of'),
+    linked as (
+      select coalesce('r' || m.recording_id, 'm' || m.id) k,
+             coalesce(coalesce(m.year_to, m.year_from) = m.year_from, false) own, m.year_from, e.year est
+        from mention_work mw join mention m on m.id = mw.mention_id
+        left join record_year_estimate e on e.source_record_id = m.source_record_id
+       where mw.work_id in (select id from piece) and mw.status <> 'rejected'),
+    marked as (select *, bool_or(own) over (partition by k) dated from linked),
+    sides as (
+      select k, case when own then year_from when not dated then est end y, not own and not dated and est is not null estimated
+        from marked)
+"""
 
-    Only sides dated to one year count: a range such as "19.." (1900-1999) would pile up on its first year.
-    """
+
+def year_counts(conn, gnd: str, first: int, last: int) -> dict[int, int]:
+    """Distinct recordings (a side without recording counts alone) per year, of the work and its parts:
+    own one-year dates, else estimated years (_SIDE_YEARS)."""
     rows = conn.execute(
-        """with piece as (select id from work where gnd = %(gnd)s
-                          union select r.from_work_id from work_relation r join work w on w.id = r.to_work_id
-                           where w.gnd = %(gnd)s and r.type = 'part_of')
-           select m.year_from y, count(distinct coalesce('r' || m.recording_id, 'm' || m.id)) n
-             from mention_work mw join mention m on m.id = mw.mention_id
-            where mw.work_id in (select id from piece) and mw.status <> 'rejected'
-              and m.year_from between %(a)s and %(b)s and coalesce(m.year_to, m.year_from) = m.year_from
-            group by 1""", {"gnd": gnd, "a": first, "b": last}).fetchall()
+        _SIDE_YEARS + "select y, count(distinct k) n from sides where y between %(a)s and %(b)s group by 1",
+        {"gnd": gnd, "a": first, "b": last}).fetchall()
     counts = {y: 0 for y in range(first, last + 1)}
     counts.update({r["y"]: r["n"] for r in rows})
     return counts
 
 
-def undated_count(conn, gnd: str) -> int:
-    """Recordings of the work and its parts whose sides carry no year or only a range: they cannot show on a curve."""
+def estimated_count(conn, gnd: str, first: int, last: int) -> int:
+    """Recordings counted in the period only through an estimated year (no own one-year date there)."""
     return conn.execute(
-        """with piece as (select id from work where gnd = %(gnd)s
-                          union select r.from_work_id from work_relation r join work w on w.id = r.to_work_id
-                           where w.gnd = %(gnd)s and r.type = 'part_of')
-           select count(distinct coalesce('r' || m.recording_id, 'm' || m.id)) n
-             from mention_work mw join mention m on m.id = mw.mention_id
-            where mw.work_id in (select id from piece) and mw.status <> 'rejected'
-              and (m.year_from is null or m.year_to > m.year_from)""",
-        {"gnd": gnd}).fetchone()["n"]
+        _SIDE_YEARS + "select count(distinct k) n from sides where y between %(a)s and %(b)s and estimated"
+        " and k not in (select k from sides where y between %(a)s and %(b)s and not estimated)",
+        {"gnd": gnd, "a": first, "b": last}).fetchone()["n"]
+
+
+def undated_count(conn, gnd: str) -> int:
+    """Recordings of the work and its parts with a side that has neither a one-year date nor an estimate:
+    they cannot show on a curve."""
+    return conn.execute(_SIDE_YEARS + "select count(distinct k) n from sides where y is null",
+                        {"gnd": gnd}).fetchone()["n"]
 
 
 def share(counts: dict[int, int], first: int, last: int) -> float:
@@ -196,8 +212,10 @@ def b_checks(conn) -> list[Check]:
         counts = year_counts(conn, gnd, first, last)
         curve = ", ".join(f"{y}: {n}" for y, n in sorted(counts.items()) if n)
         undated = undated_count(conn, gnd)
+        estimated = estimated_count(conn, gnd, first, last)
         out.append(Check(cid, question, curve or "no dated recordings", target, PASS if rule(counts) else FAIL,
-                         f"{sum(counts.values())} dated recordings in the period; {undated} linked recordings without an exact year"))
+                         f"{sum(counts.values())} dated recordings in the period ({estimated} of them estimated"
+                         f" from catalogue numbers); {undated} linked recordings without an exact year"))
     return out
 
 
