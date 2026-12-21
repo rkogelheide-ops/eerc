@@ -8,7 +8,7 @@ from catalogue.web.model import DiscRow, Page, PersonHit, SearchFilters, SearchR
 from catalogue.web.queries.common import (
     PUBLIC_SQL, credits_by_mention, like_pattern, performer_names, search_figures_stored,
 )
-from catalogue.web.queries.discs import estimates_by_disc, joined_titles
+from catalogue.web.queries.discs import estimates_by_disc, joined_titles, recording_years_by_disc
 from catalogue.web.queries.recordings import ANCHOR_ORDER
 from catalogue.web.search_input import ParsedQuery
 
@@ -219,13 +219,19 @@ def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | N
         "select r.disc_id, min(m.year_from) year_from, max(coalesce(m.year_to, m.year_from)) year_to "
         + PUBLIC_MENTIONS + f" and r.disc_id = any(%s) and {dated_sql()} group by r.disc_id",
         (disc_ids,))}
-    estimates = estimates_by_disc(conn, [d for d in disc_ids if d not in years])
+    # without an own year: the recording year (#129), else the estimate (#227)
+    derived = recording_years_by_disc(conn, [d for d in disc_ids if d not in years])
+    estimates = estimates_by_disc(conn, [d for d in disc_ids if d not in years and d not in derived])
     joined = joined_titles(conn, disc_ids)
     credits = credits_by_mention(conn, ids)
     items = []
     for row in rows:
         d = details[row["anchor_id"]]
         year_from, year_to = years.get(row["disc_id"], (None, None))
+        year_source = None
+        if row["disc_id"] in derived:
+            year_from, year_to, year_source = derived[row["disc_id"]]
+            year_to = None if year_to == year_from else year_to
         items.append(DiscRow(
             disc_id=row["disc_id"], year_from=year_from, year_to=year_to,
             title=joined.get(row["disc_id"], d["title"]),
@@ -234,7 +240,7 @@ def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | N
             access_note=d["access_note"], categories=(categories or {}).get(row["disc_id"], ()),
             group=(marks or {}).get(row["disc_id"], (None, False))[0],
             weak=(marks or {}).get(row["disc_id"], (None, False))[1],
-            estimate=estimates.get(row["disc_id"])))
+            estimate=estimates.get(row["disc_id"]), year_source=year_source))
     return tuple(items)
 
 

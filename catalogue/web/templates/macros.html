@@ -118,6 +118,12 @@
 <span class="estimate" title="{{ basis }}">{{ _("ca. %(year)s", year=e.year) }}</span><span class="visually-hidden"> ({{ basis }})</span>
 {%- endmacro %}
 
+{% macro derived_year(source) -%}
+{#- Marks a year taken from another entry of the same recording (#129). -#}
+{%- set text = _("Year from another entry for this recording (%(source)s)", source=source) -%}
+<span class="derived" title="{{ text }}" aria-hidden="true">*</span><span class="visually-hidden"> ({{ text }})</span>
+{%- endmacro %}
+
 {% macro row_list(rows, show="performer", groups=()) -%}
 {#- rows are DiscRow objects; every row links to its disc page. The matrix chips name
     the record's sides and have no link of their own (the record page links the recordings).
@@ -146,7 +152,7 @@
     {%- set performers = row.performers | join("; ") -%}
     {%- set first_matrix = row.matrices[0][0] if row.matrices else "" -%}
     <tr>
-      <td class="c-year">{% if row.year_from is none and row.estimate %}{{ year_estimate(row.estimate) }}{% else %}{{ year_span(row.year_from, row.year_to) }}{% endif %}</td>
+      <td class="c-year">{% if row.year_from is none and row.estimate %}{{ year_estimate(row.estimate) }}{% else %}{{ year_span(row.year_from, row.year_to) }}{% if row.year_source %}{{ derived_year(row.year_source) }}{% endif %}{% endif %}</td>
       <td class="c-main">
         {% if show == "title" %}
         <a class="main" href="{{ href }}">{{ row.title or first_matrix or row.catalog_no or _("Record") }}</a>{% if performers %}<span class="sub">{{ performers }}</span>{% endif %}

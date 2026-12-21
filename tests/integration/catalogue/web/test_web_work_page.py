@@ -210,3 +210,55 @@ def test_work_list_own_year_has_no_estimate_and_sorts_with_estimates(catalogue_d
     work = _estimated_work(catalogue_db)
     rows = get_work(catalogue_db, work).rows.items
     assert [(r.year_from, r.estimate.year if r.estimate else None) for r in rows] == [(None, 1908), (1911, None)]
+
+
+# The recording year from other mentions of the same recording (#129).
+
+def _recording_years(conn):
+    from rebuild.stage_b_years import run_recording_years
+    run_recording_years(conn)
+    conn.commit()   # the web client reads through its own connection
+
+
+def test_work_list_shows_derived_year_with_marker(web, catalogue_db):
+    work = add_work(catalogue_db, "Vier Worte", gnd="w-derived")
+    _, m = add_statement(catalogue_db, source="dnb", external_id="d1")              # no own year
+    link_work(catalogue_db, m, work)
+    add_statement(catalogue_db, source="discogs", external_id="d2", year_from=1907)  # other disc, same recording
+    _recording_years(catalogue_db)
+    [row] = get_work(catalogue_db, work).rows.items
+    assert (row.year_from, row.year_to, row.year_source) == (1907, None, "Discogs")
+    html = web.get(f"/en/work/{work}").get_data(as_text=True)
+    assert "Year from another entry for this recording (Discogs)" in html
+    html = web.get(f"/de/work/{work}").get_data(as_text=True)
+    assert "Jahr aus einem anderen Eintrag dieser Aufnahme (Discogs)" in html
+
+
+def test_own_year_wins_over_earlier_recording_year(web, catalogue_db):
+    work = add_work(catalogue_db, "Vier Worte", gnd="w-own")
+    _, m = add_statement(catalogue_db, source="dnb", external_id="o1", year_from=1910)
+    link_work(catalogue_db, m, work)
+    add_statement(catalogue_db, source="discogs", external_id="o2", year_from=1907)
+    _recording_years(catalogue_db)
+    [row] = get_work(catalogue_db, work).rows.items
+    assert (row.year_from, row.year_source) == (1910, None)
+    assert "another entry" not in web.get(f"/en/work/{work}").get_data(as_text=True)
+
+
+def test_recording_year_range_and_order_with_own_years_and_estimates(catalogue_db):
+    work = add_work(catalogue_db, "Vier Worte", gnd="w-order")
+    _, derived = add_statement(catalogue_db, source="dnb", external_id="r1")          # recording year 1907-1909
+    add_statement(catalogue_db, source="bnf", external_id="r2", year_from=1907, year_to=1909)
+    link_work(catalogue_db, derived, work)
+    link_work(catalogue_db, _side(catalogue_db, "own", 2, year_from=1905), work)
+    estimated = _side(catalogue_db, "est", 3)
+    link_work(catalogue_db, estimated, work)
+    for mid, year in ((derived, 1912), (estimated, 1908)):   # the recording year beats the estimate
+        catalogue_db.execute(
+            "insert into record_year_estimate (source_record_id, year, neighbours, year_lo, year_hi, number_lo,"
+            " number_hi, catalog_key) select source_record_id, %s, 3, %s, %s, 1, 2, 'k' from mention where id = %s",
+            (year, year, year, mid))
+    _recording_years(catalogue_db)
+    rows = get_work(catalogue_db, work).rows.items
+    assert [(r.year_from, r.year_to, r.year_source, r.estimate.year if r.estimate else None) for r in rows] == [
+        (1905, 1905, None, None), (1907, 1909, "Bibliothèque nationale de France", None), (None, None, None, 1908)]

@@ -319,6 +319,7 @@ h3 { font-family: var(--text); font-weight: 600; font-size: 1.375rem; line-heigh
 .meta b a { color: var(--fg); }
 .years, .places { color: var(--muted); font-size: .9375rem; margin: 0; }
 .estimate { color: var(--muted); cursor: help; }
+.derived { color: var(--muted); cursor: help; }
 .mono { font-family: var(--mono); font-size: .8125rem; color: var(--fg); }
 .mono--uncertain { text-decoration: underline dashed; text-underline-offset: 3px; cursor: help; }
 .gap-note { color: var(--muted); font-size: .9375rem; max-width: 38em; margin: .75rem 0 0; }
