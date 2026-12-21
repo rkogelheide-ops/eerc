@@ -60,3 +60,30 @@ def test_sample_shows_context_rows(gnd_loaded):
     assert case.work_title == "O mio babbino caro" and case.parent_chain == ["Gianni Schicchi", "Il trittico"]
     assert "O mein teures Väterchen" in case.variant_titles and case.anchor == "gnd 300122241"
     assert "Il trittico" in evaluate.render_samples([case])
+
+
+def test_rematch_counts_a_side_moved_from_the_whole_work_to_its_part(gnd_loaded):
+    conn = gnd_loaded
+    import_sides(conn, record("a", "O mio babbino caro", PUCCINI), record("b", "O mio babbino caro", PUCCINI))
+    build.build_works(conn)
+    aria, opera = gnd_work(conn, "300122241"), conn.execute(
+        "select id from work where title = 'Gianni Schicchi'").fetchone()["id"]
+    # side a as an older rule left it: on the opera only
+    conn.execute("update mention_work set work_id = %s where work_id = %s and mention_id ="
+                 " (select m.id from mention m join source_record r on r.id = m.source_record_id"
+                 " where r.external_id = 'a')", (opera, aria))
+    report = evaluate.rematch(conn, scope="parts")
+    assert report.sides == 1
+    assert report.moved == {("composer_exact", "composer_exact"): 1}
+    [case] = report.cases
+    assert (case.external_id, case.side_title, case.old_works, case.new_works) == (
+        "a", "O mio babbino caro", ["Gianni Schicchi"], ["O mio babbino caro"])
+    assert "O mio babbino caro" in evaluate.render_rematch(report)
+
+
+def test_rematch_leaves_unchanged_sides_out(gnd_loaded):
+    conn = gnd_loaded
+    import_sides(conn, record("a", "O mio babbino caro", PUCCINI))
+    build.build_works(conn)
+    report = evaluate.rematch(conn, scope="all")
+    assert report.sides == 1 and report.moved == {} and report.cases == []
