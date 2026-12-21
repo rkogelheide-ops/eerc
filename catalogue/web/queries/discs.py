@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from catalogue.web.model import PER_SIDE_SOURCES, SIDE_TITLE_SEPARATOR, DiscPage, YearEstimate
 from catalogue.web.queries.common import PUBLIC_SQL
-from catalogue.web.queries.recordings import load_statements
+from catalogue.web.queries.recordings import ANCHOR_ORDER, load_statements
 
 
 def estimates_by_disc(conn, disc_ids: list[int]) -> dict[int, YearEstimate]:
@@ -20,6 +20,25 @@ def estimates_by_disc(conn, disc_ids: list[int]) -> dict[int, YearEstimate]:
         " order by r.disc_id, e.neighbours desc, r.id", (disc_ids,))
     return {row["disc_id"]: YearEstimate(row["year"], row["neighbours"], row["year_lo"], row["year_hi"],
                                          row["number_lo"], row["number_hi"]) for row in rows}
+
+
+def recording_years_by_disc(conn, disc_ids: list[int],
+                            mention_ids: list[int] | None = None) -> dict[int, tuple[int, int, str]]:
+    """Per disc, the earliest recording year (#129, build step B7) of the recordings of its confirmed
+    public mentions, only of mention_ids when given: (year_from, year_to, name of the source that
+    gave it), ties by the anchor order. Callers use it only for discs without an own year."""
+    if not disc_ids:
+        return {}
+    rows = conn.execute(
+        "select distinct on (r.disc_id) r.disc_id, rec.year_from, rec.year_to, ys.name source_name"
+        " from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
+        " join recording rec on rec.id = m.recording_id"
+        " join mention ym on ym.id = rec.year_mention_id join source_record yr on yr.id = ym.source_record_id"
+        " join source ys on ys.id = yr.source_id"
+        f" where {PUBLIC_SQL} and r.disc_id = any(%s) and m.link_status = 'confirmed' and rec.year_from is not null"
+        " and (%s::bigint[] is null or m.id = any(%s))"
+        f" order by r.disc_id, rec.year_from, rec.year_to, {ANCHOR_ORDER}", (disc_ids, mention_ids, mention_ids))
+    return {row["disc_id"]: (row["year_from"], row["year_to"], row["source_name"]) for row in rows}
 
 
 def get_disc(conn, disc_id: int) -> DiscPage | None:

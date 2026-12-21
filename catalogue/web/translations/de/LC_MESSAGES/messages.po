@@ -1444,3 +1444,8 @@ msgstr "Geschätzt aus %(n)s datierten Einträgen mit Katalognummern %(lo)s–%(
 #, python-format
 msgid "ca. %(year)s"
 msgstr "ca. %(year)s"
+
+#: catalogue/web/templates/macros.html:123
+#, python-format
+msgid "Year from another entry for this recording (%(source)s)"
+msgstr "Jahr aus einem anderen Eintrag dieser Aufnahme (%(source)s)"

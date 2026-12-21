@@ -340,3 +340,30 @@ def test_estimated_year_shown_and_sorted_with_own_years(catalogue_db):
     items = get_person(catalogue_db, pid).rows.items
     assert [(r.year_from, r.estimate.year if r.estimate else None) for r in items] == [
         (1905, None), (None, 1908), (1911, None)]
+
+
+def test_derived_recording_year_shown_and_sorted(catalogue_db):
+    # The recording year from another mention of the same recording (#129) sorts with own years.
+    from rebuild.stage_b_years import run_recording_years
+    pid = add_person(catalogue_db, "Tauber, Richard")
+    credit = (("Tauber, Richard", "Tenor", pid),)
+    add_statement(catalogue_db, source="dnb", external_id="late", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
+                  year_from=1911, credits=credit)
+    add_statement(catalogue_db, source="dnb", external_id="bare", credits=credit)
+    add_statement(catalogue_db, source="discogs", external_id="dated", year_from=1907)   # same recording as "bare"
+    run_recording_years(catalogue_db)
+    items = get_person(catalogue_db, pid).rows.items
+    assert [(r.year_from, r.year_source) for r in items] == [(1907, "Discogs"), (1911, None)]
+
+
+def test_recording_year_of_the_other_side_is_not_shown(catalogue_db):
+    from rebuild.stage_b_years import run_recording_years
+    pid = add_person(catalogue_db, "Tauber, Richard")
+    add_statement(catalogue_db, source="dnb", external_id="two", matrix_raw="Be 1", recording_key="lindstrom|BE|1|",
+                  credits=(("Tauber, Richard", "Tenor", pid),))
+    add_statement(catalogue_db, source="dnb", external_id="two", matrix_raw="Be 2", recording_key="lindstrom|BE|2|")
+    add_statement(catalogue_db, source="discogs", external_id="other", matrix_raw="Be 2",
+                  recording_key="lindstrom|BE|2|", year_from=1905)
+    run_recording_years(catalogue_db)
+    [row] = get_person(catalogue_db, pid).rows.items
+    assert (row.year_from, row.year_source) == (None, None)

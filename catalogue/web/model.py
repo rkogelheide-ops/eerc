@@ -361,7 +361,8 @@ class DiscRow:
     matrices: (matrix_raw, uncertain) of the disc's public sides, non-empty readings only.
     categories: role categories of the list's subject on this disc (person page), else empty.
     year_from, year_to: the years the disc's public statements allow, over all statements that
-    say more than the century ("19xx" alone gives no year); year_to None means one year.
+    say more than the century ("19xx" alone gives no year); year_to None means one year. Without such
+    a statement, the year of a recording on the disc (#129); year_source then names the source that gave it.
     """
 
     disc_id: int
@@ -378,6 +379,7 @@ class DiscRow:
     group: str | None = None   # work page: how the work's title matched ('original', 'translation', 'contained_in')
     weak: bool = False         # work page: every link of the disc to the work is weak (title or parent only)
     estimate: YearEstimate | None = None   # estimated year when no statement has one (#227)
+    year_source: str | None = None         # source of the recording year when the years are derived (#129)
 
 
 @dataclass(frozen=True)

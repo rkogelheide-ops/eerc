@@ -29,6 +29,7 @@ Runtimes of the first staging build (2026-12-19, server D2ds_v5); a full local b
 | `B4` | recording merges across label scopes | 1 min |
 | `B5` | discs: candidates and merges | 3.5 min |
 | `B6` | year estimates from catalogue-number neighbours for records without a year (#227) | 3 min (local, build 15 data: 73,791 estimates) |
+| `B7` | recording years: earliest precise year of a recording's confirmed public mentions (#129) | 2 min (local, build 15 data, rolled back: 140,912 recordings with a year, 47,892 of them with a derived year) |
 | `indexes` | the indexes deferred during stage A | 1.6 min |
 | `figures` | the stored figures of start, sources and search | 46 s |
 | `prerender` | renders the heaviest pages (times them, stores nothing) | 8 min |
