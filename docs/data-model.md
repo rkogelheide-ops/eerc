@@ -82,9 +82,9 @@ erDiagram
 How to read it, from left to right:
 
 - **source**: one row per harvested source (SLUB, DNB, BnF, Discogs, SBN), with its licence and whether it may be shown publicly.
-- **source_record**: one catalogue entry as the source delivered it (`payload`). It is never deleted; `withdrawn_at` is set when a source stops delivering it. `disc_id` says which record it describes.
-- **disc**: a record. Several catalogue entries from different sources can describe the same record, so `disc` is what joins them.
-- **mention**: what one catalogue entry says about one side or matrix: matrix as written, side, take, date, title. It is the unit the normalisation works on.
+- **source_record**: one catalogue entry as the source delivered it (`payload`). It is never deleted; `withdrawn_at` is set when a source stops delivering it. `disc_id` says which record it describes. An entry always describes a record or one side of it, never a recording: Discogs, BnF and SBN catalogue the whole record in one entry, DNB and SLUB mostly one entry per side.
+- **disc**: a record. It joins the entries that describe the same record: the side entries of one DNB or SLUB record, and the entries of different sources for the same record (see "Why records are merged" below).
+- **mention**: what one catalogue entry says about one side or matrix: matrix as written, side, take, date, title. It is the unit the normalisation works on. An entry without matrix numbers (most of BnF, about half of SBN) currently gets a single mention for the whole record, without a side (#253).
 - **recording**: a recording, i.e. one normalised matrix key. All mentions with the same key point to the same recording, across sources and records. Takes are an attribute of the mention, not a recording of their own (#79).
 - **person** and **mention_person**: who is credited on a side. `mention_person` keeps the name as credited and the role; `person_id` is the normalised person, linked to GND, Wikidata, VIAF and others.
 - **work** and **mention_work**: which musical work is on a side, with how it was found (`method`) and how sure the match is (`confidence`).
@@ -173,8 +173,16 @@ erDiagram
 
 - **label** and **label_alias**: the label registry and the cleaned spellings that map to it. Labels belong to a family and can have a parent label.
 - **record_issue**: each label and catalogue number a catalogue entry states, raw and normalised (`catalog_key`). A side pair like "111495/111496" gives two rows.
-- **disc_candidate**: pairs of catalogue entries from different sources with the same catalogue key. They are the candidates for joining two entries into one record.
+- **disc_candidate**: pairs of catalogue entries from different sources with the same catalogue key, scored by matrix, title and person (`confirmed`, `candidate`, or `rejected` by hand). A report and work list: the merge itself does not read the status but applies its own stricter rule (below).
 - **record_year_estimate**: an estimated year for an undated record, from dated records with nearby catalogue numbers of the same label. It is kept apart from the dates the sources state.
+
+### Why records are merged
+
+Within one source, which entries belong to one record is stated in the data: DNB links the other side through MARC 777 "Erscheint mit", SLUB gives both sides the same shelfmark, and a Discogs release is one record. Following these links is stage 1 of the disc merge (`catalogue/disc_merge.py`).
+
+Across sources there is no such link. The same record is often catalogued by DNB, BnF and Discogs, and none of them refers to the others; they share only label, catalogue number, matrices, titles and persons. Stage 2 joins entries of different sources into one record when they share a catalogue key **and all their sides agree**, comparing sides by recording, i.e. by matrix. A shared side with a different second side means two records that share a recording, so they stay apart.
+
+Recordings do not depend on this: all mentions of one matrix meet on one recording whether or not their records are merged. Entries without matrices cannot be compared side by side yet and stay alone on their record (#251).
 
 ## Helper tables
 
