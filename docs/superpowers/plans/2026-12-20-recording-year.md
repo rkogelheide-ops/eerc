@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3, PostgreSQL (psycopg 3), Flask/Jinja2, Babel, pytest.
 
-**Spec:** `docs/superpowers/specs/2026-12-20-recording-year-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-20-recording-year-design.md` (with its addendum of 2026-12-21: own year, then recording year, then estimate)
 
 ## Global Constraints
 
@@ -18,7 +18,8 @@
 - Only public mentions count: `catalogue.web.queries.common.PUBLIC_SQL` (`s.publishable and r.withdrawn_at is null`).
 - Earliest `year_from` wins; ties by `catalogue.web.queries.recordings.ANCHOR_ORDER`.
 - Never write `mention.year_from` / `year_to` from this step.
-- Migration is schema only and numbered `026` (025 goes to the year estimates, #227) (needs `024_mention_recording_place.sql` from the #65/#193 branch merged first; branch this work from `main` after that merge).
+- Migration is schema only and numbered `026`. The branch stacks on `feature/year-estimates-227` (PR #231: migration 025, step B6, estimates in gate B and the lists).
+- Order of years (spec addendum): own year, then recording year (#129), then estimate (#227). Gate B counts one-year dates only at each level.
 - Marker copy: EN "Year from another entry for this recording (%(source)s)", DE "Jahr aus einem anderen Eintrag dieser Aufnahme (%(source)s)".
 - Tests in a worktree: `docker compose -p eerc-<worktree> run --rm test`; no Docker test run while a local build runs.
 - No full local build without the owner's OK.
@@ -99,7 +100,7 @@ def test_mention_years_are_not_written(catalogue_db):
 - [ ] **Step 4:** Implement `run_recording_years`. First reset all three columns to null. Then one `update recording ... from (select distinct on (m.recording_id) ...)` over confirmed public mentions with `dated_sql()`, `order by m.recording_id, m.year_from, <ANCHOR_ORDER>`, setting `year_to = coalesce(m.year_to, m.year_from)`. Log both counts at INFO as `B7 recording years: <n> recordings, <k> with a derived year`.
 - [ ] **Step 5:** Register the step: `STEPS = (..., "B6", "B7", "ids", ...)`, `"B7": in_schema(run_recording_years)`, `("b7", run_recording_years)` in `build_through`. Add a `B7` row to `docs/pipeline.md` ("recording years from confirmed mentions, earliest precise year (#129)", runtime "–" until measured).
 - [ ] **Step 6:** Run the new tests plus `tests/rebuild/test_build.py`. Expected: PASS.
-- [ ] **Step 7: Runtime.** Run `rebuild build` on the 10,000-record sample (README "Local build", `--until B7` on a sample schema). Read the B7 seconds from the build log, extrapolate to 843k recordings, and put the number in the `docs/pipeline.md` row and the PR.
+- [ ] **Step 7: Runtime.** On the local `catalogue` database (build 15 data; check `pg_stat_activity` first): in one transaction, add the three columns as migration 026 does, run `run_recording_years`, time it, then `rollback`. Put the seconds in the `docs/pipeline.md` row, the PR and a comment on #129.
 - [ ] **Step 8:** Commit `Add build step B7: recording year from confirmed mentions` + `Refs #129`.
 
 ### Task 2: Gate B counts by recording year
@@ -110,7 +111,7 @@ def test_mention_years_are_not_written(catalogue_db):
 
 **Interfaces:**
 - Consumes: `recording.year_from/year_to` (Task 1), `run_recording_years` for test setup.
-- Produces: `year_counts(conn, gnd, first, last) -> dict[int, int]` (unchanged signature), `derived_count(conn, gnd, first, last) -> int`.
+- Produces: `year_counts(conn, gnd, first, last) -> dict[int, int]` (unchanged signature), `derived_count(conn, gnd, first, last) -> int`; `estimated_count` and `undated_count` (from #231) follow the new order.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -134,10 +135,12 @@ def test_recording_year_range_does_not_count(catalogue_db):
     assert sum(ck.year_counts(catalogue_db, "300108508", 1900, 1930).values()) == 0
 ```
 
-The two existing year tests must still pass. Their recordings have no recording year until B7 runs, so the mention's own year counts.
+Add two order tests: a side with an own one-year date counts in it even if the recording year is earlier (own 1910, other mention 1907 → counted in 1910, not 1907); and a one-year recording year beats the side's estimate (`add_numbered_disc` neighbours for 1912, recording year 1907 → counted in 1907, `estimated_count` 0, `derived_count` 1).
+
+The existing year and estimate tests must still pass. Their recordings have no recording year until B7 runs, so the mention's own year or the estimate counts.
 
 - [ ] **Step 2:** Run the gate tests. Expected: the new ones FAIL.
-- [ ] **Step 3:** In both queries, take the year per work-linked mention as `case when m.link_status = 'confirmed' and rec.year_from is not null then rec.year_from/rec.year_to else m.year_from/m.year_to end`, with `left join recording rec on rec.id = m.recording_id`. The one-year condition and the window apply to that year. `derived_count` counts recordings dated in the window whose work-linked mentions have no own one-year date. In `b_checks`, change the detail text to `"{n} dated recordings in the period ({d} through another entry of the recording); {u} linked recordings without an exact year"`.
+- [ ] **Step 3:** In `_SIDE_YEARS` (#231), add per side the recording year `ry` when the side is confirmed and the recording's year is one year (`left join recording rec on rec.id = m.recording_id`). A key `k` without an own one-year date on any side takes `ry` (min over its sides) before the estimate; a side counts `estimated` only when `k` has neither. `derived_count` counts the keys dated in the window through `ry` only (no own one-year date in the window). In `b_checks`, change the detail text to `"{n} dated recordings in the period ({d} through another entry of the recording, {e} estimated from catalogue numbers); {u} linked recordings without an exact year"`.
 - [ ] **Step 4:** Run the gate tests. Expected: PASS.
 - [ ] **Step 5:** Commit `Count gate B by recording year` + `Refs #129`.
 
@@ -182,9 +185,9 @@ def test_own_year_wins_over_earlier_recording_year(web, catalogue_db):
 Write `_row_of` in the test file. It cuts the `<tr>` whose disc link points to the disc of that external id, the same way the existing tests in that file cut page parts.
 
 - [ ] **Step 2:** Run the tests. Expected: FAIL.
-- [ ] **Step 3:** In `disc_rows`, for the discs without an own year (not in `years`), read the earliest recording year over the disc's confirmed public mentions. Use `distinct on (r.disc_id)`, order by `rec.year_from`, then `ANCHOR_ORDER`. Join `recording rec`, the year mention's record and its source for `source.name`. Pass `year_from`, `year_to` (None when equal to year_from, as `DiscRow` expects) and `year_source`.
-- [ ] **Step 4:** Sort by the same year. In `_LINKS_SQL` and `PERSON_MENTIONS_SQL`, add `rec.year_from rec_year` (`left join recording rec on rec.id = m.recording_id and m.link_status = 'confirmed'`). In `per_disc`, compute `coalesce(min(year_from) filter (where dated), min(rec_year)) year_from`.
-- [ ] **Step 5:** In `macros.html`, after `year_span(...)`, when `row.year_source` is set: `<span class="derived" title="{{ text }}" aria-hidden="true">*</span><span class="visually-hidden">{{ text }}</span>`, with `text = _("Year from another entry for this recording (%(source)s)", source=row.year_source)`. Add the German string and compile `.mo`.
+- [ ] **Step 3:** In `disc_rows`, for the discs without an own year (not in `years`), read the earliest recording year (before #231's estimates, which then go only to discs without either) over the disc's confirmed public mentions. Use `distinct on (r.disc_id)`, order by `rec.year_from`, then `ANCHOR_ORDER`. Join `recording rec`, the year mention's record and its source for `source.name`. Pass `year_from`, `year_to` (None when equal to year_from, as `DiscRow` expects) and `year_source`.
+- [ ] **Step 4:** Sort by the same year. In `_LINKS_SQL` and `PERSON_MENTIONS_SQL`, add `rec.year_from rec_year` (`left join recording rec on rec.id = m.recording_id and m.link_status = 'confirmed'`). In `per_disc`, compute `coalesce(min(year_from) filter (where dated), min(rec_year), min(est_year)) year_from` (#231 already has own and estimate).
+- [ ] **Step 5:** In `macros.html` (the year cell from #231 shows the estimate when `row.year_from` is none), after `year_span(...)`, when `row.year_source` is set: `<span class="derived" title="{{ text }}" aria-hidden="true">*</span><span class="visually-hidden">{{ text }}</span>`, with `text = _("Year from another entry for this recording (%(source)s)", source=row.year_source)`. Add the German string and compile `.mo`.
 - [ ] **Step 6:** Run the web unit tests (`tests/unit/catalogue/web`) and the integration tests for the work, person and search pages. Expected: PASS (translations test included).
 - [ ] **Step 7:** Commit `Show the recording year in disc lists, marked as derived` + `Refs #129`.
 
