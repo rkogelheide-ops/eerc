@@ -22,7 +22,7 @@ Every deploy runs `infra/scripts/deploy.sh <environment> <image>` (CI job `deplo
 3. `migrate` as a job execution with the new image. A failing migration stops before the website changes.
 4. Switch the website to the image; wait until the new revision is ready.
 5. `/health` answers 200 (the app runs; no database).
-6. `/health/smoke` answers `ok` (`infra/scripts/smoke.py`, up to 4 tries 30 s apart; each statement of the route may take 4 s, so the route stays below gunicorn's 30 s worker timeout, and a first try on a cold cache may time out). The route (`catalogue/web/smoke.py`) runs in the website container and answers one word per check, no data:
+6. `/health/smoke` answers `ok` (`infra/scripts/smoke.py`, up to 6 tries 30 s apart (#243); each statement of the route may take 4 s, so the route stays below gunicorn's 30 s worker timeout, and a first try on a cold cache may time out). The route (`catalogue/web/smoke.py`) runs in the website container and answers one word per check, no data:
 
 | Check | `fail` means |
 |---|---|

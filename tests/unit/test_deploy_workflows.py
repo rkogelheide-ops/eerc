@@ -365,3 +365,32 @@ def test_every_command_of_the_job_workflow_is_a_job_command():
     wf = workflow("catalogue-job.yml")
     options = wf[True]["workflow_dispatch"]["inputs"]["command"]["options"]
     assert set(options) <= set(sub.choices) and {"rebuild", "rebuild-export"} <= set(options)
+
+
+def test_smoke_passes_on_a_late_try():
+    # After the nightly stop the first tries fail on the cold cache (#243).
+    calls = []
+
+    class Cold(BaseHTTPRequestHandler):
+        def do_GET(self):
+            calls.append(1)
+            ok = len(calls) >= 5
+            data = json.dumps({"status": "ok" if ok else "fail", "checks": {}}).encode()
+            self.send_response(200 if ok else 503)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Cold)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        result = subprocess.run(
+            [sys.executable, str(SCRIPTS / "smoke.py"), f"http://127.0.0.1:{server.server_port}"],
+            env={"SMOKE_RETRY_PAUSE": "0", "PATH": "/usr/bin:/bin"}, capture_output=True, text=True, timeout=60)
+    finally:
+        server.shutdown()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert len(calls) == 5

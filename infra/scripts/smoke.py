@@ -5,8 +5,10 @@ Usage:
 
 The route (catalogue/web/smoke.py) runs a few checks inside the website: settings,
 read-only database role, a search on real data, one person page. This script asks
-up to 4 times, SMOKE_RETRY_PAUSE seconds apart (default 30): right after a start the
-database cache is cold and the first search can time out (#84). It passes on HTTP
+up to 6 times, SMOKE_RETRY_PAUSE seconds apart (default 30): right after a start the
+database cache is cold and the first searches can time out (#84). Each failed try
+warms the cache further; after the morning start the third try usually passes,
+so 6 leaves room for a slow morning (#243). It passes on HTTP
 200 with "status": "ok", or "empty" with --allow-empty (production before its first
 import), and otherwise prints the answer and exits 1. Standard library only, so it
 runs on the GitHub runner without installing anything.
@@ -20,7 +22,7 @@ import time
 import urllib.error
 import urllib.request
 
-TRIES = 4
+TRIES = 6
 TIMEOUT_S = 40     # the route stays below gunicorn's 30 s worker timeout
 
 
