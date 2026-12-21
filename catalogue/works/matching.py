@@ -13,6 +13,9 @@ aus \"Rigoletto\""), the rest of the title is looked up among the work's parts f
 equal title, a part title contained in it, or a similar one (parent_part). Only when no
 part fits does the side stay on the whole work.
 
+A quoted tail after a work with parts ("La bohème : \"Che gelida manina\"", parsed with the aria as
+the parent) is searched among the parts too (#247).
+
 Without a composer, a parent title still names a work when exactly one work of that title
 has parts ("Rigoletto": Verdi's opera, not Liszt's paraphrase); its parts are searched
 the same way. A bare title equal to such a work, or shared by several works of which
@@ -364,6 +367,12 @@ def _match_without_composer(seg: TitleSegment, texts: list[tuple[str, bool]], in
     if large is not None:
         rest = texts if seg.parent else texts[1:]
         return _find_part(large, rest, index) or [(large, parent_text, "original", "parent_only", PARENT)]
+    if seg.parent:     # "Opera : \"Aria\"": the title names the opera, the quoted parent its part (#247)
+        large = _large_work(seg.title, index, preferred_only=False)
+        if large is not None:
+            found = _find_part(large, [(seg.parent, False)] + texts[1:], index)
+            if found:
+                return found
     found = _title_only(texts, index)
     if not found and not seg.parent:
         large = _large_work(seg.title, index, preferred_only=True)
@@ -398,7 +407,9 @@ def _match_segment(seg: TitleSegment, keys: set[str], index: WorkIndex, person_i
         found = (_with_parts(_person_match(texts, person_ids, accompanist_ids, index), texts, index)
                  if person_ids else [])
         return found or _match_without_composer(seg, texts, index)
-    found = _with_parts(_composer_match(texts, keys, index), texts, index)
+    # "Opera : \"Aria\"" parses the quoted aria as the parent: search the opera's parts there too (#247).
+    tail = [(seg.parent, False)] if seg.parent else []
+    found = _with_parts(_composer_match(texts, keys, index), texts + tail, index)
     if not found and seg.parent:
         parents = _composer_match([(seg.parent, False)], keys, index)
         for work_id, text, kind, _, _ in parents:
