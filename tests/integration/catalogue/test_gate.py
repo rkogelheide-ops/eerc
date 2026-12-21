@@ -6,6 +6,7 @@ from catalogue.gate import checks as ck
 from catalogue.gate.__main__ import run
 from catalogue.gate.rows import TABLES
 from rebuild.stage_b_estimates import run_year_estimates
+from rebuild.stage_b_years import run_recording_years
 from tests.catalogue_web_data import add_numbered_disc, add_part, add_person, add_statement, add_work, link_work
 
 HEADER = ["Titel", "Interpret/in", "Jahr", "Mx. Nr.", "Kat. Nr.", "Label"]
@@ -162,3 +163,67 @@ def test_own_year_wins_over_an_estimate(catalogue_db):
     counts = ck.year_counts(catalogue_db, "300108508", 1900, 1930)
     assert counts[1928] == 1 and counts[1925] == 0
     assert ck.estimated_count(catalogue_db, "300108508", 1900, 1930) == 0
+
+
+def _estimate(conn, mention_id, year):
+    record = conn.execute("select source_record_id from mention where id = %s", (mention_id,)).fetchone()[
+        "source_record_id"]
+    conn.execute("insert into record_year_estimate (source_record_id, year, neighbours, year_lo, year_hi,"
+                 " number_lo, number_hi, catalog_key) values (%s, %s, 3, %s, %s, 1, 2, 'k')",
+                 (record, year, year, year))
+
+
+def test_year_counts_use_the_recording_year(catalogue_db):
+    # #129: a linked side without a year counts in the year another mention of its recording gives.
+    work = add_work(catalogue_db, "Eine kleine Nachtmusik", gnd="300108508")
+    _, linked = add_statement(catalogue_db, source="dnb", external_id="w1", title="Nachtmusik")
+    link_work(catalogue_db, linked, work)
+    add_statement(catalogue_db, source="bnf", external_id="w2", title="Nachtmusik", year_from=1928)  # not linked
+    run_recording_years(catalogue_db)
+    assert ck.year_counts(catalogue_db, "300108508", 1900, 1930)[1928] == 1
+    assert ck.derived_count(catalogue_db, "300108508", 1900, 1930) == 1
+    assert ck.undated_count(catalogue_db, "300108508") == 0
+
+
+def test_recording_year_range_does_not_count(catalogue_db):
+    work = add_work(catalogue_db, "Eine kleine Nachtmusik", gnd="300108508")
+    _, linked = add_statement(catalogue_db, source="dnb", external_id="w3", title="Nachtmusik")
+    link_work(catalogue_db, linked, work)
+    add_statement(catalogue_db, source="bnf", external_id="w4", title="Nachtmusik", year_from=1927, year_to=1929)
+    run_recording_years(catalogue_db)
+    assert sum(ck.year_counts(catalogue_db, "300108508", 1900, 1930).values()) == 0
+    assert ck.undated_count(catalogue_db, "300108508") == 1
+
+
+def test_candidate_side_gets_no_recording_year(catalogue_db):
+    work = add_work(catalogue_db, "Eine kleine Nachtmusik", gnd="300108508")
+    add_statement(catalogue_db, source="bnf", external_id="c1", title="Nachtmusik", year_from=1928)
+    _, linked = add_statement(catalogue_db, source="dnb", external_id="c2", title="Nachtmusik",
+                              link_status="candidate")
+    link_work(catalogue_db, linked, work)
+    run_recording_years(catalogue_db)
+    assert sum(ck.year_counts(catalogue_db, "300108508", 1900, 1930).values()) == 0
+
+
+def test_own_year_beats_an_earlier_recording_year(catalogue_db):
+    work = add_work(catalogue_db, "Eine kleine Nachtmusik", gnd="300108508")
+    _, linked = add_statement(catalogue_db, source="dnb", external_id="o1", title="Nachtmusik", year_from=1910)
+    link_work(catalogue_db, linked, work)
+    add_statement(catalogue_db, source="bnf", external_id="o2", title="Nachtmusik", year_from=1907)
+    run_recording_years(catalogue_db)
+    counts = ck.year_counts(catalogue_db, "300108508", 1900, 1930)
+    assert counts[1910] == 1 and counts[1907] == 0
+    assert ck.derived_count(catalogue_db, "300108508", 1900, 1930) == 0
+
+
+def test_recording_year_beats_an_estimate(catalogue_db):
+    work = add_work(catalogue_db, "Eine kleine Nachtmusik", gnd="300108508")
+    _, linked = add_statement(catalogue_db, source="dnb", external_id="e1", title="Nachtmusik")
+    link_work(catalogue_db, linked, work)
+    _estimate(catalogue_db, linked, 1912)
+    add_statement(catalogue_db, source="bnf", external_id="e2", title="Nachtmusik", year_from=1907)
+    run_recording_years(catalogue_db)
+    counts = ck.year_counts(catalogue_db, "300108508", 1900, 1930)
+    assert counts[1907] == 1 and counts[1912] == 0
+    assert ck.estimated_count(catalogue_db, "300108508", 1900, 1930) == 0
+    assert ck.derived_count(catalogue_db, "300108508", 1900, 1930) == 1
