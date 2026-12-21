@@ -5,6 +5,7 @@
     python -m catalogue.works build [--sample N] [--dry-run]
     python -m catalogue.works report recall <testlist.csv>
     python -m catalogue.works report sample <method> [--n 30]
+    python -m catalogue.works report rematch <parts|local|all> [--n 30] [--variants CSV]
 
 Uses CATALOGUE_DATABASE_URL. fetch makes network requests (owner's OK before running it
 from the laptop, AGENTS.md); load and build hold the pipeline lock.
@@ -44,6 +45,12 @@ def _report(args) -> None:
     with connect() as conn:
         if args.kind == "recall":
             print(evaluate.render(evaluate.recall(conn, Path(args.arg))))
+        elif args.kind == "rematch":
+            learned = []
+            if args.variants:
+                from catalogue.works import reviewed
+                learned = reviewed.learned_rows(conn, Path(args.variants))
+            print(evaluate.render_rematch(evaluate.rematch(conn, scope=args.arg, n=args.n, learned=learned)))
         else:
             print(evaluate.render_samples(evaluate.sample(conn, args.arg, n=args.n)))
 
@@ -62,9 +69,10 @@ def parser() -> argparse.ArgumentParser:
     build.add_argument("--dry-run", action="store_true")
     build.set_defaults(func=_build)
     report = commands.add_parser("report")
-    report.add_argument("kind", choices=["recall", "sample"])
-    report.add_argument("arg", help="recall: test list CSV; sample: link method")
+    report.add_argument("kind", choices=["recall", "sample", "rematch"])
+    report.add_argument("arg", help="recall: test list CSV; sample: link method; rematch: parts, local or all")
     report.add_argument("--n", type=int, default=30)
+    report.add_argument("--variants", help="rematch: a work title variants CSV to try (not loaded)")
     report.set_defaults(func=_report)
     return p
 

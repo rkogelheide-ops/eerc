@@ -67,18 +67,22 @@ class BuildStats:
     emptied_without_successor: int = 0   # rechecked local works left with no link and no redirect
 
 
-def load_index(conn) -> tuple[WorkIndex, str]:
+def load_index(conn, learned: Sequence[tuple[int, str, str]] = ()) -> tuple[WorkIndex, str]:
     """The index of the anchor works and its version (changes when any anchor work changes).
 
     Local works stay out: they are found by their key in clustering, so a GND work that a
     later load adds is matched instead of being hidden by an earlier local work. Titles and
     relations of merged works count for the work they were merged into.
+
+    learned: extra (work_id, normalized title, composer key) rows with kind 'learned', in
+    memory only (the rematch report tries a variants table before it is loaded).
     """
     with conn.cursor() as cur:
         cur.execute(f"select {RESOLVED.format('w.id')} work_id, wt.normalized, wt.kind, w.composer_key"
                     " from work_title wt join work w on w.id = wt.work_id where w.origin <> 'local'"
                     " order by w.id, wt.normalized, wt.kind")   # a fixed order: the index's lists decide ties (#208)
         rows = [(r["work_id"], r["normalized"], r["kind"], r["composer_key"]) for r in cur]
+    rows += [(w, norm, "learned", key) for w, norm, key in learned]
     parents: dict[int, int] = {}
     for r in conn.execute(f"select {RESOLVED.format('from_work_id')} child, {RESOLVED.format('to_work_id')} parent"
                           " from work_relation where type = 'part_of' order by from_work_id"):

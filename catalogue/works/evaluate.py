@@ -11,6 +11,7 @@ source, the work with its parent chain and variant titles), for the owner's judg
 """
 
 import csv
+import hashlib
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -181,4 +182,116 @@ def render_samples(cases: list[ReviewCase]) -> str:
         out.append(f"| {i} | {c.source} {_cell(c.external_id)} | {side} | {_cell('; '.join(c.credits))}"
                    f" | {_cell(c.work_title)} ({_cell(c.anchor)}) | {_cell(' > '.join(c.parent_chain))}"
                    f" | {_cell('; '.join(c.variant_titles[:6]))} | {c.method} | {_cell(c.confidence)} |")
+    return "\n".join(out) + "\n"
+
+
+SCOPES = {
+    # sides whose only link is a work that has parts (an opera, a cycle)
+    "parts": "and (select count(*) from mention_work x where x.mention_id = m.id) = 1 and exists"
+             " (select 1 from mention_work x join work_relation r on r.to_work_id = x.work_id"
+             " where x.mention_id = m.id and r.type = 'part_of')",
+    # sides linked only to local works
+    "local": "and exists (select 1 from mention_work x where x.mention_id = m.id) and not exists"
+             " (select 1 from mention_work x where x.mention_id = m.id and x.method <> 'local')",
+    "all": "",
+}
+
+
+@dataclass
+class RematchCase:
+    source: str
+    external_id: str
+    side_title: str | None
+    credits: list[str]
+    old_works: list[str]
+    new_works: list[str]
+    old_method: str
+    new_method: str
+
+
+@dataclass
+class RematchReport:
+    scope: str
+    sides: int
+    moved: Counter
+    cases: list[RematchCase]
+
+
+def rematch(conn, *, scope: str, n: int = 30, seed: int = 1, learned=()) -> RematchReport:
+    """Match the sides of a scope again with today's rules and compare with the stored links.
+
+    Read-only. A side counts as moved when its set of works changes; moved is keyed by
+    (old methods, new methods), each joined by '+'. cases: n moved sides, drawn by seed.
+    learned: extra learned titles for the index, see build.load_index.
+    """
+    from catalogue.progress import Progress
+    from catalogue.works.build import BATCH, PUBLIC, _credits, _persons, load_index
+    from catalogue.works.clustering import is_non_musical
+    from catalogue.works.matching import match
+    from catalogue.works.titles import parse_title
+
+    conn.execute("set statement_timeout = '600s'")
+    index, _ = load_index(conn, learned)
+    where = f"{PUBLIC} {SCOPES[scope]}"
+    total = conn.execute(f"select count(*) n {where}").fetchone()["n"]
+    progress = Progress("rematch", total)
+    moved: Counter = Counter()
+    picked: list[tuple[str, int, list[int], list[int], str, str]] = []
+    last = 0
+    while True:
+        batch = conn.execute(f"select m.id, m.title, m.side, s.code {where} and m.id > %s order by m.id limit %s",
+                             (last, BATCH)).fetchall()
+        if not batch:
+            break
+        last = batch[-1]["id"]
+        ids = [m["id"] for m in batch]
+        credits, persons = _credits(conn, ids), _persons(conn, ids)
+        stored: dict[int, dict[int, str]] = {}
+        for r in conn.execute("select mention_id, work_id, method from mention_work where mention_id = any(%s)",
+                              (ids,)):
+            stored.setdefault(r["mention_id"], {})[r["work_id"]] = r["method"]
+        for m in batch:
+            keys, _, categories = credits.get(m["id"], (set(), None, set()))
+            person_ids, accompanist_ids = persons.get(m["id"], (frozenset(), frozenset()))
+            new: dict[int, str] = {}
+            if not is_non_musical(m["title"], categories):
+                for x in match(parse_title(m["title"], m["code"]), keys, index, m["side"], person_ids,
+                               accompanist_ids):
+                    new[x.work_id] = x.method
+            old = stored.get(m["id"], {})
+            if not new and all(meth == "local" for meth in old.values()):
+                continue                       # still unmatched: stays on its local work
+            if set(new) == set(old):
+                continue
+            key = ("+".join(sorted(set(old.values()))) or "none", "+".join(sorted(set(new.values()))) or "none")
+            moved[key] += 1
+            order = hashlib.md5(f"{m['id']}-{seed}".encode()).hexdigest()
+            picked.append((order, m["id"], sorted(old), sorted(new), key[0], key[1]))
+        progress.advance(len(batch))
+    picked.sort()
+    cases = [_rematch_case(conn, *p[1:]) for p in picked[:n]]
+    return RematchReport(scope, total, moved, cases)
+
+
+def _rematch_case(conn, mention_id: int, old: list[int], new: list[int], old_method: str,
+                  new_method: str) -> RematchCase:
+    r = conn.execute("select m.title, s.code, r.external_id from mention m join source_record r"
+                     " on r.id = m.source_record_id join source s on s.id = r.source_id where m.id = %s",
+                     (mention_id,)).fetchone()
+    titles = {w["id"]: w["title"] for w in conn.execute("select id, title from work where id = any(%s)",
+                                                         (old + new,))}
+    return RematchCase(r["code"], r["external_id"], r["title"], _credits(conn, mention_id),
+                       [titles[w] for w in old], [titles[w] for w in new], old_method, new_method)
+
+
+def render_rematch(report: RematchReport) -> str:
+    out = [f"# Rematch: {report.scope}", "", f"{report.sides} sides in scope, {sum(report.moved.values())} moved.", "",
+           "| Old methods | New methods | Sides |", "|---|---|---:|"]
+    out += [f"| {o} | {n} | {c} |" for (o, n), c in report.moved.most_common()]
+    out += ["", "| # | Source / id | Side title | Credits | Old work | New work | Old | New |",
+            "|---:|---|---|---|---|---|---|---|"]
+    for i, c in enumerate(report.cases, 1):
+        out.append(f"| {i} | {c.source} {_cell(c.external_id)} | {_cell(c.side_title)} | {_cell('; '.join(c.credits))}"
+                   f" | {_cell('; '.join(c.old_works))} | {_cell('; '.join(c.new_works))} | {c.old_method}"
+                   f" | {c.new_method} |")
     return "\n".join(out) + "\n"

@@ -129,13 +129,15 @@ OPERA = [
     (31, "Ich harre des Herrn", "preferred", "krieger"),
     (32, "Ich harre des Herrn", "preferred", "mendelssohn"),
     (33, "Ein ganz anderes Lied", "preferred", "meyer"),
+    (40, "La bohème", "preferred", "puccini"),
+    (41, "Che gelida manina", "preferred", "puccini"),
 ]
 
 
 @pytest.fixture(scope="module")
 def opera():
     return WorkIndex.from_rows([(w, normalize(t), k, c) for w, t, k, c in OPERA],
-                               parents={21: 20, 24: 20, 29: 20, 27: 25, 28: 26})
+                               parents={21: 20, 24: 20, 29: 20, 27: 25, 28: 26, 41: 40})
 
 
 def one(found):
@@ -147,6 +149,24 @@ def test_work_colon_part_lands_on_the_part(opera):
     # DNB "Rigoletto : La donna è mobile": the subtitle names the aria, the aria wins.
     assert one(run(opera, "Rigoletto : La donna è mobile", keys={"verdi"})) == (21, "parent_part")
     assert run(opera, "Rigoletto : La donna è mobile", keys={"verdi"})[0].title_kind == "original"
+
+
+# Issue #247: "Opera : \"Aria\"" reads the quoted aria as the parent; its parts must still be searched.
+def test_quoted_part_after_opera_lands_on_the_part(opera):
+    assert one(run(opera, 'La bohème : "Che gelida manina"', keys={"puccini"})) == (41, "parent_part")
+    assert one(run(opera, 'Rigoletto : "Ach, wie so trügerisch"', keys={"verdi"})) == (21, "parent_part")
+
+
+def test_quoted_opera_after_aria_still_lands_on_the_aria(opera):
+    assert one(run(opera, 'La donna è mobile : "Rigoletto"', keys={"verdi"})) == (21, "composer_exact")
+
+
+def test_quoted_part_after_opera_without_composer(opera):
+    assert one(run(opera, 'Rigoletto : "La donna è mobile"')) == (21, "parent_part")
+
+
+def test_quoted_unknown_part_keeps_the_opera(opera):
+    assert one(run(opera, 'Rigoletto : "Arie der Maddalena"', keys={"verdi"})) == (20, "composer_exact")
 
 
 def test_opera_without_a_part_named_stays_on_the_opera(opera):
