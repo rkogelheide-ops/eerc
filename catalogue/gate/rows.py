@@ -20,6 +20,7 @@ from pathlib import Path
 
 from catalogue.catalog import is_gramophone_catalog_shape, normalize_catalog
 from catalogue.labels import Registry
+from catalogue.recording_facts import person_links_sql, work_links_sql
 from catalogue.matrix_keys import derive_key
 
 # Roles that name who wrote the piece, not who plays it.
@@ -175,7 +176,7 @@ def catalog_values(row: Row, family: str | None) -> list[str]:
     return values
 
 
-def look_up(conn, row: Row, registry: Registry, piece_ids: set[int] | None) -> RowResult:
+def look_up(conn, row: Row, registry: Registry, piece_ids: set[int] | None, derived: bool = True) -> RowResult:
     spec = TABLES[row.table]
     res = RowResult(row)
     match = registry.resolve(row.label)
@@ -234,7 +235,7 @@ def look_up(conn, row: Row, registry: Registry, piece_ids: set[int] | None) -> R
 
     works = Counter()
     work_titles: dict[int, set[str]] = {}
-    for r in conn.execute("select w.id, w.title, wt.title alt from mention_work mw join work w on w.id = mw.work_id"
+    for r in conn.execute(f"select w.id, w.title, wt.title alt from {work_links_sql(derived)} mw join work w on w.id = mw.work_id"
                           " left join work_title wt on wt.work_id = w.id"
                           " where mw.mention_id = any(%s) and mw.status <> 'rejected'", (ids,)):
         works[(r["id"], r["title"])] += 1
@@ -246,7 +247,8 @@ def look_up(conn, row: Row, registry: Registry, piece_ids: set[int] | None) -> R
         row_words = words(row.title)
         res.on_piece = any(row_words & words(t) for titles in work_titles.values() for t in titles)
 
-    persons = conn.execute("select distinct p.name, mp.role_category from mention_person mp join person p on p.id = mp.person_id"
+    persons = conn.execute(f"select distinct p.name, mp.role_category from {person_links_sql(derived)} mp"
+                           " join person p on p.id = mp.person_id"
                            " where mp.mention_id = any(%s)", (ids,)).fetchall()
     name = surname(row.performer)
     res.performer_linked = bool(name) and any(name in fold(p["name"]) for p in persons)
@@ -254,11 +256,12 @@ def look_up(conn, row: Row, registry: Registry, piece_ids: set[int] | None) -> R
     return res
 
 
-def look_up_table(conn, table: str, tables_dir: Path | None, registry: Registry) -> list[RowResult]:
+def look_up_table(conn, table: str, tables_dir: Path | None, registry: Registry,
+                  derived: bool = True) -> list[RowResult]:
     spec = TABLES[table]
     piece_ids = piece_work_ids(conn, spec.work_gnd) if spec.work_gnd else None
     rows = read_table(table, tables_dir)
     if table == "F":
-        return [look_up(conn, row, registry, piece_work_ids(conn, F_WORK_GND[row.row]) if row.row in F_WORK_GND else None)
-                for row in rows]
-    return [look_up(conn, row, registry, piece_ids) for row in rows]
+        return [look_up(conn, row, registry, piece_work_ids(conn, F_WORK_GND[row.row]) if row.row in F_WORK_GND else None,
+                        derived) for row in rows]
+    return [look_up(conn, row, registry, piece_ids, derived) for row in rows]

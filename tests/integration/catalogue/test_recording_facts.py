@@ -144,3 +144,27 @@ def test_work_fragment_reads_derived_link(catalogue_db):
     assert [tuple(r.values()) for r in rows] == [(w, "candidate", "title_only", False, "Discogs")]
     assert catalogue_db.execute(f"select count(*) n from {work_links_sql(False)} l where l.mention_id = %s",
                                 (receiver,)).fetchone()["n"] == 0
+
+
+def test_sample_files(catalogue_db, tmp_path):
+    import csv
+
+    from catalogue.recording_facts import write_sample
+
+    p = add_person(catalogue_db, "Enrico Caruso")
+    w = add_work(catalogue_db, "La donna è mobile")
+    _, giver = add_statement(catalogue_db, source="discogs", external_id="a",
+                             credits=(("Caruso", "Vocals", p, "vocal"),))
+    link_work(catalogue_db, giver, w)
+    add_statement(catalogue_db, source="dnb", external_id="b", credits=(("Caruso", "Tenor", None, "vocal"),))
+    run_recording_facts(catalogue_db)
+    catalogue_db.commit()
+    assert write_sample(catalogue_db, tmp_path, performers=5, works=5) == {"performers": 1, "works": 1}
+    with open(tmp_path / "performers.csv", encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert rows == [{"source": "Deutsche Nationalbibliothek", "matrix": "Be 7123", "own_credits": "Caruso (vocal)",
+                     "derived_persons": "Enrico Caruso (vocal)", "origin_source": "Discogs"}]
+    with open(tmp_path / "works.csv", encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert rows == [{"source": "Deutsche Nationalbibliothek", "matrix": "Be 7123", "own_works": "",
+                     "derived_works": "La donna è mobile", "origin_source": "Discogs"}]

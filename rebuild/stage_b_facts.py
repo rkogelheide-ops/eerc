@@ -23,7 +23,9 @@ def _sync(conn, table: str, wanted_sql: str, key: tuple[str, ...], values: tuple
     """Make table equal to the rows of wanted_sql; returns rows deleted + inserted."""
     columns = (*key, *values)
     conn.execute(f"create temp table wanted on commit drop as {wanted_sql}")
-    same = " and ".join(f"w.{c} is not distinct from t.{c}" for c in columns)
+    conn.execute("analyze wanted")
+    # keys are never null: "=" lets the planner use hash joins (is not distinct from would loop row by row)
+    same = " and ".join([f"w.{c} = t.{c}" for c in key] + [f"w.{c} is not distinct from t.{c}" for c in values])
     deleted = conn.execute(
         f"delete from {table} t where not exists (select 1 from wanted w where {same})").rowcount
     inserted = conn.execute(

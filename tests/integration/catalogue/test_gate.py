@@ -227,3 +227,38 @@ def test_recording_year_beats_an_estimate(catalogue_db):
     assert counts[1907] == 1 and counts[1912] == 0
     assert ck.estimated_count(catalogue_db, "300108508", 1900, 1930) == 0
     assert ck.derived_count(catalogue_db, "300108508", 1900, 1930) == 1
+
+
+# --- performers and works from another entry of the same recording (#129) ---
+
+def test_gate_counts_derived_performer(catalogue_db, tmp_path):
+    from rebuild.stage_b_facts import run_recording_facts
+
+    bollmann = add_person(catalogue_db, "Bollmann, Hans Heinz")
+    work = add_work(catalogue_db, "La donna è mobile", gnd="300166273")
+    _, found = add_statement(catalogue_db, source="dnb", external_id="d1", label="Odeon", catalog_no="X 80218",
+                             title="O wie so trügerisch", year_from=1908)
+    link_work(catalogue_db, found, work)
+    add_statement(catalogue_db, source="discogs", external_id="r1", label="Odeon", catalog_no="O 1",
+                  credits=(("Hans Heinz Bollmann", "Vocals", bollmann, "vocal"),))
+    run_recording_facts(catalogue_db)
+    catalogue_db.commit()
+    tables = write_tables(tmp_path, ROWS_08[:1])
+
+    def linked(derived):
+        run(catalogue_db, tables, tmp_path / str(derived), None, derived=derived)
+        return [r for r in read(tmp_path / str(derived) / "rows.csv") if r["table"] == "8"][0]["performer_linked"]
+
+    assert linked(True) == "True" and linked(False) == "False"
+
+
+def test_gate_b_counts_derived_work_side(catalogue_db):
+    from rebuild.stage_b_facts import run_recording_facts
+
+    work = add_work(catalogue_db, "Eine kleine Nachtmusik", gnd="300108508")
+    _, linked = add_statement(catalogue_db, source="discogs", external_id="w1", title="Nachtmusik")
+    link_work(catalogue_db, linked, work)
+    add_statement(catalogue_db, source="dnb", external_id="w2", title="Nachtmusik", year_from=1928)  # not linked
+    run_recording_facts(catalogue_db)
+    assert ck.year_counts(catalogue_db, "300108508", 1900, 1930)[1928] == 1
+    assert ck.year_counts(catalogue_db, "300108508", 1900, 1930, derived=False)[1928] == 0
