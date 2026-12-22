@@ -1,4 +1,5 @@
-"""Stage B2: persons, their IDs and names, person duplicates (#62), the name links and person kinds (#64), once over all credits.
+"""Stage B2: persons, their IDs and names, person duplicates (#62), the name links, person kinds (#64) and
+person profiles (#116), once over all credits.
 
 On a fresh build today's person steps that are already one set-based pass are used as they
 are: persons from the credits' authority IDs (create_persons_from_hints, in credit order, so
@@ -24,6 +25,7 @@ from catalogue.name_linking import link_by_name
 from catalogue.person_duplicates import PERSON_COLUMNS, dead_gnds, find_duplicates, load_exceptions
 from catalogue.person_kinds import KIND_COLUMNS, KINDS, ROLE_COUNTS_SQL, decide_kind, load_placeholders
 from catalogue.person_names import refresh_person_names
+from catalogue.person_profiles import PROFILE_COLUMNS, collect
 from catalogue.progress import Progress
 from catalogue.persons import SCALAR_IDS, UNIQUE_IDS, create_persons_from_hints, normalise_isni, resolve_credits
 from catalogue.wikidata import ITEM_KINDS, open_store, person_ids, rows_from_items
@@ -219,6 +221,23 @@ def set_kinds(conn, placeholders: set[str] | None = None) -> dict[str, int]:
     return counts
 
 
+def write_profiles(conn, store) -> dict[str, int]:
+    """person_profile for every person row (catalogue.person_profiles, #116), from the store's GND
+    profiles, Wikidata genders and items. Needs person.kind (step "kinds"). Rewrites the table, so a
+    resumed build gets the same rows; returns the counts of catalogue.person_profiles.collect."""
+    persons = conn.execute("select id, name, gnd, wikidata, kind from person").fetchall()
+    got = collect(persons, store)
+    conn.execute("delete from person_profile")
+    with conn.cursor() as cur:
+        cur.executemany(
+            f"insert into person_profile ({', '.join(PROFILE_COLUMNS)})"
+            f" values ({', '.join(['%s'] * len(PROFILE_COLUMNS))})",
+            [[Jsonb(r[c]) if c == "occupations" else r[c] for c in PROFILE_COLUMNS] for r in got.rows])
+    conn.commit()
+    log.info("B2 profiles: %s", got.counts)
+    return got.counts
+
+
 def wikidata_rows(conn, store) -> list[dict]:
     """The Wikidata rows of all persons' IDs, as wikidata.apply_from_store reads them."""
     items = []
@@ -268,5 +287,6 @@ def run_persons(conn, store_dir: Path) -> dict[str, int]:
     by_name = _timed("name links", lambda: link_by_name(conn))
     counts |= {f"by_name_{k}": v for k, v in by_name.items()}
     counts |= _timed("kinds", lambda: set_kinds(conn))
+    counts |= _timed("profiles", lambda: write_profiles(conn, store))
     log.info("B2: %s", counts)
     return counts

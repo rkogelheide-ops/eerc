@@ -24,7 +24,7 @@ Runtimes of the first staging build (2026-12-19, server D2ds_v5); a full local b
 | `read` | reads the harvests into extract files | 43 s |
 | `A` | records, mentions, recordings, credits, issue rows (parallel per record) | 8.5 min |
 | `B1` | recordings across records | 2 min |
-| `B2` | persons, Wikidata, names, name links | 7.7 min |
+| `B2` | persons, Wikidata, names, name links, kinds, profiles (`person_profile`, #116) | 7.7 min |
 | `B3` | works: GND anchors, links of every side, local works | 14 min |
 | `B4` | recording merges across label scopes | 1 min |
 | `B5` | discs: candidates and merges | 3.5 min |

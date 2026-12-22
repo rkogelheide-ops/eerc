@@ -3,7 +3,7 @@ from tests.rebuild_helpers import build_through
 from rebuild.compare import compare, unexplained
 from rebuild.db import connect_build, create_build_schema
 from rebuild.snapshot import snapshot
-from rebuild.stage_b_persons import apply_rows, merge_duplicates, set_kinds
+from rebuild.stage_b_persons import apply_rows, merge_duplicates, set_kinds, write_profiles
 from tests.rebuild.known_deviations import KNOWN_DEVIATIONS
 
 
@@ -175,3 +175,62 @@ def test_run_persons_reports_kind_counts(rebuild_url, fixture_store):
     with connect_build(schema, rebuild_url) as conn:
         counts = b2.run_persons(conn, fixture_store)
     assert "kind_ensemble" in counts
+
+
+ROY = {"name": "Rogers, Roy", "types": ["Person"], "gender": "female", "birth": "1911-11-05", "death": None,
+       "birth_place": {"gnd": "4016802-5", "label": "Cincinnati"}, "death_place": None,
+       "occupations": [{"gnd": "4033010-2", "label": "Sänger"}], "variants": ["Slye, Leonard"]}
+
+
+def _roy_store(folder):
+    from datetime import date
+    store = _store(folder)
+    day = date(2026, 12, 22)
+    store.put("gnd-profiles", "119320150", ROY, day)
+    store.put("wikidata-genders", "Q1", ["male"], day)
+    store.put("wikidata-by-gnd", "119320150", [{"wikidata": "Q1", "gnd": ["119320150"], "birth": ["1911-01-01"],
+                                                "death": ["1998-07-06"]}], day)
+    return store
+
+
+def test_write_profiles_fills_the_table(rebuild_url, tmp_path):
+    schema = create_build_schema(rebuild_url, 1)
+    with connect_build(schema, rebuild_url) as conn:
+        roy = _person(conn, "Rogers, Roy", gnd="119320150", wikidata="Q1")
+        counts = write_profiles(conn, _roy_store(tmp_path))
+        row = conn.execute("select * from person_profile").fetchone()
+    assert row["person_id"] == roy and (row["gender"], row["gender_source"]) == ("male", "wikidata")
+    assert (row["birth"], row["birth_source"]) == ("1911-11-05", "gnd")
+    assert (row["death"], row["death_source"]) == ("1998-07-06", "wikidata")
+    assert (row["birth_place"], row["birth_place_gnd"]) == ("Cincinnati", "4016802-5")
+    assert row["occupations"] == [{"gnd": "4033010-2", "label": "Sänger"}] and row["variants"] == ["Slye, Leonard"]
+    assert row["gnd_types"] == ["Person"]
+    assert counts["profile_rows"] == 1 and counts["profile_conflict_gender"] == 1
+
+
+def test_write_profiles_twice_keeps_one_row(rebuild_url, tmp_path):
+    schema = create_build_schema(rebuild_url, 1)
+    with connect_build(schema, rebuild_url) as conn:
+        _person(conn, "Rogers, Roy", gnd="119320150", wikidata="Q1")
+        store = _roy_store(tmp_path)
+        write_profiles(conn, store)
+        write_profiles(conn, store)
+        assert conn.execute("select count(*) n from person_profile").fetchone()["n"] == 1
+
+
+def test_write_profiles_without_profile_kinds_counts_not_in_store(rebuild_url, tmp_path):
+    schema = create_build_schema(rebuild_url, 1)
+    with connect_build(schema, rebuild_url) as conn:
+        _person(conn, "Caruso, Enrico", gnd="1")
+        counts = write_profiles(conn, _store(tmp_path))
+        assert conn.execute("select count(*) n from person_profile").fetchone()["n"] == 0
+    assert counts["profile_not_in_store"] == 1 and counts["profile_rows"] == 0
+
+
+def test_run_persons_reports_profile_counts(rebuild_url, fixture_store):
+    import rebuild.stage_b_persons as b2
+    schema = build_through(rebuild_url, "b1")
+    with connect_build(schema, rebuild_url) as conn:
+        counts = b2.run_persons(conn, fixture_store)
+        rows = conn.execute("select count(*) n from person_profile").fetchone()["n"]
+    assert counts["profile_rows"] == rows > 0

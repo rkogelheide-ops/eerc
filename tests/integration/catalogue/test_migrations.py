@@ -251,3 +251,16 @@ def test_migration_027_person_kind(catalogue_db):
     with pytest.raises(psycopg.errors.CheckViolation):
         catalogue_db.execute("update person set kind = 'band' where id = %s", (pid,))
     catalogue_db.rollback()
+
+
+def test_migration_028_person_profile(catalogue_db):
+    pid = catalogue_db.execute("insert into person (name) values ('X') returning id").fetchone()["id"]
+    catalogue_db.execute("insert into person_profile (person_id, gender, gender_source) values (%s, 'female', 'gnd')",
+                         (pid,))
+    row = catalogue_db.execute("select * from person_profile where person_id = %s", (pid,)).fetchone()
+    assert row["gnd_types"] == [] and row["occupations"] == [] and row["variants"] == []
+    with pytest.raises(psycopg.errors.CheckViolation):
+        catalogue_db.execute("update person_profile set birth_source = 'dnb' where person_id = %s", (pid,))
+    catalogue_db.rollback()
+    catalogue_db.execute("delete from person where id = %s", (pid,))
+    assert catalogue_db.execute("select count(*) n from person_profile").fetchone()["n"] == 0
