@@ -3,6 +3,7 @@
     python -m catalogue.jobs migrate
     python -m catalogue.jobs fetch-authorities [--kinds K ...] [--limit N]
     python -m catalogue.jobs fetch-gnd-works
+    python -m catalogue.jobs fetch-gnd-persons
     python -m catalogue.jobs rebuild --build N --harvest DATE [--sbn-harvest DATE] [--until STEP] [--resume]
     python -m catalogue.jobs rebuild-export --build N
     python -m catalogue.jobs figures
@@ -18,7 +19,9 @@ live build's grouping, so it can be compared with another environment's build.
 The reference data are fetched in steps of their own, never during a build:
 `fetch-authorities` is the only command that asks lobid and Wikidata; it writes the authority
 store in Blob Storage. `fetch-gnd-works` is the only command that asks lobid for GND works; it
-writes the works snapshot (works/ in the same container). The build reads both.
+writes the works snapshot (works/ in the same container). `fetch-gnd-persons` writes the
+snapshot of the GND's music persons (persons/, catalogue.gnd_snapshots, #136). The build reads
+all three.
 
 `migrate` applies pending migrations to the live schema (the database's search path) and
 keeps the website's read-only role.
@@ -88,6 +91,14 @@ def _fetch_gnd_works(_args) -> None:
         snapshot.upload(_store_client(), Path(tmp))
 
 
+def _fetch_gnd_persons(_args) -> None:
+    from catalogue import gnd_snapshots
+
+    with tempfile.TemporaryDirectory(prefix="persons-") as tmp:
+        gnd_snapshots.fetch(gnd_snapshots.PERSONS, Path(tmp))
+        gnd_snapshots.upload(gnd_snapshots.PERSONS, _store_client(), Path(tmp))
+
+
 def _rebuild(args) -> None:
     from rebuild import job
 
@@ -128,6 +139,7 @@ def _parser() -> argparse.ArgumentParser:
     fetch.add_argument("--limit", type=int)
     fetch.set_defaults(func=_fetch_authorities)
     commands.add_parser("fetch-gnd-works").set_defaults(func=_fetch_gnd_works)
+    commands.add_parser("fetch-gnd-persons").set_defaults(func=_fetch_gnd_persons)
     from rebuild.build import STEPS as REBUILD_STEPS
     rebuild = commands.add_parser("rebuild", help="build the whole catalogue from the harvests")
     rebuild.add_argument("--build", type=int, required=True, help="build number (each number is used once)")
