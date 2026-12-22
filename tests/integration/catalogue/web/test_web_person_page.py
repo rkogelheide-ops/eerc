@@ -374,3 +374,12 @@ def test_placeholder_page_is_gone(web, catalogue_db):
     pid = add_person(catalogue_db, "Unknown author", wikidata="Q56678558", kind="placeholder")
     add_statement(catalogue_db, external_id="a", credits=(("Unbekannt", "Komponist", pid, "composer"),))
     assert web.get(f"/en/person/{pid}").status_code == 410
+
+
+def test_placeholder_page_is_gone_without_the_page_query(web, catalogue_db, monkeypatch):
+    # "unbekannter Urheber" was the largest page: its 410 must not run the page query first.
+    from catalogue.web.queries import persons
+    pid = add_person(catalogue_db, "unbekannter Urheber", wikidata="Q56678558", kind="placeholder")
+    add_statement(catalogue_db, external_id="a", credits=(("Unbekannt", "Komponist", pid, "composer"),))
+    monkeypatch.setattr(persons, "PERSON_PAGE_SQL", "select no_such_column")
+    assert web.get(f"/en/person/{pid}").status_code == 410
