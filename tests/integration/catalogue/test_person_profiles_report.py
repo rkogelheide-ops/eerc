@@ -44,3 +44,14 @@ def test_report_files(catalogue_db, tmp_path):
     assert (types[orchestra]["kind"], types[orchestra]["problem"]) == ("ensemble", "person GND")
     assert (types[body]["problem"], types[body]["gnd_types"]) == ("corporate body GND", "CorporateBody")
     assert counts["conflicts"] == 1 and counts["types"] == 2 and counts["profile_conflict_gender"] == 1
+
+
+def test_report_stops_on_a_store_without_profiles(tmp_path):
+    import pytest
+    from catalogue.person_profiles import main
+    (tmp_path / "store").mkdir()
+    store = AuthorityStore(tmp_path / "store")
+    store.put("gnd-names", "1", "X", DAY)
+    store.save()
+    with pytest.raises(SystemExit, match="gnd-profiles"):
+        main(["report", str(tmp_path / "out"), "--store", str(tmp_path / "store")])

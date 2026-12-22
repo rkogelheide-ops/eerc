@@ -25,15 +25,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
 
-from catalogue.authorities.store import AuthorityStore
 from catalogue.person_kinds import KIND_COLUMNS, ROLE_COUNTS_SQL, decide_kind, load_placeholders
-from catalogue.wikidata import DEFAULT_STORE, ITEM_KINDS, rows_from_items
+from catalogue.wikidata import DEFAULT_STORE, ITEM_KINDS, open_store, rows_from_items
 
 PROFILE_COLUMNS = ("person_id", "gnd_types", "gender", "gender_source", "birth", "birth_source", "death",
                    "death_source", "birth_place", "birth_place_gnd", "death_place", "death_place_gnd",
                    "occupations", "variants")
 SOURCES = ("wikidata", "gnd")
 FIELDS = ("gender", "birth", "death")
+COVERAGE = ("birth_place", "death_place", "occupations", "variants")
 
 
 def wikidata_date(value: str | None) -> str | None:
@@ -92,6 +92,7 @@ class Collected:
     type_problems: list[dict] = field(default_factory=list)
     counts: dict[str, int] = field(default_factory=lambda: dict.fromkeys(
         ["profile_rows", "profile_not_in_store"]
+        + [f"profile_with_{c}" for c in COVERAGE]
         + [f"profile_{f}_{s}" for f in FIELDS for s in SOURCES]
         + [f"profile_conflict_{f}" for f in FIELDS], 0))
 
@@ -145,6 +146,8 @@ def collect(persons: Iterable[dict], store) -> Collected:
         if any(v for k, v in row.items() if k != "person_id"):
             out.rows.append(row)
             out.counts["profile_rows"] += 1
+            for c in COVERAGE:
+                out.counts[f"profile_with_{c}"] += bool(row[c])
     return out
 
 
@@ -182,7 +185,7 @@ def main(argv: list[str] | None = None) -> None:
     report.add_argument("out", type=Path)
     report.add_argument("--store", type=Path, default=DEFAULT_STORE)
     args = parser.parse_args(argv)
-    store = AuthorityStore(args.store)
+    store = open_store(args.store, ("gnd-profiles", "wikidata-genders"))
     with connect() as conn:
         conn.execute("set statement_timeout = '300s'")
         print(write_report(conn, store, args.out))

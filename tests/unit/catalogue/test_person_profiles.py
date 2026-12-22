@@ -126,3 +126,12 @@ def test_collect_person_with_corporate_body_gnd(tmp_path):
     assert got.rows[0]["gender"] is None
     assert got.type_problems == [{"person_id": 6, "name": "Odeon", "gnd": "6", "kind": "person",
                                   "gnd_types": ["CorporateBody"], "problem": "corporate body GND"}]
+
+
+def test_collect_counts_field_coverage(tmp_path):
+    store = AuthorityStore(tmp_path)
+    store.put("gnd-profiles", "1", ROY, DAY)
+    store.put("gnd-profiles", "2", ROY | {"types": ["CorporateBody"]}, DAY)
+    got = collect([person(1, "Roy Rogers", gnd="1"), person(2, "Odeon-Orchester", "ensemble", gnd="2")], store)
+    assert got.counts["profile_with_birth_place"] == 1 and got.counts["profile_with_death_place"] == 0
+    assert got.counts["profile_with_occupations"] == 2 and got.counts["profile_with_variants"] == 2
