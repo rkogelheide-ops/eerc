@@ -48,7 +48,7 @@ def test_unknown_command_is_rejected(catalogue_db):
 
 
 def test_every_command_parses():
-    for command in ("migrate", "fetch-authorities", "fetch-gnd-works", "figures", "prerender", "db-health"):
+    for command in ("migrate", "fetch-authorities", "fetch-gnd-works", "fetch-gnd-persons", "figures", "prerender", "db-health"):
         assert jobs._parser().parse_args([command]).command == command
     args = jobs._parser().parse_args(["rebuild", "--build", "2", "--harvest", "2026-11-30", "--until", "B1"])
     assert (args.build, args.harvest, args.until, args.resume) == (2, "2026-11-30", "B1", False)
@@ -127,6 +127,19 @@ def test_fetch_gnd_works_job_uploads_snapshot(catalogue_db, fake_harvest, monkey
     monkeypatch.setattr("catalogue.works.snapshot.fetch_gnd", fake_fetch)
     assert jobs.main(["fetch-gnd-works"]) == 0
     assert sorted(fake_harvest.cache.uploaded) == sorted(blobs)
+
+
+def test_fetch_gnd_persons_job_uploads_snapshot(catalogue_db, fake_harvest, monkeypatch):
+    from catalogue.gnd_snapshots import PERSONS
+
+    def fake_fetch(spec, dest):
+        (dest / spec.file).write_bytes(b"x")
+        (dest / spec.marker).write_text("{}")
+        return 1
+
+    monkeypatch.setattr("catalogue.gnd_snapshots.fetch", fake_fetch)
+    assert jobs.main(["fetch-gnd-persons"]) == 0
+    assert sorted(fake_harvest.cache.uploaded) == sorted([PERSONS.prefix + PERSONS.file, PERSONS.prefix + PERSONS.marker])
 
 
 def test_figures_job_refreshes_the_snapshot(catalogue_db):

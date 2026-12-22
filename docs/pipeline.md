@@ -11,6 +11,7 @@ On staging every step runs as a job (`catalogue-job.yml`, `python -m catalogue.j
 | Harvests (`slub`, `dnb`, `bnf`, `discogs`, `sbn`) | Blob Storage `harvest/<date>/`, locally `D:/catalogue-data` (SBN `D:/catalogue-data/sbn/<date>`) | the harvesters (`catalogue/harvest/`), uploaded with `infra/scripts/upload_harvest.sh` |
 | Authority store (Wikidata items, GND names, labels, GND profiles, Wikidata genders) | Blob Storage `wikidata-cache/authorities/`, locally `.cache/authorities` (`python -m catalogue.authorities pull`) | job `fetch-authorities`, the only step that asks lobid and Wikidata |
 | GND works snapshot | Blob Storage `wikidata-cache/works/`, locally `D:/catalogue-data/works/gnd-musical-works.jsonl.gz` | job `fetch-gnd-works`, the only step that asks lobid for works |
+| GND music persons snapshot (#136) | Blob Storage `wikidata-cache/persons/`, locally `D:/catalogue-data/persons/gnd-music-persons.jsonl.gz` | job `fetch-gnd-persons` (about 15 min), the only step that asks lobid for the candidates of the name match |
 | Rules | the code: parsers, `catalogue/data/labels.csv`, linkers | pull requests |
 
 The build itself asks no service.
@@ -40,7 +41,7 @@ Then the swap: `build_<N>` becomes `live`, the web role gets read access, in one
 
 - After a new harvest of any source (upload it first).
 - After a rule change that should reach the data (parsers, labels, linkers).
-- After `fetch-authorities` or `fetch-gnd-works` brought new reference data.
+- After `fetch-authorities`, `fetch-gnd-works` or `fetch-gnd-persons` brought new reference data.
 
 After a build: `prerender` fills the page cache of the new live schema (`docs/operations.md`, "Page cache").
 
@@ -51,6 +52,7 @@ After a build: `prerender` fills the page cache of the new live schema (`docs/op
 | `migrate` | applies new SQL migrations to the live schema (schema only; a build creates its schema with all of them) and keeps the website's read-only role |
 | `fetch-authorities` | fills the authority store |
 | `fetch-gnd-works` | writes the GND works snapshot |
+| `fetch-gnd-persons` | writes the snapshot of the GND's music persons (subject category music or a music occupation, #136) |
 | `rebuild --build N --harvest DATE [--sbn-harvest DATE] [--until STEP] [--resume]` | the build; `--until` and `--resume` split it into executions under the job's time limit (runbook: `docs/operations.md`, "Build the catalogue") |
 | `rebuild-export --build N` | the live build's grouping to Blob Storage, to compare it with another environment's build (`python -m rebuild compare-exports A B`) |
 | `figures` | refreshes the stored figures of the live schema by hand |

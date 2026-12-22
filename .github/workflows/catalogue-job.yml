@@ -12,6 +12,8 @@
 #                                   fetch_limit: at most N IDs per step)
 #   fetch-gnd-works                 GND musical works from lobid -> works snapshot in
 #                                   Blob Storage (the only work step with network)
+#   fetch-gnd-persons               the GND's music persons from lobid -> persons
+#                                   snapshot in Blob Storage (#136, name match in B2)
 #   rebuild                         build the whole catalogue from the harvests and the
 #                                   reference data into schema build_<N>, then make it
 #                                   live (#195); rebuild_args, e.g. "--build 2 --harvest
@@ -47,7 +49,7 @@ on:
       command:
         description: Command
         type: choice
-        options: [migrate, fetch-authorities, fetch-gnd-works, rebuild, rebuild-export, figures, prerender]
+        options: [migrate, fetch-authorities, fetch-gnd-works, fetch-gnd-persons, rebuild, rebuild-export, figures, prerender]
         default: rebuild
       fetch_kinds:
         description: Steps, e.g. "gnd" or "discogs names labels"; empty = all (fetch-authorities only)
