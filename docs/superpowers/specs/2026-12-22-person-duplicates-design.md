@@ -34,18 +34,22 @@ the rule merges automatically; the owner checks a random sample, not every pair.
 ## Size, measured on the local database (2026-12-22, read-only)
 
 Counted with the rule below (name key = `catalogue.name_linking.name_key`: case, accents,
-particles, "Surname, Given" vs "Given Surname"):
+particles, "Surname, Given" vs "Given Surname"), by `python -m catalogue.person_duplicates
+report` against the local database and its authority store of 2026-12-14:
 
 | outcome | persons |
 |---|---|
-| merged | 2,515 (1,353 SBN, 747 Discogs, 385 BnF, 30 GND without name); 35,792 credits |
+| merged | 2,484 |
+| blocked: GND ID not in the authority store (`unknown_gnd`) | 30 |
 | blocked: the anchor carries a different ID of the same kind | 618 |
-| blocked: candidates of one key carry different IDs of the same kind | 75 |
+| blocked: candidates of one key carry different IDs of the same kind | 76 |
 | blocked: several anchors with the key | 61 |
 | blocked: life dates | 54 |
 
-The four "Liszt, Franz" rows (1224, 2320, 2637, 2765) merge into person 101. Numbered
-Discogs names ("Billy Mitchell (6)") are left out before counting.
+Numbered Discogs names ("Billy Mitchell (6)") are left out before counting. The four
+"Liszt, Franz" rows (1224, 2320, 2637, 2765) carry GND IDs the local store has never fetched,
+so they are `unknown_gnd` locally; they merge into person 101 once fetch-authorities has
+asked lobid for them and lobid answers "unknown".
 
 The same-kind block is what keeps namesakes apart: when the anchor already has Discogs ID
 A, a candidate with Discogs ID B is a person Discogs itself keeps apart from A.
@@ -68,8 +72,11 @@ A person **D** (drop) is merged into a person **K** (keep) when all of these hol
 1. **K is an anchor:** `name_source` is gnd or wikidata, and `name_key(K.name)` has a surname
    and at least one given name.
 2. **D has no authority name:** `name_source` is null, `wikidata` is null, and `gnd` is null
-   or a GND ID that gave no name (the name step found no person record for it). Such a GND
-   ID counts as absent; it is dropped in the merge like any unique ID of the dropped person.
+   or a GND ID that gives no name: not in the DNB names and held in the authority store's
+   `gnd-names` with no name (lobid answered "unknown"). Such a GND ID counts as absent and is
+   dropped in the merge, not moved to K. A GND ID missing from the store (never fetched, or
+   lobid failed) may still resolve: no merge, outcome `unknown_gnd`. (Changed after the final
+   review: the first version treated every GND without a name as dead.)
 3. **Names agree:** `name_key(D.name) == name_key(K.name)` (the whole key: surname, all
    given names, suffix); D's name is a single readable name in either order
    (`_readable(name, inverted=True)`; `linkable` would reject every "Surname, Given" name
@@ -79,7 +86,8 @@ A person **D** (drop) is merged into a person **K** (keep) when all of these hol
 5. **No same-kind ID conflict:** for each of discogs, bnf, sbn, viaf, musicbrainz, if D and
    K both carry the ID, the values are equal.
 6. **The candidates of one key agree among themselves:** if two candidates for the same
-   anchor carry different values of one of these IDs, none of that key's candidates merges
+   anchor carry different values of one of these IDs (counting every candidate of the key,
+   also those blocked by condition 5), none of that key's remaining candidates merges
    (Discogs keeps them apart, and the anchor could hold only one of the IDs).
 7. **Life dates allow it:** if K has a birth year and D has credits with a year, D's earliest
    credit year (`mention.year_from` over D's credits) is not before K's birth year + 10.
@@ -134,7 +142,8 @@ split needed.
 - Report run on the local database; owner checked `sample.csv`: at most 2 wrong merges in 50.
 - Rule in B2 with unit tests for each condition and an integration test that a merged
   person's old public ID redirects.
-- Liszt: the "Liszt, Franz" rows with nameless GND IDs merge into person 101.
+- Liszt: the "Liszt, Franz" rows with nameless GND IDs merge into person 101 in a build whose
+  authority store has fetched their GND IDs (staging).
 - Numbers (merged, blocked per condition, credits moved) in an issue comment, from the next
   local or staging build. The full build is started only with the owner's OK.
 
