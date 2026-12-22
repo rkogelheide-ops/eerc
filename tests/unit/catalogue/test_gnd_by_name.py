@@ -106,3 +106,8 @@ def test_load_exceptions(tmp_path):
     path.write_text("person,gnd,reason\ndiscogs:1,123,wrong person\n,,\n", encoding="utf-8")
     assert load_exceptions(path) == {("discogs:1", "123")}
     assert load_exceptions() == set()
+
+
+def test_a_record_twice_in_the_snapshot_is_one_candidate():
+    index = index_candidates([MORITZ, dict(MORITZ), cand(None, "Moritz, Edvard", "1891")])
+    assert decide("Edvard Moritz", 1941, True, index).gnd == "1024128849"

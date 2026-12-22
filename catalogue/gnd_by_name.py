@@ -69,9 +69,14 @@ def gnd_key(name: str) -> str | None:
 
 
 def index_candidates(records: Iterable[dict]) -> dict[str, list[dict]]:
-    """key -> the snapshot records carrying it as preferred name or variant (each once)."""
+    """key -> the snapshot records carrying it as preferred name or variant (each once). A GND
+    ID the stream delivered twice counts once (the first); records without a GND ID are skipped."""
     index: dict[str, list[dict]] = defaultdict(list)
+    seen: set[str] = set()
     for record in records:
+        if not record.get("gnd") or record["gnd"] in seen:
+            continue
+        seen.add(record["gnd"])
         for key in {gnd_key(n) for n in [record.get("name") or ""] + list(record.get("variants") or ())} - {None}:
             index[key].append(record)
     return dict(index)
@@ -209,9 +214,11 @@ def write_report(conn, snapshot: Path, out: Path, sample: int = 50, seed: int = 
         elif d.outcome in ("several", "blocked"):
             several.append(base | {"first_year": f["y0"], "outcome": d.outcome,
                                    "candidates": " | ".join(_candidate_text(c, v) for c, v in d.candidates)})
-    links.sort(key=lambda r: (-r["credits"], r["person_id"]))
+    # As the build (rebuild/stage_b_persons.link_gnd_by_name): links in order of all their credits,
+    # an existing holder is kept, else the first link of a GND.
+    links.sort(key=lambda r: (-(facts.get(r["person_id"]) or NO_FACTS)["n"], r["person_id"]))
     first_of: dict[str, dict] = {}
-    for link in links:   # as the build: an existing holder is kept, else the link with the most credits
+    for link in links:
         target = holders.get(link["gnd"]) or first_of.get(link["gnd"])
         if target is None:
             first_of[link["gnd"]] = {"id": link["person_id"], "name": link["name"], "discogs": link["discogs"]}

@@ -58,3 +58,18 @@ def test_report_files(catalogue_db, tmp_path):
     assert "136523870" in several[0]["candidates"]
     assert {int(r["person_id"]) for r in read(tmp_path / "out" / "sample.csv")} == {moritz, burr}
     assert counts["links"] == 2 and counts["gnd_by_name_linked"] == 2 and counts["gnd_by_name_several"] == 1
+
+
+def test_report_keeps_the_row_the_build_keeps(catalogue_db, tmp_path):
+    conn = catalogue_db
+    many = add_person(conn, "Frank Luther (2)", discogs="793506")      # more credits in all
+    public = add_person(conn, "Frank Luther", discogs="2208532")       # more public credits
+    for n, pid in enumerate((many, many, many, public)):
+        add_statement(conn, external_id=f"l{n}", recording_key=f"lindstrom|BE|l{n}|", year_from=1930,
+                      credits=(("x", "x", pid, "vocal"),))
+    conn.execute("insert into person_figures (person_id, public_credits) values (%s, 1), (%s, 9)", (many, public))
+    conn.commit()
+    path = snapshot(tmp_path / "persons", {"gnd": "1026719860", "name": "Luther, Frank", "birth": "1905-08-04"})
+    write_report(conn, path, tmp_path / "out")
+    links = {int(r["person_id"]): r for r in read(tmp_path / "out" / "links.csv")}
+    assert links[many]["merge_with_id"] == "" and int(links[public]["merge_with_id"]) == many

@@ -251,6 +251,7 @@ def link_gnd_by_name(conn, store, snapshot: Path | None) -> dict[str, int]:
         counts[f"gnd_by_name_{d.outcome}"] += 1
         if d.outcome == "linked":
             links.append((-f["n"], r["id"], d))
+    del index, rows, facts   # about 0.5 GB for the full snapshot, before all persons are loaded below
     conn.commit()   # _write's temporary table lives until the end of the transaction
     persons = _Persons(conn.execute(f"select id, {', '.join(SCALAR_IDS + DATES)}, isni from person").fetchall())
     names, new_gnds = [], set()
