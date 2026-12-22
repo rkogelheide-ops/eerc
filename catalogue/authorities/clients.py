@@ -132,11 +132,80 @@ def parse_label_bindings(result: dict) -> dict[str, str]:
     return {qid: by_lang.get("de") or by_lang["en"] for qid, by_lang in labels.items()}
 
 
+# --- Wikidata: gender (P21) ----------------------------------------------------
+
+GENDERS = {"Q6581097": "male", "Q6581072": "female"}
+
+
+def build_gender_query(qids: list[str]) -> str:
+    """P21 of the items among qids that are humans (P31 Q5): groups get no gender."""
+    bad = [q for q in qids if not QID.fullmatch(q)]
+    if bad:
+        raise ValueError(f"not a Wikidata item ID: {bad[0]!r}")
+    return ("SELECT ?item ?gender WHERE {\n"
+            f"  VALUES ?item {{ {' '.join('wd:' + q for q in qids)} }}\n"
+            "  ?item wdt:P31 wd:Q5 ; wdt:P21 ?gender .\n"
+            "}")
+
+
+def parse_gender_bindings(result: dict) -> dict[str, list[str]]:
+    """qid -> its genders, sorted: "male", "female", or the QID of any other value."""
+    genders: dict[str, set[str]] = defaultdict(set)
+    for binding in result.get("results", {}).get("bindings", []):
+        qid = binding["item"]["value"].rsplit("/", 1)[-1]
+        value = binding["gender"]["value"].rsplit("/", 1)[-1]
+        genders[qid].add(GENDERS.get(value, value))
+    return {qid: sorted(values) for qid, values in genders.items()}
+
+
 # --- lobid ----------------------------------------------------------------------
 
 def gnd_preferred_name(record: dict) -> str | None:
     name = record.get("preferredName")
     return name.strip() if isinstance(name, str) and name.strip() else None
+
+
+GND_DATE = re.compile(r"[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?")
+
+
+def _gnd_id(uri: str) -> str:
+    return uri.rstrip("/").rsplit("/", 1)[-1]
+
+
+def _first_date(values) -> str | None:
+    # lobid also gives placeholders such as "[19XX]" or "[XXXX]": not dates.
+    return next((v for v in values or () if isinstance(v, str) and GND_DATE.fullmatch(v)), None)
+
+
+def _first_place(values) -> dict | None:
+    for place in values or ():
+        if place.get("id"):
+            return {"gnd": _gnd_id(place["id"]), "label": place.get("label")}
+    return None
+
+
+def gnd_profile(record: dict) -> dict:
+    """The parts of a lobid record kept in gnd-profiles, as the GND gives them.
+
+    gender is the fragment of the GND gender vocabulary ("male", "female", "notKnown"),
+    only for persons: a corporate body has none.
+    """
+    types = sorted(t for t in record.get("type") or () if t != "AuthorityResource")
+    gender = None
+    if "Person" in types:
+        gender = next((g["id"].rsplit("#", 1)[-1] for g in record.get("gender") or () if g.get("id")), None)
+    return {
+        "name": gnd_preferred_name(record),
+        "types": types,
+        "gender": gender,
+        "birth": _first_date(record.get("dateOfBirth")),
+        "death": _first_date(record.get("dateOfDeath")),
+        "birth_place": _first_place(record.get("placeOfBirth")),
+        "death_place": _first_place(record.get("placeOfDeath")),
+        "occupations": [{"gnd": _gnd_id(o["id"]), "label": o.get("label")}
+                        for o in record.get("professionOrOccupation") or () if o.get("id")],
+        "variants": [v.strip() for v in record.get("variantName") or () if isinstance(v, str) and v.strip()],
+    }
 
 
 def get_json(url: str, what: str) -> dict | None:
@@ -180,6 +249,10 @@ def lobid_search(ids: list[str]) -> dict:
     query = urllib.parse.urlencode({"q": "gndIdentifier:(" + " OR ".join(json.dumps(i) for i in ids) + ")",
                                     "format": "json", "size": LOBID_BATCH})
     return get_json(f"{LOBID_SEARCH}?{query}", "lobid search") or {}
+
+
+def parse_lobid_profiles(result: dict) -> dict[str, dict]:
+    return {r["gndIdentifier"]: gnd_profile(r) for r in result.get("member") or [] if r.get("gndIdentifier")}
 
 
 def parse_lobid_search(result: dict) -> dict[str, str]:

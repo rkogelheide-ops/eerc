@@ -147,3 +147,71 @@ def test_parse_label_bindings_prefers_german_then_english():
 def test_build_query_uses_p396():
     q = build_query("sbn", ["DDSV025927"])
     assert "?item wdt:P396 ?key" in q and '"DDSV025927"' in q
+
+
+# --- GND profiles and Wikidata genders (#116) --------------------------------
+
+LOBID_PERSON = {
+    "gndIdentifier": "116563087", "preferredName": "Held, Ludwig",
+    "type": ["DifferentiatedPerson", "AuthorityResource", "Person"],
+    "gender": [{"id": "https://d-nb.info/standards/vocab/gnd/gender#male", "label": "Männlich"}],
+    "dateOfBirth": ["1837-04-14"], "dateOfDeath": ["[19XX]"],
+    "placeOfBirth": [{"id": "https://d-nb.info/gnd/4048989-9", "label": "Regensburg", "geo": {"lat": 49.0}}],
+    "placeOfDeath": [{"id": "https://d-nb.info/gnd/4066009-6", "label": "Wien"}],
+    "professionOrOccupation": [{"id": "https://d-nb.info/gnd/4028781-6", "label": "Journalist"},
+                               {"id": "https://d-nb.info/gnd/4053309-8", "label": "Schriftsteller"}],
+    "variantName": ["Held, L.", " ", "Held, Louis"],
+}
+
+
+def test_gnd_profile_keeps_the_fields_as_lobid_gives_them():
+    assert clients.gnd_profile(LOBID_PERSON) == {
+        "name": "Held, Ludwig", "types": ["DifferentiatedPerson", "Person"], "gender": "male",
+        "birth": "1837-04-14", "death": None,      # "[19XX]" is not a date
+        "birth_place": {"gnd": "4048989-9", "label": "Regensburg"},
+        "death_place": {"gnd": "4066009-6", "label": "Wien"},
+        "occupations": [{"gnd": "4028781-6", "label": "Journalist"},
+                        {"gnd": "4053309-8", "label": "Schriftsteller"}],
+        "variants": ["Held, L.", "Held, Louis"]}
+
+
+def test_gnd_profile_dates_keep_their_precision():
+    profile = clients.gnd_profile({"type": ["Person"], "dateOfBirth": ["1897"], "dateOfDeath": ["1970-03"]})
+    assert (profile["birth"], profile["death"]) == ("1897", "1970-03")
+
+
+def test_gnd_profile_unknown_gender_is_kept_and_corporate_bodies_get_none():
+    person = clients.gnd_profile({"type": ["Person"], "gender": [
+        {"id": "https://d-nb.info/standards/vocab/gnd/gender#notKnown"}]})
+    assert person["gender"] == "notKnown"
+    body = clients.gnd_profile({"type": ["CorporateBody", "MusicalCorporateBody"], "gender": [
+        {"id": "https://d-nb.info/standards/vocab/gnd/gender#male"}]})
+    assert body["gender"] is None and body["types"] == ["CorporateBody", "MusicalCorporateBody"]
+
+
+def test_gnd_profile_of_an_empty_record():
+    assert clients.gnd_profile({}) == {"name": None, "types": [], "gender": None, "birth": None, "death": None,
+                                       "birth_place": None, "death_place": None, "occupations": [],
+                                       "variants": []}
+
+
+def test_parse_lobid_profiles():
+    result = {"member": [LOBID_PERSON, {"preferredName": "no ID"}]}
+    assert list(clients.parse_lobid_profiles(result)) == ["116563087"]
+
+
+def test_build_gender_query_asks_p21_of_humans_only():
+    query = clients.build_gender_query(["Q1", "Q2"])
+    assert "VALUES ?item { wd:Q1 wd:Q2 }" in query
+    assert "wdt:P31 wd:Q5" in query and "wdt:P21 ?gender" in query
+    with pytest.raises(ValueError):
+        clients.build_gender_query(["Q1 } DROP"])
+
+
+def test_parse_gender_bindings_names_male_and_female_and_keeps_other_items():
+    result = {"results": {"bindings": [
+        b("Q1", gender="http://www.wikidata.org/entity/Q6581097"),
+        b("Q2", gender="http://www.wikidata.org/entity/Q6581072"),
+        b("Q3", gender="http://www.wikidata.org/entity/Q48270"),
+        b("Q3", gender="http://www.wikidata.org/entity/Q6581072")]}}
+    assert clients.parse_gender_bindings(result) == {"Q1": ["male"], "Q2": ["female"], "Q3": ["Q48270", "female"]}

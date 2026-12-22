@@ -30,7 +30,9 @@ class Services:
     """
 
     def __init__(self, items=None, labels=None, names=None, records=None, fail_lobid=(), fail_on_query=None,
-                 conn=None):
+                 conn=None, lobid=None, genders=None):
+        # lobid: gnd -> full lobid record (search and record); genders: qid -> P21 QIDs of a human
+        self.lobid, self.genders = lobid or {}, genders or {}
         self.items, self.labels = items or {}, labels or {}
         self.names, self.records, self.fail_lobid = names or {}, records or {}, set(fail_lobid)
         self.fail_on_query, self.conn = fail_on_query, conn
@@ -59,7 +61,13 @@ class Services:
                             bindings.append({"item": {"value": f"http://www.wikidata.org/entity/{qid}"},
                                              name: {"value": v}})
             return {"results": {"bindings": bindings}}
-        qids = re.findall(r"wd:(Q\d+)", query)
+        qids = re.findall(r"wd:(Q\d+)", query.split("}")[0])   # the VALUES, not wd:Q5 (human)
+        if "wdt:P21" in query:
+            self.asked.setdefault("genders", []).extend(qids)
+            return {"results": {"bindings": [
+                {"item": {"value": f"http://www.wikidata.org/entity/{q}"},
+                 "gender": {"value": f"http://www.wikidata.org/entity/{g}"}}
+                for q in qids for g in self.genders.get(q, ())]}}
         self.asked.setdefault("labels", []).extend(qids)
         return {"results": {"bindings": [{"item": {"value": f"http://www.wikidata.org/entity/{q}"},
                                           "de": {"value": self.labels[q]}} for q in qids if q in self.labels]}}
@@ -67,12 +75,15 @@ class Services:
     def search(self, ids):
         self._idle()
         self.asked.setdefault("search", []).extend(ids)
-        return {"member": [{"gndIdentifier": i, "preferredName": self.names[i]} for i in ids if i in self.names]}
+        return {"member": [{"gndIdentifier": i, "preferredName": self.names[i]} for i in ids if i in self.names]
+                + [{"gndIdentifier": i, **self.lobid[i]} for i in ids if i in self.lobid and i not in self.names]}
 
     def record(self, gnd):
         self.asked.setdefault("record", []).append(gnd)
         if gnd in self.fail_lobid:
             raise urllib.error.HTTPError("u", 500, "Internal Server Error", {}, None)
+        if isinstance(self.records.get(gnd), dict):
+            return self.records[gnd]
         return {"preferredName": self.records[gnd]} if gnd in self.records else None
 
     def fetch(self, conn, store, **kw):
@@ -247,3 +258,56 @@ def test_sbn_ids_are_asked(catalogue_db, tmp_path):
     assert services.asked["sbn"] == ["DDSV025927"]
     [item] = store.get("wikidata-by-sbn", "DDSV025927")[0]
     assert item["gnd"] == ["7"]
+
+
+PERSON = {"preferredName": "Moritz, Edvard", "type": ["Person", "DifferentiatedPerson"],
+          "gender": [{"id": "https://d-nb.info/standards/vocab/gnd/gender#male"}],
+          "dateOfBirth": ["1860"], "variantName": ["Moritz, Eduard"]}
+
+
+def test_profiles_for_all_gnd_ids_also_those_with_dnb_names(catalogue_db, tmp_path):
+    add(catalogue_db, gnd="1")
+    add(catalogue_db, gnd="2")
+    add_dnb_record(catalogue_db, "d1", ("100", person_field("2", "Zwei, Name")))
+    store = AuthorityStore(tmp_path)
+    store.put("wikidata-by-discogs", "9", [{"wikidata": "Q9", "gnd": ["3"]}], TODAY)
+    services = Services(lobid={"1": PERSON, "2": {"type": ["CorporateBody"]}}, records={"3": PERSON})
+    stats = services.fetch(catalogue_db, store, steps=["profiles"])
+    assert sorted(services.asked["search"]) == ["1", "2", "3"] and services.asked["record"] == ["3"]
+    profile, _ = store.get("gnd-profiles", "1")
+    assert profile["gender"] == "male" and profile["birth"] == "1860" and profile["variants"] == ["Moritz, Eduard"]
+    assert store.get("gnd-profiles", "2")[0]["types"] == ["CorporateBody"]
+    assert store.get("gnd-profiles", "3")[0]["name"] == "Moritz, Edvard"
+    assert stats["profiles"] == {"asked": 3, "stored": 3, "failed": 0}
+    assert store.get("gnd-names", "1") == (None, False)        # names are their own step
+
+
+def test_profile_unknown_to_lobid_is_null_and_failures_wait(catalogue_db, tmp_path):
+    add(catalogue_db, gnd="404")
+    add(catalogue_db, gnd="500")
+    store = AuthorityStore(tmp_path)
+    stats = Services(fail_lobid={"500"}).fetch(catalogue_db, store, steps=["profiles"])
+    assert store.get("gnd-profiles", "404") == (None, True)
+    assert store.get("gnd-profiles", "500") == (None, False) and store.get("gnd-failures", "500")[1]
+    assert stats["profiles"]["failed"] == 1
+
+
+def test_genders_for_person_qids_and_stored_items(catalogue_db, tmp_path):
+    add(catalogue_db, wikidata="Q1")
+    add(catalogue_db, wikidata="Q2")
+    store = AuthorityStore(tmp_path)
+    store.put("wikidata-by-gnd", "7", [{"wikidata": "Q3", "gnd": ["7"]}], TODAY)
+    store.put("wikidata-genders", "Q2", ["female"], TODAY)          # fresh: not asked
+    services = Services(genders={"Q1": ["Q6581097"], "Q3": ["Q6581072"]})
+    stats = services.fetch(catalogue_db, store, steps=["genders"])
+    assert sorted(services.asked["genders"]) == ["Q1", "Q3"]
+    assert store.get("wikidata-genders", "Q1") == (["male"], True)
+    assert store.get("wikidata-genders", "Q3") == (["female"], True)
+    assert stats["genders"] == {"asked": 2, "stored": 2, "failed": 0}
+
+
+def test_item_without_gender_is_stored_as_empty_list(catalogue_db, tmp_path):
+    add(catalogue_db, wikidata="Q4")
+    store = AuthorityStore(tmp_path)
+    Services().fetch(catalogue_db, store, steps=["genders"])
+    assert store.get("wikidata-genders", "Q4") == ([], True)

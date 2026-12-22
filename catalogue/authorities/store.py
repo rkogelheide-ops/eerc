@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Iterable
 
 KINDS = ("wikidata-by-gnd", "wikidata-by-bnf", "wikidata-by-isni", "wikidata-by-discogs", "wikidata-by-sbn",
-         "gnd-names", "wikidata-labels", "gnd-failures")
+         "gnd-names", "wikidata-labels", "gnd-failures", "gnd-profiles", "wikidata-genders")
 # gnd-failures: GND IDs lobid kept answering with errors (value: the error), so the fetch
 # skips them until they are older than the retry interval instead of retrying every run.
 

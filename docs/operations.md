@@ -11,7 +11,7 @@ How the catalogue is built, and which job does what: `docs/pipeline.md`.
 - At night "Stop staging" stops the server again. To stop earlier: `gh workflow run staging-down.yml`.
 - "Run catalogue job" runs from `main` only. If staging runs an older image (a push to `main` while staging was stopped deploys nothing), the job deploys `main` first (see "Deploy"; needs green CI for that commit), so a job never runs old code.
 - New data: upload the harvest (README, "Harvest files"), then build the catalogue (section "Build the catalogue"). `fetch-authorities` and `fetch-gnd-works` refresh the reference data before a build; they never run during one.
-- `fetch-authorities` is the only job that asks lobid and Wikidata. It asks only for IDs the store lacks or that are older than 180 days. It saves to the authority store every 10 minutes; if it ends early (6-hour limit, error), start it again and it continues. GND IDs that lobid keeps answering with errors are marked in `gnd-failures` and asked again only after 7 days. Option `fetch_kinds` runs single steps (`gnd bnf isni discogs sbn names labels`), `fetch_limit` caps the IDs per step for a runtime measurement.
+- `fetch-authorities` is the only job that asks lobid and Wikidata. It asks only for IDs the store lacks or that are older than 180 days. It saves to the authority store every 10 minutes; if it ends early (6-hour limit, error), start it again and it continues. GND IDs that lobid keeps answering with errors are marked in `gnd-failures` and asked again only after 7 days. Option `fetch_kinds` runs single steps (`gnd bnf isni discogs sbn names labels profiles genders`), `fetch_limit` caps the IDs per step for a runtime measurement.
 
 ## Deploy
 

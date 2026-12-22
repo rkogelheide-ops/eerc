@@ -9,7 +9,7 @@ On staging every step runs as a job (`catalogue-job.yml`, `python -m catalogue.j
 | Input | Where | Fetched by |
 |---|---|---|
 | Harvests (`slub`, `dnb`, `bnf`, `discogs`, `sbn`) | Blob Storage `harvest/<date>/`, locally `D:/catalogue-data` (SBN `D:/catalogue-data/sbn/<date>`) | the harvesters (`catalogue/harvest/`), uploaded with `infra/scripts/upload_harvest.sh` |
-| Authority store (Wikidata items, GND names, labels) | Blob Storage `wikidata-cache/authorities/`, locally `.cache/authorities` (`python -m catalogue.authorities pull`) | job `fetch-authorities`, the only step that asks lobid and Wikidata |
+| Authority store (Wikidata items, GND names, labels, GND profiles, Wikidata genders) | Blob Storage `wikidata-cache/authorities/`, locally `.cache/authorities` (`python -m catalogue.authorities pull`) | job `fetch-authorities`, the only step that asks lobid and Wikidata |
 | GND works snapshot | Blob Storage `wikidata-cache/works/`, locally `D:/catalogue-data/works/gnd-musical-works.jsonl.gz` | job `fetch-gnd-works`, the only step that asks lobid for works |
 | Rules | the code: parsers, `catalogue/data/labels.csv`, linkers | pull requests |
 

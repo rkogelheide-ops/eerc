@@ -5,6 +5,11 @@ Steps, in this order (each can be run on its own with `steps`):
   names                    GND preferred names from lobid, for the persons' GND IDs and those in
                            the Wikidata answers, except names our DNB records already hold
   labels                   Wikidata labels for items whose GND IDs have no name
+  profiles                 GND profiles from lobid (gnd-profiles: preferred name, type, gender, life
+                           dates and places, occupations, variant names; see clients.gnd_profile),
+                           for every GND ID the names step asks, DNB names or not
+  genders                  Wikidata P21 of the persons' items and those in the answers, humans only
+                           (wikidata-genders: QID -> "male", "female" or other QIDs; [] for none)
 
 An ID is asked when it is missing from the store or its entry is older than max_age_days
 (at most refresh_cap old entries per step). A GND ID that lobid kept answering with errors
@@ -26,7 +31,7 @@ from catalogue.progress import Progress
 
 log = logging.getLogger(__name__)
 ID_STEPS = ("gnd", "bnf", "isni", "discogs", "sbn")
-STEPS = ID_STEPS + ("names", "labels")
+STEPS = ID_STEPS + ("names", "labels", "profiles", "genders")
 ITEM_KINDS = tuple(f"wikidata-by-{t}" for t in ID_STEPS)
 
 
@@ -88,7 +93,15 @@ def fetch_authorities(conn, store: AuthorityStore, *, today: date, steps: Sequen
         if step in ID_STEPS:
             stats[step] = _fetch_items(run, step, ids[step], sparql, sparql_pause)
         elif step == "names":
-            stats[step] = _fetch_names(run, pairs, dnb_names, search, record, lobid_pause, failure_retry_days)
+            stats[step] = _fetch_lobid(run, "gnd-names", _gnd_ids(run, pairs) - dnb_names.keys(),
+                                       clients.parse_lobid_search, clients.gnd_preferred_name,
+                                       search, record, lobid_pause, failure_retry_days)
+        elif step == "profiles":
+            stats[step] = _fetch_lobid(run, "gnd-profiles", _gnd_ids(run, pairs),
+                                       clients.parse_lobid_profiles, clients.gnd_profile,
+                                       search, record, lobid_pause, failure_retry_days)
+        elif step == "genders":
+            stats[step] = _fetch_genders(run, pairs, sparql, sparql_pause)
         else:
             stats[step] = _fetch_labels(run, pairs, dnb_names, sparql, sparql_pause)
         log.info("%s: %s", step, stats[step])
@@ -114,28 +127,37 @@ def _fetch_items(run: _Run, id_type: str, ids: list[str], sparql, pause: float) 
     return {"asked": len(due), "stored": len(due), "failed": 0}
 
 
-def _fetch_names(run: _Run, pairs, dnb_names: dict, search, record, pause: float,
-                 failure_retry_days: int) -> dict[str, int]:
+def _gnd_ids(run: _Run, pairs) -> set[str]:
+    """The persons' GND IDs and those in the stored Wikidata answers."""
     gnds = {gnd for gnd, _ in pairs if gnd}
     for item in _stored_items(run.store):
         gnds.update(item.get("gnd", ()))
+    return gnds
+
+
+def _fetch_lobid(run: _Run, kind: str, gnds: set[str], parse_search, from_record, search, record,
+                 pause: float, failure_retry_days: int) -> dict[str, int]:
+    """Ask lobid for the due GND IDs of kind: in searches of LOBID_BATCH, then one by one for the rest.
+
+    parse_search turns a search answer into {gnd: value}; from_record turns one record into the value.
+    """
     # IDs that failed less than failure_retry_days ago wait: lobid fails on some records every time.
     retry_from = (run.today - timedelta(days=failure_retry_days)).isoformat()
     waiting = {g for g, e in run.store.entries("gnd-failures").items() if e["at"] > retry_from}
-    due = run.due("gnd-names", sorted(gnds - dnb_names.keys() - waiting))
-    progress = Progress("gnd-names: GND IDs asked", len(due))
+    due = run.due(kind, sorted(gnds - waiting))
+    progress = Progress(f"{kind}: GND IDs asked", len(due))
     stored = failed = 0
     single = []
     for start in range(0, len(due), clients.LOBID_BATCH):
         batch = due[start:start + clients.LOBID_BATCH]
         try:
-            found = clients.parse_lobid_search(search(batch))
+            found = parse_search(search(batch))
         except clients.NETWORK_ERRORS as e:
             log.warning("lobid search of %d IDs failed (%s): asking one by one", len(batch), e)
             found = {}
         for gnd in batch:
             if gnd in found:
-                run.store.put("gnd-names", gnd, found[gnd], run.today)
+                run.store.put(kind, gnd, found[gnd], run.today)
                 run.store.remove("gnd-failures", gnd)
                 stored += 1
             else:
@@ -154,7 +176,7 @@ def _fetch_names(run: _Run, pairs, dnb_names: dict, search, record, pause: float
             run.store.put("gnd-failures", gnd, str(e), run.today)
             failed += 1
         else:
-            run.store.put("gnd-names", gnd, clients.gnd_preferred_name(rec) if rec else None, run.today)
+            run.store.put(kind, gnd, from_record(rec) if rec else None, run.today)
             run.store.remove("gnd-failures", gnd)
             stored += 1
         if (stored + failed) % 50 == 0:
@@ -164,6 +186,22 @@ def _fetch_names(run: _Run, pairs, dnb_names: dict, search, record, pause: float
             time.sleep(pause)
     run.batch_done()
     return {"asked": len(due), "stored": stored, "failed": failed}
+
+
+def _fetch_genders(run: _Run, pairs, sparql, pause: float) -> dict[str, int]:
+    qids = {qid for _, qid in pairs if qid} | {item["wikidata"] for item in _stored_items(run.store)}
+    due = run.due("wikidata-genders", sorted(q for q in qids if clients.QID.fullmatch(q)))
+    progress = Progress("wikidata-genders: QIDs asked", len(due))
+    for start in range(0, len(due), clients.SPARQL_BATCH):
+        batch = due[start:start + clients.SPARQL_BATCH]
+        genders = clients.parse_gender_bindings(sparql(clients.build_gender_query(batch)))
+        for qid in batch:
+            run.store.put("wikidata-genders", qid, genders.get(qid, []), run.today)
+        run.batch_done()
+        progress.advance(len(batch))
+        if pause and start + clients.SPARQL_BATCH < len(due):
+            time.sleep(pause)
+    return {"asked": len(due), "stored": len(due), "failed": 0}
 
 
 def _fetch_labels(run: _Run, pairs, dnb_names: dict, sparql, pause: float) -> dict[str, int]:
