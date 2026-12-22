@@ -15,6 +15,7 @@ create table mention_derived_person (
   primary key (mention_id, person_id, role_category)
 );
 create index mention_derived_person_person on mention_derived_person (person_id);
+create index mention_derived_person_origin on mention_derived_person (origin_mention_id);  -- cascades on mention deletes
 
 create table mention_derived_work (
   mention_id        bigint not null references mention(id) on delete cascade,
@@ -25,3 +26,4 @@ create table mention_derived_work (
   primary key (mention_id, work_id)
 );
 create index mention_derived_work_work on mention_derived_work (work_id);
+create index mention_derived_work_origin on mention_derived_work (origin_mention_id);

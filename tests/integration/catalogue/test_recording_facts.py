@@ -168,3 +168,14 @@ def test_sample_files(catalogue_db, tmp_path):
         rows = list(csv.DictReader(f))
     assert rows == [{"source": "Deutsche Nationalbibliothek", "matrix": "Be 7123", "own_works": "",
                      "derived_works": "La donna è mobile", "origin_source": "Discogs"}]
+
+
+def test_rejected_own_link_blocks_derived_work(catalogue_db):
+    # review: a hand rejection on the receiving entry must not come back as a derived link
+    w = add_work(catalogue_db, "La donna è mobile")
+    _, giver = add_statement(catalogue_db, source="discogs", external_id="a")
+    link_work(catalogue_db, giver, w)
+    _, receiver = add_statement(catalogue_db, source="dnb", external_id="b")
+    link_work(catalogue_db, receiver, w, status="rejected")
+    run_recording_facts(catalogue_db)
+    assert _works(catalogue_db) == []

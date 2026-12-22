@@ -55,6 +55,8 @@ select distinct on (rv.id, l.work_id)
   rv.id mention_id, l.work_id, g.id origin_mention_id, l.title_kind, l.method
 from receivers rv join entries g on g.recording_id = rv.recording_id and g.id <> rv.id
 join mention_work l on l.mention_id = g.id and l.status <> 'rejected' and not l.side_uncertain
+-- a work the receiver itself rejected (a hand decision) is not carried back to it
+where not exists (select 1 from mention_work x where x.mention_id = rv.id and x.work_id = l.work_id)
 order by rv.id, l.work_id, g.rank
 """
 

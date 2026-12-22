@@ -275,3 +275,10 @@ def test_migration_029_mention_derived(catalogue_db):
                          " values (%s, %s, 'vocal', %s)", (receiver, pid, giver))
     catalogue_db.execute("delete from mention where id = %s", (receiver,))
     assert catalogue_db.execute("select count(*) n from mention_derived_person").fetchone()["n"] == 0
+
+
+def test_migration_029_indexes_origin_for_cascades(catalogue_db):
+    rows = catalogue_db.execute("select tablename, indexdef from pg_indexes"
+                                " where tablename in ('mention_derived_person', 'mention_derived_work')").fetchall()
+    assert {r["tablename"] for r in rows if "(origin_mention_id)" in r["indexdef"]} == {
+        "mention_derived_person", "mention_derived_work"}

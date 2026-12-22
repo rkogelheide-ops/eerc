@@ -69,6 +69,8 @@ def _split(per_side: list[list[dict]]) -> tuple[list[dict], list[list[dict]]]:
         for e in entries:
             if _identity(e) in common:
                 merged = shared.setdefault(_identity(e), {**e, "sources": []})
+                if e.get("derived_from") is None:
+                    merged["derived_from"] = None   # one side credits it itself: not marked as derived (#129)
                 merged["sources"] += [src for src in e["sources"] if src not in merged["sources"]]
     rest = [[e for e in entries if _identity(e) not in common] for entries in per_side]
     return list(shared.values()), rest

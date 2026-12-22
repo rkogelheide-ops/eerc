@@ -363,7 +363,8 @@ def disc(id):
 
     citation = json_ld = None
     if anchor is not None:
-        first_performer = next((c for c in anchor.credits if c.category in PERFORMING), None)
+        # the citation names only what the source wrote, never a performer from another entry (#129)
+        first_performer = next((c for c in anchor.credits if c.category in PERFORMING and c.derived_from is None), None)
         first_composer = next((c for c in anchor.credits if c.category == "composer"), None)
         citation = format_citation(
             g.lang,

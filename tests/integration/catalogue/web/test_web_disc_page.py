@@ -445,3 +445,21 @@ def test_own_writer_and_derived_performer_stay_two_entries(web, catalogue_db):
     people = _section(html, "h-people")
     assert f"/person/{composer}" in people and f"/person/{p}" in people
     assert people.count('class="derived"') == 1
+
+
+def test_citation_names_no_derived_performer(web, catalogue_db):
+    _derived_caruso(catalogue_db)
+    html = web.get(f"/en/disc/{disc_of(catalogue_db, 'dnb', 'idn')}").get_data(as_text=True)
+    citation = html.split('id="citation-text"', 1)[1].split("</p>", 1)[0]
+    assert "Caruso" not in citation
+
+
+def test_shared_entry_is_unmarked_when_one_side_credits_it_itself():
+    from catalogue.web.sides import _split
+
+    def entry(derived_from):
+        return {"key": ("p", 1), "labels": ["Vocals"], "sources": ["dnb"], "derived_from": derived_from}
+
+    for sides in ([[entry("Discogs")], [entry(None)]], [[entry(None)], [entry("Discogs")]]):
+        shared, _rest = _split(sides)
+        assert [e["derived_from"] for e in shared] == [None]
