@@ -1,5 +1,6 @@
 # Performers and works carried across the entries of one recording (build step B8, #129).
 
+from catalogue.recording_facts import person_links_sql, work_links_sql
 from rebuild.stage_b_facts import run_recording_facts
 from tests.catalogue_web_data import add_person, add_statement, add_work, link_work
 
@@ -87,3 +88,59 @@ def test_rerun_writes_nothing_and_removed_giver_deletes_rows(catalogue_db):
     catalogue_db.execute("delete from mention_work where mention_id = %s", (giver,))
     assert run_recording_facts(catalogue_db)["rows_written"] == 2
     assert _performers(catalogue_db) == [] and _works(catalogue_db) == []
+
+
+def _setup_derived_performer(conn):
+    p = add_person(conn, "Enrico Caruso")
+    _, giver = add_statement(conn, source="discogs", external_id="a", credits=(("Caruso", "Vocals", p, "vocal"),))
+    _, receiver = add_statement(conn, source="dnb", external_id="b")
+    run_recording_facts(conn)
+    conn.commit()
+    return p, giver, receiver
+
+
+def _links(conn, mention_id, derived=True):
+    return [(r["person_id"], r["derived_from"]) for r in conn.execute(
+        f"select person_id, derived_from from {person_links_sql(derived)} l where l.mention_id = %s", (mention_id,))]
+
+
+def test_read_fragment_names_the_origin_source(catalogue_db):
+    p, _, receiver = _setup_derived_performer(catalogue_db)
+    assert _links(catalogue_db, receiver) == [(p, "Discogs")]
+
+
+def test_split_recording_hides_derived_row(catalogue_db):
+    p, _, receiver = _setup_derived_performer(catalogue_db)
+    other = catalogue_db.execute("insert into recording (matrix_key, family, prefix, number, suffix)"
+                                 " values ('x|X|1|', 'x', 'X', '1', '') returning id").fetchone()["id"]
+    catalogue_db.execute("update mention set recording_id = %s where id = %s", (other, receiver))
+    assert _links(catalogue_db, receiver) == []
+
+
+def test_withdrawn_or_candidate_origin_hides_derived_row(catalogue_db):
+    p, giver, receiver = _setup_derived_performer(catalogue_db)
+    catalogue_db.execute("update mention set link_status = 'candidate' where id = %s", (giver,))
+    assert _links(catalogue_db, receiver) == []
+    catalogue_db.execute("update mention set link_status = 'confirmed' where id = %s", (giver,))
+    catalogue_db.execute("update source_record set withdrawn_at = now()"
+                         " where id = (select source_record_id from mention where id = %s)", (giver,))
+    assert _links(catalogue_db, receiver) == []
+
+
+def test_no_derived_returns_own_only(catalogue_db):
+    p, giver, receiver = _setup_derived_performer(catalogue_db)
+    assert _links(catalogue_db, receiver, derived=False) == []
+    assert _links(catalogue_db, giver, derived=False) == [(p, None)]
+
+
+def test_work_fragment_reads_derived_link(catalogue_db):
+    w = add_work(catalogue_db, "La donna è mobile")
+    _, giver = add_statement(catalogue_db, source="discogs", external_id="a")
+    link_work(catalogue_db, giver, w, method="title_only")
+    _, receiver = add_statement(catalogue_db, source="dnb", external_id="b")
+    run_recording_facts(catalogue_db)
+    rows = catalogue_db.execute(f"select work_id, status, method, side_uncertain, derived_from from {work_links_sql()} l"
+                                " where l.mention_id = %s", (receiver,)).fetchall()
+    assert [tuple(r.values()) for r in rows] == [(w, "candidate", "title_only", False, "Discogs")]
+    assert catalogue_db.execute(f"select count(*) n from {work_links_sql(False)} l where l.mention_id = %s",
+                                (receiver,)).fetchone()["n"] == 0
