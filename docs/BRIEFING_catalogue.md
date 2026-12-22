@@ -3,6 +3,8 @@
 Handover from a sparring session on 2026-11-29, to be continued in Claude Code.
 Translated from the German original (see Git history of this file) on 2026-11-30.
 
+> **Historical, state of 2026-11-30.** The goal (section 1) and the principles (section 3) still hold. Sources, technical frame and plan describe the start of the project and are not updated; the current state is in the README ("Documentation") and the GitHub issues.
+
 ---
 
 ## 1. Goal in one sentence

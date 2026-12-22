@@ -181,12 +181,12 @@ Terraform creates both passwords and secrets; the role `eerc_web` itself is crea
 
 ## Domains
 
-`eerc.eu` (main) and `eerc.app` (reserve) are registered at INWX since 2026-12-01, on INWX's own name servers; DNS records are managed in the INWX account. Both still point at INWX's parking page. The custom domain is attached to the production website only (phase 3). The website runs on Azure Container Apps, so the domain is added as a Container Apps custom domain with a free managed certificate (`azurerm_container_app_custom_domain` plus a managed certificate on the Container Apps environment). DNS at INWX then needs:
+`eerc.eu` (main) and `eerc.app` (reserve) are registered at INWX since 2026-12-01; INWX stays the registrar. Check once a year that auto-renew is on.
 
-- `www.eerc.eu`: a CNAME to the production app's address (`eerc-web-prod.<environment>.swedencentral.azurecontainerapps.io`) and a TXT record `asuid.www` with the domain verification ID of the Container Apps environment;
-- the apex `eerc.eu`: an A record to the environment's static IP and a TXT record `asuid` with the same verification ID (an apex cannot be a CNAME).
+- **`eerc.eu`** uses Cloudflare (Free plan) as DNS since 2026-12-12 (name servers `bruce.ns.cloudflare.com`, `delilah.ns.cloudflare.com`). The zone has no web records yet. Set in Cloudflare: Bot Fight Mode, Always Use HTTPS, SSL/TLS mode Full (strict), and Email Routing that forwards `info@eerc.eu` to the owner (MX and SPF managed by Cloudflare; catch-all off).
+- **`eerc.app`** still uses INWX's own DNS and points at INWX's parking page.
 
-Staging keeps its generated `azurecontainerapps.io` address. Check once a year that auto-renew is on.
+The domain is attached to the production website only; staging keeps its generated `azurecontainerapps.io` address. How production gets the domain behind Cloudflare (DNS records, Origin CA certificate, ingress only from Cloudflare's IP ranges, rate limiting, HSTS, DNSSEC, moving `eerc.app`) is planned in #85.
 
 ## Recovery (staging)
 

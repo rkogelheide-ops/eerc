@@ -11,6 +11,24 @@ EERC is a catalogue of early recordings (shellac era): it imports library and di
 | `catalogue/web/` | The website |
 | `infra/` | Azure infrastructure (Terraform) and helper scripts |
 
+## Documentation
+
+Start here, then read what the task needs. These pages are kept current with the code:
+
+| Page | Content |
+|---|---|
+| `README.md` (this page) | Setup, build, tests, configuration, Azure staging |
+| `AGENTS.md` | Rules for agents and contributors: data runs, database, issues, sync |
+| `docs/pipeline.md` | The steps of a catalogue build and their runtimes |
+| `docs/data-model.md` | What the database holds and how the tables connect |
+| `docs/operations.md` | Staging: deploys, builds, stable IDs, troubleshooting, domains |
+| `catalogue/harvest/README.md` | The harvest scripts and the raw files in `D:\catalogue-data\` |
+| `docs/catalogue-matrix-notes.md`, `docs/works-testlist.md` | Matrix research notes; the owner's works test list |
+
+Open work, decisions and the current state of each topic are in the GitHub issues (see "Backlog and issues"). Designs and implementation plans are in `docs/superpowers/specs/` and `docs/superpowers/plans/`, one dated file per feature; they record what was decided at the time.
+
+Snapshots, dated and not updated: `docs/BRIEFING_catalogue.md` (the original briefing of 2026-11-29; goal and principles still hold), the reports in `docs/` (`catalogue-*-report.md`, `catalogue-frontend-perf.md`, `catalogue-label-catalog-evidence.md`, `rebuild-prototype-report.md`) and the retrospectives in `docs/retros/`.
+
 ## Setup (once per machine)
 
 Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it. On Windows it needs WSL 2 (`wsl --install --no-distribution` in an administrator PowerShell, then restart) and hardware virtualization enabled in the BIOS/UEFI.
@@ -43,7 +61,7 @@ The website is then at http://localhost:5001. It needs a filled catalogue databa
 | `docker compose ps` | Show running containers |
 | `docker compose logs -f catalogue` | Follow the website's output (`Ctrl + C` to leave) |
 | `docker compose stop` | Stop everything, data is kept |
-| `docker compose down -v` | Remove containers **and** all data (a full rebuild takes about 2 hours) |
+| `docker compose down -v` | Remove containers **and** all data (a full rebuild takes about 3 hours) |
 
 ### Database
 
