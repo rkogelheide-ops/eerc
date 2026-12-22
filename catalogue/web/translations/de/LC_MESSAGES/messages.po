@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-22 15:52+0000\n"
+"POT-Creation-Date: 2026-12-22 16:07+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -260,7 +260,7 @@ msgstr "Eintrag zurückgezogen"
 
 #: catalogue/web/templates/disc.html:14 catalogue/web/templates/macros.html:23
 #: catalogue/web/templates/macros.html:167
-#: catalogue/web/templates/macros.html:171
+#: catalogue/web/templates/macros.html:172
 #: catalogue/web/templates/recording.html:19
 #: catalogue/web/templates/sources.html:27 catalogue/web/views.py:388
 msgid "Record"
@@ -429,7 +429,7 @@ msgid "Performer from another entry for this recording (%(source)s)"
 msgstr "Mitwirkende aus einem anderen Eintrag dieser Aufnahme (%(source)s)"
 
 #: catalogue/web/templates/macros.html:71
-#: catalogue/web/templates/macros.html:168
+#: catalogue/web/templates/macros.html:169
 msgid "matched by title only"
 msgstr "nur über den Titel zugeordnet"
 
@@ -524,11 +524,16 @@ msgstr "Kat.-Nr."
 msgid "Label"
 msgstr "Label"
 
-#: catalogue/web/templates/macros.html:188
+#: catalogue/web/templates/macros.html:168
+#, python-format
+msgid "Work from another entry for this recording (%(source)s)"
+msgstr "Werk aus einem anderen Eintrag dieser Aufnahme (%(source)s)"
+
+#: catalogue/web/templates/macros.html:189
 msgid "[to be filled before going live]"
 msgstr "[vor der Veröffentlichung auszufüllen]"
 
-#: catalogue/web/templates/macros.html:193
+#: catalogue/web/templates/macros.html:194
 msgid "draft, legal review pending"
 msgstr "Entwurf, rechtliche Prüfung ausstehend"
 

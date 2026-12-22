@@ -290,3 +290,43 @@ def test_placeholder_composer_has_no_link(web, catalogue_db):
     assert "Volksweise" in html and f"/person/{pid}" not in html
     hits = web.get("/en/search?q=Stille+Nacht").get_data(as_text=True)
     assert f"/person/{pid}" not in hits
+
+
+# --- discs linked through another entry of the same recording (#129) ---
+
+def _derived_link(conn, method="composer_exact", title_kind="translation", composer=None):
+    from rebuild.stage_b_facts import run_recording_facts
+
+    w = add_work(conn, "La donna è mobile", composer_person_id=composer)
+    _, giver = add_statement(conn, source="discogs", external_id="rel")
+    link_work(conn, giver, w, method=method, title_kind=title_kind)
+    add_statement(conn, source="dnb", external_id="idn")
+    run_recording_facts(conn)
+    conn.commit()
+    return w
+
+
+def test_work_page_lists_derived_disc_marked(web, catalogue_db):
+    w = _derived_link(catalogue_db)
+    page = get_work(catalogue_db, w)
+    rows = {r.disc_id: r for r in page.rows.items}
+    dnb = rows[disc_of(catalogue_db, "dnb", "idn")]
+    assert page.rows.total == 2 and dnb.group == "translation" and dnb.link_source == "Discogs"
+    assert rows[disc_of(catalogue_db, "discogs", "rel")].link_source is None
+    html = web.get(f"/en/work/{w}").get_data(as_text=True)
+    assert "Work from another entry for this recording (Discogs)" in html
+
+
+def test_derived_weak_link_stays_weak(catalogue_db):
+    w = _derived_link(catalogue_db, method="title_only")
+    dnb = next(r for r in get_work(catalogue_db, w).rows.items if r.disc_id == disc_of(catalogue_db, "dnb", "idn"))
+    assert dnb.weak
+
+
+def test_person_works_counts_derived_disc(catalogue_db):
+    from catalogue.web.queries.works import person_works
+    from tests.catalogue_web_data import add_person
+
+    verdi = add_person(catalogue_db, "Giuseppe Verdi")
+    w = _derived_link(catalogue_db, composer=verdi)
+    assert [(c.id, c.discs) for c in person_works(catalogue_db, verdi)] == [(w, 2)]

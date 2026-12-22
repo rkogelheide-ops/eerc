@@ -165,6 +165,7 @@
       <td class="c-main">
         {% if show == "title" %}
         <a class="main" href="{{ href }}">{{ row.title or first_matrix or row.catalog_no or _("Record") }}</a>{% if performers %}<span class="sub">{{ performers }}</span>{% endif %}
+        {%- if row.link_source %}{{ derived_mark(_("Work from another entry for this recording (%(source)s)", source=row.link_source)) }}{% endif %}
         {%- if row.weak %}<span class="sub weak">{{ _("matched by title only") }}</span>{% endif %}
         {%- if row.categories %}<span class="sub">{% for c in row.categories %}{{ role_label(c) }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}
         {% else %}

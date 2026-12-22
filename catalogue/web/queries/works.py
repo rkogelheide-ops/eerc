@@ -1,5 +1,6 @@
 """Queries for works: the work page, works on recording and person pages, search by work."""
 
+from catalogue.recording_facts import work_links_sql
 from catalogue.web.model import Page, WorkCount, WorkHit, WorkPage, WorkPart, WorkRef
 from catalogue.web.names import name_source_sql
 from catalogue.web.queries.common import PUBLIC_SQL
@@ -28,9 +29,10 @@ MAX_DEPTH = 5
 # The work's public, non-rejected links whose record has a disc. Parameters: work.
 _LINKS_SQL = (
     "select m.id, r.disc_id, r.id record_id, m.year_from, m.year_to, m.matrix_raw, e.year est_year, rec.year_from rec_year,"
-    " coalesce(mw.title_kind, 'original') title_kind, mw.method,"
+    " coalesce(mw.title_kind, 'original') title_kind, mw.method, mw.derived_from,"
     f" row_number() over (partition by r.disc_id order by {ANCHOR_ORDER}) anchor_rank"
-    " from mention_work mw join mention m on m.id = mw.mention_id"
+    # own links and those carried over from another entry of the same recording (#129)
+    f" from {work_links_sql()} mw join mention m on m.id = mw.mention_id"
     " join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
     " left join record_year_estimate e on e.source_record_id = r.id"
     " left join recording rec on rec.id = m.recording_id and m.link_status = 'confirmed'"
@@ -46,10 +48,11 @@ WORK_PAGE_SQL = (
     " per_disc as (select disc_id,"
     "   min(coalesce(array_position(%(groups)s::text[], title_kind), 1)) grank,"
     "   bool_and(method = any(%(weak)s::text[])) weak,"
+    "   case when bool_and(derived_from is not null) then min(derived_from) end link_source,"
     f"   coalesce(min(year_from) filter (where {dated_sql('')}), min(rec_year), min(est_year)) year_from,"   # else the recording year (#129), else estimated (#227)
     "   array_agg(id) mention_ids"
     "   from links group by disc_id),"
-    " items as (select a.disc_id, a.id anchor_id, d.grank, d.weak, d.year_from, a.matrix_raw sort_key, a.record_id,"
+    " items as (select a.disc_id, a.id anchor_id, d.grank, d.weak, d.link_source, d.year_from, a.matrix_raw sort_key, a.record_id,"
     "   d.mention_ids"
     "   from links a join per_disc d on d.disc_id = a.disc_id where a.anchor_rank = 1),"
     " clamped as (select least(greatest(%(page)s, 1),"
@@ -74,7 +77,7 @@ PARENT_JOIN = (
 
 # Public discs per work among the given works (non-rejected links). Parameters: works.
 DISC_COUNTS_SQL = (
-    "select mw.work_id, count(distinct r.disc_id) discs from mention_work mw"
+    f"select mw.work_id, count(distinct r.disc_id) discs from {work_links_sql()} mw"
     " join mention m on m.id = mw.mention_id join source_record r on r.id = m.source_record_id"
     " join source s on s.id = r.source_id"
     f" where {PUBLIC_SQL} and r.disc_id is not null and mw.status <> 'rejected'"
@@ -176,7 +179,7 @@ def person_works(conn, person_id: int) -> tuple[WorkCount, ...]:
     each with its direct part_of parent, so a part and its parent of the same title can be told apart."""
     rows = conn.execute(
         "with counts as (select w.id, w.title, count(distinct r.disc_id) discs from work w"
-        " join mention_work mw on mw.work_id = w.id join mention m on m.id = mw.mention_id"
+        f" join {work_links_sql()} mw on mw.work_id = w.id join mention m on m.id = mw.mention_id"
         " join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
         f" where w.composer_person_id = %s and {PUBLIC_SQL} and r.disc_id is not null and mw.status <> 'rejected'"
         " group by w.id, w.title)"

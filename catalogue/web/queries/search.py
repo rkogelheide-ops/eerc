@@ -250,7 +250,7 @@ def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | N
             access_note=d["access_note"], categories=(categories or {}).get(row["disc_id"], ()),
             group=(marks or {}).get(row["disc_id"], (None, False))[0],
             weak=(marks or {}).get(row["disc_id"], (None, False))[1],
-            estimate=estimates.get(row["disc_id"]), year_source=year_source))
+            estimate=estimates.get(row["disc_id"]), year_source=year_source, link_source=row.get("link_source")))
     return tuple(items)
 
 

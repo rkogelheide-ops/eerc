@@ -385,6 +385,8 @@ class DiscRow:
     year_source: str | None = None         # source of the recording year when the years are derived (#129)
     derived_performers: tuple[str, ...] = ()   # anchor's performers from another entry of its recording (#129)
     derived_performer_source: str | None = None   # source name of that entry
+    link_source: str | None = None         # work page: source name when the disc is linked to the work only
+                                           # through another entry of its recording (#129)
 
 
 @dataclass(frozen=True)
