@@ -3,7 +3,7 @@ from tests.rebuild_helpers import build_through
 from rebuild.compare import compare, unexplained
 from rebuild.db import connect_build, create_build_schema
 from rebuild.snapshot import snapshot
-from rebuild.stage_b_persons import apply_rows, merge_duplicates
+from rebuild.stage_b_persons import apply_rows, merge_duplicates, set_kinds
 from tests.rebuild.known_deviations import KNOWN_DEVIATIONS
 
 
@@ -72,14 +72,14 @@ def _person(conn, name, **ids) -> int:
                         [name, *ids.values()]).fetchone()["id"]
 
 
-def _credit(conn, person_id, year) -> None:
+def _credit(conn, person_id, year, role_category=None) -> None:
     source = conn.execute("select id from source where code = 'discogs'").fetchone()["id"]
     record = conn.execute("insert into source_record (source_id, external_id, payload, payload_hash)"
-                          " values (%s, %s, '{}', '') returning id", (source, f"r{person_id}")).fetchone()["id"]
+                          " values (%s, %s, '{}', '') returning id", (source, f"r{person_id}-{year}-{role_category}")).fetchone()["id"]
     mention = conn.execute("insert into mention (source_record_id, normalizer_version, year_from)"
                            " values (%s, 'test', %s) returning id", (record, year)).fetchone()["id"]
-    conn.execute("insert into mention_person (mention_id, position, name_as_credited, person_id)"
-                 " values (%s, 0, 'x', %s)", (mention, person_id))
+    conn.execute("insert into mention_person (mention_id, position, name_as_credited, person_id, role_category)"
+                 " values (%s, 0, 'x', %s, %s)", (mention, person_id, role_category))
 
 
 def test_a_duplicate_merges_and_its_credits_move(rebuild_url, tmp_path):
@@ -144,3 +144,34 @@ def test_run_persons_reports_duplicate_counts(rebuild_url, fixture_store):
     with connect_build(schema, rebuild_url) as conn:
         counts = b2.run_persons(conn, fixture_store)
     assert "duplicates_merged" in counts
+
+
+def test_set_kinds_marks_ensembles_and_placeholders(rebuild_url):
+    schema = create_build_schema(rebuild_url, 1)
+    with connect_build(schema, rebuild_url) as conn:
+        orchestra = _person(conn, "The Philadelphia Orchestra", discogs="1")
+        group = _person(conn, "Conjunto Bajan", discogs="2")
+        for year in (1950, 1951, 1952):
+            _credit(conn, group, year, "ensemble")
+        unknown = _person(conn, "unbekannter Urheber", wikidata="Q56678558")
+        caruso = _person(conn, "Caruso, Enrico", gnd="1")
+        counts = set_kinds(conn, {"wikidata:Q56678558"})
+        kinds = {r["id"]: r["kind"] for r in conn.execute("select id, kind from person")}
+    assert kinds == {orchestra: "ensemble", group: "ensemble", unknown: "placeholder", caruso: "person"}
+    assert counts == {"kind_person": 1, "kind_ensemble": 2, "kind_placeholder": 1, "kind_changed": 3}
+
+
+def test_set_kinds_writes_only_changes(rebuild_url):
+    schema = create_build_schema(rebuild_url, 1)
+    with connect_build(schema, rebuild_url) as conn:
+        _person(conn, "The Philadelphia Orchestra", discogs="1")
+        set_kinds(conn, set())
+        assert set_kinds(conn, set())["kind_changed"] == 0
+
+
+def test_run_persons_reports_kind_counts(rebuild_url, fixture_store):
+    import rebuild.stage_b_persons as b2
+    schema = build_through(rebuild_url, "b1")
+    with connect_build(schema, rebuild_url) as conn:
+        counts = b2.run_persons(conn, fixture_store)
+    assert "kind_ensemble" in counts
