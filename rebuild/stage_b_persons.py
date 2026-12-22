@@ -1,4 +1,4 @@
-"""Stage B2: persons, their IDs and names, and the name links, once over all credits.
+"""Stage B2: persons, their IDs and names, person duplicates (#62), and the name links, once over all credits.
 
 On a fresh build today's person steps that are already one set-based pass are used as they
 are: persons from the credits' authority IDs (create_persons_from_hints, in credit order, so
@@ -21,6 +21,7 @@ from pathlib import Path
 from psycopg.types.json import Jsonb
 
 from catalogue.name_linking import link_by_name
+from catalogue.person_duplicates import PERSON_COLUMNS, find_duplicates, load_exceptions
 from catalogue.person_names import refresh_person_names
 from catalogue.progress import Progress
 from catalogue.persons import SCALAR_IDS, UNIQUE_IDS, create_persons_from_hints, normalise_isni, resolve_credits
@@ -160,6 +161,41 @@ def _write(conn, persons: _Persons, conflicts: list) -> None:
                             [(ids, Jsonb(row), reason) for ids, row, reason in conflicts])
 
 
+DUPLICATE_OUTCOMES = ("merge", "anchor_conflict", "candidate_conflict", "several_anchors", "life_dates", "exception")
+
+
+def merge_duplicates(conn, exceptions: set[tuple[str, str]] | None = None) -> dict[str, int]:
+    """Merge persons without an authority name into the authority-named person with the same name
+    (catalogue.person_duplicates, #62), in memory, and write the result back at once."""
+    conn.commit()   # _write's temporary table lives until the end of the transaction
+    columns = tuple(dict.fromkeys(PERSON_COLUMNS + SCALAR_IDS + DATES + ("isni",)))
+    rows = conn.execute(f"select {', '.join(columns)} from person").fetchall()
+
+    def first_years(ids: list[int]) -> dict[int, int]:
+        return {r["person_id"]: r["y"] for r in conn.execute(
+            "select mp.person_id, min(m.year_from) y from mention_person mp join mention m on m.id = mp.mention_id"
+            " where mp.person_id = any(%s) and m.year_from is not null group by 1", (ids,))}
+
+    decisions = find_duplicates(rows, first_years, load_exceptions() if exceptions is None else exceptions)
+    persons = _Persons(rows)
+    for d in decisions:
+        if d.outcome != "merge":
+            continue
+        keep, drop = persons.by_id[d.keep], persons.by_id[d.drop]
+        if drop["gnd"]:   # a GND ID that gave no name: it does not travel to the kept person
+            persons._remove(drop)
+            drop["gnd"] = None
+            persons._add(drop)
+        persons.merge(keep, drop)
+    _write(conn, persons, [])
+    conn.commit()
+    counts = {f"duplicates_{'merged' if o == 'merge' else o}": 0 for o in DUPLICATE_OUTCOMES}
+    for d in decisions:
+        counts[f"duplicates_{'merged' if d.outcome == 'merge' else d.outcome}"] += 1
+    log.info("B2 duplicates: %s", counts)
+    return counts
+
+
 def wikidata_rows(conn, store) -> list[dict]:
     """The Wikidata rows of all persons' IDs, as wikidata.apply_from_store reads them."""
     items = []
@@ -204,6 +240,7 @@ def run_persons(conn, store_dir: Path) -> dict[str, int]:
     counts |= _timed("wikidata apply", lambda: apply_rows(conn, rows))
     conn.commit()
     counts["names"] = _timed("names", lambda: refresh_person_names(conn, store))
+    counts |= _timed("duplicates", lambda: merge_duplicates(conn))
     _timed("analyze", lambda: _analyze(conn))
     by_name = _timed("name links", lambda: link_by_name(conn))
     counts |= {f"by_name_{k}": v for k, v in by_name.items()}
