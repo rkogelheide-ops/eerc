@@ -125,5 +125,11 @@ def test_load_exceptions_reads_the_file(tmp_path):
     assert load_exceptions(path) == {("discogs:9", "gnd:1")}
 
 
-def test_the_shipped_exceptions_file_loads():
-    assert load_exceptions() == set()
+def test_the_shipped_exceptions_file_names_authority_ids():
+    from catalogue.person_duplicates import EXCEPTION_KINDS
+    pairs = load_exceptions()
+    assert ("bnf:13802478g", "wikidata:Q3121956") in pairs   # sample check #62, case 43
+    for pair in pairs:
+        for side in pair:
+            kind, _, value = side.partition(":")
+            assert kind in EXCEPTION_KINDS and value, side
