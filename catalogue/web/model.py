@@ -18,6 +18,7 @@ class Credit:
     role_term: str | None = None     # specific role, from catalogue.roles.TERMS
     source_text: str | None = None   # the source line the credit was parsed from
     person_name_source: str | None = None   # person.name_source: 'gnd', 'wikidata' or None
+    person_kind: str | None = None   # person.kind; a 'placeholder' credit has no person_id
 
 
 @dataclass(frozen=True)
@@ -395,6 +396,7 @@ class PersonPage:
     counts: dict[str, int]           # {'discs': n}
     rows: Page
     works: tuple = ()                # WorkCount of the works the person composed, most discs first
+    kind: str = "person"             # person.kind: 'person', 'ensemble' or 'placeholder'
 
 
 @dataclass(frozen=True)

@@ -582,3 +582,14 @@ def test_wide_date_ranges_are_not_shown(web, catalogue_db):
     assert "1900-1959" not in recording and "[1906/07]" in recording
     disc = disc_of(catalogue_db, "dnb", "wide")
     assert "1900-1959" not in web.get(f"/en/disc/{disc}").get_data(as_text=True)
+
+
+def test_placeholder_credit_shows_text_without_link(web, catalogue_db):
+    # A placeholder credit keeps the text the source gave, but links nowhere and is
+    # left out of the JSON-LD performers (#162).
+    pid = add_person(catalogue_db, "Various artists", discogs="194", kind="placeholder")
+    rid, _ = add_statement(catalogue_db, external_id="a", credits=(("Verschiedene", "Interpret", pid, "vocal"),))
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    assert "Verschiedene" in _people(html) and f"/person/{pid}" not in html
+    json_ld = html.split('application/ld+json')[1].split("</script>")[0]
+    assert "byArtist" not in json_ld or ("Verschiedene" not in json_ld and "Various artists" not in json_ld)

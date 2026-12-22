@@ -9,6 +9,12 @@ from catalogue.web.queries.search import MIN_LIKE_LENGTH, _like_source, dated_sq
 from catalogue.web.search_input import ParsedQuery
 from catalogue.works.text import normalize
 
+# A placeholder composer ("Traditional", #162) has no page: the work keeps its own composer
+# text and links no person. Both expressions need "left join person p on p.id = w.composer_person_id".
+COMPOSER_ID_SQL = "case when p.kind = 'placeholder' then null else w.composer_person_id end"
+COMPOSER_SQL = ("case when p.kind = 'placeholder' then coalesce(w.composer_text, p.name)"
+                " else coalesce(p.name, w.composer_text) end")
+
 # Link methods that matched without the composer: shown, but marked.
 WEAK_METHODS = ("title_only", "parent_only")
 # Groups of the work page, in display order (mention_work.title_kind; null counts as original).
@@ -101,7 +107,7 @@ def _part_of(conn, work_id: int) -> tuple[WorkRef, ...]:
     chain, seen, current = [], {work_id}, work_id
     for _ in range(MAX_DEPTH):
         row = conn.execute(
-            "select w.id, w.title, w.composer_person_id, coalesce(p.name, w.composer_text) composer"
+            f"select w.id, w.title, {COMPOSER_ID_SQL} composer_person_id, {COMPOSER_SQL} composer"
             " from work_relation wr join work w on w.id = wr.to_work_id left join person p on p.id = w.composer_person_id"
             " where wr.from_work_id = %s and wr.type = 'part_of' order by wr.position nulls last, w.id limit 1",
             (current,)).fetchone()
@@ -118,8 +124,8 @@ def get_work(conn, work_id: int, page: int = 1, per_page: int = 50) -> WorkPage 
     """The work page; None if no such work (redirects: see resolve_id). A page number past
     the end shows the last page."""
     work = conn.execute(
-        "select w.id, w.title, w.work_type, w.catalogue_no, w.origin, w.gnd, w.composer_person_id,"
-        f" coalesce(p.name, w.composer_text) composer, {name_source_sql('p')} composer_name_source"
+        f"select w.id, w.title, w.work_type, w.catalogue_no, w.origin, w.gnd, {COMPOSER_ID_SQL} composer_person_id,"
+        f" {COMPOSER_SQL} composer, {name_source_sql('p')} composer_name_source"
         " from work w left join person p on p.id = w.composer_person_id where w.id = %s", (work_id,)).fetchone()
     if work is None:
         return None
@@ -149,7 +155,7 @@ def recording_works(conn, recording_id: int) -> tuple[tuple[WorkRef, ...], tuple
     work is weak. parent: the work's direct part_of parent.
     """
     rows = conn.execute(
-        "select w.id, w.title, w.composer_person_id, coalesce(p.name, w.composer_text) composer,"
+        f"select w.id, w.title, {COMPOSER_ID_SQL} composer_person_id, {COMPOSER_SQL} composer,"
         " bool_and(mw.side_uncertain) uncertain, bool_and(mw.method = any(%s)) weak,"
         " (array_agg(par.id))[1] parent_id, (array_agg(par.title))[1] parent_title"
         " from mention_work mw join mention m on m.id = mw.mention_id"
@@ -157,7 +163,7 @@ def recording_works(conn, recording_id: int) -> tuple[tuple[WorkRef, ...], tuple
         " join work w on w.id = mw.work_id left join person p on p.id = w.composer_person_id"
         f"{PARENT_JOIN}"
         f" where {PUBLIC_SQL} and m.recording_id = %s and mw.status <> 'rejected'"
-        " group by w.id, w.title, w.composer_person_id, p.name, w.composer_text order by w.title, w.id",
+        " group by w.id, w.title, w.composer_person_id, p.name, p.kind, w.composer_text order by w.title, w.id",
         (list(WEAK_METHODS), recording_id)).fetchall()
     refs = [(r["uncertain"], WorkRef(id=r["id"], title=r["title"], composer=r["composer"],
                                      composer_person_id=r["composer_person_id"], parent_id=r["parent_id"],
@@ -251,7 +257,7 @@ def search_works(conn, q: ParsedQuery) -> tuple[WorkHit, ...]:
     rows = conn.execute(
         "with candidates as (select * from unnest(%s::bigint[], %s::real[]) c(work_id, sim)),"
         f" {counts}"
-        " select w.id, w.title, w.origin, coalesce(p.name, w.composer_text) composer, n.discs,"
+        f" select w.id, w.title, w.origin, {COMPOSER_SQL} composer, n.discs,"
         " par.id parent_id, par.title parent_title,"
         f"   exists (select 1 from work_title t where t.work_id = w.id and {whole}) whole"
         " from candidates c join counts n on n.work_id = c.work_id join work w on w.id = c.work_id"

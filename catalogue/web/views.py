@@ -317,7 +317,7 @@ def recording(id):
                 {"@type": "Person", "name": e["name"],
                  **({"sameAs": [url for _l, url in authorities[e["person_id"]]]}
                     if e["person_id"] in authorities else {})}
-                for e in performers],
+                for e in performers if e["kind"] != "placeholder"],
             "identifier": anchor.matrix_raw,
             "url": neutral_url,
         }
@@ -439,6 +439,8 @@ def person(id):
     page = get_person(conn, id, page=page_number(request.args.get("page")))
     if page is None:
         abort(410 if is_gone(conn, "person", id) else 404)
+    if page.kind == "placeholder":
+        abort(410)   # "Unknown author" and the like have no page of their own (#162)
     html = render_template(
         "person.html", page=page,
         counts={key: format_decimal(value) for key, value in page.counts.items()},

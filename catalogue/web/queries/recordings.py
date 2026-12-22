@@ -34,7 +34,8 @@ def load_statements(conn, where_sql: str, params: tuple) -> list[Statement]:
     credits = {mention_id: [Credit(
         name=c["name_as_credited"], role_raw=c["role"], category=c["role_category"],
         person_id=c["person_id"], person_name=c["person_name"], role_term=c["role_term"],
-        source_text=c["source_text"], person_name_source=c["person_name_source"]) for c in rows]
+        source_text=c["source_text"], person_name_source=c["person_name_source"],
+        person_kind=c["person_kind"]) for c in rows]
         for mention_id, rows in credits_by_mention(conn, ids).items()}
 
     copies = defaultdict(list)

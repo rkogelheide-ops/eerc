@@ -367,3 +367,10 @@ def test_recording_year_of_the_other_side_is_not_shown(catalogue_db):
     run_recording_years(catalogue_db)
     [row] = get_person(catalogue_db, pid).rows.items
     assert (row.year_from, row.year_source) == (None, None)
+
+
+def test_placeholder_page_is_gone(web, catalogue_db):
+    # A placeholder ("Unknown author") has no page of its own (#162).
+    pid = add_person(catalogue_db, "Unknown author", wikidata="Q56678558", kind="placeholder")
+    add_statement(catalogue_db, external_id="a", credits=(("Unbekannt", "Komponist", pid, "composer"),))
+    assert web.get(f"/en/person/{pid}").status_code == 410
