@@ -18,7 +18,7 @@ The build itself asks no service.
 
 ## The steps of a build
 
-Runtimes of the first staging build (2026-12-19, server D2ds_v5); a full local build took 1 h 44 min (build 12, #200).
+Runtimes of the first staging build (2026-12-19, server D2ds_v5); a full local build takes about 3 hours (build 16, 2026-12-21: 3 h 05 min; build 12 took 1 h 44 min with fewer steps, #200).
 
 | Step | What it does | Staging |
 |---|---|---:|

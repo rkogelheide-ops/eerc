@@ -6,7 +6,7 @@ Instructions for AI coding assistants (GitHub Copilot, Claude Code, Codex, Curso
 
 EERC, a catalogue of early recordings (package `catalogue/`): importers for the harvested sources, PostgreSQL storage with SQL migrations (`catalogue/db/`), and a read-only Flask website (`catalogue/web/`). Locally everything runs in Docker via `compose.yaml` (Compose project `eerc`; `docker compose up -d --build`, website at http://localhost:5001). Run all tests with `docker compose run --rm test` (unit, integration and browser tests, see README "Tests"). See `README.md` for setup, import commands, configuration and URLs, and its section "Azure: staging" plus `docs/operations.md` for the Azure environment. Never start Azure workflows, Terraform applies or anything else that creates resources or costs money without the user's OK.
 
-- The local `catalogue` database holds a full build (several GB; a rebuild takes about 2 hours). Never run `docker compose down -v`, `docker volume prune` or anything else that removes the volume `eerc_db-data` without the user's explicit OK.
+- The local `catalogue` database holds a full build (several GB; a rebuild takes about 3 hours). Never run `docker compose down -v`, `docker volume prune` or anything else that removes the volume `eerc_db-data` without the user's explicit OK.
 
 - Project language is English: code, comments, commit messages and docs.
 - Reply to the user in the language they write in.
