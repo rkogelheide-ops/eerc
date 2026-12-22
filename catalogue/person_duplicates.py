@@ -12,7 +12,9 @@ Usage: python -m catalogue.person_duplicates report OUT_DIR   (uses CATALOGUE_DA
   writes merges.csv, blocked.csv and sample.csv for the owner's check; read-only.
 """
 
+import argparse
 import csv
+import random
 import re
 from collections import defaultdict
 from collections.abc import Callable
@@ -111,3 +113,111 @@ def find_duplicates(persons: list[dict], first_years: Callable[[list[int]], dict
             outcome = "merge"
         decisions.append(Decision(drop["id"], keep["id"], outcome))
     return sorted(decisions, key=lambda d: (d.keep, d.drop))
+
+
+# ------------------------------------------------------------------ report (read-only)
+
+KIND_ORDER = ("gnd without name", "bnf", "discogs", "sbn")
+REPORT_COLUMNS = ("kind", "drop_id", "drop_name", "drop_ids", "drop_credits", "drop_years", "drop_roles", "drop_titles",
+                  "keep_id", "keep_name", "keep_ids", "keep_life", "keep_credits")
+CHUNK = 1000
+
+
+def candidate_kind(person: dict) -> str:
+    for kind, column in zip(KIND_ORDER, ("gnd", "bnf", "discogs", "sbn")):
+        if person[column]:
+            return kind
+    return "other"
+
+
+def _ids(person: dict) -> str:
+    return " ".join(f"{k}:{person[k]}" for k in EXCEPTION_KINDS if person.get(k))
+
+
+def _details(conn, ids: list[int]) -> dict[int, dict]:
+    """Credits, credit years, role categories and two record titles per person."""
+    out: dict[int, dict] = {}
+    for start in range(0, len(ids), CHUNK):
+        for r in conn.execute(
+                "select mp.person_id, count(*) n, min(m.year_from) y0, max(m.year_from) y1,"
+                " array_agg(distinct mp.role_category) filter (where mp.role_category is not null) roles,"
+                " (array_agg(distinct m.title) filter (where m.title is not null))[1:2] titles"
+                " from mention_person mp join mention m on m.id = mp.mention_id"
+                " where mp.person_id = any(%s) group by 1", (ids[start:start + CHUNK],)):
+            out[r["person_id"]] = r
+    return out
+
+
+def _row(drop: dict, keep: dict, details: dict[int, dict]) -> dict:
+    d, k = details.get(drop["id"]) or {}, details.get(keep["id"]) or {}
+    years = "–".join(str(y) for y in dict.fromkeys((d.get("y0"), d.get("y1"))) if y is not None)
+    return {"kind": candidate_kind(drop), "drop_id": drop["id"], "drop_name": drop["name"], "drop_ids": _ids(drop),
+            "drop_credits": d.get("n", 0), "drop_years": years, "drop_roles": " ".join(sorted(d.get("roles") or [])),
+            "drop_titles": " | ".join(d.get("titles") or []), "keep_id": keep["id"], "keep_name": keep["name"],
+            "keep_ids": _ids(keep), "keep_life": f"{keep['birth_text'] or ''}–{keep['death_text'] or ''}",
+            "keep_credits": k.get("n", 0)}
+
+
+def _write_csv(path: Path, columns: tuple[str, ...], rows: list[dict]) -> None:
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, columns)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def _sample(rows: list[dict], size: int, per_kind: int, seed: int) -> list[dict]:
+    rng = random.Random(seed)
+    by_kind: dict[str, list[dict]] = defaultdict(list)
+    for row in rows:
+        by_kind[row["kind"]].append(row)
+    chosen: list[dict] = []
+    for kind in sorted(by_kind):
+        chosen += rng.sample(by_kind[kind], min(per_kind, len(by_kind[kind])))
+    rest = [r for r in rows if r not in chosen]
+    chosen += rng.sample(rest, max(0, min(size - len(chosen), len(rest))))
+    return chosen
+
+
+def write_report(conn, out: Path, sample: int = 50, per_kind: int = 10, seed: int = 62) -> dict[str, int]:
+    """merges.csv, blocked.csv and sample.csv in out; nothing is written to the database."""
+    out.mkdir(parents=True, exist_ok=True)
+    persons = conn.execute(f"select {', '.join(PERSON_COLUMNS)}, death_text from person").fetchall()
+    by_id = {p["id"]: p for p in persons}
+
+    def first_years(ids: list[int]) -> dict[int, int]:
+        years: dict[int, int] = {}
+        for start in range(0, len(ids), CHUNK):
+            years |= {r["person_id"]: r["y"] for r in conn.execute(
+                "select mp.person_id, min(m.year_from) y from mention_person mp join mention m on m.id = mp.mention_id"
+                " where mp.person_id = any(%s) and m.year_from is not null group by 1", (ids[start:start + CHUNK],))}
+        return years
+
+    decisions = find_duplicates(persons, first_years, load_exceptions())
+    details = _details(conn, sorted({i for d in decisions for i in (d.drop, d.keep)}))
+    merges = [_row(by_id[d.drop], by_id[d.keep], details) for d in decisions if d.outcome == "merge"]
+    blocked = [_row(by_id[d.drop], by_id[d.keep], details) | {"outcome": d.outcome}
+               for d in decisions if d.outcome != "merge"]
+    _write_csv(out / "merges.csv", REPORT_COLUMNS, merges)
+    _write_csv(out / "blocked.csv", REPORT_COLUMNS + ("outcome",), blocked)
+    _write_csv(out / "sample.csv", REPORT_COLUMNS, _sample(merges, sample, per_kind, seed))
+    conn.rollback()
+    counts: dict[str, int] = defaultdict(int)
+    for d in decisions:
+        counts[d.outcome] += 1
+    return dict(counts)
+
+
+def main(argv: list[str] | None = None) -> None:
+    from catalogue.db import connect
+    parser = argparse.ArgumentParser(prog="python -m catalogue.person_duplicates")
+    sub = parser.add_subparsers(dest="command", required=True)
+    report = sub.add_parser("report", help="write merges.csv, blocked.csv and sample.csv (read-only)")
+    report.add_argument("out", type=Path)
+    args = parser.parse_args(argv)
+    with connect() as conn:
+        conn.execute("set statement_timeout = '300s'")
+        print(write_report(conn, args.out))
+
+
+if __name__ == "__main__":
+    main()
