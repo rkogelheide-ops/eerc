@@ -287,10 +287,12 @@ def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
                " similarity(catalogue_unaccent(c.name), catalogue_unaccent(%s)) sim,"
                " (c.birth_text is not null or c.death_text is not null or c.gnd is not null or c.wikidata is not null)"
                " identified from person c")
-    matching = f"{columns} where catalogue_unaccent(c.name) %% catalogue_unaccent(%s)"
+    # Placeholders ("unbekannter Urheber") are never a search hit (#162).
+    real = "c.kind <> 'placeholder'"
+    matching = f"{columns} where {real} and catalogue_unaccent(c.name) %% catalogue_unaccent(%s)"
     params: tuple = (q.text, q.text)
     if _like_source(q.text):
-        matching += f" union {columns} where catalogue_unaccent(c.name) ilike catalogue_unaccent(%s)"
+        matching += f" union {columns} where {real} and catalogue_unaccent(c.name) ilike catalogue_unaccent(%s)"
         params += (q.text, like_pattern(q.text))
     candidates = f"(select * from ({matching}) matched order by sim desc, id limit %s)"
     params += (PERSON_CANDIDATES,)
@@ -301,7 +303,7 @@ def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
     if any(len(w) >= MIN_LIKE_LENGTH for w in words):
         # One regex per word joined by "and": a single regex can use the trigram index.
         whole = " and ".join(f"catalogue_unaccent(c.name) ~* {WORD_PATTERN.format('%s')}" for _ in words)
-        candidates += (f" union ({columns} {counts} where {whole} and {n_credits} > 0"
+        candidates += (f" union ({columns} {counts} where {real} and {whole} and {n_credits} > 0"
                        f" order by {n_credits} desc, c.id limit %s)")
         params += (q.text, *words, PERSON_CANDIDATES)
     rows = conn.execute(

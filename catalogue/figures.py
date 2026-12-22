@@ -36,9 +36,13 @@ COLUMNS = ("statements", "recordings", "discs", "copies", "digitised", "listenab
 # and catalogue.web.queries.works.search_works.
 PUBLIC_MENTIONS = ("join mention m on m.id = {alias}.mention_id join source_record r on r.id = m.source_record_id"
                    " join source s on s.id = r.source_id where s.publishable and r.withdrawn_at is null")
+# Placeholders ("unbekannter Urheber", #162) get no figure: no search hit, no pre-rendered page.
 PERSON_FIGURES_SQL = (
     "select mp.person_id, count(distinct mp.mention_id) public_credits from mention_person mp "
-    + PUBLIC_MENTIONS.format(alias="mp") + " and mp.person_id is not null group by mp.person_id")
+    + PUBLIC_MENTIONS.format(alias="mp")
+    + " and mp.person_id is not null"
+    " and not exists (select 1 from person ph where ph.id = mp.person_id and ph.kind = 'placeholder')"
+    " group by mp.person_id")
 WORK_FIGURES_SQL = (
     "select mw.work_id, count(distinct r.disc_id) public_discs from mention_work mw "
     + PUBLIC_MENTIONS.format(alias="mw")
