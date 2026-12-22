@@ -5,6 +5,7 @@ from collections import Counter
 
 from catalogue.name_linking import compatible, name_key
 from catalogue.web.model import Page, PersonPage
+from catalogue.web.names import name_source_sql
 from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention
 from catalogue.web.queries.recordings import ANCHOR_ORDER
 from catalogue.web.queries.search import dated_sql, disc_rows
@@ -140,7 +141,8 @@ def get_person(conn, person_id: int, page: int = 1, per_page: int = 50) -> Perso
     recognised in that statement's own credits, whatever its grouping with others.
     """
     person = conn.execute(
-        f"select id, name, name_source, birth_text, death_text, isni, {', '.join(ID_COLUMNS)} from person where id = %s",
+        f"select id, name, {name_source_sql('person')} name_source, birth_text, death_text, isni,"
+        f" {', '.join(ID_COLUMNS)} from person where id = %s",
         (person_id,)).fetchone()
     if person is None:
         return None

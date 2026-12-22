@@ -5,6 +5,7 @@ import re
 from catalogue.clean import MAX_YEAR_SPAN
 from catalogue.matrix import matrix_family
 from catalogue.web.model import DiscRow, Page, PersonHit, SearchFilters, SearchResults
+from catalogue.web.names import name_source_sql
 from catalogue.web.queries.common import (
     PUBLIC_SQL, credits_by_mention, like_pattern, performer_names, search_figures_stored,
 )
@@ -282,7 +283,7 @@ def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
     # identified: life dates or a GND/Wikidata ID make a person unambiguous.
     # Names are compared without accents ("Lehar" finds "Lehár"); person_name_unaccent_trgm
     # indexes catalogue_unaccent(name) for the similarity, the ILIKE and the regex branch.
-    columns = ("select c.id, c.name, c.name_source, c.birth_text, c.death_text,"
+    columns = (f"select c.id, c.name, {name_source_sql('c')} name_source, c.birth_text, c.death_text,"
                " similarity(catalogue_unaccent(c.name), catalogue_unaccent(%s)) sim,"
                " (c.birth_text is not null or c.death_text is not null or c.gnd is not null or c.wikidata is not null)"
                " identified from person c")

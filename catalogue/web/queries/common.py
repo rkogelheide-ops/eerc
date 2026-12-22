@@ -3,7 +3,7 @@
 from collections import defaultdict
 
 from catalogue.roles import PERFORMING, role_category, role_term
-from catalogue.web.names import display_name
+from catalogue.web.names import display_name, name_source_sql
 
 # Public statements only: the source is cleared for publication and the record
 # is still delivered. Aliases: m mention, r source_record, s source.
@@ -67,7 +67,7 @@ def credits_by_mention(conn, mention_ids) -> dict[int, list]:
     if mention_ids:
         for c in conn.execute(
                 "select mp.mention_id, mp.name_as_credited, mp.role, mp.role_category, mp.role_term,"
-                " mp.source_text, mp.person_id, p.name person_name, p.name_source person_name_source"
+                f" mp.source_text, mp.person_id, p.name person_name, {name_source_sql('p')} person_name_source"
                 " from mention_person mp left join person p on p.id = mp.person_id"
                 " where mp.mention_id = any(%s) order by mp.mention_id, mp.position", (list(mention_ids),)):
             if c["role_category"] is None:

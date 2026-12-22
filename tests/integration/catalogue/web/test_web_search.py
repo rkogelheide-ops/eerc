@@ -131,9 +131,9 @@ def test_person_tauber(web, catalogue_db):
     pid = person_id(catalogue_db, gnd="118620967")
     results = _search(catalogue_db, "Tauber")
     hit = next(p for p in results.persons if p.id == pid)
-    assert hit.name == "Tauber, Richard" and hit.name_source is None and hit.n_credits > 0
+    assert hit.name == "Tauber, Richard" and hit.name_source == "library" and hit.n_credits > 0
     html = web.get("/en/search?q=Tauber").get_data(as_text=True)
-    assert f'/en/person/{pid}">Tauber, Richard</a>' in html   # not known to be a GND name
+    assert f'/en/person/{pid}">Richard Tauber</a>' in html   # a DNB credit name, shown in direct order (#192)
     catalogue_db.execute("update person set name_source = 'gnd' where id = %s", (pid,))
     catalogue_db.commit()
     html = web.get("/en/search?q=Tauber").get_data(as_text=True)

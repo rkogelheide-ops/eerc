@@ -9,7 +9,7 @@ def test_recording_page_shows_sources_and_copy(web, catalogue_db):
     load_fixtures(catalogue_db)
     rid = recording_of_dnb(catalogue_db, "380749696")
     html = web.get(f"/de/recording/{rid}").get_data(as_text=True)
-    assert "Tauber, Richard" in html and "Titelabgleich" in html
+    assert "Richard Tauber" in html and "Titelabgleich" in html   # DNB name in direct order (#192)
     assert 'class="listen"' in html and '"@type": "MusicRecording"' in html
 
 
@@ -224,7 +224,7 @@ def test_conflicting_terms_both_shown(web, catalogue_db):
 
 
 def test_author_in_composer_section(web, catalogue_db):
-    pid = add_person(catalogue_db, "Glazer, Tibor")
+    pid = add_person(catalogue_db, "Glazer, Tibor", discogs="1")   # a Discogs name: shown as stored
     rid, _ = add_statement(catalogue_db, source="discogs", external_id="g", credits=(
         ("Glazer", "Written By", pid, "author", None),))
     people = _people(web.get(f"/en/recording/{rid}").get_data(as_text=True))
@@ -291,6 +291,23 @@ def test_names_not_from_gnd_keep_their_comma(web, catalogue_db):
         assert f">{name}</a>" in performers
     assert '"name": "Joe Mares, Jr."' in html and "Joe Mares, Jr., Song" in html
     assert "Jr. Joe Mares" not in html and "Berlin Orchester" not in html
+
+
+def test_library_names_shown_in_direct_order_discogs_names_as_stored(web, catalogue_db):
+    """#192: names from BnF and SBN credits are stored surname first and shown in direct order;
+    a Discogs name with a comma is no inverted name ("Master Records, Inc.")."""
+    lionel = add_person(catalogue_db, "Lionel, Guy", bnf="13802478g")
+    torri = add_person(catalogue_db, "Torri, Rosina", sbn="RAVV029838")
+    label = add_person(catalogue_db, "Master Records, Inc.", discogs="1")
+    rid, _ = add_statement(catalogue_db, source="bnf", external_id="l", title="Song", credits=(
+        ("Lionel, Guy", "Interprète", lionel, "performer", None),
+        ("Torri, Rosina", "Interprete", torri, "vocal", None),
+        ("Master Records, Inc.", "Performer", label, "performer", None)))
+    performers = _people(web.get(f"/en/recording/{rid}").get_data(as_text=True))
+    assert f'href="/en/person/{lionel}">Guy Lionel</a>' in performers
+    assert f'href="/en/person/{torri}">Rosina Torri</a>' in performers
+    assert ">Master Records, Inc.</a>" in performers
+    assert "<h1>Guy Lionel</h1>" in web.get(f"/en/person/{lionel}").get_data(as_text=True)
 
 
 GALLICA = {"institution": "BnF", "rism_siglum": "F-Pn", "shelfmark": "SD 1", "digitised": True,
