@@ -91,3 +91,13 @@ def test_swapped_gramophone_number_is_also_a_catalogue_number():
     assert catalog_values(gate_row("16534u", "4-32247", "HMV"), "gramophone") == ["4-32247"]
     assert catalog_values(gate_row("2-52696", "11258", "Victor"), None) == ["11258"]
     assert catalog_values(gate_row("2-52696", "-", "HMV"), "gramophone") == ["2-52696"]
+
+
+def test_performer_column_is_read_despite_the_misspelt_header_of_table_10(tmp_path):
+    from catalogue.gate.rows import read_table
+    (tmp_path / "table-10.csv").write_text(
+        "Titel,Interpet/in,Jahr,Mx. Nr.,Kat. Nr,Label\n"
+        "Wir tanzen Ringelreih’n,\"Anny Prastorfer, C. Seidl\",1907,12014u,X-24286,HMV\n", encoding="utf-8")
+    [row] = read_table("10", tmp_path)
+    assert row.performer == "Anny Prastorfer, C. Seidl"
+    assert surname(row.performer) == "prastorfer"

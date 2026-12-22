@@ -128,8 +128,9 @@ def read_table(table: str, tables_dir: Path | None) -> list[Row]:
         with open(Path(tables_dir) / spec.file, encoding="utf-8", newline="") as f:
             rows = list(csv.reader(f))
         header, body = rows[0], rows[1:]
+    # Table 10 spells its performer header "Interpet/in".
     c = {k: _col(header, *names) for k, names in
-         {"title": ("Titel",), "perf": ("Interpret",), "year": ("Jahr",), "mx": ("Mx",),
+         {"title": ("Titel",), "perf": ("Interpret", "Interpet"), "year": ("Jahr",), "mx": ("Mx",),
           "cat": ("Kat",), "label": ("Label",)}.items()}
     out = []
     for i, r in enumerate(body, start=1):
