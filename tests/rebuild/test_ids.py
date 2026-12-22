@@ -265,3 +265,33 @@ def test_a_stale_build_swapped_after_a_newer_one_ran_ids_keeps_its_plan(rebuild_
     active = {r["id"] for r in _one(rebuild_url, "select id from core.id_registry where scope = 'fixtures'"
                                                  " and kind = 'disc' and last_build = 2")}
     assert live and active == live
+
+
+def test_a_person_duplicate_merge_redirects_both_old_ids(rebuild_url, fixture_store, tmp_path, monkeypatch):
+    """#62: a person merged by name in B2 keeps both old public IDs resolving (one carried, one redirected)."""
+    import rebuild.stage_b_persons as b2
+    _build(rebuild_url, fixture_store, tmp_path, 1)
+    anchor = _one(rebuild_url, "select id, gnd from live.person where name_source = 'gnd' and discogs is null"
+                               " and bnf is null and sbn is null and viaf is null and musicbrainz is null"
+                               " order by id limit 1")[0]
+    candidate = _one(rebuild_url, "select id, discogs from live.person where discogs is not null and gnd is null"
+                                  " and wikidata is null and name_source is null order by id limit 1")[0]
+    real = b2.merge_duplicates
+
+    def with_pair(conn, exceptions=None):
+        # a changed name rule could give the two persons the same name; here it is done by hand
+        conn.execute("update person set name = 'Rose, Fred' where gnd = %s", (anchor["gnd"],))
+        conn.execute("update person set name = 'Fred Rose' where discogs = %s", (candidate["discogs"],))
+        return real(conn, exceptions)
+
+    monkeypatch.setattr(b2, "merge_duplicates", with_pair)
+    _build(rebuild_url, fixture_store, tmp_path, 2)
+    kept = _one(rebuild_url, "select id from live.person where gnd = %s and discogs = %s",
+                (anchor["gnd"], candidate["discogs"]))
+    assert len(kept) == 1
+    olds = {anchor["id"], candidate["id"]}
+    assert kept[0]["id"] in olds
+    (other,) = olds - {kept[0]["id"]}
+    redirect = _one(rebuild_url, "select new_id from live.person_redirect where old_id = %s", (other,))
+    assert redirect == [{"new_id": kept[0]["id"]}]
+    assert not _one(rebuild_url, "select 1 from live.id_gone where kind = 'person' and id = any(%s)", (list(olds),))
