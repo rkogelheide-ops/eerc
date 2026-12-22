@@ -8,7 +8,7 @@ anchor was ten years old, or a line in catalogue/data/person_merge_exceptions.cs
 
 The build applies the merges in stage B2 (rebuild/stage_b_persons.merge_duplicates).
 
-Usage: python -m catalogue.person_duplicates report OUT_DIR   (uses CATALOGUE_DATABASE_URL)
+Usage: python -m catalogue.person_duplicates report OUT_DIR [--store DIR]   (uses CATALOGUE_DATABASE_URL)
   writes merges.csv, blocked.csv and sample.csv for the owner's check; read-only.
 """
 
@@ -37,7 +37,7 @@ _YEAR = re.compile(r"^-?\d{3,4}")
 class Decision:
     drop: int
     keep: int
-    outcome: str   # merge, anchor_conflict, candidate_conflict, several_anchors, life_dates, exception
+    outcome: str   # merge, unknown_gnd, anchor_conflict, candidate_conflict, several_anchors, life_dates, exception
 
 
 def load_exceptions(path: Path = EXCEPTIONS_CSV) -> set[tuple[str, str]]:
@@ -48,6 +48,15 @@ def load_exceptions(path: Path = EXCEPTIONS_CSV) -> set[tuple[str, str]]:
 def birth_year(text: str | None) -> int | None:
     m = _YEAR.match(text or "")
     return int(m.group()) if m else None
+
+
+def dead_gnds(conn, store) -> set[str]:
+    """GND IDs of persons without an authority name that the store holds with no name: the
+    name step found no person record for them. IDs missing from the store are not dead."""
+    from catalogue.person_names import dnb_gnd_names
+    from_dnb = dnb_gnd_names(conn)
+    rows = conn.execute("select gnd from person where gnd is not null and name_source is null").fetchall()
+    return {r["gnd"] for r in rows if r["gnd"] not in from_dnb and store.get("gnd-names", r["gnd"]) == (None, True)}
 
 
 def _full_key(name: str):
@@ -72,8 +81,11 @@ def _excepted(drop: dict, keep: dict, exceptions: set[tuple[str, str]]) -> bool:
 
 
 def find_duplicates(persons: list[dict], first_years: Callable[[list[int]], dict[int, int]],
-                    exceptions: set[tuple[str, str]]) -> list[Decision]:
-    """One decision per candidate whose name key matches an anchor, sorted by (keep, drop)."""
+                    exceptions: set[tuple[str, str]], dead_gnds: set[str] = frozenset()) -> list[Decision]:
+    """One decision per candidate whose name key matches an anchor, sorted by (keep, drop).
+
+    dead_gnds: GND IDs the authority store knows to give no name (see dead_gnds()). A candidate
+    with any other GND ID is not merged ("unknown_gnd"): its GND may resolve once fetched."""
     anchors: dict = defaultdict(list)
     for person in persons:
         if person["name_source"] in ("gnd", "wikidata") and (key := _full_key(person["name"] or "")):
@@ -93,11 +105,14 @@ def find_duplicates(persons: list[dict], first_years: Callable[[list[int]], dict
             continue
         rest = []
         for d in drops:
-            if _clash(d, keep):
+            if d["gnd"] and d["gnd"] not in dead_gnds:
+                decisions.append(Decision(d["id"], keep["id"], "unknown_gnd"))
+            elif _clash(d, keep):
                 decisions.append(Decision(d["id"], keep["id"], "anchor_conflict"))
             else:
                 rest.append(d)
-        if any(len({d[k] for d in rest if d[k]}) > 1 for k in BLOCK_KINDS):
+        # all candidates of the key count: two different IDs of one kind mean two people by that name
+        if rest and any(len({d[k] for d in drops if d[k]}) > 1 for k in BLOCK_KINDS):
             decisions += [Decision(d["id"], keep["id"], "candidate_conflict") for d in rest]
             continue
         pending += [(d, keep) for d in rest]
@@ -178,8 +193,9 @@ def _sample(rows: list[dict], size: int, per_kind: int, seed: int) -> list[dict]
     return chosen
 
 
-def write_report(conn, out: Path, sample: int = 50, per_kind: int = 10, seed: int = 62) -> dict[str, int]:
-    """merges.csv, blocked.csv and sample.csv in out; nothing is written to the database."""
+def write_report(conn, out: Path, store, sample: int = 50, per_kind: int = 10, seed: int = 62) -> dict[str, int]:
+    """merges.csv, blocked.csv and sample.csv in out; nothing is written to the database.
+    store: the authority store (gnd-names), as for the build's name step."""
     out.mkdir(parents=True, exist_ok=True)
     persons = conn.execute(f"select {', '.join(PERSON_COLUMNS)}, death_text from person").fetchall()
     by_id = {p["id"]: p for p in persons}
@@ -192,7 +208,7 @@ def write_report(conn, out: Path, sample: int = 50, per_kind: int = 10, seed: in
                 " where mp.person_id = any(%s) and m.year_from is not null group by 1", (ids[start:start + CHUNK],))}
         return years
 
-    decisions = find_duplicates(persons, first_years, load_exceptions())
+    decisions = find_duplicates(persons, first_years, load_exceptions(), dead_gnds(conn, store))
     details = _details(conn, sorted({i for d in decisions for i in (d.drop, d.keep)}))
     merges = [_row(by_id[d.drop], by_id[d.keep], details) for d in decisions if d.outcome == "merge"]
     blocked = [_row(by_id[d.drop], by_id[d.keep], details) | {"outcome": d.outcome}
@@ -213,10 +229,13 @@ def main(argv: list[str] | None = None) -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     report = sub.add_parser("report", help="write merges.csv, blocked.csv and sample.csv (read-only)")
     report.add_argument("out", type=Path)
+    report.add_argument("--store", type=Path, default=None, help="authority store (default: as the name step)")
     args = parser.parse_args(argv)
+    from catalogue.wikidata import DEFAULT_STORE, open_store
+    store = open_store(args.store or DEFAULT_STORE, ("gnd-names",))
     with connect() as conn:
         conn.execute("set statement_timeout = '300s'")
-        print(write_report(conn, args.out))
+        print(write_report(conn, args.out, store))
 
 
 if __name__ == "__main__":

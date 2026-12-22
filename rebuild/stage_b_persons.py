@@ -21,7 +21,7 @@ from pathlib import Path
 from psycopg.types.json import Jsonb
 
 from catalogue.name_linking import link_by_name
-from catalogue.person_duplicates import PERSON_COLUMNS, find_duplicates, load_exceptions
+from catalogue.person_duplicates import PERSON_COLUMNS, dead_gnds, find_duplicates, load_exceptions
 from catalogue.person_names import refresh_person_names
 from catalogue.progress import Progress
 from catalogue.persons import SCALAR_IDS, UNIQUE_IDS, create_persons_from_hints, normalise_isni, resolve_credits
@@ -161,12 +161,13 @@ def _write(conn, persons: _Persons, conflicts: list) -> None:
                             [(ids, Jsonb(row), reason) for ids, row, reason in conflicts])
 
 
-DUPLICATE_OUTCOMES = ("merge", "anchor_conflict", "candidate_conflict", "several_anchors", "life_dates", "exception")
+DUPLICATE_OUTCOMES = ("merge", "unknown_gnd", "anchor_conflict", "candidate_conflict", "several_anchors", "life_dates", "exception")
 
 
-def merge_duplicates(conn, exceptions: set[tuple[str, str]] | None = None) -> dict[str, int]:
+def merge_duplicates(conn, store, exceptions: set[tuple[str, str]] | None = None) -> dict[str, int]:
     """Merge persons without an authority name into the authority-named person with the same name
-    (catalogue.person_duplicates, #62), in memory, and write the result back at once."""
+    (catalogue.person_duplicates, #62), in memory, and write the result back at once. store: the
+    authority store of the name step, which tells a GND ID that gives no name from one not fetched."""
     conn.commit()   # _write's temporary table lives until the end of the transaction
     columns = tuple(dict.fromkeys(PERSON_COLUMNS + SCALAR_IDS + DATES + ("isni",)))
     rows = conn.execute(f"select {', '.join(columns)} from person").fetchall()
@@ -176,7 +177,8 @@ def merge_duplicates(conn, exceptions: set[tuple[str, str]] | None = None) -> di
             "select mp.person_id, min(m.year_from) y from mention_person mp join mention m on m.id = mp.mention_id"
             " where mp.person_id = any(%s) and m.year_from is not null group by 1", (ids,))}
 
-    decisions = find_duplicates(rows, first_years, load_exceptions() if exceptions is None else exceptions)
+    decisions = find_duplicates(rows, first_years, load_exceptions() if exceptions is None else exceptions,
+                                dead_gnds(conn, store))
     persons = _Persons(rows)
     for d in decisions:
         if d.outcome != "merge":
@@ -240,7 +242,7 @@ def run_persons(conn, store_dir: Path) -> dict[str, int]:
     counts |= _timed("wikidata apply", lambda: apply_rows(conn, rows))
     conn.commit()
     counts["names"] = _timed("names", lambda: refresh_person_names(conn, store))
-    counts |= _timed("duplicates", lambda: merge_duplicates(conn))
+    counts |= _timed("duplicates", lambda: merge_duplicates(conn, store))
     _timed("analyze", lambda: _analyze(conn))
     by_name = _timed("name links", lambda: link_by_name(conn))
     counts |= {f"by_name_{k}": v for k, v in by_name.items()}

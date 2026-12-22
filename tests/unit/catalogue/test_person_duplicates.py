@@ -33,8 +33,21 @@ def test_inverted_names_take_part():
 
 
 def test_a_nameless_gnd_counts_as_absent():
-    out = find_duplicates([anchor(1, "Liszt, Franz"), p(2, "Liszt, Franz", gnd="1587889374")], no_years, set())
+    out = find_duplicates([anchor(1, "Liszt, Franz"), p(2, "Liszt, Franz", gnd="1587889374")], no_years, set(),
+                          dead_gnds={"1587889374"})
     assert out == [Decision(2, 1, "merge")]
+
+
+def test_a_gnd_not_known_to_be_dead_blocks():
+    # not in the store yet (never fetched, or lobid failed): it may resolve, so no merge
+    out = find_duplicates([anchor(1, "Liszt, Franz"), p(2, "Liszt, Franz", gnd="1587889374")], no_years, set())
+    assert out == [Decision(2, 1, "unknown_gnd")]
+
+
+def test_an_anchor_conflict_still_counts_among_the_candidates():
+    persons = [anchor(1, "Rose, Fred", bnf="X"), p(2, "Fred Rose", bnf="Y", discogs="7"), p(3, "Rose, Fred", discogs="8")]
+    assert find_duplicates(persons, no_years, set()) == [
+        Decision(2, 1, "anchor_conflict"), Decision(3, 1, "candidate_conflict")]
 
 
 def test_wikidata_or_named_candidates_are_not_candidates():

@@ -278,11 +278,11 @@ def test_a_person_duplicate_merge_redirects_both_old_ids(rebuild_url, fixture_st
                                   " and wikidata is null and name_source is null order by id limit 1")[0]
     real = b2.merge_duplicates
 
-    def with_pair(conn, exceptions=None):
+    def with_pair(conn, store, exceptions=None):
         # a changed name rule could give the two persons the same name; here it is done by hand
         conn.execute("update person set name = 'Rose, Fred' where gnd = %s", (anchor["gnd"],))
         conn.execute("update person set name = 'Fred Rose' where discogs = %s", (candidate["discogs"],))
-        return real(conn, exceptions)
+        return real(conn, store, exceptions)
 
     monkeypatch.setattr(b2, "merge_duplicates", with_pair)
     _build(rebuild_url, fixture_store, tmp_path, 2)

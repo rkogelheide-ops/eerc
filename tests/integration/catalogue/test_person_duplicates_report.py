@@ -28,15 +28,16 @@ def test_report_files(catalogue_db, tmp_path):
     catalogue_db.commit()
     before = catalogue_db.execute("select * from person order by id").fetchall()
 
-    counts = write_report(catalogue_db, tmp_path)
+    from catalogue.authorities.store import AuthorityStore
+    counts = write_report(catalogue_db, tmp_path / "out", AuthorityStore(tmp_path / "store"))
 
-    merges = read(tmp_path / "merges.csv")
+    merges = read(tmp_path / "out" / "merges.csv")
     assert [(r["kind"], r["drop_id"], r["keep_id"]) for r in merges] == [("discogs", str(drop), str(keep))]
     assert "Deep River" in merges[0]["drop_titles"]
     assert merges[0]["drop_ids"] == "discogs:9" and merges[0]["keep_ids"] == "gnd:1"
     assert merges[0]["drop_credits"] == "1" and merges[0]["keep_life"].startswith("1897-08-24")
-    rows = read(tmp_path / "blocked.csv")
+    rows = read(tmp_path / "out" / "blocked.csv")
     assert [(r["drop_id"], r["outcome"]) for r in rows] == [(str(blocked), "anchor_conflict")]
-    assert len(read(tmp_path / "sample.csv")) == 1
+    assert len(read(tmp_path / "out" / "sample.csv")) == 1
     assert counts["merge"] == 1 and counts["anchor_conflict"] == 1
     assert catalogue_db.execute("select * from person order by id").fetchall() == before
