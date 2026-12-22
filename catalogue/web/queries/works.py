@@ -1,6 +1,7 @@
 """Queries for works: the work page, works on recording and person pages, search by work."""
 
 from catalogue.web.model import Page, WorkCount, WorkHit, WorkPage, WorkPart, WorkRef
+from catalogue.web.names import name_source_sql
 from catalogue.web.queries.common import PUBLIC_SQL
 from catalogue.web.queries.recordings import ANCHOR_ORDER
 from catalogue.web.queries.common import like_pattern, search_figures_stored
@@ -118,7 +119,7 @@ def get_work(conn, work_id: int, page: int = 1, per_page: int = 50) -> WorkPage 
     the end shows the last page."""
     work = conn.execute(
         "select w.id, w.title, w.work_type, w.catalogue_no, w.origin, w.gnd, w.composer_person_id,"
-        " coalesce(p.name, w.composer_text) composer, p.name_source composer_name_source"
+        f" coalesce(p.name, w.composer_text) composer, {name_source_sql('p')} composer_name_source"
         " from work w left join person p on p.id = w.composer_person_id where w.id = %s", (work_id,)).fetchone()
     if work is None:
         return None

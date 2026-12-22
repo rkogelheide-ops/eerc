@@ -10,7 +10,7 @@ def test_tauber_page_lists_fixture_recordings(web, catalogue_db):
     load_fixtures(catalogue_db)
     pid = person_id(catalogue_db, gnd="118620967")
     html = web.get(f"/de/person/{pid}").get_data(as_text=True)
-    assert "Tauber, Richard" in html and "https://d-nb.info/gnd/118620967" in html and 'class="mx"' in html
+    assert "Richard Tauber" in html and "https://d-nb.info/gnd/118620967" in html and 'class="mx"' in html
 
 
 def test_person_page_hides_musicbrainz_and_discogs_links(web, catalogue_db):

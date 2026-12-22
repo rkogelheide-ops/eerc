@@ -14,6 +14,9 @@ from catalogue.web.names import display_name
     ("Cleva,", "Cleva,"),
     (", Fausto", ", Fausto"),
     ("Cleva,   ", "Cleva,   "),
+    # A single I, V or X after the comma is an initial, not a numeral (#192).
+    ("Romero, V.", "V. Romero"),
+    ("David, I.", "I. David"),
     ("", ""),
     (None, None),
     # Guards, even for a GND name: a suffix or an ensemble after the comma.
@@ -25,6 +28,18 @@ from catalogue.web.names import display_name
 ])
 def test_display_name_of_gnd_names(stored, shown):
     assert display_name(stored, "gnd") == shown
+
+
+@pytest.mark.parametrize("stored, shown", [
+    ("Lionel, Guy", "Guy Lionel"),
+    ("Torri, Rosina", "Rosina Torri"),
+    ("Romero, V.", "V. Romero"),
+    ("Glyndebourne festival opera, Chorus", "Glyndebourne festival opera, Chorus"),
+    ("Joe Mares, Jr.", "Joe Mares, Jr."),
+])
+def test_display_name_of_library_names(stored, shown):
+    """Names from library credits (BnF, SBN, DNB) are stored surname first, like GND names (#192)."""
+    assert display_name(stored, "library") == shown
 
 
 @pytest.mark.parametrize("source", [None, "wikidata"])
