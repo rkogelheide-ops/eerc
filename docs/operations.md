@@ -156,6 +156,21 @@ az containerapp job execution list -n eerc-job-staging -g rg-eerc-staging -o tab
 
 Azure only allows `create extension` for extensions listed in the server parameter `azure.extensions`. Terraform sets it (`pg_trgm,unaccent`); a migration that needs another extension must add it there first, otherwise `migrate` fails with "extension ... is not allow-listed".
 
+### lobid does not answer staging: fetch GND data from the laptop
+
+Since some time between 2026-12-05 and 2026-12-22 lobid.org drops TCP connections from the staging egress address (`74.241.139.29`); Wikidata and GitHub answer normally (#273). So every step that asks lobid fails on staging: `fetch-gnd-persons`, `fetch-gnd-works` and the lobid kinds of `fetch-authorities` (`names`, `profiles`). Run these steps from the laptop instead. They write to the same Blob container as the jobs, so the next build on staging (and the local build) reads the result unchanged:
+
+```
+az login
+HARVEST_ACCOUNT_URL=https://<storage account>.blob.core.windows.net .venv/Scripts/python -m catalogue.jobs fetch-gnd-persons
+HARVEST_ACCOUNT_URL=https://<storage account>.blob.core.windows.net .venv/Scripts/python -m catalogue.jobs fetch-gnd-works
+HARVEST_ACCOUNT_URL=https://<storage account>.blob.core.windows.net .venv/Scripts/python -m catalogue.authorities fetch --kinds names profiles
+```
+
+The storage account is the harvest account (`az storage account list -g rg-eerc-staging --query [].name -o tsv`). `catalogue.authorities fetch` keeps a local copy in `.cache/authorities` and uploads only the files that changed; it also needs `CATALOGUE_DATABASE_URL` for the local database it takes the IDs from, so run it after a local build of the same harvest. The persons snapshot takes about 10 minutes, the profiles of new GND IDs a few minutes. The Wikidata kinds still run on staging.
+
+To check whether lobid answers staging again, start a one-off execution of the job image that opens a connection to `lobid.org:443` (as in #273); if it does, the jobs can run on staging again.
+
 ### Only one Azure workflow can wait
 
 All Azure workflows that change something (Start/Stop staging, Run catalogue job, `deploy-staging` in CI) share the concurrency group `azure-staging`: one runs, the others wait. But GitHub keeps only **one** waiting run per group; when another one is queued, the waiting one is cancelled without ever starting (status "cancelled"). Seen on 2026-12-01: a Wikidata job waited behind "Start staging", then merging two PRs queued `deploy-staging`, which cancelled the Wikidata job.
