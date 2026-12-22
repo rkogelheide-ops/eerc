@@ -593,3 +593,15 @@ def test_placeholder_credit_shows_text_without_link(web, catalogue_db):
     assert "Verschiedene" in _people(html) and f"/person/{pid}" not in html
     json_ld = html.split('application/ld+json')[1].split("</script>")[0]
     assert "byArtist" not in json_ld or ("Verschiedene" not in json_ld and "Various artists" not in json_ld)
+
+
+def test_recording_json_ld_types_ensembles_as_music_group(web, catalogue_db):
+    orchestra = add_person(catalogue_db, "Berliner Philharmoniker", kind="ensemble")
+    singer = add_person(catalogue_db, "Tauber, Richard")
+    rid, _ = add_statement(catalogue_db, external_id="a", credits=(
+        ("Richard Tauber", "Interpret", singer, "vocal"),
+        ("Berliner Philharmoniker", "Orchester", orchestra, "ensemble")))
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    json_ld = html.split('application/ld+json')[1].split("</script>")[0]
+    assert re.search(r'"@type": "MusicGroup",\s*"name": "Berliner Philharmoniker"', json_ld)
+    assert re.search(r'"@type": "Person",\s*"name": "Richard Tauber"', json_ld)

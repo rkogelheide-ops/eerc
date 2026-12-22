@@ -18,7 +18,9 @@ Usage: python -m catalogue.person_kinds report OUT_DIR   (uses CATALOGUE_DATABAS
   writes ensembles.csv, kept_persons.csv, placeholders.csv, sample.csv and top.csv; read-only.
 """
 
+import argparse
 import csv
+import random
 from pathlib import Path
 
 from catalogue.name_linking import is_pseudo
@@ -48,3 +50,62 @@ def decide_kind(person: dict, credits: int, ensemble_credits: int, placeholders:
     if person.get("birth_text") or person.get("death_text"):
         return "person", "life_dates"
     return "ensemble", "name+roles" if by_name and by_roles else "name" if by_name else "roles"
+
+
+REPORT_COLUMNS = ("id", "name", "ids", "credits", "ensemble_share", "reason")
+TOP = 50
+
+
+def _report_row(person: dict, credits: int, ensemble_credits: int, reason: str) -> dict:
+    return {"id": person["id"], "name": person["name"],
+            "ids": "; ".join(f"{k}:{person[k]}" for k in ID_KINDS if person.get(k)),
+            "credits": credits, "ensemble_share": f"{ensemble_credits / credits:.2f}" if credits else "",
+            "reason": reason}
+
+
+def write_report(conn, out: Path, sample: int = 50, min_roles: int = 15, seed: int = 64) -> dict[str, int]:
+    """Write the owner's check of the kind rule (read-only): ensembles.csv, kept_persons.csv
+    (life dates keep them persons), placeholders.csv, sample.csv (`sample` random ensembles,
+    at least `min_roles` of them matched by roles only, if there are that many) and top.csv
+    (the TOP ensembles with the most credits). Returns the rows per file."""
+    placeholders = load_placeholders()
+    roles = {r["person_id"]: (r["n"], r["e"]) for r in conn.execute(ROLE_COUNTS_SQL)}
+    files: dict[str, list[dict]] = {"ensembles": [], "kept_persons": [], "placeholders": []}
+    for person in conn.execute(f"select {', '.join(KIND_COLUMNS)} from person order by id"):
+        n, e = roles.get(person["id"], (0, 0))
+        kind, reason = decide_kind(person, n, e, placeholders)
+        target = {"ensemble": "ensembles", "placeholder": "placeholders"}.get(
+            kind, "kept_persons" if reason == "life_dates" else None)
+        if target:
+            files[target].append(_report_row(person, n, e, reason))
+    ensembles = files["ensembles"]
+    rnd = random.Random(seed)
+    by_roles = [r for r in ensembles if r["reason"] == "roles"]
+    first = rnd.sample(by_roles, min(min_roles, len(by_roles)))
+    rest = [r for r in ensembles if r not in first]
+    files["sample"] = first + rnd.sample(rest, min(sample - len(first), len(rest)))
+    files["top"] = sorted(ensembles, key=lambda r: (-r["credits"], r["id"]))[:TOP]
+    out.mkdir(parents=True, exist_ok=True)
+    for name, rows in files.items():
+        with open(out / f"{name}.csv", "w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=REPORT_COLUMNS)
+            writer.writeheader()
+            writer.writerows(rows)
+    return {name: len(rows) for name, rows in files.items()}
+
+
+def main(argv: list[str] | None = None) -> None:
+    from catalogue.db import connect
+    parser = argparse.ArgumentParser(prog="python -m catalogue.person_kinds")
+    sub = parser.add_subparsers(dest="command", required=True)
+    report = sub.add_parser("report", help="write ensembles.csv, kept_persons.csv, placeholders.csv,"
+                                           " sample.csv and top.csv (read-only)")
+    report.add_argument("out", type=Path)
+    args = parser.parse_args(argv)
+    with connect() as conn:
+        conn.execute("set statement_timeout = '300s'")
+        print(write_report(conn, args.out))
+
+
+if __name__ == "__main__":
+    main()

@@ -314,7 +314,7 @@ def recording(id):
             "@type": "MusicRecording",
             "name": page.title or anchor.matrix_raw,
             "byArtist": [
-                {"@type": "Person", "name": e["name"],
+                {"@type": "MusicGroup" if e["kind"] == "ensemble" else "Person", "name": e["name"],
                  **({"sameAs": [url for _l, url in authorities[e["person_id"]]]}
                     if e["person_id"] in authorities else {})}
                 for e in performers if e["kind"] != "placeholder"],

@@ -759,3 +759,11 @@ def test_placeholders_are_no_search_hit(catalogue_db):
     assert pid not in [h.id for h in _search(catalogue_db, "unbekannter Urheber").persons]   # counted live
     refresh_figures(catalogue_db)
     assert pid not in [h.id for h in _search(catalogue_db, "unbekannter Urheber").persons]   # stored figures
+
+
+def test_ensemble_search_hit_is_marked(web, catalogue_db):
+    pid = add_person(catalogue_db, "Berliner Philharmoniker", kind="ensemble")
+    add_statement(catalogue_db, external_id="e1", credits=(("Berliner Philharmoniker", "Orchester", pid, "ensemble"),))
+    html = web.get("/en/search?q=Berliner+Philharmoniker").get_data(as_text=True)
+    hits = html.split('class="person-hits"', 1)[1].split("</ul>", 1)[0]
+    assert f"/person/{pid}" in hits and '<span class="who">Ensemble</span>' in hits

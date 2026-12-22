@@ -415,6 +415,7 @@ class PersonHit:
     birth_text: str | None
     death_text: str | None
     n_credits: int               # public mentions crediting the person
+    kind: str = "person"         # person.kind: 'person' or 'ensemble' (placeholders are no hit)
 
 
 @dataclass(frozen=True)

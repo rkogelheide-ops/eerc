@@ -8,9 +8,9 @@
 {%- endmacro %}
 
 {% macro type_icon(kind) -%}
-{#- The symbol of a page type (person, record, recording, work); decorative, the word or link text names it. -#}
+{#- The symbol of a page type (person, ensemble, record, recording, work); decorative, the word or link text names it. -#}
 <svg class="icon icon--{{ kind }}" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
-{%- if kind == "person" -%}<circle cx="8" cy="5" r="3" fill="currentColor"/><path d="M2 15c0-3.3 2.7-5 6-5s6 1.7 6 5z" fill="currentColor"/>
+{%- if kind in ("person", "ensemble") -%}<circle cx="8" cy="5" r="3" fill="currentColor"/><path d="M2 15c0-3.3 2.7-5 6-5s6 1.7 6 5z" fill="currentColor"/>
 {%- elif kind == "work" -%}<path d="M5 12.5V3l8-1.5V11" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="3.5" cy="12.5" r="2" fill="currentColor"/><circle cx="11.5" cy="11" r="2" fill="currentColor"/>
 {%- elif kind == "record" -%}<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="2.5" fill="currentColor"/>
 {%- else -%}<path d="M1 8h2l1.5-5 3 10 3-10 1.5 5h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
@@ -20,7 +20,7 @@
 {% macro kicker(kind, facts=None) -%}
 {#- Line above a page title: the page type (linked to its glossary entry) and, optionally, key facts
     (plain text, or markup when called with a call block). -#}
-{%- set words = {"person": _("Person"), "record": _("Record"), "recording": _("Recording"), "work": _("Work")} -%}
+{%- set words = {"person": _("Person"), "ensemble": _("Ensemble"), "record": _("Record"), "recording": _("Recording"), "work": _("Work")} -%}
 <p class="kicker"><a class="type type--{{ kind }}" href="{{ url_for('views.sources') }}#term-{{ kind }}">{{ type_icon(kind) }} {{ words[kind] }}</a>
 {%- if caller is defined %} <span class="kicker__facts">· {{ caller() }}</span>{% elif facts %} <span class="kicker__facts">· {{ facts }}</span>{% endif %}</p>
 {%- endmacro %}

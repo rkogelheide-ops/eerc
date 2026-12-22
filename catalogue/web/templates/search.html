@@ -55,6 +55,7 @@
   <ul class="person-hits">
     {% for p in results.persons %}
     <li><a href="{{ url_for('views.person', id=p.id) }}">{{ p.name | display_name(p.name_source) }}</a>
+      {%- if p.kind == "ensemble" %} <span class="who">{{ _("Ensemble") }}</span>{% endif %}
       {%- if p.birth_text or p.death_text %} <span class="who">{{ p.birth_text or "?" }} – {{ p.death_text or "" }}</span>{% endif %}
       <span class="who">{{ ngettext("%(num)s credit", "%(num)s credits", p.n_credits, num=(p.n_credits) | decimalformat) }}</span></li>
     {% endfor %}
