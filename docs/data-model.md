@@ -1,0 +1,217 @@
+# Data model
+
+What the catalogue database holds and how the tables connect. The diagrams are Mermaid and render on GitHub. Tables and columns are defined in the migrations under `catalogue/db/migrations/`. Read them for details; this page only explains the model.
+
+Terms: a **record** (German *Tonträger*) is a physical carrier, a disc or a cylinder, called `disc` in code. A **recording** (*Aufnahme*) is one matrix. A **catalogue entry** is what one source says about one record (`source_record`).
+
+## The core in one picture
+
+```mermaid
+erDiagram
+    source ||--o{ source_record : "delivers"
+    disc ||--o{ source_record : "groups"
+    source_record ||--o{ mention : "states, per side"
+    recording ||--o{ mention : "is stated by"
+    mention ||--o{ mention_person : "credits"
+    person ||--o{ mention_person : "is credited in"
+    mention ||--o{ mention_work : "contains"
+    work ||--o{ mention_work : "is contained in"
+    mention ||--o{ copy : "held as"
+
+    source {
+        smallint id PK
+        text code "slub, dnb, bnf, discogs, sbn"
+        boolean publishable
+    }
+    source_record {
+        bigint id PK
+        smallint source_id FK
+        text external_id "the source's own id"
+        jsonb payload "raw record, never deleted"
+        bigint disc_id FK
+    }
+    disc {
+        bigint id PK "public: /disc/id"
+    }
+    mention {
+        bigint id PK
+        bigint source_record_id FK
+        bigint recording_id FK
+        text matrix_raw
+        text side
+        smallint take
+        smallint year_from
+    }
+    recording {
+        bigint id PK "public: /recording/id"
+        text matrix_key "normalised matrix"
+        text family "label family"
+    }
+    person {
+        bigint id PK "public: /person/id"
+        text name
+        text gnd
+        text wikidata
+    }
+    mention_person {
+        bigint mention_id FK
+        bigint person_id FK
+        text name_as_credited
+        text role
+    }
+    work {
+        bigint id PK "public: /work/id"
+        text title
+        bigint composer_person_id FK
+        text gnd
+    }
+    mention_work {
+        bigint mention_id FK
+        bigint work_id FK
+        text method
+        numeric confidence
+    }
+    copy {
+        bigint id PK
+        bigint mention_id FK
+        text institution
+        text listen_url
+    }
+```
+
+How to read it, from left to right:
+
+- **source**: one row per harvested source (SLUB, DNB, BnF, Discogs, SBN), with its licence and whether it may be shown publicly.
+- **source_record**: one catalogue entry as the source delivered it (`payload`). It is never deleted; `withdrawn_at` is set when a source stops delivering it. `disc_id` says which record it describes. An entry always describes a record or one side of it, never a recording: Discogs, BnF and SBN catalogue the whole record in one entry, DNB and SLUB mostly one entry per side.
+- **disc**: a record. It joins the entries that describe the same record: the side entries of one DNB or SLUB record, and the entries of different sources for the same record (see "Why records are merged" below).
+- **mention**: what one catalogue entry says about one side or matrix: matrix as written, side, take, date, title. It is the unit the normalisation works on. An entry without matrix numbers (most of BnF, about half of SBN) currently gets a single mention for the whole record, without a side (#253).
+- **recording**: a recording, i.e. one normalised matrix key. All mentions with the same key point to the same recording, across sources and records. Takes are an attribute of the mention, not a recording of their own (#79).
+- **person** and **mention_person**: who is credited on a side. `mention_person` keeps the name as credited and the role; `person_id` is the normalised person, linked to GND, Wikidata, VIAF and others.
+- **work** and **mention_work**: which musical work is on a side, with how it was found (`method`) and how sure the match is (`confidence`).
+- **copy**: a physical copy held by an institution, with shelfmark and, if digitised, a listening link. Only holding sources deliver copies.
+
+## Works
+
+```mermaid
+erDiagram
+    work ||--o{ work_title : "is known as"
+    work ||--o{ work_relation : "from"
+    work ||--o{ work_relation : "to"
+    work ||--o{ work_person : "has"
+    person ||--o{ work_person : "is"
+    person ||--o{ work : "composed"
+
+    work {
+        bigint id PK
+        text title
+        text origin "anchor (authority id) or local"
+        text work_key "finds local works again"
+    }
+    work_title {
+        bigint work_id FK
+        text title
+        text normalized
+        text language
+    }
+    work_relation {
+        bigint from_work_id FK
+        bigint to_work_id FK
+        text type "so far only part_of"
+    }
+    work_person {
+        bigint work_id FK
+        bigint person_id FK
+        text role "lyricist, librettist, arranger"
+    }
+```
+
+- **work**: a piece of music. *Anchor* works carry an authority ID (GND, BnF, CCE); *local* works are formed from the catalogue entries and found again by `work_key`.
+- **work_title**: every title a work is known by, used for matching.
+- **work_relation**: typed relations between works, e.g. an aria that is part of an opera (types follow MusicBrainz).
+- **work_person**: further persons of a work besides the composer.
+
+## Labels and catalogue numbers
+
+```mermaid
+erDiagram
+    source_record ||--o{ record_issue : "states"
+    label ||--o{ record_issue : "issued under"
+    label ||--o{ label_alias : "is spelled"
+    label ||--o{ label : "parent of"
+    source_record ||--o{ disc_candidate : "pair a / b"
+    source_record ||--o| record_year_estimate : "dated by"
+
+    label {
+        bigint id PK "from labels.csv, never reused"
+        text name
+        text family
+        bigint parent_label_id FK
+    }
+    record_issue {
+        bigint source_record_id FK
+        text label_raw
+        text catalog_raw
+        bigint label_id FK
+        text catalog_key "normalised label + number"
+    }
+    label_alias {
+        text alias_norm PK
+        bigint label_id FK
+    }
+    disc_candidate {
+        bigint record_a FK
+        bigint record_b FK
+        text catalog_key
+        text status
+    }
+    record_year_estimate {
+        bigint source_record_id FK
+        integer year
+        integer neighbours
+    }
+```
+
+- **label** and **label_alias**: the label registry and the cleaned spellings that map to it. Labels belong to a family and can have a parent label.
+- **record_issue**: each label and catalogue number a catalogue entry states, raw and normalised (`catalog_key`). A side pair like "111495/111496" gives two rows.
+- **disc_candidate**: pairs of catalogue entries from different sources with the same catalogue key, scored by matrix, title and person (`confirmed`, `candidate`, or `rejected` by hand). A report and work list: the merge itself does not read the status but applies its own stricter rule (below).
+- **record_year_estimate**: an estimated year for an undated record, from dated records with nearby catalogue numbers of the same label. It is kept apart from the dates the sources state.
+
+### Why records are merged
+
+Within one source, which entries belong to one record is stated in the data: DNB links the other side through MARC 777 "Erscheint mit", SLUB gives both sides the same shelfmark, and a Discogs release is one record. Following these links is stage 1 of the disc merge (`catalogue/disc_merge.py`).
+
+Across sources there is no such link. The same record is often catalogued by DNB, BnF and Discogs, and none of them refers to the others; they share only label, catalogue number, matrices, titles and persons. Stage 2 joins entries of different sources into one record when they share a catalogue key **and all their sides agree**, comparing sides by recording, i.e. by matrix. A shared side with a different second side means two records that share a recording, so they stay apart.
+
+Recordings do not depend on this: all mentions of one matrix meet on one recording whether or not their records are merged. Entries without matrices cannot be compared side by side yet and stay alone on their record (#251).
+
+## Helper tables
+
+Not part of the model itself, but needed to keep IDs stable, record hand decisions and keep the website fast.
+
+| Group | Tables | What they do |
+|---|---|---|
+| Stable IDs | `disc_redirect`, `recording_redirect`, `person_redirect`, `work_redirect`, `id_gone`, `recording_split` | Merged entities keep resolving (old ID → surviving ID, HTTP 301); removed IDs answer 410; a split recording points to its new part. |
+| Merges | `recording_link`, `person_conflict` | Which recording was merged into which, and why (`evidence` or `decision`); deleting the row undoes the merge. Persons whose IDs contradict each other are logged, not merged. |
+| Hand decisions | `link_decision`, `disc_match_decision`, `work_link_decision` | Decisions made by hand, keyed by the source's own identifiers so they survive every re-import. |
+| Work matching state | `mention_no_work`, `mention_work_state`, `work_recheck` | Sides without a musical work (speech, sound effects); what the last build saw per side, so a repeat build skips unchanged ones; records whose work links must be checked again. |
+| Figures | `public_figures`, `person_figures`, `work_figures` | Counts shown on the website, computed by the pipeline so the website only reads them. |
+| Website | `page_cache` | Prerendered person and work pages. Always safe to empty. |
+| Bookkeeping | `import_run`, `build_info`, `schema_migrations` | One row per import run; which build this schema is; which migrations ran. |
+
+Columns that only make sense with these tables: `mention.own_recording_id` and `source_record.own_disc_id` hold the recording or record an entry had before a merge moved it. `mention.link_status`, `link_method` and `link_confidence` say how the mention was linked to its recording.
+
+## Schemas: live, previous, core
+
+A build writes a complete new schema and then swaps it in (`rebuild/db.py`):
+
+```mermaid
+flowchart LR
+    build["new build schema"] -->|swap| live
+    live -->|renamed| previous
+    previous -->|next swap| dropped["dropped"]
+    core["core: ID registry, build state"] -.-> build
+```
+
+- **live**: the catalogue the website reads. All tables above live here.
+- **previous**: the last build before the current one, kept for comparison and as a fallback. It has the same tables.
+- **core**: what outlives every build. `id_registry` holds every public ID ever handed out (active, redirected or gone), `id_counter` the highest number per kind, `id_state` and `id_plan` which build the registry reflects and what the next swap changes (#199). `build_state` records each build step with start, end, rows and database size.
