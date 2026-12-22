@@ -383,3 +383,33 @@ def test_placeholder_page_is_gone_without_the_page_query(web, catalogue_db, monk
     add_statement(catalogue_db, external_id="a", credits=(("Unbekannt", "Komponist", pid, "composer"),))
     monkeypatch.setattr(persons, "PERSON_PAGE_SQL", "select no_such_column")
     assert web.get(f"/en/person/{pid}").status_code == 410
+
+
+# --- discs reached through another entry of the same recording (#129) ---
+
+def _caruso_on_two_entries(conn):
+    from rebuild.stage_b_facts import run_recording_facts
+
+    p = add_person(conn, "Enrico Caruso")
+    add_statement(conn, source="discogs", external_id="rel", credits=(("E. Caruso", "Vocals", p, "vocal"),))
+    add_statement(conn, source="dnb", external_id="idn", credits=(("Caruso", "Tenor", None, "vocal"),))
+    run_recording_facts(conn)
+    conn.commit()
+    return p
+
+
+def test_person_page_lists_derived_disc_marked(web, catalogue_db):
+    p = _caruso_on_two_entries(catalogue_db)
+    page = get_person(catalogue_db, p)
+    assert page.counts["discs"] == 2
+    dnb = next(row for row in page.rows.items if row.disc_id == disc_of(catalogue_db, "dnb", "idn"))
+    assert dnb.derived_performers == ("Enrico Caruso",) and dnb.derived_performer_source == "Discogs"
+    assert dnb.categories == ("vocal",)
+    html = web.get(f"/en/person/{p}").get_data(as_text=True)
+    assert "Performer from another entry for this recording (Discogs)" in html
+
+
+def test_credited_as_lists_only_source_names(catalogue_db):
+    # a guard: the derived row's name (the person's name) is not a name the sources wrote
+    p = _caruso_on_two_entries(catalogue_db)
+    assert "Enrico Caruso" not in get_person(catalogue_db, p).credited_as

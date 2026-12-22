@@ -383,6 +383,8 @@ class DiscRow:
     weak: bool = False         # work page: every link of the disc to the work is weak (title or parent only)
     estimate: YearEstimate | None = None   # estimated year when no statement has one (#227)
     year_source: str | None = None         # source of the recording year when the years are derived (#129)
+    derived_performers: tuple[str, ...] = ()   # anchor's performers from another entry of its recording (#129)
+    derived_performer_source: str | None = None   # source name of that entry
 
 
 @dataclass(frozen=True)

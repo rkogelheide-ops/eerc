@@ -158,7 +158,7 @@
     <tr class="row-group"><th scope="rowgroup" colspan="6">{{ group_names[row.group] }}</th></tr>
     {%- endif %}
     {%- set href = url_for("views.disc", id=row.disc_id) -%}
-    {%- set performers = row.performers | join("; ") -%}
+    {%- set performers -%}{{ row.performers | join("; ") }}{% if row.derived_performers %}{% if row.performers %}; {% endif %}{{ row.derived_performers | join("; ") }}{{ derived_performer(row.derived_performer_source) }}{% endif %}{%- endset -%}
     {%- set first_matrix = row.matrices[0][0] if row.matrices else "" -%}
     <tr>
       <td class="c-year">{% if row.year_from is none and row.estimate %}{{ year_estimate(row.estimate) }}{% else %}{{ year_span(row.year_from, row.year_to) }}{% if row.year_source %}{{ derived_year(row.year_source) }}{% endif %}{% endif %}</td>
