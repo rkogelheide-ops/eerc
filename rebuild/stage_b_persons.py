@@ -28,7 +28,6 @@ from catalogue.person_kinds import KIND_COLUMNS, KINDS, ROLE_COUNTS_SQL, decide_
 from catalogue.person_names import refresh_person_names
 from catalogue.person_profiles import PROFILE_COLUMNS, collect
 from catalogue.progress import Progress
-from catalogue.roles import PERFORMING
 from catalogue.persons import SCALAR_IDS, UNIQUE_IDS, create_persons_from_hints, normalise_isni, resolve_credits
 from catalogue.wikidata import ITEM_KINDS, open_store, person_ids, rows_from_items
 
@@ -224,7 +223,6 @@ def set_kinds(conn, placeholders: set[str] | None = None) -> dict[str, int]:
 
 
 GND_BY_NAME_COUNTS = tuple(f"gnd_by_name_{o}" for o in gnd_by_name.OUTCOMES + ("merged", "merged_id_differs"))
-MERGE_ID_KINDS = ("discogs", "bnf", "sbn")
 
 
 def link_gnd_by_name(conn, store, snapshot: Path | None) -> dict[str, int]:
@@ -245,15 +243,11 @@ def link_gnd_by_name(conn, store, snapshot: Path | None) -> dict[str, int]:
     exceptions = gnd_by_name.load_exceptions()
     rows = conn.execute("select id, name, discogs, bnf, sbn from person"
                         " where kind = 'person' and gnd is null and wikidata is null").fetchall()
-    facts = {r["person_id"]: r for r in conn.execute(
-        "select mp.person_id, min(m.year_from) y0, bool_or(mp.role_category = any(%s)) performing, count(*) n"
-        " from mention_person mp join mention m on m.id = mp.mention_id where mp.person_id = any(%s) group by 1",
-        (list(PERFORMING), [r["id"] for r in rows]))}
+    facts = gnd_by_name.person_facts(conn, [r["id"] for r in rows])
     links = []
     for r in rows:
-        f = facts.get(r["id"]) or {"y0": None, "performing": False, "n": 0}
-        ids = [f"{k}:{r[k]}" for k in MERGE_ID_KINDS if r[k]]
-        d = gnd_by_name.decide(r["name"], f["y0"], bool(f["performing"]), index, exceptions, ids)
+        f = facts.get(r["id"]) or gnd_by_name.NO_FACTS
+        d = gnd_by_name.decide(r["name"], f["y0"], bool(f["performing"]), index, exceptions, gnd_by_name.person_ids(r))
         counts[f"gnd_by_name_{d.outcome}"] += 1
         if d.outcome == "linked":
             links.append((-f["n"], r["id"], d))
@@ -266,7 +260,7 @@ def link_gnd_by_name(conn, store, snapshot: Path | None) -> dict[str, int]:
         if holders:
             holder = persons.by_id[min(holders)]
             counts["gnd_by_name_merged"] += 1
-            if any(holder[k] and row[k] and holder[k] != row[k] for k in MERGE_ID_KINDS):
+            if any(holder[k] and row[k] and holder[k] != row[k] for k in gnd_by_name.MERGE_ID_KINDS):
                 counts["gnd_by_name_merged_id_differs"] += 1
             persons.merge(holder, row)
             continue

@@ -17,6 +17,11 @@ job fetch-gnd-persons); no service is asked here. The rule:
   Pairs listed in catalogue/data/gnd_by_name_exceptions.csv are never linked.
 
 Build stage B2 applies it (rebuild/stage_b_persons.link_gnd_by_name).
+
+Usage: python -m catalogue.gnd_by_name report OUT_DIR --snapshot FILE   (uses CATALOGUE_DATABASE_URL)
+  writes links.csv (every link, with the row it would merge with), several.csv (several fitting
+  or blocking candidates) and sample.csv (the owner's review set: the links with the most
+  credits plus random ones); read-only.
 """
 
 import csv
@@ -132,3 +137,113 @@ def load_exceptions(path: Path = EXCEPTIONS_CSV) -> set[tuple[str, str]]:
     with open(path, encoding="utf-8", newline="") as f:
         return {(r["person"].strip(), r["gnd"].strip()) for r in csv.DictReader(f)
                 if (r.get("person") or "").strip() and (r.get("gnd") or "").strip()}
+
+
+# --- facts of our persons, shared by build stage B2 and the report -----------------------
+
+def person_facts(conn, ids: list[int]) -> dict[int, dict]:
+    """person id -> y0 (earliest credit year), y1, performing (any performing credit), n (credits), roles."""
+    from catalogue.roles import PERFORMING
+    return {r["person_id"]: r for r in conn.execute(
+        "select mp.person_id, min(m.year_from) y0, max(m.year_from) y1,"
+        " bool_or(mp.role_category = any(%s)) performing, count(*) n,"
+        " string_agg(distinct mp.role_category, ',' order by mp.role_category) roles"
+        " from mention_person mp join mention m on m.id = mp.mention_id where mp.person_id = any(%s) group by 1",
+        (list(PERFORMING), list(ids)))}
+
+
+NO_FACTS = {"y0": None, "y1": None, "performing": False, "n": 0, "roles": None}
+MERGE_ID_KINDS = ("discogs", "bnf", "sbn")
+
+
+def person_ids(row: dict) -> list[str]:
+    """The IDs an exception names a person by: discogs:<id>, bnf:<id>, sbn:<id>."""
+    return [f"{k}:{row[k]}" for k in MERGE_ID_KINDS if row.get(k)]
+
+
+# --- the owner's report -------------------------------------------------------------------
+
+LINK_COLUMNS = ("person_id", "name", "discogs", "credits", "first_year", "last_year", "roles", "gnd", "gnd_name",
+                "birth", "death", "occupations", "merge_with_id", "merge_with_name", "merge_with_discogs")
+SEVERAL_COLUMNS = ("person_id", "name", "discogs", "credits", "first_year", "outcome", "candidates")
+
+
+def _candidate_text(candidate: dict, verdict: str) -> str:
+    return f"{candidate['gnd']} {candidate.get('name')} {candidate.get('birth') or ''}–{candidate.get('death') or ''} {verdict}"
+
+
+def write_report(conn, snapshot: Path, out: Path, sample: int = 50, seed: int = 136) -> dict[str, int]:
+    """Write links.csv, several.csv and sample.csv for the live persons (read-only). The kind is
+    decided here (catalogue.person_kinds), not read from person.kind, which may predate #64.
+    Returns the rows per file and the counts per outcome."""
+    import random
+
+    from catalogue import gnd_snapshots
+    from catalogue.person_kinds import KIND_COLUMNS, ROLE_COUNTS_SQL, decide_kind, load_placeholders
+
+    gnd_snapshots.require_complete(gnd_snapshots.PERSONS, snapshot)
+    index = index_candidates(gnd_snapshots.read(gnd_snapshots.PERSONS, snapshot))
+    exceptions = load_exceptions()
+    placeholders = load_placeholders()
+    roles = {r["person_id"]: (r["n"], r["e"]) for r in conn.execute(ROLE_COUNTS_SQL)}
+    credits = {r["person_id"]: r["public_credits"] for r in conn.execute("select * from person_figures")}
+    holders, rows = {}, []
+    for p in conn.execute(f"select {', '.join(KIND_COLUMNS)} from person order by id"):
+        if p["gnd"]:
+            holders[p["gnd"]] = p
+        elif not p["wikidata"] and decide_kind(p, *roles.get(p["id"], (0, 0)), placeholders)[0] == "person":
+            rows.append(p)
+    facts = person_facts(conn, [p["id"] for p in rows])
+    counts = dict.fromkeys((f"gnd_by_name_{o}" for o in OUTCOMES), 0)
+    links, several = [], []
+    for p in rows:
+        f = facts.get(p["id"]) or NO_FACTS
+        d = decide(p["name"], f["y0"], bool(f["performing"]), index, exceptions, person_ids(p))
+        counts[f"gnd_by_name_{d.outcome}"] += 1
+        base = {"person_id": p["id"], "name": p["name"], "discogs": p["discogs"], "credits": credits.get(p["id"], 0)}
+        if d.outcome == "linked":
+            c = d.candidate
+            links.append(base | {"first_year": f["y0"], "last_year": f["y1"], "roles": f["roles"], "gnd": d.gnd,
+                                 "gnd_name": c.get("name"), "birth": c.get("birth"), "death": c.get("death"),
+                                 "occupations": "; ".join(c.get("occupations") or [])})
+        elif d.outcome in ("several", "blocked"):
+            several.append(base | {"first_year": f["y0"], "outcome": d.outcome,
+                                   "candidates": " | ".join(_candidate_text(c, v) for c, v in d.candidates)})
+    links.sort(key=lambda r: (-r["credits"], r["person_id"]))
+    first_of: dict[str, dict] = {}
+    for link in links:   # as the build: an existing holder is kept, else the link with the most credits
+        target = holders.get(link["gnd"]) or first_of.get(link["gnd"])
+        if target is None:
+            first_of[link["gnd"]] = {"id": link["person_id"], "name": link["name"], "discogs": link["discogs"]}
+        else:
+            link |= {"merge_with_id": target["id"], "merge_with_name": target["name"],
+                     "merge_with_discogs": target["discogs"]}
+    rest = links[sample:]
+    chosen = links[:sample] + random.Random(seed).sample(rest, min(sample, len(rest)))
+    out.mkdir(parents=True, exist_ok=True)
+    for name, columns, data in (("links", LINK_COLUMNS, links), ("several", SEVERAL_COLUMNS, several),
+                                ("sample", LINK_COLUMNS, chosen)):
+        with open(out / f"{name}.csv", "w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=columns)
+            writer.writeheader()
+            writer.writerows(data)
+    return {"links": len(links), "several": len(several), "sample": len(chosen), **counts}
+
+
+def main(argv: list[str] | None = None) -> None:
+    import argparse
+
+    from catalogue.db import connect
+    parser = argparse.ArgumentParser(prog="python -m catalogue.gnd_by_name")
+    sub = parser.add_subparsers(dest="command", required=True)
+    report = sub.add_parser("report", help="write links.csv, several.csv and sample.csv (read-only)")
+    report.add_argument("out", type=Path)
+    report.add_argument("--snapshot", type=Path, required=True, help="GND music persons snapshot file")
+    args = parser.parse_args(argv)
+    with connect() as conn:
+        conn.execute("set statement_timeout = '300s'")
+        print(write_report(conn, args.snapshot, args.out))
+
+
+if __name__ == "__main__":
+    main()
