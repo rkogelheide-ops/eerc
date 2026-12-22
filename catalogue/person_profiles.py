@@ -19,10 +19,15 @@ Usage: python -m catalogue.person_profiles report OUT_DIR [--store DIR]   (uses 
   read-only. The kind comes from catalogue.person_kinds.decide_kind, so it works before a build.
 """
 
+import argparse
+import csv
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Iterable
 
-from catalogue.wikidata import ITEM_KINDS, rows_from_items
+from catalogue.authorities.store import AuthorityStore
+from catalogue.person_kinds import KIND_COLUMNS, ROLE_COUNTS_SQL, decide_kind, load_placeholders
+from catalogue.wikidata import DEFAULT_STORE, ITEM_KINDS, rows_from_items
 
 PROFILE_COLUMNS = ("person_id", "gnd_types", "gender", "gender_source", "birth", "birth_source", "death",
                    "death_source", "birth_place", "birth_place_gnd", "death_place", "death_place_gnd",
@@ -141,3 +146,47 @@ def collect(persons: Iterable[dict], store) -> Collected:
             out.rows.append(row)
             out.counts["profile_rows"] += 1
     return out
+
+
+CONFLICT_COLUMNS = ("person_id", "name", "gnd", "wikidata", "field", "gnd_value", "wikidata_value", "chosen")
+TYPE_COLUMNS = ("person_id", "name", "gnd", "kind", "gnd_types", "problem")
+
+
+def write_report(conn, store, out: Path) -> dict[str, int]:
+    """Write conflicts.csv and types.csv for the live persons (read-only). The kind of each row is
+    decided here (catalogue.person_kinds), not read from person.kind, which stays 'person' until a
+    build sets it. Returns the rows per file and the counts of collect."""
+    placeholders = load_placeholders()
+    roles = {r["person_id"]: (r["n"], r["e"]) for r in conn.execute(ROLE_COUNTS_SQL)}
+    persons = []
+    for p in conn.execute(f"select {', '.join(KIND_COLUMNS)} from person order by id"):
+        kind, _reason = decide_kind(p, *roles.get(p["id"], (0, 0)), placeholders)
+        persons.append({"id": p["id"], "name": p["name"], "gnd": p["gnd"], "wikidata": p["wikidata"], "kind": kind})
+    got = collect(persons, store)
+    out.mkdir(parents=True, exist_ok=True)
+    for name, columns, rows in (("conflicts", CONFLICT_COLUMNS, got.conflicts),
+                                ("types", TYPE_COLUMNS, [r | {"gnd_types": ",".join(r["gnd_types"])}
+                                                         for r in got.type_problems])):
+        with open(out / f"{name}.csv", "w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=columns)
+            writer.writeheader()
+            writer.writerows(rows)
+    return {"conflicts": len(got.conflicts), "types": len(got.type_problems), **got.counts}
+
+
+def main(argv: list[str] | None = None) -> None:
+    from catalogue.db import connect
+    parser = argparse.ArgumentParser(prog="python -m catalogue.person_profiles")
+    sub = parser.add_subparsers(dest="command", required=True)
+    report = sub.add_parser("report", help="write conflicts.csv and types.csv (read-only)")
+    report.add_argument("out", type=Path)
+    report.add_argument("--store", type=Path, default=DEFAULT_STORE)
+    args = parser.parse_args(argv)
+    store = AuthorityStore(args.store)
+    with connect() as conn:
+        conn.execute("set statement_timeout = '300s'")
+        print(write_report(conn, store, args.out))
+
+
+if __name__ == "__main__":
+    main()
