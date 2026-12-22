@@ -297,7 +297,7 @@ def test_library_names_shown_in_direct_order_discogs_names_as_stored(web, catalo
     """#192: names from BnF and SBN credits are stored surname first and shown in direct order;
     a Discogs name with a comma is no inverted name ("Master Records, Inc.")."""
     lionel = add_person(catalogue_db, "Lionel, Guy", bnf="13802478g")
-    torri = add_person(catalogue_db, "Torri, Rosina", sbn="IT\ICCU\X")
+    torri = add_person(catalogue_db, "Torri, Rosina", sbn="RAVV029838")
     label = add_person(catalogue_db, "Master Records, Inc.", discogs="1")
     rid, _ = add_statement(catalogue_db, source="bnf", external_id="l", title="Song", credits=(
         ("Lionel, Guy", "Interprète", lionel, "performer", None),
