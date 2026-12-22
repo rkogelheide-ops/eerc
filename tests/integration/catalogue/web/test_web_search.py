@@ -737,3 +737,33 @@ def test_snapshot_rows_of_withdrawn_credits_vanish_after_refresh(catalogue_db):
     conn.commit()
     refresh_figures(conn)
     assert wolf not in [h.id for h in _search(conn, "Hugo").persons]
+
+
+# Placeholders (#162): no search figure, no search hit, with stored figures and when counted live.
+
+def _placeholder_with_credit(conn) -> int:
+    pid = add_person(conn, "unbekannter Urheber", wikidata="Q56678558", kind="placeholder")
+    add_statement(conn, external_id="ph", matrix_raw="Be 777", recording_key="lindstrom|BE|777|",
+                  credits=(("unbekannter Urheber", "Komponist", pid),))
+    return pid
+
+
+def test_placeholders_get_no_search_figure(catalogue_db):
+    pid = _placeholder_with_credit(catalogue_db)
+    refresh_figures(catalogue_db)
+    assert catalogue_db.execute("select 1 from person_figures where person_id = %s", (pid,)).fetchone() is None
+
+
+def test_placeholders_are_no_search_hit(catalogue_db):
+    pid = _placeholder_with_credit(catalogue_db)
+    assert pid not in [h.id for h in _search(catalogue_db, "unbekannter Urheber").persons]   # counted live
+    refresh_figures(catalogue_db)
+    assert pid not in [h.id for h in _search(catalogue_db, "unbekannter Urheber").persons]   # stored figures
+
+
+def test_ensemble_search_hit_is_marked(web, catalogue_db):
+    pid = add_person(catalogue_db, "Berliner Philharmoniker", kind="ensemble")
+    add_statement(catalogue_db, external_id="e1", credits=(("Berliner Philharmoniker", "Orchester", pid, "ensemble"),))
+    html = web.get("/en/search?q=Berliner+Philharmoniker").get_data(as_text=True)
+    hits = html.split('class="person-hits"', 1)[1].split("</ul>", 1)[0]
+    assert f"/person/{pid}" in hits and '<span class="who">Ensemble</span>' in hits

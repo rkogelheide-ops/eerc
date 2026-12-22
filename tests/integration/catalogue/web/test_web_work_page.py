@@ -276,3 +276,17 @@ def test_recording_year_of_the_other_side_is_not_shown(catalogue_db):
     _recording_years(catalogue_db)
     [row] = get_work(catalogue_db, work).rows.items
     assert (row.year_from, row.year_source) == (None, None)
+
+
+def test_placeholder_composer_has_no_link(web, catalogue_db):
+    # A work whose composer is a placeholder shows its text, not a person link (#162).
+    from tests.catalogue_web_data import add_person
+    pid = add_person(catalogue_db, "Traditional", wikidata="Q56260622", kind="placeholder")
+    w = add_work(catalogue_db, "Stille Nacht", composer_person_id=pid, composer_text="Volksweise")
+    link_work(catalogue_db, _side(catalogue_db, "a", 1), w)
+    work = get_work(catalogue_db, w)
+    assert work.composer == "Volksweise" and work.composer_person_id is None
+    html = web.get(f"/en/work/{w}").get_data(as_text=True)
+    assert "Volksweise" in html and f"/person/{pid}" not in html
+    hits = web.get("/en/search?q=Stille+Nacht").get_data(as_text=True)
+    assert f"/person/{pid}" not in hits

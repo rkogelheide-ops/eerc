@@ -141,11 +141,18 @@ def get_person(conn, person_id: int, page: int = 1, per_page: int = 50) -> Perso
     recognised in that statement's own credits, whatever its grouping with others.
     """
     person = conn.execute(
-        f"select id, name, {name_source_sql('person')} name_source, birth_text, death_text, isni,"
+        f"select id, name, {name_source_sql('person')} name_source, birth_text, death_text, isni, kind,"
         f" {', '.join(ID_COLUMNS)} from person where id = %s",
         (person_id,)).fetchone()
     if person is None:
         return None
+    if person["kind"] == "placeholder":
+        # No page of its own (#162): the view answers 410 without the page query, which for
+        # "unbekannter Urheber" was the largest in the catalogue.
+        return PersonPage(id=person["id"], name=person["name"], name_source=person["name_source"],
+                          birth_text=None, death_text=None, ids={}, credited_as=(), categories=(),
+                          counts={"discs": 0}, rows=Page(items=(), page=1, per_page=per_page, total=0),
+                          kind="placeholder")
     ids: dict[str, str | list[str]] = {c: person[c] for c in ID_COLUMNS if person[c]}
     if person["isni"]:
         ids["isni"] = list(person["isni"])
@@ -167,4 +174,4 @@ def get_person(conn, person_id: int, page: int = 1, per_page: int = 50) -> Perso
         id=person["id"], name=person["name"], name_source=person["name_source"], birth_text=person["birth_text"],
         death_text=person["death_text"], ids=ids, credited_as=credited_as, categories=categories,
         counts=counts, rows=Page(items=items, page=page, per_page=per_page, total=counts["discs"]),
-        works=person_works(conn, person_id))
+        works=person_works(conn, person_id), kind=person["kind"])

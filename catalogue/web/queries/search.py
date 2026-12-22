@@ -283,14 +283,16 @@ def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
     # identified: life dates or a GND/Wikidata ID make a person unambiguous.
     # Names are compared without accents ("Lehar" finds "Lehár"); person_name_unaccent_trgm
     # indexes catalogue_unaccent(name) for the similarity, the ILIKE and the regex branch.
-    columns = (f"select c.id, c.name, {name_source_sql('c')} name_source, c.birth_text, c.death_text,"
+    columns = (f"select c.id, c.name, {name_source_sql('c')} name_source, c.birth_text, c.death_text, c.kind,"
                " similarity(catalogue_unaccent(c.name), catalogue_unaccent(%s)) sim,"
                " (c.birth_text is not null or c.death_text is not null or c.gnd is not null or c.wikidata is not null)"
                " identified from person c")
-    matching = f"{columns} where catalogue_unaccent(c.name) %% catalogue_unaccent(%s)"
+    # Placeholders ("unbekannter Urheber") are never a search hit (#162).
+    real = "c.kind <> 'placeholder'"
+    matching = f"{columns} where {real} and catalogue_unaccent(c.name) %% catalogue_unaccent(%s)"
     params: tuple = (q.text, q.text)
     if _like_source(q.text):
-        matching += f" union {columns} where catalogue_unaccent(c.name) ilike catalogue_unaccent(%s)"
+        matching += f" union {columns} where {real} and catalogue_unaccent(c.name) ilike catalogue_unaccent(%s)"
         params += (q.text, like_pattern(q.text))
     candidates = f"(select * from ({matching}) matched order by sim desc, id limit %s)"
     params += (PERSON_CANDIDATES,)
@@ -301,19 +303,20 @@ def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
     if any(len(w) >= MIN_LIKE_LENGTH for w in words):
         # One regex per word joined by "and": a single regex can use the trigram index.
         whole = " and ".join(f"catalogue_unaccent(c.name) ~* {WORD_PATTERN.format('%s')}" for _ in words)
-        candidates += (f" union ({columns} {counts} where {whole} and {n_credits} > 0"
+        candidates += (f" union ({columns} {counts} where {real} and {whole} and {n_credits} > 0"
                        f" order by {n_credits} desc, c.id limit %s)")
         params += (q.text, *words, PERSON_CANDIDATES)
     rows = conn.execute(
         f"with candidates as ({candidates})"
-        f" select c.id, c.name, c.name_source, c.birth_text, c.death_text, {n_credits} n_credits from candidates c"
+        f" select c.id, c.name, c.name_source, c.birth_text, c.death_text, c.kind, {n_credits} n_credits"
+        " from candidates c"
         f" {counts} where {n_credits} > 0"
         f" order by catalogue_unaccent(c.name) ~* all(select {WORD_PATTERN.format('w')}"
         "   from unnest(%s::text[]) w) desc,"
         f" c.identified desc, {n_credits} desc, c.sim desc, c.name, c.id limit %s",
         params + (words, MAX_PERSONS)).fetchall()
     return tuple(PersonHit(id=r["id"], name=r["name"], name_source=r["name_source"], birth_text=r["birth_text"],
-                           death_text=r["death_text"], n_credits=r["n_credits"]) for r in rows)
+                           death_text=r["death_text"], n_credits=r["n_credits"], kind=r["kind"]) for r in rows)
 
 
 def search(conn, q: ParsedQuery, filters: SearchFilters, page: int = 1, per_page: int = 50) -> SearchResults:

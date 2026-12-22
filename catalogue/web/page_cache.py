@@ -61,6 +61,8 @@ class CachedPage:
 
 # kind -> (entity table, redirect table); never taken from input.
 TABLES = {"person": ("person", "person_redirect"), "work": ("work", "work_redirect")}
+# A placeholder person has no page (#162): a page stored before it became one is not served.
+PLACEHOLDER_FREE = {"person": " and e.kind <> 'placeholder'", "work": ""}
 
 
 def _lookup(conn, kind: str, entity_id: int, path: str, render_version: str):
@@ -68,7 +70,7 @@ def _lookup(conn, kind: str, entity_id: int, path: str, render_version: str):
     return conn.execute(
         f"select c.body, c.data_version from page_cache c"
         f" where c.path = %s and c.render_version = %s"
-        f" and exists (select 1 from {entity} e where e.id = %s)"
+        f" and exists (select 1 from {entity} e where e.id = %s{PLACEHOLDER_FREE[kind]})"
         f" and not exists (select 1 from {redirect} r where r.old_id = %s)",
         (path, render_version, entity_id, entity_id)).fetchone()
 

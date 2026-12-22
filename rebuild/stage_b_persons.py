@@ -1,4 +1,4 @@
-"""Stage B2: persons, their IDs and names, person duplicates (#62), and the name links, once over all credits.
+"""Stage B2: persons, their IDs and names, person duplicates (#62), the name links and person kinds (#64), once over all credits.
 
 On a fresh build today's person steps that are already one set-based pass are used as they
 are: persons from the credits' authority IDs (create_persons_from_hints, in credit order, so
@@ -22,6 +22,7 @@ from psycopg.types.json import Jsonb
 
 from catalogue.name_linking import link_by_name
 from catalogue.person_duplicates import PERSON_COLUMNS, dead_gnds, find_duplicates, load_exceptions
+from catalogue.person_kinds import KIND_COLUMNS, KINDS, ROLE_COUNTS_SQL, decide_kind, load_placeholders
 from catalogue.person_names import refresh_person_names
 from catalogue.progress import Progress
 from catalogue.persons import SCALAR_IDS, UNIQUE_IDS, create_persons_from_hints, normalise_isni, resolve_credits
@@ -198,6 +199,26 @@ def merge_duplicates(conn, store, exceptions: set[tuple[str, str]] | None = None
     return counts
 
 
+def set_kinds(conn, placeholders: set[str] | None = None) -> dict[str, int]:
+    """person.kind for every row (catalogue.person_kinds, #64): person, ensemble or placeholder.
+    Writes only rows whose kind changes; returns counts per kind and the number changed."""
+    placeholders = load_placeholders() if placeholders is None else placeholders
+    roles = {r["person_id"]: (r["n"], r["e"]) for r in conn.execute(ROLE_COUNTS_SQL)}
+    counts = dict.fromkeys((f"kind_{k}" for k in KINDS), 0)
+    changes = []
+    for p in conn.execute(f"select {', '.join(KIND_COLUMNS)}, kind from person").fetchall():
+        kind, _reason = decide_kind(p, *roles.get(p["id"], (0, 0)), placeholders)
+        counts[f"kind_{kind}"] += 1
+        if kind != p["kind"]:
+            changes.append((kind, p["id"]))
+    with conn.cursor() as cur:
+        cur.executemany("update person set kind = %s where id = %s", changes)
+    conn.commit()
+    counts["kind_changed"] = len(changes)
+    log.info("B2 kinds: %s", counts)
+    return counts
+
+
 def wikidata_rows(conn, store) -> list[dict]:
     """The Wikidata rows of all persons' IDs, as wikidata.apply_from_store reads them."""
     items = []
@@ -246,5 +267,6 @@ def run_persons(conn, store_dir: Path) -> dict[str, int]:
     _timed("analyze", lambda: _analyze(conn))
     by_name = _timed("name links", lambda: link_by_name(conn))
     counts |= {f"by_name_{k}": v for k, v in by_name.items()}
+    counts |= _timed("kinds", lambda: set_kinds(conn))
     log.info("B2: %s", counts)
     return counts

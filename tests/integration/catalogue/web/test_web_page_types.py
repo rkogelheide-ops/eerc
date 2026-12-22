@@ -83,3 +83,19 @@ def test_record_person_and_search_headings(web, catalogue_db):
     search = web.get("/en/search?q=Tauber").get_data(as_text=True)
     assert "icon--person" in _heading(search, "h-persons")
     assert "icon--record" in _heading(search, "h-discs")
+
+
+def test_ensemble_page_kicker_says_ensemble(web, catalogue_db):
+    pid = add_person(catalogue_db, "Berliner Philharmoniker", kind="ensemble")
+    add_statement(catalogue_db, external_id="e1", credits=(("Berliner Philharmoniker", "Orchester", pid, "ensemble"),))
+    en = _label(web.get(f"/en/person/{pid}").get_data(as_text=True), "ensemble")
+    assert "Ensemble" in en and 'href="/en/sources#term-ensemble"' in en
+    assert "Ensemble" in _label(web.get(f"/de/person/{pid}").get_data(as_text=True), "ensemble")
+
+
+def test_glossary_explains_ensemble(web, catalogue_db):
+    en = web.get("/en/sources").get_data(as_text=True)
+    assert 'id="term-ensemble"' in en
+    assert "An orchestra, choir, band or other group the sources credit on a record." in en
+    de = web.get("/de/sources").get_data(as_text=True)
+    assert "Ein Orchester, Chor, eine Band oder eine andere Gruppe, die die Quellen auf einem Tonträger nennen." in de

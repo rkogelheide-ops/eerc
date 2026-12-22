@@ -61,13 +61,17 @@ def page_number(value: str | None) -> int:
 
 def credits_by_mention(conn, mention_ids) -> dict[int, list]:
     """Credit rows per mention, in source order: name_as_credited, role, role_category,
-    role_term, source_text, person_id, person_name, person_name_source. Rows not
-    normalised yet (null role_category) get category and term from the raw role."""
+    role_term, source_text, person_id, person_name, person_name_source, person_kind. Rows not
+    normalised yet (null role_category) get category and term from the raw role. A placeholder
+    person ("Unknown author", #162) has no page: its credit keeps person_kind but no person."""
     credits = defaultdict(list)
     if mention_ids:
         for c in conn.execute(
                 "select mp.mention_id, mp.name_as_credited, mp.role, mp.role_category, mp.role_term,"
-                f" mp.source_text, mp.person_id, p.name person_name, {name_source_sql('p')} person_name_source"
+                " mp.source_text, case when p.kind = 'placeholder' then null else mp.person_id end person_id,"
+                " case when p.kind = 'placeholder' then null else p.name end person_name,"
+                f" case when p.kind = 'placeholder' then null else {name_source_sql('p')} end person_name_source,"
+                " p.kind person_kind"
                 " from mention_person mp left join person p on p.id = mp.person_id"
                 " where mp.mention_id = any(%s) order by mp.mention_id, mp.position", (list(mention_ids),)):
             if c["role_category"] is None:

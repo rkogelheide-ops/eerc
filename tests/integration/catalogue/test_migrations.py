@@ -1,5 +1,6 @@
 # Schema and migration runner of the catalogue database.
 
+import psycopg
 import pytest
 
 from catalogue.db import connect
@@ -240,3 +241,13 @@ def test_migration_020_page_cache(catalogue_db):
         " where table_schema = 'public' and table_name = 'page_cache'")}
     assert set(cols) == {"path", "data_version", "render_version", "body", "rendered_at", "render_ms"}
     assert cols["data_version"]["is_nullable"] == "YES" and cols["body"]["is_nullable"] == "NO"
+
+
+def test_migration_027_person_kind(catalogue_db):
+    pid = catalogue_db.execute("insert into person (name) values ('X') returning id").fetchone()["id"]
+    assert catalogue_db.execute("select kind from person where id = %s", (pid,)).fetchone()["kind"] == "person"
+    for kind in ("ensemble", "placeholder"):
+        catalogue_db.execute("update person set kind = %s where id = %s", (kind, pid))
+    with pytest.raises(psycopg.errors.CheckViolation):
+        catalogue_db.execute("update person set kind = 'band' where id = %s", (pid,))
+    catalogue_db.rollback()

@@ -45,7 +45,7 @@ def credit_entries(statements: Iterable[Statement], wanted: Callable[[Credit], b
             key = credit_key(credit)
             entry = entries.setdefault(key, {
                 "key": key, "name": display_name(credit.person_name, credit.person_name_source) or credit.name, "person_id": credit.person_id,
-                "labels": [], "sources": [], "raw": [], "_terms": [], "_categories": [],
+                "kind": credit.person_kind, "labels": [], "sources": [], "raw": [], "_terms": [], "_categories": [],
             })
             terms, categories = entry["_terms"], entry["_categories"]
             if credit.role_term:

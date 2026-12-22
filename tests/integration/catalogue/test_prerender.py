@@ -127,3 +127,16 @@ def test_render_error_keeps_the_stored_page(catalogue_db, data, monkeypatch):
     stats = prerender.prerender(catalogue_db, app)
     assert stats["failed"] == 1 and stats["skipped"] == 0
     assert _rows(catalogue_db)[path]["body"] == "older"
+
+
+def test_cache_ignores_placeholder_pages(catalogue_db, data):
+    """#162: a stored page of a person that is now a placeholder is not served."""
+    from catalogue.web.page_cache import cached_page
+    path = f"/en/person/{data['person']}"
+    catalogue_db.execute("insert into page_cache (path, render_version, body, render_ms) values (%s, 'v', 'old', 1)",
+                         (path,))
+    catalogue_db.commit()
+    assert cached_page(catalogue_db, "person", data["person"], path, "v") is not None
+    catalogue_db.execute("update person set kind = 'placeholder' where id = %s", (data["person"],))
+    catalogue_db.commit()
+    assert cached_page(catalogue_db, "person", data["person"], path, "v") is None
