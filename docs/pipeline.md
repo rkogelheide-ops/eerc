@@ -25,7 +25,7 @@ Runtimes of the first staging build (2026-12-19, server D2ds_v5); a full local b
 | `read` | reads the harvests into extract files | 43 s |
 | `A` | records, mentions, recordings, credits, issue rows (parallel per record) | 8.5 min |
 | `B1` | recordings across records | 2 min |
-| `B2` | persons, Wikidata, names, name links, kinds, profiles (`person_profile`, #116) | 7.7 min |
+| `B2` | persons, Wikidata, names, name links, kinds, GND IDs by name (#136, needs the persons snapshot, else skipped), profiles (`person_profile`, #116) | 7.7 min |
 | `B3` | works: GND anchors, links of every side, local works | 14 min |
 | `B4` | recording merges across label scopes | 1 min |
 | `B5` | discs: candidates and merges | 3.5 min |
@@ -67,7 +67,8 @@ In Git Bash (paths as on the owner's laptop; the build number is used once):
 MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps -v D:/catalogue-data:/data \
   -v "$(pwd -W)/.cache/authorities":/store:ro \
   catalogue python -m rebuild build --all --build 13 \
-  --sbn /data/sbn/2026-12-13 --store /store --works /data/works/gnd-musical-works.jsonl.gz
+  --sbn /data/sbn/2026-12-13 --store /store --works /data/works/gnd-musical-works.jsonl.gz \
+  --gnd-persons /data/persons/gnd-music-persons.jsonl.gz
 ```
 
 A full local build takes about 1 h 45 min; check `pg_stat_activity` for other heavy queries first (AGENTS.md). `--until STEP` stops after a step, `--resume` continues; `python -m rebuild swap --build N` makes a finished build live by hand.

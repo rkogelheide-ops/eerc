@@ -103,7 +103,7 @@ ALL = "all"
 
 def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_dir: Path, works_snapshot: Path,
           resume: bool = False, prerender_limit: int | None = None, extract_dir: Path | None = None,
-          until: str | None = None) -> dict:
+          until: str | None = None, gnd_persons: Path | None = None) -> dict:
     """Build the sample (every record for sample None) into build_<n> and swap it live; returns
     the result of every step run. Without a sample the extract files go to <data>/rebuild/all/.
 
@@ -143,7 +143,7 @@ def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_di
         "A": lambda: run_stage_a(url, schema, {c: read_extract(extract[c]) for c in ORDER},
                                  total=len(keys) if keys is not None else extract_lines(extract)),
         "B1": in_schema(run_recordings),
-        "B2": in_schema(lambda conn: run_persons(conn, store_dir)),
+        "B2": in_schema(lambda conn: run_persons(conn, store_dir, gnd_persons)),
         "B3": in_schema(lambda conn: run_works(conn, works_snapshot)),
         "B4": in_schema(run_recording_merges),
         "B5": in_schema(run_discs),
@@ -203,7 +203,7 @@ def run_build(args) -> None:
     url = rebuild_url()
     result = build(url, args.sample, args.build, data_dirs(args.data, args.sbn), args.store, args.works,
                    resume=args.resume, prerender_limit=args.prerender_limit,
-                   extract_dir=args.data / "rebuild" / ALL, until=args.until)
+                   extract_dir=args.data / "rebuild" / ALL, until=args.until, gnd_persons=args.gnd_persons)
     save_result(url, args.sample, args.build, result, args.results)
     for step, values in result["steps"].items():
         print(step, values)
@@ -220,6 +220,8 @@ def _build_arguments(parser) -> None:
     parser.add_argument("--sbn", type=Path, help="SBN harvest folder (default <data>/sbn)")
     parser.add_argument("--store", type=Path, required=True, help="authority store folder")
     parser.add_argument("--works", type=Path, required=True, help="GND works snapshot file")
+    parser.add_argument("--gnd-persons", type=Path, help="GND music persons snapshot file (#136); without it"
+                                                         " the name match of B2 is skipped")
     parser.add_argument("--prerender-limit", type=int)
     parser.add_argument("--until", choices=STEPS, help="stop after this step (resume later with --resume)")
     parser.add_argument("--results", type=Path, default=Path("/data/rebuild/results"))

@@ -82,3 +82,18 @@ def test_export_files_hold_the_snapshot_queries(rebuild_url, clients, tmp_path):
     job.run_build(1, job.harvest_dates(DATE), harvest, store, tmp_path / "exec", url=rebuild_url)
     files = job.export(rebuild_url, tmp_path / "export")
     assert set(files) == set(KINDS) and all(Path(f).stat().st_size > 0 for f in files.values())
+
+
+def test_references_without_a_persons_snapshot_give_none(clients, tmp_path):
+    _harvest, store = clients
+    _store, works, persons = job.download_references(store, tmp_path / "refs")
+    assert works.exists() and persons is None
+
+
+def test_references_with_a_persons_snapshot(clients, tmp_path):
+    from catalogue.gnd_snapshots import PERSONS
+    _harvest, store = clients
+    store.blobs[PERSONS.prefix + PERSONS.file] = gzip.compress(b"{}\n")
+    store.blobs[PERSONS.prefix + PERSONS.marker] = b'{"records": 1}'
+    _store, _works, persons = job.download_references(store, tmp_path / "refs")
+    assert persons == tmp_path / "refs" / "persons" / PERSONS.file and persons.exists()

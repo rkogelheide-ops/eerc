@@ -56,15 +56,23 @@ def download_harvests(client, dates: dict[str, str], folder: Path) -> dict[str, 
     return dirs
 
 
-def download_references(store_client, folder: Path) -> tuple[Path, Path]:
-    """The authority store and the GND works snapshot; returns (store folder, snapshot file)."""
+def download_references(store_client, folder: Path) -> tuple[Path, Path, Path | None]:
+    """The authority store, the GND works snapshot and the GND persons snapshot; returns (store
+    folder, works file, persons file). Without a persons snapshot (before the first
+    fetch-gnd-persons) the persons file is None and B2 skips its name match."""
+    from catalogue import gnd_snapshots
     from catalogue.authorities import remote
     from catalogue.works import snapshot
 
     store = folder / "store"
     remote.download(store_client, store)
     works = snapshot.download(store_client, folder / "works")
-    return store, works
+    try:
+        persons = gnd_snapshots.download(gnd_snapshots.PERSONS, store_client, folder / "persons")
+    except gnd_snapshots.SnapshotMissing as e:
+        log.warning("%s: the name match of B2 is skipped", e)
+        persons = None
+    return store, works, persons
 
 
 def _stage_a_done(url: str, n: int) -> bool:
@@ -82,8 +90,9 @@ def run_build(n: int, dates: dict[str, str], harvest_client, store_client, folde
         dirs = {code: folder / code for code in ORDER}   # not read again: stage A is done
     else:
         dirs = download_harvests(harvest_client, dates, folder / "harvest")
-    store, works = download_references(store_client, folder)
-    return build(url, None, n, dirs, store, works, resume=resume, extract_dir=folder / "extract", until=until)
+    store, works, persons = download_references(store_client, folder)
+    return build(url, None, n, dirs, store, works, resume=resume, extract_dir=folder / "extract", until=until,
+                 gnd_persons=persons)
 
 
 def live_build(url: str) -> int | None:
