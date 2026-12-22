@@ -25,8 +25,18 @@
 {%- if caller is defined %} <span class="kicker__facts">· {{ caller() }}</span>{% elif facts %} <span class="kicker__facts">· {{ facts }}</span>{% endif %}</p>
 {%- endmacro %}
 
+{% macro derived_mark(text) -%}
+{#- Marks a fact taken from another entry of the same recording (#129). -#}
+<span class="derived" title="{{ text }}" aria-hidden="true">*</span><span class="visually-hidden"> ({{ text }})</span>
+{%- endmacro %}
+
+{% macro derived_performer(source) -%}
+{{ derived_mark(_("Performer from another entry for this recording (%(source)s)", source=source)) }}
+{%- endmacro %}
+
 {% macro person_name(e) -%}
 {%- if e.person_id %}<a href="{{ url_for('views.person', id=e.person_id) }}">{{ e.name }}</a>{% else %}{{ e.name }}{% endif -%}
+{%- if e.derived_from %}{{ derived_performer(e.derived_from) }}{% endif -%}
 {%- endmacro %}
 
 {% macro people_list(entries) -%}
@@ -120,8 +130,7 @@
 
 {% macro derived_year(source) -%}
 {#- Marks a year taken from another entry of the same recording (#129). -#}
-{%- set text = _("Year from another entry for this recording (%(source)s)", source=source) -%}
-<span class="derived" title="{{ text }}" aria-hidden="true">*</span><span class="visually-hidden"> ({{ text }})</span>
+{{ derived_mark(_("Year from another entry for this recording (%(source)s)", source=source)) }}
 {%- endmacro %}
 
 {% macro row_list(rows, show="performer", groups=()) -%}

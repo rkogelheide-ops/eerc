@@ -63,14 +63,15 @@ DERIVED_POSITION = 1_000_000
 
 def person_links_sql(derived: bool = True) -> str:
     """A relation of credits: mention_id, person_id, role_category, role, role_term, name_as_credited,
-    source_text, position, derived_from (the origin's source name; null for the entry's own credits).
+    source_text, position, derived_from, derived_code (the origin's source name and code; null for the
+    entry's own credits).
     With derived, the valid derived performers are added (name_as_credited: the person's name)."""
     own = ("select mp.mention_id, mp.person_id, mp.role_category, mp.role, mp.role_term, mp.name_as_credited,"
-           " mp.source_text, mp.position, null::text derived_from from mention_person mp")
+           " mp.source_text, mp.position, null::text derived_from, null::text derived_code from mention_person mp")
     if not derived:
         return f"({own})"
     return (f"({own} union all select d.mention_id, d.person_id, d.role_category, null, null, p.name, null,"
-            f" {DERIVED_POSITION}, os.name from mention_derived_person d join person p on p.id = d.person_id"
+            f" {DERIVED_POSITION}, os.name, os.code from mention_derived_person d join person p on p.id = d.person_id"
             f"{_VALID})")
 
 

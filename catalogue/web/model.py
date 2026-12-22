@@ -19,6 +19,8 @@ class Credit:
     source_text: str | None = None   # the source line the credit was parsed from
     person_name_source: str | None = None   # person.name_source: 'gnd', 'wikidata' or None
     person_kind: str | None = None   # person.kind; a 'placeholder' credit has no person_id
+    derived_from: str | None = None  # source name of the entry this performer comes from (#129); None: own credit
+    derived_code: str | None = None  # that source's code
 
 
 @dataclass(frozen=True)

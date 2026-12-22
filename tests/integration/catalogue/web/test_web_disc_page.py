@@ -404,3 +404,44 @@ def test_disc_page_shows_estimate_and_own_year_wins(web, catalogue_db):
     assert "Estimated from 3 dated records with catalogue numbers 800–820 (1908)" in estimated
     own = _year_line(web, disc_of(catalogue_db, "discogs", "o"))
     assert "1911" in own and "ca." not in own
+
+
+# --- performers from another entry of the same recording (#129) ---
+
+DERIVED_MARK = "Performer from another entry for this recording (Discogs)"
+
+
+def _derived_caruso(conn, dnb_credits=()):
+    from rebuild.stage_b_facts import run_recording_facts
+    from tests.catalogue_web_data import add_person
+
+    p = add_person(conn, "Enrico Caruso")
+    rid, _ = add_statement(conn, source="discogs", external_id="rel", credits=(("Caruso", "Vocals", p, "vocal"),))
+    add_statement(conn, source="dnb", external_id="idn", credits=dnb_credits)
+    run_recording_facts(conn)
+    conn.commit()
+    return p, rid
+
+
+def test_disc_page_marks_derived_performer(web, catalogue_db):
+    p, _ = _derived_caruso(catalogue_db)
+    html = web.get(f"/en/disc/{disc_of(catalogue_db, 'dnb', 'idn')}").get_data(as_text=True)
+    people = _section(html, "h-people")
+    assert f"/person/{p}" in people and DERIVED_MARK in people
+
+
+def test_recording_page_shows_no_derived_credit(web, catalogue_db):
+    _, rid = _derived_caruso(catalogue_db)
+    html = web.get(f"/en/recording/{rid}").get_data(as_text=True)
+    assert "Enrico Caruso" in html and DERIVED_MARK not in html
+
+
+def test_own_writer_and_derived_performer_stay_two_entries(web, catalogue_db):
+    from tests.catalogue_web_data import add_person
+
+    composer = add_person(catalogue_db, "Ruggero Leoncavallo")
+    p, _ = _derived_caruso(catalogue_db, dnb_credits=(("Leoncavallo", "Komponist", composer, "composer"),))
+    html = web.get(f"/en/disc/{disc_of(catalogue_db, 'dnb', 'idn')}").get_data(as_text=True)
+    people = _section(html, "h-people")
+    assert f"/person/{composer}" in people and f"/person/{p}" in people
+    assert people.count('class="derived"') == 1
