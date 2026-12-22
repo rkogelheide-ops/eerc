@@ -58,7 +58,8 @@ def test_save_writes_only_changed_files(tmp_path):
     store.put("wikidata-labels", "Q1", "L", date(2026, 12, 3))
     assert store.save() == {"wikidata-labels.json"}
     assert set(KINDS) == {"wikidata-by-gnd", "wikidata-by-bnf", "wikidata-by-isni", "wikidata-by-discogs",
-                          "wikidata-by-sbn", "gnd-names", "wikidata-labels", "gnd-failures"}
+                          "wikidata-by-sbn", "gnd-names", "wikidata-labels", "gnd-failures", "gnd-profiles",
+                          "wikidata-genders"}
 
 
 def test_remove_drops_an_entry(tmp_path):

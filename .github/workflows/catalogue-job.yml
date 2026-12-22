@@ -131,10 +131,10 @@ jobs:
             args="prerender --limit ${FETCH_LIMIT}"
           fi
           if [ "$COMMAND" = "fetch-authorities" ]; then
-            step="(gnd|bnf|isni|discogs|sbn|names|labels)"
+            step="(gnd|bnf|isni|discogs|sbn|names|labels|profiles|genders)"
             if [ -n "$FETCH_KINDS" ]; then
               if ! [[ "$FETCH_KINDS" =~ ^${step}( ${step})*$ ]]; then
-                echo "::error::fetch_kinds must be steps out of gnd bnf isni discogs sbn names labels, got '${FETCH_KINDS}'"
+                echo "::error::fetch_kinds must be steps out of gnd bnf isni discogs sbn names labels profiles genders, got '${FETCH_KINDS}'"
                 exit 1
               fi
               args="${args} --kinds ${FETCH_KINDS}"

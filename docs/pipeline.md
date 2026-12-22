@@ -9,7 +9,7 @@ On staging every step runs as a job (`catalogue-job.yml`, `python -m catalogue.j
 | Input | Where | Fetched by |
 |---|---|---|
 | Harvests (`slub`, `dnb`, `bnf`, `discogs`, `sbn`) | Blob Storage `harvest/<date>/`, locally `D:/catalogue-data` (SBN `D:/catalogue-data/sbn/<date>`) | the harvesters (`catalogue/harvest/`), uploaded with `infra/scripts/upload_harvest.sh` |
-| Authority store (Wikidata items, GND names, labels) | Blob Storage `wikidata-cache/authorities/`, locally `.cache/authorities` (`python -m catalogue.authorities pull`) | job `fetch-authorities`, the only step that asks lobid and Wikidata |
+| Authority store (Wikidata items, GND names, labels, GND profiles, Wikidata genders) | Blob Storage `wikidata-cache/authorities/`, locally `.cache/authorities` (`python -m catalogue.authorities pull`) | job `fetch-authorities`, the only step that asks lobid and Wikidata |
 | GND works snapshot | Blob Storage `wikidata-cache/works/`, locally `D:/catalogue-data/works/gnd-musical-works.jsonl.gz` | job `fetch-gnd-works`, the only step that asks lobid for works |
 | Rules | the code: parsers, `catalogue/data/labels.csv`, linkers | pull requests |
 
@@ -24,7 +24,7 @@ Runtimes of the first staging build (2026-12-19, server D2ds_v5); a full local b
 | `read` | reads the harvests into extract files | 43 s |
 | `A` | records, mentions, recordings, credits, issue rows (parallel per record) | 8.5 min |
 | `B1` | recordings across records | 2 min |
-| `B2` | persons, Wikidata, names, name links | 7.7 min |
+| `B2` | persons, Wikidata, names, name links, kinds, profiles (`person_profile`, #116) | 7.7 min |
 | `B3` | works: GND anchors, links of every side, local works | 14 min |
 | `B4` | recording merges across label scopes | 1 min |
 | `B5` | discs: candidates and merges | 3.5 min |
