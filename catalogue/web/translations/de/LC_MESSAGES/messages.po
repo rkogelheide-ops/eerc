@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-22 09:39+0000\n"
+"POT-Creation-Date: 2026-12-22 16:07+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -259,8 +259,8 @@ msgid "Entry withdrawn"
 msgstr "Eintrag zurückgezogen"
 
 #: catalogue/web/templates/disc.html:14 catalogue/web/templates/macros.html:23
-#: catalogue/web/templates/macros.html:158
-#: catalogue/web/templates/macros.html:162
+#: catalogue/web/templates/macros.html:167
+#: catalogue/web/templates/macros.html:172
 #: catalogue/web/templates/recording.html:19
 #: catalogue/web/templates/sources.html:27 catalogue/web/views.py:388
 msgid "Record"
@@ -335,7 +335,7 @@ msgid "The source names no side of this record."
 msgstr "Die Quelle nennt keine Seite dieses Tonträgers."
 
 #: catalogue/web/templates/disc.html:27 catalogue/web/templates/disc.html:30
-#: catalogue/web/templates/macros.html:138
+#: catalogue/web/templates/macros.html:147
 #: catalogue/web/templates/recording.html:39
 msgid "Year"
 msgstr "Jahr"
@@ -368,9 +368,9 @@ msgstr "Personen"
 msgid "Where to find it"
 msgstr "Wo zu finden"
 
-#: catalogue/web/templates/disc.html:77 catalogue/web/templates/macros.html:69
-#: catalogue/web/templates/macros.html:71
-#: catalogue/web/templates/macros.html:143
+#: catalogue/web/templates/disc.html:77 catalogue/web/templates/macros.html:79
+#: catalogue/web/templates/macros.html:81
+#: catalogue/web/templates/macros.html:152
 msgid "Listen"
 msgstr "Anhören"
 
@@ -423,45 +423,50 @@ msgstr "Person"
 msgid "Work"
 msgstr "Werk"
 
-#: catalogue/web/templates/macros.html:61
-#: catalogue/web/templates/macros.html:159
+#: catalogue/web/templates/macros.html:34
+#, python-format
+msgid "Performer from another entry for this recording (%(source)s)"
+msgstr "Mitwirkende aus einem anderen Eintrag dieser Aufnahme (%(source)s)"
+
+#: catalogue/web/templates/macros.html:71
+#: catalogue/web/templates/macros.html:169
 msgid "matched by title only"
 msgstr "nur über den Titel zugeordnet"
 
-#: catalogue/web/templates/macros.html:62
+#: catalogue/web/templates/macros.html:72
 #: catalogue/web/templates/person.html:22
 #: catalogue/web/templates/search.html:72
 msgid "from"
 msgstr "aus"
 
-#: catalogue/web/templates/macros.html:76
+#: catalogue/web/templates/macros.html:86
 #: catalogue/web/templates/recording.html:112
 msgid "Catalogue"
 msgstr "Katalog"
 
-#: catalogue/web/templates/macros.html:88
-#: catalogue/web/templates/macros.html:93
+#: catalogue/web/templates/macros.html:98
+#: catalogue/web/templates/macros.html:103
 msgid "Pages"
 msgstr "Seiten"
 
-#: catalogue/web/templates/macros.html:89
+#: catalogue/web/templates/macros.html:99
 msgid "Back to the last page"
 msgstr "Zurück zur letzten Seite"
 
-#: catalogue/web/templates/macros.html:95
+#: catalogue/web/templates/macros.html:105
 msgid "Previous"
 msgstr "Zurück"
 
-#: catalogue/web/templates/macros.html:98
+#: catalogue/web/templates/macros.html:108
 msgid "Next"
 msgstr "Weiter"
 
-#: catalogue/web/templates/macros.html:108
+#: catalogue/web/templates/macros.html:118
 #, python-format
 msgid "%(decade)ss"
 msgstr "%(decade)ser"
 
-#: catalogue/web/templates/macros.html:116
+#: catalogue/web/templates/macros.html:126
 #, python-format
 msgid ""
 "Estimated from %(n)s dated records with catalogue numbers %(lo)s–%(hi)s "
@@ -470,60 +475,65 @@ msgstr ""
 "Geschätzt aus %(n)s datierten Einträgen mit Katalognummern %(lo)s–%(hi)s "
 "(%(years)s)"
 
-#: catalogue/web/templates/macros.html:118
+#: catalogue/web/templates/macros.html:128
 #, python-format
 msgid "ca. %(year)s"
 msgstr "ca. %(year)s"
 
-#: catalogue/web/templates/macros.html:123
+#: catalogue/web/templates/macros.html:133
 #, python-format
 msgid "Year from another entry for this recording (%(source)s)"
 msgstr "Jahr aus einem anderen Eintrag dieser Aufnahme (%(source)s)"
 
-#: catalogue/web/templates/macros.html:132
+#: catalogue/web/templates/macros.html:141
 msgid "Original title"
 msgstr "Originaltitel"
 
-#: catalogue/web/templates/macros.html:132
+#: catalogue/web/templates/macros.html:141
 msgid "Translated title"
 msgstr "Übersetzter Titel"
 
-#: catalogue/web/templates/macros.html:132
+#: catalogue/web/templates/macros.html:141
 msgid "Arrangements"
 msgstr "Bearbeitungen"
 
-#: catalogue/web/templates/macros.html:133
+#: catalogue/web/templates/macros.html:142
 msgid "In potpourris and medleys"
 msgstr "In Potpourris und Medleys"
 
-#: catalogue/web/templates/macros.html:139
+#: catalogue/web/templates/macros.html:148
 msgid "Title as on the record"
 msgstr "Titel wie auf dem Tonträger"
 
-#: catalogue/web/templates/macros.html:139
+#: catalogue/web/templates/macros.html:148
 msgid "Performer(s)"
 msgstr "Interpret(en)"
 
-#: catalogue/web/templates/macros.html:140
+#: catalogue/web/templates/macros.html:149
 #: catalogue/web/templates/recording.html:29
 msgid "Matrix"
 msgstr "Matrize"
 
-#: catalogue/web/templates/macros.html:141
+#: catalogue/web/templates/macros.html:150
 msgid "Cat. no."
 msgstr "Kat.-Nr."
 
-#: catalogue/web/templates/macros.html:142
+#: catalogue/web/templates/macros.html:151
 #: catalogue/web/templates/recording.html:109
 #: catalogue/web/templates/search.html:15
 msgid "Label"
 msgstr "Label"
 
-#: catalogue/web/templates/macros.html:179
+#: catalogue/web/templates/macros.html:168
+#, python-format
+msgid "Work from another entry for this recording (%(source)s)"
+msgstr "Werk aus einem anderen Eintrag dieser Aufnahme (%(source)s)"
+
+#: catalogue/web/templates/macros.html:189
 msgid "[to be filled before going live]"
 msgstr "[vor der Veröffentlichung auszufüllen]"
 
-#: catalogue/web/templates/macros.html:184
+#: catalogue/web/templates/macros.html:194
 msgid "draft, legal review pending"
 msgstr "Entwurf, rechtliche Prüfung ausstehend"
 
@@ -824,8 +834,8 @@ msgstr ""
 #: catalogue/web/templates/sources.html:34
 msgid "An orchestra, choir, band or other group the sources credit on a record."
 msgstr ""
-"Ein Orchester, Chor, eine Band oder eine andere Gruppe, die die Quellen auf "
-"einem Tonträger nennen."
+"Ein Orchester, Chor, eine Band oder eine andere Gruppe, die die Quellen "
+"auf einem Tonträger nennen."
 
 #: catalogue/web/templates/sources.html:36
 msgid ""

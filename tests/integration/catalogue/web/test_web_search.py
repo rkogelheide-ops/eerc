@@ -767,3 +767,16 @@ def test_ensemble_search_hit_is_marked(web, catalogue_db):
     html = web.get("/en/search?q=Berliner+Philharmoniker").get_data(as_text=True)
     hits = html.split('class="person-hits"', 1)[1].split("</ul>", 1)[0]
     assert f"/person/{pid}" in hits and '<span class="who">Ensemble</span>' in hits
+
+
+def test_disc_row_shows_derived_performer(catalogue_db):   # #129
+    from rebuild.stage_b_facts import run_recording_facts
+
+    p = add_person(catalogue_db, "Enrico Caruso")
+    add_statement(catalogue_db, source="discogs", external_id="rel", credits=(("E. Caruso", "Vocals", p, "vocal"),))
+    add_statement(catalogue_db, source="dnb", external_id="idn", catalog_no="DNB 1")
+    run_recording_facts(catalogue_db)
+    catalogue_db.commit()
+    rows = {row.disc_id: row for row in _search(catalogue_db, "Be 7123").discs.items}
+    dnb = rows[disc_of(catalogue_db, "dnb", "idn")]
+    assert dnb.performers == () and dnb.derived_performers == ("Enrico Caruso",)

@@ -19,6 +19,8 @@ class Credit:
     source_text: str | None = None   # the source line the credit was parsed from
     person_name_source: str | None = None   # person.name_source: 'gnd', 'wikidata' or None
     person_kind: str | None = None   # person.kind; a 'placeholder' credit has no person_id
+    derived_from: str | None = None  # source name of the entry this performer comes from (#129); None: own credit
+    derived_code: str | None = None  # that source's code
 
 
 @dataclass(frozen=True)
@@ -381,6 +383,10 @@ class DiscRow:
     weak: bool = False         # work page: every link of the disc to the work is weak (title or parent only)
     estimate: YearEstimate | None = None   # estimated year when no statement has one (#227)
     year_source: str | None = None         # source of the recording year when the years are derived (#129)
+    derived_performers: tuple[str, ...] = ()   # anchor's performers from another entry of its recording (#129)
+    derived_performer_source: str | None = None   # source name of that entry
+    link_source: str | None = None         # work page: source name when the disc is linked to the work only
+                                           # through another entry of its recording (#129)
 
 
 @dataclass(frozen=True)

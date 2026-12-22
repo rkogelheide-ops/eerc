@@ -5,6 +5,7 @@ import pytest
 
 from catalogue.db import connect
 from catalogue.db.migrate import apply_migrations
+from tests.catalogue_web_data import add_statement
 
 
 def test_all_tables_exist(catalogue_db):
@@ -264,3 +265,20 @@ def test_migration_028_person_profile(catalogue_db):
     catalogue_db.rollback()
     catalogue_db.execute("delete from person where id = %s", (pid,))
     assert catalogue_db.execute("select count(*) n from person_profile").fetchone()["n"] == 0
+
+
+def test_migration_029_mention_derived(catalogue_db):
+    pid = catalogue_db.execute("insert into person (name) values ('X') returning id").fetchone()["id"]
+    _, giver = add_statement(catalogue_db, source="discogs", external_id="a")
+    _, receiver = add_statement(catalogue_db, source="dnb", external_id="b")
+    catalogue_db.execute("insert into mention_derived_person (mention_id, person_id, role_category, origin_mention_id)"
+                         " values (%s, %s, 'vocal', %s)", (receiver, pid, giver))
+    catalogue_db.execute("delete from mention where id = %s", (receiver,))
+    assert catalogue_db.execute("select count(*) n from mention_derived_person").fetchone()["n"] == 0
+
+
+def test_migration_029_indexes_origin_for_cascades(catalogue_db):
+    rows = catalogue_db.execute("select tablename, indexdef from pg_indexes"
+                                " where tablename in ('mention_derived_person', 'mention_derived_work')").fetchall()
+    assert {r["tablename"] for r in rows if "(origin_mention_id)" in r["indexdef"]} == {
+        "mention_derived_person", "mention_derived_work"}

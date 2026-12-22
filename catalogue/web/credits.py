@@ -36,6 +36,8 @@ def credit_entries(statements: Iterable[Statement], wanted: Callable[[Credit], b
     their category label, except generic ones when the entry has a term label.
     raw: the roles and source lines as the sources wrote them, for the tooltip.
     key: credit_key of the person or name the entry stands for.
+    derived_from: the origin's source name when every credit of the entry was carried over from
+    another entry of the same recording (#129), else None; sources then names the origin's source.
     """
     entries: dict = {}
     for statement in statements:
@@ -46,7 +48,10 @@ def credit_entries(statements: Iterable[Statement], wanted: Callable[[Credit], b
             entry = entries.setdefault(key, {
                 "key": key, "name": display_name(credit.person_name, credit.person_name_source) or credit.name, "person_id": credit.person_id,
                 "kind": credit.person_kind, "labels": [], "sources": [], "raw": [], "_terms": [], "_categories": [],
+                "derived_from": credit.derived_from,
             })
+            if credit.derived_from is None:
+                entry["derived_from"] = None
             terms, categories = entry["_terms"], entry["_categories"]
             if credit.role_term:
                 if credit.role_term not in terms:
@@ -56,8 +61,9 @@ def credit_entries(statements: Iterable[Statement], wanted: Callable[[Credit], b
             for raw in (credit.role_raw, credit.source_text):
                 if raw and raw not in entry["raw"]:
                     entry["raw"].append(raw)
-            if statement.source_code not in entry["sources"]:
-                entry["sources"].append(statement.source_code)
+            code = credit.derived_code or statement.source_code
+            if code not in entry["sources"]:
+                entry["sources"].append(code)
     for entry in entries.values():
         terms, categories = entry.pop("_terms"), entry.pop("_categories")
         labels = [str(term_label(t)) for t in terms]

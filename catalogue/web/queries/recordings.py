@@ -16,8 +16,9 @@ from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention, resolve
 ANCHOR_ORDER = "(m.link_method = 'manual') desc nulls last, (s.kind = 'holding') desc, r.id, m.id"
 
 
-def load_statements(conn, where_sql: str, params: tuple) -> list[Statement]:
-    """Public statements matching where_sql (aliases m, r, s), anchor first."""
+def load_statements(conn, where_sql: str, params: tuple, derived: bool = False) -> list[Statement]:
+    """Public statements matching where_sql (aliases m, r, s), anchor first. derived: their credits
+    include the performers carried over from another entry of the same recording (#129)."""
     rows = conn.execute(
         "select m.id, s.code, s.name source_name, s.kind, r.external_id, m.label, m.matrix_raw,"
         " m.matrix_variants, m.side, m.catalog_no, m.take, m.title, m.date_text, m.year_from,"
@@ -35,8 +36,8 @@ def load_statements(conn, where_sql: str, params: tuple) -> list[Statement]:
         name=c["name_as_credited"], role_raw=c["role"], category=c["role_category"],
         person_id=c["person_id"], person_name=c["person_name"], role_term=c["role_term"],
         source_text=c["source_text"], person_name_source=c["person_name_source"],
-        person_kind=c["person_kind"]) for c in rows]
-        for mention_id, rows in credits_by_mention(conn, ids).items()}
+        person_kind=c["person_kind"], derived_from=c["derived_from"], derived_code=c["derived_code"]) for c in rows]
+        for mention_id, rows in credits_by_mention(conn, ids, derived).items()}
 
     copies = defaultdict(list)
     for c in conn.execute(

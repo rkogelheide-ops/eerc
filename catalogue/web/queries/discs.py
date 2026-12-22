@@ -52,7 +52,7 @@ def get_disc(conn, disc_id: int) -> DiscPage | None:
         return None
     if row["public"] == 0:
         return DiscPage(id=disc_id, statements=(), withdrawn=True)
-    page = DiscPage(id=disc_id, statements=tuple(load_statements(conn, "r.disc_id = %s", (disc_id,))))
+    page = DiscPage(id=disc_id, statements=tuple(load_statements(conn, "r.disc_id = %s", (disc_id,), derived=True)))
     if page.year_from is None:
         page = replace(page, estimate=estimates_by_disc(conn, [disc_id]).get(disc_id))
     return page

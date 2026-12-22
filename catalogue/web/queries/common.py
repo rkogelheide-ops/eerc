@@ -59,11 +59,15 @@ def page_number(value: str | None) -> int:
     return number if number >= 1 else 1
 
 
-def credits_by_mention(conn, mention_ids) -> dict[int, list]:
+def credits_by_mention(conn, mention_ids, derived: bool = False) -> dict[int, list]:
     """Credit rows per mention, in source order: name_as_credited, role, role_category,
     role_term, source_text, person_id, person_name, person_name_source, person_kind. Rows not
     normalised yet (null role_category) get category and term from the raw role. A placeholder
-    person ("Unknown author", #162) has no page: its credit keeps person_kind but no person."""
+    person ("Unknown author", #162) has no page: its credit keeps person_kind but no person.
+    derived: add the performers carried over from another entry of the same recording (#129) after
+    the own credits, with derived_from and derived_code (the origin's source); own credits have None."""
+    from catalogue.recording_facts import person_links_sql  # here: recording_facts imports this module
+
     credits = defaultdict(list)
     if mention_ids:
         for c in conn.execute(
@@ -71,8 +75,8 @@ def credits_by_mention(conn, mention_ids) -> dict[int, list]:
                 " mp.source_text, case when p.kind = 'placeholder' then null else mp.person_id end person_id,"
                 " case when p.kind = 'placeholder' then null else p.name end person_name,"
                 f" case when p.kind = 'placeholder' then null else {name_source_sql('p')} end person_name_source,"
-                " p.kind person_kind"
-                " from mention_person mp left join person p on p.id = mp.person_id"
+                " p.kind person_kind, mp.derived_from, mp.derived_code"
+                f" from {person_links_sql(derived)} mp left join person p on p.id = mp.person_id"
                 " where mp.mention_id = any(%s) order by mp.mention_id, mp.position", (list(mention_ids),)):
             if c["role_category"] is None:
                 c["role_category"] = role_category(c["role"])

@@ -25,8 +25,18 @@
 {%- if caller is defined %} <span class="kicker__facts">· {{ caller() }}</span>{% elif facts %} <span class="kicker__facts">· {{ facts }}</span>{% endif %}</p>
 {%- endmacro %}
 
+{% macro derived_mark(text) -%}
+{#- Marks a fact taken from another entry of the same recording (#129). -#}
+<span class="derived" title="{{ text }}" aria-hidden="true">*</span><span class="visually-hidden"> ({{ text }})</span>
+{%- endmacro %}
+
+{% macro derived_performer(source) -%}
+{{ derived_mark(_("Performer from another entry for this recording (%(source)s)", source=source)) }}
+{%- endmacro %}
+
 {% macro person_name(e) -%}
 {%- if e.person_id %}<a href="{{ url_for('views.person', id=e.person_id) }}">{{ e.name }}</a>{% else %}{{ e.name }}{% endif -%}
+{%- if e.derived_from %}{{ derived_performer(e.derived_from) }}{% endif -%}
 {%- endmacro %}
 
 {% macro people_list(entries) -%}
@@ -120,8 +130,7 @@
 
 {% macro derived_year(source) -%}
 {#- Marks a year taken from another entry of the same recording (#129). -#}
-{%- set text = _("Year from another entry for this recording (%(source)s)", source=source) -%}
-<span class="derived" title="{{ text }}" aria-hidden="true">*</span><span class="visually-hidden"> ({{ text }})</span>
+{{ derived_mark(_("Year from another entry for this recording (%(source)s)", source=source)) }}
 {%- endmacro %}
 
 {% macro row_list(rows, show="performer", groups=()) -%}
@@ -149,13 +158,14 @@
     <tr class="row-group"><th scope="rowgroup" colspan="6">{{ group_names[row.group] }}</th></tr>
     {%- endif %}
     {%- set href = url_for("views.disc", id=row.disc_id) -%}
-    {%- set performers = row.performers | join("; ") -%}
+    {%- set performers -%}{{ row.performers | join("; ") }}{% if row.derived_performers %}{% if row.performers %}; {% endif %}{{ row.derived_performers | join("; ") }}{{ derived_performer(row.derived_performer_source) }}{% endif %}{%- endset -%}
     {%- set first_matrix = row.matrices[0][0] if row.matrices else "" -%}
     <tr>
       <td class="c-year">{% if row.year_from is none and row.estimate %}{{ year_estimate(row.estimate) }}{% else %}{{ year_span(row.year_from, row.year_to) }}{% if row.year_source %}{{ derived_year(row.year_source) }}{% endif %}{% endif %}</td>
       <td class="c-main">
         {% if show == "title" %}
         <a class="main" href="{{ href }}">{{ row.title or first_matrix or row.catalog_no or _("Record") }}</a>{% if performers %}<span class="sub">{{ performers }}</span>{% endif %}
+        {%- if row.link_source %}{{ derived_mark(_("Work from another entry for this recording (%(source)s)", source=row.link_source)) }}{% endif %}
         {%- if row.weak %}<span class="sub weak">{{ _("matched by title only") }}</span>{% endif %}
         {%- if row.categories %}<span class="sub">{% for c in row.categories %}{{ role_label(c) }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}
         {% else %}

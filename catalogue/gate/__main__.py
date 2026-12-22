@@ -1,6 +1,9 @@
 """Score the launch gate (check questions A-G of #100), read-only.
 
-Usage: python -m catalogue.gate TABLES_DIR OUT_DIR [--held FILE]   (uses CATALOGUE_DATABASE_URL)
+Usage: python -m catalogue.gate TABLES_DIR OUT_DIR [--held FILE] [--no-derived]   (uses CATALOGUE_DATABASE_URL)
+
+Performers and works carried over from another entry of the same recording (#129) count like the
+entries' own; --no-derived scores without them, so two runs on one build show their gain.
 
 TABLES_DIR holds the dissertation tables (table-02.csv ... table-13.csv), FILE the
 hand-checked list (see catalogue.gate.misses). Writes to OUT_DIR:
@@ -70,14 +73,14 @@ def group_status(by_id: dict[str, ck.Check], ids: list[str]) -> str:
     return ck.INCOMPLETE if ck.INCOMPLETE in statuses else ck.PASS
 
 
-def run(conn, tables_dir: Path, out: Path, held_path: Path | None) -> list[ck.Check]:
+def run(conn, tables_dir: Path, out: Path, held_path: Path | None, derived: bool = True) -> list[ck.Check]:
     out.mkdir(parents=True, exist_ok=True)
     registry = default_registry()
     held = read_held(held_path)
     results, t0 = {}, time.monotonic()
     progress = Progress("gate tables", len(TABLES), every=30)
     for table in TABLES:
-        results[table] = look_up_table(conn, table, tables_dir, registry)
+        results[table] = look_up_table(conn, table, tables_dir, registry, derived)
         progress.advance()
     log.info("table rows: %.0f s", time.monotonic() - t0)
     unresolved = [r.row for res in results.values() for r in res if not r.found and (r.row.table, r.row.row) not in held]
@@ -109,15 +112,15 @@ def run(conn, tables_dir: Path, out: Path, held_path: Path | None) -> list[ck.Ch
     found = []
     for cid, table, question in TABLE_QUESTIONS:
         found.append(ck.table_check(cid, question, results[table], states[table]))
-    found += ck.b_checks(conn)
+    found += ck.b_checks(conn, derived)
     log.info("A, B: %.0f s", time.monotonic() - started)
-    found += ck.c_checks(conn)
+    found += ck.c_checks(conn, derived)
     log.info("C: %.0f s", time.monotonic() - started)
     found.append(ck.top_performer_check(results["12"], "vaguet"))
-    found += ck.e_checks(conn)
+    found += ck.e_checks(conn, derived)
     log.info("D3, E: %.0f s", time.monotonic() - started)
     found += ck.single_record_checks(results["F"], states["F"], F_QUESTIONS)
-    found.append(ck.f7_check(conn))
+    found.append(ck.f7_check(conn, derived))
     for cid, table, pattern, question in G_QUESTIONS:
         found.append(ck.performer_slice_check(cid, question, results[table], states[table], pattern))
 
@@ -143,10 +146,12 @@ def main(argv=None) -> None:
     parser.add_argument("tables_dir", type=Path)
     parser.add_argument("out_dir", type=Path)
     parser.add_argument("--held", type=Path, help="hand-checked list of missed rows (table,row,...,verdict)")
+    parser.add_argument("--no-derived", action="store_true",
+                        help="score without performers and works carried over from another entry of the recording (#129)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     with connect(options="-c statement_timeout=120000 -c default_transaction_read_only=on") as conn:
-        found = run(conn, args.tables_dir, args.out_dir, args.held)
+        found = run(conn, args.tables_dir, args.out_dir, args.held, derived=not args.no_derived)
     print(report(found))
 
 

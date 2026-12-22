@@ -31,6 +31,7 @@ Runtimes of the first staging build (2026-12-19, server D2ds_v5); a full local b
 | `B5` | discs: candidates and merges | 3.5 min |
 | `B6` | year estimates from catalogue-number neighbours for records without a year (#227) | 3 min (local, build 15 data: 73,791 estimates) |
 | `B7` | recording years: earliest precise year of a recording's confirmed public mentions (#129) | 2 min (local, build 15 data, rolled back: 140,912 recordings with a year, 47,892 of them with a derived year) |
+| `B8` | recording facts: an entry without a linked performer (or work link) receives those of the other confirmed public entries of its recording, into `mention_derived_person` / `mention_derived_work`; read only by the website and the gate (#129) | 1.5 min, rerun 40 s (local, build 16 data, rolled back: 68,221 derived performers on 25,867 entries, 6,423 derived works on 5,167 entries; placeholders not yet marked in that data) |
 | `indexes` | the indexes deferred during stage A | 1.6 min |
 | `figures` | the stored figures of start, sources and search | 46 s |
 | `prerender` | renders the heaviest pages (times them, stores nothing) | 8 min |

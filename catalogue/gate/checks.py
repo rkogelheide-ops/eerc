@@ -17,6 +17,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from catalogue.gate.rows import RowResult, fold
+from catalogue.recording_facts import person_links_sql, work_links_sql
 
 ON_PIECE_MIN, PERFORMER_MIN, MISSED_MAX = 0.90, 0.80, 0.10
 
@@ -127,7 +128,9 @@ def top_performer_check(results: list[RowResult], expected: str) -> Check:
 # the estimates for its other sides, and one with a recording year ignores the estimates, so it never
 # counts again in a derived year. Columns: k (recording, or the side without one), y, estimated,
 # derived (y is the recording year). Parameter: gnd.
-_SIDE_YEARS = """
+def _side_years(derived: bool = True) -> str:
+    """The CTEs above; derived: work links carried over from another entry of the recording count (#129)."""
+    return f"""
     with piece as (select id from work where gnd = %(gnd)s
                    union select r.from_work_id from work_relation r join work w on w.id = r.to_work_id
                     where w.gnd = %(gnd)s and r.type = 'part_of'),
@@ -135,7 +138,7 @@ _SIDE_YEARS = """
       select coalesce('r' || m.recording_id, 'm' || m.id) k,
              coalesce(coalesce(m.year_to, m.year_from) = m.year_from, false) own, m.year_from, e.year est,
              case when m.link_status = 'confirmed' and rec.year_to = rec.year_from then rec.year_from end ry
-        from mention_work mw join mention m on m.id = mw.mention_id
+        from {work_links_sql(derived)} mw join mention m on m.id = mw.mention_id
         left join recording rec on rec.id = m.recording_id
         left join record_year_estimate e on e.source_record_id = m.source_record_id
        where mw.work_id in (select id from piece) and mw.status <> 'rejected'),
@@ -149,36 +152,36 @@ _SIDE_YEARS = """
 """
 
 
-def year_counts(conn, gnd: str, first: int, last: int) -> dict[int, int]:
+def year_counts(conn, gnd: str, first: int, last: int, derived: bool = True) -> dict[int, int]:
     """Distinct recordings (a side without recording counts alone) per year, of the work and its parts:
-    own one-year dates, else estimated years (_SIDE_YEARS)."""
+    own one-year dates, else estimated years (_side_years)."""
     rows = conn.execute(
-        _SIDE_YEARS + "select y, count(distinct k) n from sides where y between %(a)s and %(b)s group by 1",
+        _side_years(derived) + "select y, count(distinct k) n from sides where y between %(a)s and %(b)s group by 1",
         {"gnd": gnd, "a": first, "b": last}).fetchall()
     counts = {y: 0 for y in range(first, last + 1)}
     counts.update({r["y"]: r["n"] for r in rows})
     return counts
 
 
-def estimated_count(conn, gnd: str, first: int, last: int) -> int:
+def estimated_count(conn, gnd: str, first: int, last: int, derived: bool = True) -> int:
     """Recordings counted in the period only through an estimated year (no own one-year date there)."""
     return conn.execute(
-        _SIDE_YEARS + "select count(distinct k) n from sides where y between %(a)s and %(b)s and estimated"
+        _side_years(derived) + "select count(distinct k) n from sides where y between %(a)s and %(b)s and estimated"
         " and k not in (select k from sides where y between %(a)s and %(b)s and not estimated)",
         {"gnd": gnd, "a": first, "b": last}).fetchone()["n"]
 
 
-def derived_count(conn, gnd: str, first: int, last: int) -> int:
+def derived_count(conn, gnd: str, first: int, last: int, derived: bool = True) -> int:
     """Recordings counted in the period through their recording year (#129): no own one-year date on a side."""
     return conn.execute(
-        _SIDE_YEARS + "select count(distinct k) n from sides where y between %(a)s and %(b)s and derived",
+        _side_years(derived) + "select count(distinct k) n from sides where y between %(a)s and %(b)s and derived",
         {"gnd": gnd, "a": first, "b": last}).fetchone()["n"]
 
 
-def undated_count(conn, gnd: str) -> int:
+def undated_count(conn, gnd: str, derived: bool = True) -> int:
     """Recordings of the work and its parts with a side that has no one-year date, recording year or estimate:
     they cannot show on a curve."""
-    return conn.execute(_SIDE_YEARS + "select count(distinct k) n from sides where y is null",
+    return conn.execute(_side_years(derived) + "select count(distinct k) n from sides where y is null",
                         {"gnd": gnd}).fetchone()["n"]
 
 
@@ -221,16 +224,16 @@ B_CHECKS = [
 ]
 
 
-def b_checks(conn) -> list[Check]:
+def b_checks(conn, derived: bool = True) -> list[Check]:
     out = []
     for cid, question, gnd, first, last, rule, target in B_CHECKS:
-        counts = year_counts(conn, gnd, first, last)
+        counts = year_counts(conn, gnd, first, last, derived)
         curve = ", ".join(f"{y}: {n}" for y, n in sorted(counts.items()) if n)
-        undated = undated_count(conn, gnd)
-        estimated = estimated_count(conn, gnd, first, last)
-        derived = derived_count(conn, gnd, first, last)
+        undated = undated_count(conn, gnd, derived)
+        estimated = estimated_count(conn, gnd, first, last, derived)
+        through_year = derived_count(conn, gnd, first, last, derived)
         out.append(Check(cid, question, curve or "no dated recordings", target, PASS if rule(counts) else FAIL,
-                         f"{sum(counts.values())} dated recordings in the period ({derived} through another entry of"
+                         f"{sum(counts.values())} dated recordings in the period ({through_year} through another entry of"
                          f" the recording, {estimated} estimated from catalogue numbers); {undated} linked"
                          " recordings without an exact year"))
     return out
@@ -242,14 +245,14 @@ def persons_matching(conn, pattern: str) -> list[int]:
     return [r["id"] for r in conn.execute("select id from person where name ~* %s", (pattern,))]
 
 
-def composers_recorded_by(conn, person_ids: list[int], before: int) -> Counter:
+def composers_recorded_by(conn, person_ids: list[int], before: int, derived: bool = True) -> Counter:
     """Composers of the sides the persons play on (from the linked work, else the composer credit)."""
     rows = conn.execute(
-        """with side as (select distinct m.id, coalesce('r' || m.recording_id, 'm' || m.id) rk
-                           from mention m join mention_person mp on mp.mention_id = m.id
+        f"""with side as (select distinct m.id, coalesce('r' || m.recording_id, 'm' || m.id) rk
+                           from mention m join {person_links_sql(derived)} mp on mp.mention_id = m.id
                           where mp.person_id = any(%(p)s) and m.year_from < %(y)s),
                 comp as (select s.rk, coalesce(cp.name, w.composer_text) c
-                           from side s join mention_work mw on mw.mention_id = s.id and mw.status <> 'rejected'
+                           from side s join {work_links_sql(derived)} mw on mw.mention_id = s.id and mw.status <> 'rejected'
                            join work w on w.id = mw.work_id left join person cp on cp.id = w.composer_person_id
                          union
                          select s.rk, coalesce(p.name, mp.name_as_credited)
@@ -291,11 +294,11 @@ C5_WORKS = [
 C5_MIN = 7
 
 
-def c_checks(conn) -> list[Check]:
+def c_checks(conn, derived: bool = True) -> list[Check]:
     out = []
     for cid, question, pattern, expected in C_ENSEMBLES:
         ids = persons_matching(conn, pattern)
-        counts = composers_recorded_by(conn, ids, 1915) if ids else Counter()
+        counts = composers_recorded_by(conn, ids, 1915, derived) if ids else Counter()
         n = max(3, len(expected))
         top = counts.most_common(n)
         top_names = [fold(c) for c, _ in top]
@@ -337,26 +340,26 @@ E_CASES = [
 E_MIN = 5
 
 
-def e_case_sides(conn, composer: str, title: str | None, partner: str | None) -> int:
+def e_case_sides(conn, composer: str, title: str | None, partner: str | None, derived: bool = True) -> int:
     """Sides where the person is the composer (credit or the work's composer) and also plays or conducts."""
     return conn.execute(
-        """with who as (select id from person where name ~* %(c)s)
+        f"""with who as (select id from person where name ~* %(c)s)
            select count(distinct m.id) n from mention m
-            where exists (select 1 from mention_person mp where mp.mention_id = m.id
+            where exists (select 1 from {person_links_sql(derived)} mp where mp.mention_id = m.id
                            and mp.person_id in (select id from who) and mp.role_category = any(%(play)s))
               and (exists (select 1 from mention_person mp where mp.mention_id = m.id
                             and mp.person_id in (select id from who) and mp.role_category = 'composer')
-                   or exists (select 1 from mention_work mw join work w on w.id = mw.work_id
+                   or exists (select 1 from {work_links_sql(derived)} mw join work w on w.id = mw.work_id
                                where mw.mention_id = m.id and mw.status <> 'rejected'
                                  and w.composer_person_id in (select id from who)))
               and (%(t)s::text is null or m.title ~* %(t)s)
-              and (%(pa)s::text is null or exists (select 1 from mention_person mp join person p on p.id = mp.person_id
+              and (%(pa)s::text is null or exists (select 1 from {person_links_sql(derived)} mp join person p on p.id = mp.person_id
                                                   where mp.mention_id = m.id and p.name ~* %(pa)s))""",
         {"c": composer, "t": title, "pa": partner, "play": list(PLAYING_ROLES)}).fetchone()["n"]
 
 
-def e_checks(conn) -> list[Check]:
-    results = [(case, e_case_sides(conn, c, t, p)) for case, c, t, p in E_CASES]
+def e_checks(conn, derived: bool = True) -> list[Check]:
+    results = [(case, e_case_sides(conn, c, t, p, derived)) for case, c, t, p in E_CASES]
     ok = sum(1 for _, n in results if n)
     return [Check("E1", "Recordings on which the composer performs (composer and player/conductor on one side)",
                   f"{ok} of {len(results)} cases", f">= {E_MIN} of {len(results)}", PASS if ok >= E_MIN else FAIL,
@@ -365,9 +368,9 @@ def e_checks(conn) -> list[Check]:
 
 # --- F7: a series without numbers -----------------------------------------------------
 
-def f7_check(conn) -> Check:
+def f7_check(conn, derived: bool = True) -> Check:
     n = conn.execute(
-        """select count(distinct m.id) n from mention m join mention_person mp on mp.mention_id = m.id
+        f"""select count(distinct m.id) n from mention m join {person_links_sql(derived)} mp on mp.mention_id = m.id
              join person p on p.id = mp.person_id
             where p.name ~* '^meisel, edmund' and m.title ~* 'ger[äa]usch'""").fetchone()["n"]
     return Check("F7", "Edmund Meisel, Geräusch-Musik I-XII, Grammophon (one series, 12 sides)",

@@ -227,7 +227,7 @@ def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | N
     derived = recording_years_by_disc(conn, [d for d in disc_ids if d not in years], subject)
     estimates = estimates_by_disc(conn, [d for d in disc_ids if d not in years and d not in derived])
     joined = joined_titles(conn, disc_ids)
-    credits = credits_by_mention(conn, ids)
+    credits = credits_by_mention(conn, ids, derived=True)
     items = []
     for row in rows:
         d = details[row["anchor_id"]]
@@ -236,15 +236,21 @@ def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | N
         if row["disc_id"] in derived:
             year_from, year_to, year_source = derived[row["disc_id"]]
             year_to = None if year_to == year_from else year_to
+        # the anchor's own performers, then those carried over from another entry of its recording (#129)
+        own = performer_names([c for c in credits[d["id"]] if c["derived_from"] is None])
+        carried = [c for c in credits[d["id"]] if c["derived_from"] is not None]
+        derived_names = tuple(n for n in performer_names(carried) if n not in own)
+        derived_source = carried[0]["derived_from"] if derived_names else None
         items.append(DiscRow(
             disc_id=row["disc_id"], year_from=year_from, year_to=year_to,
             title=joined.get(row["disc_id"], d["title"]),
-            performers=performer_names(credits[d["id"]]), matrices=tuple(matrices[row["disc_id"]]),
+            performers=own, derived_performers=derived_names, derived_performer_source=derived_source,
+            matrices=tuple(matrices[row["disc_id"]]),
             catalog_no=d["catalog_no"], label=d["label"], listen_url=d["listen_url"],
             access_note=d["access_note"], categories=(categories or {}).get(row["disc_id"], ()),
             group=(marks or {}).get(row["disc_id"], (None, False))[0],
             weak=(marks or {}).get(row["disc_id"], (None, False))[1],
-            estimate=estimates.get(row["disc_id"]), year_source=year_source))
+            estimate=estimates.get(row["disc_id"]), year_source=year_source, link_source=row.get("link_source")))
     return tuple(items)
 
 

@@ -4,6 +4,7 @@ import unicodedata
 from collections import Counter
 
 from catalogue.name_linking import compatible, name_key
+from catalogue.recording_facts import person_links_sql
 from catalogue.web.model import Page, PersonPage
 from catalogue.web.names import name_source_sql
 from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention
@@ -25,7 +26,8 @@ PERSON_MENTIONS_SQL = (
     " left join record_year_estimate e on e.source_record_id = r.id"
     " left join recording rec on rec.id = m.recording_id and m.link_status = 'confirmed'"
     f" where {PUBLIC_SQL} and r.disc_id is not null"
-    " and m.id in (select mention_id from mention_person where person_id = %(person)s)"
+    # own credits and the performers carried over from another entry of the same recording (#129)
+    f" and m.id in (select l.mention_id from {person_links_sql()} l where l.person_id = %(person)s)"
 )
 
 # Everything the person page needs in one statement, so that the person's mentions
@@ -138,7 +140,8 @@ def get_person(conn, person_id: int, page: int = 1, per_page: int = 50) -> Perso
     (redirects: see resolve_id). A page number past the end shows the last page.
 
     Every disc with a public statement crediting the person is listed: the person was
-    recognised in that statement's own credits, whatever its grouping with others.
+    recognised in that statement's own credits, whatever its grouping with others, or is a
+    performer carried over from another entry of the same recording (#129, marked in the row).
     """
     person = conn.execute(
         f"select id, name, {name_source_sql('person')} name_source, birth_text, death_text, isni, kind,"
@@ -165,7 +168,7 @@ def get_person(conn, person_id: int, page: int = 1, per_page: int = 50) -> Perso
     page = result["page"]
 
     rows = result["page_rows"]
-    credits = credits_by_mention(conn, [mid for row in rows for mid in row["mention_ids"]])
+    credits = credits_by_mention(conn, [mid for row in rows for mid in row["mention_ids"]], derived=True)
     own = {row["disc_id"]: {c["role_category"] for mid in row["mention_ids"] for c in credits[mid]
                             if c["person_id"] == person_id} for row in rows}
     items = disc_rows(conn, rows, {disc: tuple(c for c in CATEGORIES if c in cats) for disc, cats in own.items()})
