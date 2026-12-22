@@ -3,7 +3,7 @@ from tests.rebuild_helpers import build_through
 from rebuild.compare import compare, unexplained
 from rebuild.db import connect_build, create_build_schema
 from rebuild.snapshot import snapshot
-from rebuild.stage_b_persons import apply_rows
+from rebuild.stage_b_persons import apply_rows, merge_duplicates
 from tests.rebuild.known_deviations import KNOWN_DEVIATIONS
 
 
@@ -64,3 +64,83 @@ def test_name_links_plan_on_fresh_statistics(rebuild_url, fixture_store, monkeyp
     with connect_build(schema, rebuild_url) as conn:
         b2.run_persons(conn, fixture_store)
     assert stale and set(stale.values()) == {0}, stale
+
+
+def _person(conn, name, **ids) -> int:
+    cols = ["name"] + list(ids)
+    return conn.execute(f"insert into person ({', '.join(cols)}) values ({', '.join(['%s'] * len(cols))}) returning id",
+                        [name, *ids.values()]).fetchone()["id"]
+
+
+def _credit(conn, person_id, year) -> None:
+    source = conn.execute("select id from source where code = 'discogs'").fetchone()["id"]
+    record = conn.execute("insert into source_record (source_id, external_id, payload, payload_hash)"
+                          " values (%s, %s, '{}', '') returning id", (source, f"r{person_id}")).fetchone()["id"]
+    mention = conn.execute("insert into mention (source_record_id, normalizer_version, year_from)"
+                           " values (%s, 'test', %s) returning id", (record, year)).fetchone()["id"]
+    conn.execute("insert into mention_person (mention_id, position, name_as_credited, person_id)"
+                 " values (%s, 0, 'x', %s)", (mention, person_id))
+
+
+def test_a_duplicate_merges_and_its_credits_move(rebuild_url, tmp_path):
+    schema = create_build_schema(rebuild_url, 1)
+    with connect_build(schema, rebuild_url) as conn:
+        keep = _person(conn, "Rose, Fred", gnd="1", name_source="gnd", birth_text="1897-08-24")
+        drop = _person(conn, "Fred Rose", discogs="9")
+        _credit(conn, drop, 1949)
+        counts = merge_duplicates(conn, _store(tmp_path), set())
+        persons = conn.execute("select id, gnd, discogs from person").fetchall()
+        credits = conn.execute("select person_id from mention_person").fetchall()
+    assert counts["duplicates_merged"] == 1
+    assert persons == [{"id": keep, "gnd": "1", "discogs": "9"}]
+    assert credits == [{"person_id": keep}]
+
+
+def _store(folder, dead=()):
+    from datetime import date
+    from catalogue.authorities.store import AuthorityStore
+    store = AuthorityStore(folder)
+    for gnd in dead:
+        store.put("gnd-names", gnd, None, date(2026, 12, 22))
+    return store
+
+
+def test_a_nameless_gnd_does_not_move_to_the_anchor(rebuild_url, tmp_path):
+    schema = create_build_schema(rebuild_url, 1)
+    with connect_build(schema, rebuild_url) as conn:
+        keep = _person(conn, "Liszt, Franz", wikidata="Q1", name_source="wikidata")
+        _person(conn, "Liszt, Franz", gnd="1587889374")
+        counts = merge_duplicates(conn, _store(tmp_path, dead=["1587889374"]), set())
+        persons = conn.execute("select id, gnd, wikidata from person").fetchall()
+    assert counts["duplicates_merged"] == 1
+    assert persons == [{"id": keep, "gnd": None, "wikidata": "Q1"}]
+
+
+def test_a_gnd_missing_from_the_store_is_not_merged(rebuild_url, tmp_path):
+    schema = create_build_schema(rebuild_url, 1)
+    with connect_build(schema, rebuild_url) as conn:
+        _person(conn, "Liszt, Franz", wikidata="Q1", name_source="wikidata")
+        _person(conn, "Liszt, Franz", gnd="1587889374")
+        counts = merge_duplicates(conn, _store(tmp_path), set())
+        gnds = [r["gnd"] for r in conn.execute("select gnd from person order by id")]
+    assert gnds == [None, "1587889374"]
+    assert counts["duplicates_merged"] == 0 and counts["duplicates_unknown_gnd"] == 1
+
+
+def test_blocked_duplicates_stay_apart_and_are_counted(rebuild_url, tmp_path):
+    schema = create_build_schema(rebuild_url, 1)
+    with connect_build(schema, rebuild_url) as conn:
+        _person(conn, "Rose, Fred", gnd="1", name_source="gnd", discogs="1")
+        _person(conn, "Fred Rose", discogs="2")
+        counts = merge_duplicates(conn, _store(tmp_path), set())
+        persons = conn.execute("select count(*) n from person").fetchone()["n"]
+    assert persons == 2
+    assert counts["duplicates_merged"] == 0 and counts["duplicates_anchor_conflict"] == 1
+
+
+def test_run_persons_reports_duplicate_counts(rebuild_url, fixture_store):
+    import rebuild.stage_b_persons as b2
+    schema = build_through(rebuild_url, "b1")
+    with connect_build(schema, rebuild_url) as conn:
+        counts = b2.run_persons(conn, fixture_store)
+    assert "duplicates_merged" in counts
