@@ -84,11 +84,25 @@ def _rate(k: int, n: int) -> tuple:
     return (k, n, *wilson(k, n))
 
 
+def _count(rate: list, unchecked: list, values: list[dict], bad) -> None:
+    """One recording in one rate: wrong if any row is bad; else left out while a row has no verdict."""
+    if not values:
+        return
+    if any(bad(v) for v in values):
+        rate[0] += 1
+        rate[1] += 1
+    elif any("verdict" not in v for v in values):
+        unchecked[0] += 1
+    else:
+        rate[1] += 1
+
+
 def score(reviews, vfile: VerdictFile) -> dict:
     """Rates per measure over [(recording_id, rows)]. A recording counts once per measure, as wrong
-    (or missed) if any of its rows is; unsure rows leave the denominator and are counted; rows not
-    checked yet count as not wrong and are reported in to_check."""
-    tally = {m: {"wrong": [0, 0], "missed": [0, 0], "unsure": 0} for m in MEASURES}
+    (or missed) if any of its rows is. Unsure rows leave the denominator and are counted. A recording
+    with rows not checked yet and none wrong stays out of the rate and is counted as unchecked, so a
+    partly checked sample never looks better than it is."""
+    tally = {m: {"wrong": [0, 0], "missed": [0, 0], "unsure": 0, "unchecked": [0]} for m in MEASURES}
     fixed, duplicates, to_check = [], [], 0
     for recording_id, rows in reviews:
         saved = vfile.get(recording_id)["items"]
@@ -97,39 +111,32 @@ def score(reviews, vfile: VerdictFile) -> dict:
         fixed += [k for k, v in saved.items() if k not in current and v.get("verdict") in ("wrong", "mixed")]
         duplicates += [(recording_id, r.key) for r in rows if saved.get(r.key, {}).get("duplicate")]
         for measure in MEASURES:
+            t = tally[measure]
             kind = {"mixed_page": "person", "role_info": "person", "name_info": "person"}.get(measure, measure)
             mine = [(r, saved.get(r.key, {})) for r in rows if r.kind == kind]
-            unsure = [r for r, v in mine if v.get("verdict") == "unsure"]
-            tally[measure]["unsure"] += len(unsure)
+            t["unsure"] += sum(v.get("verdict") == "unsure" for _, v in mine)
             mine = [(r, v) for r, v in mine if v.get("verdict") != "unsure"]
-            if measure == "entry" or measure in ("work", "person"):
-                if mine:
-                    tally[measure]["wrong"][1] += 1
-                    tally[measure]["wrong"][0] += any(v.get("verdict") == "wrong" for _, v in mine)
+            if measure in ("entry", "work", "person"):
+                _count(t["wrong"], t["unchecked"], [v for _, v in mine], lambda v: v.get("verdict") == "wrong")
             if measure in ("work", "person"):
                 # Denominator as for wrong: every recording with a title (a name) can miss a link.
-                if mine:
-                    unlinked = [v for r, v in mine if r.linked_id is None]
-                    tally[measure]["missed"][1] += 1
-                    tally[measure]["missed"][0] += any(v.get("verdict") in ("should", "missing") for v in unlinked)
+                _count(t["missed"], [0], [v for _, v in mine],
+                       lambda v: v.get("verdict") in ("should", "missing"))
             if measure in ("mixed_page", "role_info", "name_info"):
-                linked = [v for r, v in mine if r.linked_id is not None]
-                if linked:
-                    test = {"mixed_page": lambda v: v.get("verdict") == "mixed",
-                            "role_info": lambda v: v.get("role_ok") is False,
-                            "name_info": lambda v: v.get("name_ok") is False}[measure]
-                    tally[measure]["wrong"][1] += 1
-                    tally[measure]["wrong"][0] += any(test(v) for v in linked)
+                bad = {"mixed_page": lambda v: v.get("verdict") == "mixed",
+                       "role_info": lambda v: v.get("role_ok") is False,
+                       "name_info": lambda v: v.get("name_ok") is False}[measure]
+                _count(t["wrong"], t["unchecked"], [v for r, v in mine if r.linked_id is not None], bad)
     result = {m: {"wrong": _rate(*t["wrong"]),
                   "missed": _rate(*t["missed"]) if m in ("work", "person") else None,
-                  "unsure": t["unsure"]} for m, t in tally.items()}
+                  "unsure": t["unsure"], "unchecked": t["unchecked"][0]} for m, t in tally.items()}
     return {**result, "fixed": fixed, "duplicates": duplicates, "to_check": to_check}
 
 
-def _line(name: str, rate: tuple, info: bool) -> str:
+def _line(name: str, rate: tuple, info: bool, unchecked: int) -> str:
     k, n, lo, hi = rate
     p = k / n if n else 0.0
-    verdict = "(info)" if info else ("pass" if p <= CRITERION else "FAIL")
+    verdict = "(info)" if info else "incomplete" if unchecked else ("pass" if p <= CRITERION else "FAIL")
     return f"{name} {k}/{n} = {100 * p:.1f} % ({100 * lo:.1f}–{100 * hi:.1f} %) ≤ 5 % {verdict}"
 
 
@@ -137,10 +144,11 @@ def format_rates(result: dict) -> str:
     out = []
     for m in MEASURES:
         info = m.endswith("_info")
-        parts = [_line("wrong", result[m]["wrong"], info)]
+        unchecked = result[m]["unchecked"]
+        parts = [_line("wrong", result[m]["wrong"], info, unchecked)]
         if result[m]["missed"] is not None:
-            parts.append(_line("missed", result[m]["missed"], info))
-        out.append(f"{m:<11} " + " · ".join(parts) + f" · unsure {result[m]['unsure']}")
+            parts.append(_line("missed", result[m]["missed"], info, unchecked))
+        out.append(f"{m:<11} " + " · ".join(parts) + f" · unsure {result[m]['unsure']} · unchecked {unchecked}")
     out.append(f"to check: {result['to_check']}")
     out.append(f"fixed since an earlier check: {len(result['fixed'])}")
     out += [f"  {key}" for key in result["fixed"]]

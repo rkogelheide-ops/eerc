@@ -65,3 +65,12 @@ def test_info_ticks_duplicates_and_to_check(tmp_path):
 def test_wilson_matches_known_values():
     lo, hi = wilson(0, 120)
     assert lo == 0 and round(hi, 3) == 0.031
+
+
+def test_unchecked_recordings_stay_out_of_the_rates(tmp_path):
+    # Only recording 1 is checked: recording 2 must not dilute the rate, and no measure may pass.
+    f = VerdictFile(tmp_path / "v.json")
+    f.set_item(1, "a", verdict="wrong")
+    r = score([(1, [row("a")]), (2, [row("b")])], f)
+    assert r["person"]["wrong"][:2] == (1, 1) and r["person"]["unchecked"] == 1
+    assert "incomplete" in format_rates(r).splitlines()[2] and "pass" not in format_rates(r).splitlines()[2]
