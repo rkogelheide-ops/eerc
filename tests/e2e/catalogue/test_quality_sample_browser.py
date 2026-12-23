@@ -5,6 +5,7 @@ import os
 import threading
 
 import pytest
+from playwright.sync_api import expect
 from werkzeug.serving import make_server
 
 from catalogue.quality_sample.app import create_review_app
@@ -28,6 +29,7 @@ def test_note_and_reason_are_saved_while_typing(page, review_url, sampled, verdi
     page.locator("#note").type("511 not read")
     item = page.locator(f'.item[data-key="{sampled.person_key}"]')
     item.locator("button", has_text="Wrong person").click()
+    expect(item.locator(".reason input")).to_be_visible()   # opens once the click is saved
     item.locator(".reason input").type("other singer")
     page.wait_for_timeout(1500)          # no blur, no change event: still saved
     page.goto("about:blank")
@@ -40,6 +42,7 @@ def test_a_new_verdict_keeps_the_typed_reason(page, review_url, sampled, verdict
     page.goto(f"{review_url}/r/1")
     item = page.locator(f'.item[data-key="{sampled.person_key}"]')
     item.locator("button", has_text="Wrong person").click()
+    expect(item.locator(".reason input")).to_be_visible()
     item.locator(".reason input").type("page mixes two")
     page.wait_for_timeout(1500)
     item.locator("button", has_text="Right, but the page mixes several people").click()
