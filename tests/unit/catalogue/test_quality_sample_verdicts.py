@@ -48,7 +48,7 @@ def test_rates_split_wrong_and_missed_and_drop_unsure(tmp_path):
     f.set_item(2, "c", verdict="unsure")
     f.set_item(3, "d", verdict="mixed")
     r = score([(1, [row("a"), row("b", linked=None)]), (2, [row("c")]), (3, [row("d")])], f)
-    assert r["person"]["wrong"][:2] == (0, 2) and r["person"]["missed"][:2] == (1, 1)
+    assert r["person"]["wrong"][:2] == (0, 2) and r["person"]["missed"][:2] == (1, 2)   # spec: recordings with a name
     assert r["person"]["unsure"] == 1 and r["mixed_page"]["wrong"][:2] == (1, 2)
 
 

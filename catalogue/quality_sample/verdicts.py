@@ -107,8 +107,9 @@ def score(reviews, vfile: VerdictFile) -> dict:
                     tally[measure]["wrong"][1] += 1
                     tally[measure]["wrong"][0] += any(v.get("verdict") == "wrong" for _, v in mine)
             if measure in ("work", "person"):
-                unlinked = [v for r, v in mine if r.linked_id is None]
-                if unlinked:
+                # Denominator as for wrong: every recording with a title (a name) can miss a link.
+                if mine:
+                    unlinked = [v for r, v in mine if r.linked_id is None]
                     tally[measure]["missed"][1] += 1
                     tally[measure]["missed"][0] += any(v.get("verdict") in ("should", "missing") for v in unlinked)
             if measure in ("mixed_page", "role_info", "name_info"):
