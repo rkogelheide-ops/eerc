@@ -74,3 +74,18 @@ def test_unchecked_recordings_stay_out_of_the_rates(tmp_path):
     r = score([(1, [row("a")]), (2, [row("b")])], f)
     assert r["person"]["wrong"][:2] == (1, 1) and r["person"]["unchecked"] == 1
     assert "incomplete" in format_rates(r).splitlines()[2] and "pass" not in format_rates(r).splitlines()[2]
+
+
+def test_foreign_data_is_its_own_measure(tmp_path):
+    # A credit or work of another side: counted as foreign data, not as a wrong person or role.
+    f = VerdictFile(tmp_path / "v.json")
+    f.set_item(1, "a", verdict="foreign", role_ok=False); f.set_item(1, "b", verdict="right")
+    f.set_item(2, "w", verdict="foreign")
+    f.set_item(3, "c", verdict="right"); f.set_item(3, "x", verdict="right")
+    r = score([(1, [row("a"), row("b")]), (2, [row("w", kind="work")]),
+               (3, [row("c"), row("x", kind="work")])], f)
+    assert r["foreign"]["wrong"][:2] == (2, 3)
+    assert r["person"]["wrong"][:2] == (0, 2) and r["person"]["missed"][:2] == (0, 2)
+    assert r["work"]["wrong"][:2] == (0, 2)
+    assert r["role_info"]["wrong"][:2] == (0, 2)       # the foreign row does not count twice
+    assert any(line.startswith("foreign") and "FAIL" in line for line in format_rates(r).splitlines())

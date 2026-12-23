@@ -71,6 +71,10 @@ optional reason field. Every click is saved at once.
      of credits). Buttons: Should be <person> (one per candidate) / Person missing in EERC / Unlinked
      is right / Unsure. A tick "these candidates are the same person" when there are two or more.
 
+Work and person rows, linked or not, also offer "Not on this recording". It is for a title or credit
+that belongs to another side or disc, e.g. the performers of side B copied onto side A. This is a
+parser error, not a wrong link (owner, 2026-12-23).
+
 Footer: "Rest right" (all rows without a verdict on this recording become right), "Next recording".
 
 Removed from the mockup: block 4 "pages that may mix things" (folded into the person row), the
@@ -84,10 +88,13 @@ disc-mix question, and the "possibly missing entries" part of block 1.
 | Work | wrong work | title should be linked (to a candidate or a work missing in EERC) | recordings with at least one title |
 | Person | wrong person | name should be linked (to a candidate or a person missing in EERC) | recordings with at least one name |
 | Mixed person page | page mixes several people | — | recordings with a linked person |
+| Foreign data | a title or credit is not on this recording | — | recordings with a title or a name |
 | Role, shown name (info) | tick removed | — | recordings with a linked person |
 
 A recording counts as wrong (or missed) in a measure if any of its rows is. Unsure rows are left out
 of the denominator and reported as a count. Duplicate ticks are counted and listed, not rated.
+A "not on this recording" row is neither wrong nor missed in the work and person measures, and it is
+left out of the mixed-page measure and the info ticks.
 
 ## Approaches
 
@@ -112,6 +119,8 @@ rejected by the owner as not readable; counting by query (#293) was chosen inste
   3 batches of 40 (from the first attempt, kept).
 - Point estimate decides (≤ 5 % per measure), interval beside it; rates go to #100, not public.
 - Read-only local tooling.
+- Foreign data is a measure of its own with the same 5 % criterion (2026-12-23). Discogs suffixes such
+  as "(3)" and GND qualifiers such as "(Musikgruppe)" in a shown name count as name errors.
 
 ## Builder's calls (marked as mine, the owner may correct)
 

@@ -33,6 +33,7 @@ def frame_self(wsgi_app):
 def buttons(row) -> list[dict]:
     """The verdict buttons of a row: verdict, text, css class, target (should-be candidate)."""
     unsure = {"verdict": "unsure", "text": "Unsure", "css": "un"}
+    foreign = {"verdict": "foreign", "text": "Not on this recording", "css": "bad"}
     should = [{"verdict": "should", "text": f"Should be {c.name} ({c.id})", "css": "bad", "target": c.id}
               for c in row.candidates]
     if row.kind == "entry":
@@ -41,15 +42,15 @@ def buttons(row) -> list[dict]:
     if row.kind == "work":
         if row.linked_id is not None:
             return [{"verdict": "right", "text": "Right work", "css": "ok"},
-                    {"verdict": "wrong", "text": "Wrong work", "css": "bad"}, unsure]
+                    {"verdict": "wrong", "text": "Wrong work", "css": "bad"}, foreign, unsure]
         return [*should, {"verdict": "missing", "text": "Work missing in EERC", "css": "bad"},
-                {"verdict": "right", "text": "No work is right", "css": "ok"}, unsure]
+                {"verdict": "right", "text": "No work is right", "css": "ok"}, foreign, unsure]
     if row.linked_id is not None:
         return [{"verdict": "right", "text": "Right person", "css": "ok"},
                 {"verdict": "wrong", "text": "Wrong person", "css": "bad"},
-                {"verdict": "mixed", "text": "Right, but the page mixes several people", "css": "bad"}, unsure]
+                {"verdict": "mixed", "text": "Right, but the page mixes several people", "css": "bad"}, foreign, unsure]
     return [*should, {"verdict": "missing", "text": "Person missing in EERC", "css": "bad"},
-            {"verdict": "right", "text": "Unlinked is right", "css": "ok"}, unsure]
+            {"verdict": "right", "text": "Unlinked is right", "css": "ok"}, foreign, unsure]
 
 
 def create_review_app(db_url: str, sample_path: Path, verdicts_path: Path) -> Flask:

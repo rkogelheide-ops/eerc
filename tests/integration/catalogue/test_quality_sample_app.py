@@ -93,3 +93,15 @@ def test_verdicts_stay_under_the_drawn_id_after_a_merge(catalogue_db, catalogue_
     assert "merged since" in client.get("/r/1").get_data(as_text=True)
     assert client.post("/r/1/item", json={"key": sampled.person_key, "verdict": "right"}).status_code == 200
     assert list(json.loads(verdicts_path.read_text())["recordings"]) == [str(sampled.rid)]
+
+
+def test_person_and_work_rows_offer_not_on_this_recording(app_client, sampled, verdicts_path):
+    from catalogue.quality_sample.app import buttons
+    from catalogue.quality_sample.rows import Row
+    for kind in ("person", "work"):
+        for linked in (1, None):
+            r = Row(key="k", kind=kind, label="X1", where="", text="", linked_id=linked, linked_name=None,
+                    linked_detail="", shown_as="", why="", candidates=())
+            assert any(b["verdict"] == "foreign" and b["css"] == "bad" for b in buttons(r)), (kind, linked)
+    page = app_client.get("/r/1").get_data(as_text=True)
+    assert "Not on this recording" in page
