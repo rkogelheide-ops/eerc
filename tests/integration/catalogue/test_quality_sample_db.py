@@ -1,7 +1,7 @@
 # Catalogue-wide quality sample (#261): draw, export and a rerun against the database.
 
 from catalogue.importers.flow import run_import
-from catalogue.quality_sample import draw, export, review_html, score
+from catalogue.quality_sample import draw, export, score
 from tests.integration.catalogue.test_recording_evidence_db import (
     Holding, credit, mention_of, rec, recording_of, work_link,
 )
@@ -46,7 +46,19 @@ def test_export_lists_entries_persons_and_works(catalogue_db):
     person = next(l for l in lines if l["kind"] == "person")
     assert person["item"] == "Caruso, Enrico (1873–) as vocal" and person["link"] == f"http://x/person/{p}"
     assert {l["status"] for l in lines} == {""} and {l["verdict"] for l in lines} == {""}
-    assert "Caruso" in review_html(lines, "1")
+
+
+def test_export_says_why_a_work_is_linked(catalogue_db):
+    p, w = fixture(catalogue_db)
+    v = catalogue_db.execute("insert into work (title, origin, status, gnd) values ('Ave Maria (Schubert)', 'gnd',"
+                             " 'authority', '300000001') returning id").fetchone()["id"]
+    work_link(catalogue_db, "a", v)
+    catalogue_db.execute("update mention_work set segment = 'Ave Maria'")
+    catalogue_db.commit()
+    lines = export(catalogue_db, sample_rows(catalogue_db, size=10, batches=1, seed="s"), "http://x")
+    detail = {l["key"]: l["detail"] for l in lines if l["kind"] == "work"}
+    assert detail[str(v)] == "found by 'Ave Maria' (test); GND 300000001; the same title also gave: Ave Maria"
+    assert detail[str(w)] == "found by 'Ave Maria' (test); the same title also gave: Ave Maria (Schubert)"
 
 
 def test_rerun_keeps_verdicts_reports_fixed_and_new(catalogue_db):

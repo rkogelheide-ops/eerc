@@ -5,15 +5,17 @@ Usage (uses CATALOGUE_DATABASE_URL; every command only reads the database):
 
     python -m catalogue.quality_sample draw SAMPLE_CSV [--size 120] [--batches 3] [--seed eerc-261]
     python -m catalogue.quality_sample export SAMPLE_CSV ITEMS_CSV [--previous CHECKED_CSV] [--base-url URL]
+    python -m catalogue.quality_sample review ITEMS_CSV [--port 5002]
     python -m catalogue.quality_sample score ITEMS_CSV
 
 draw     Proportional stratified sample (time x label family x source) of the recordings with a
          public statement. The allocation is proportional, so the overall rate needs no weights.
-export   One line per checked item of each sampled recording (see ITEM_KINDS) into ITEMS_CSV,
-         plus one HTML review page per batch next to it. The owner fills in `verdict`
-         (ok | wrong | merged | unsure). --previous: a checked items file of an earlier build;
+export   One line per checked item of each sampled recording (see ITEM_KINDS) into ITEMS_CSV.
+         --previous: a checked items file of an earlier build;
          unchanged items keep their verdict, new ones are left blank, items gone since are kept
          with status `gone` (a wrong one counts as fixed).
+review   A local review page (catalogue.quality_review, no database): one click per verdict
+         (ok | wrong | merged | unsure), saved at once into ITEMS_CSV.
 score    Error rates per measure with 95 % Wilson intervals, overall and per stratum.
 
 Measures: a recording is wrong in a measure if any of its items of that measure is wrong; the
@@ -23,7 +25,6 @@ denominator is the recordings that have an item of the measure (a missing link i
 import argparse
 import csv
 import hashlib
-import html
 import math
 import sys
 from collections import Counter, defaultdict
@@ -113,6 +114,21 @@ def _years(birth, death) -> str:
     return f" ({birth or ''}–{death or ''})" if birth or death else ""
 
 
+def work_reasons(conn, recording_id: int) -> dict[int, dict]:
+    """Why each work is linked to the recording's public entries: the matched title parts,
+    the link methods and the work's GND ID."""
+    rows = conn.execute(
+        "select mw.work_id, array_agg(distinct mw.segment) filter (where mw.segment <> '') segments,"
+        " array_agg(distinct mw.method) methods, w.gnd"
+        " from mention_work mw join mention m on m.id = mw.mention_id"
+        " join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
+        " join work w on w.id = mw.work_id"
+        f" where {PUBLIC_SQL} and m.recording_id = %s and mw.status <> 'rejected'"
+        " group by mw.work_id, w.gnd", (recording_id,)).fetchall()
+    return {r["work_id"]: {"segments": sorted(r["segments"] or []), "methods": sorted(r["methods"]),
+                           "gnd": r["gnd"]} for r in rows}
+
+
 def recording_items(conn, recording_id: int, base_url: str) -> list[dict]:
     """The checkable items of one recording as the site shows it (kind, key, item, detail, link)."""
     statements = load_statements(conn, "m.recording_id = %s", (recording_id,))
@@ -149,11 +165,24 @@ def recording_items(conn, recording_id: int, base_url: str) -> list[dict]:
                       "link": f"{base_url}/person/{e['person_id']}"})
 
     certain, uncertain = recording_works(conn, recording_id)
+    reasons = work_reasons(conn, recording_id)
+    titles = {w.id: w.title for w in (*certain, *uncertain)}
     for work, side_unknown in [(w, False) for w in certain] + [(w, True) for w in uncertain]:
-        notes = [n for n, on in (("side unknown", side_unknown), ("weak link", work.weak)) if on]
+        reason = reasons.get(work.id, {"segments": [], "methods": [], "gnd": None})
+        notes = []
+        if reason["segments"]:
+            notes.append("found by " + " / ".join(f"'{s}'" for s in reason["segments"])
+                         + f" ({', '.join(reason['methods'])})")
+        if reason["gnd"]:
+            notes.append(f"GND {reason['gnd']}")
+        twins = [titles[other] for other, r in reasons.items()
+                 if other != work.id and other in titles and set(r["segments"]) & set(reason["segments"])]
+        if twins:
+            notes.append("the same title also gave: " + "; ".join(twins))
+        notes += [n for n, on in (("side unknown", side_unknown), ("weak link", work.weak)) if on]
         items.append({"kind": "work", "key": str(work.id),
                       "item": f"{work.title}" + (f" — {work.composer}" if work.composer else ""),
-                      "detail": ", ".join(notes), "link": f"{base_url}/work/{work.id}"})
+                      "detail": "; ".join(notes), "link": f"{base_url}/work/{work.id}"})
 
     for disc_id in dict.fromkeys(s.disc_id for s in statements if s.disc_id is not None):
         records = conn.execute(
@@ -299,35 +328,6 @@ def read_csv(path: Path) -> list[dict]:
         return list(csv.DictReader(f))
 
 
-def review_html(lines: list[dict], batch: str) -> str:
-    """A static review page for one batch: per recording its items with links, as in the CSV."""
-    def e(value) -> str:
-        return html.escape(str(value))
-    parts = [f"<!DOCTYPE html><html lang='en'><meta charset='utf-8'><title>Quality sample, batch {e(batch)}</title>",
-             "<style>body{font:15px/1.4 system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem}"
-             "section{border-top:1px solid #bbb;padding:.5rem 0 1rem}table{border-collapse:collapse;width:100%}"
-             "td{padding:.2rem .4rem;vertical-align:top}td.k{color:#555;width:5rem}small{color:#555}"
-             ".new{background:#fff3c4}</style>",
-             f"<h1>Quality sample, batch {e(batch)}</h1><p>What to check per kind:</p><ul>"]
-    parts += [f"<li><b>{e(k)}</b>: {e(v)}</li>" for k, v in ITEM_KINDS.items()]
-    parts.append("</ul><p>Write the verdict (ok, wrong, merged, unsure) into the CSV.</p>")
-    by_recording = defaultdict(list)
-    for line in lines:
-        if line["batch"] == batch:
-            by_recording[line["recording_id"]].append(line)
-    for rid, ls in by_recording.items():
-        strata = ", ".join(f"{s} {ls[0][s]}" for s in STRATA)
-        parts.append(f"<section><h2>Recording {e(rid)}</h2><small>{e(strata)}</small><table>")
-        for l in ls:
-            link = f"<a href='{e(l['link'])}'>{e(l['item'])}</a>" if l["link"] else e(l["item"])
-            css = " class='new'" if l["status"] == "new" else ""
-            verdict = f" <b>[{e(l['verdict'])}]</b>" if l["verdict"] else ""
-            parts.append(f"<tr{css}><td class='k'>{e(l['kind'])}</td><td>{link}{verdict}<br>"
-                         f"<small>{e(l['detail'])}</small></td></tr>")
-        parts.append("</table></section>")
-    return "".join(parts) + "</html>"
-
-
 def format_rates(result: dict) -> str:
     out = ["measure  stratum                n  wrong   rate   95 % interval   unsure unchecked  criterion"]
     for r in result["rates"]:
@@ -359,9 +359,22 @@ def main(argv=None) -> int:
     p.add_argument("items_csv", type=Path)
     p.add_argument("--previous", type=Path)
     p.add_argument("--base-url", default="http://localhost:5001")
+    p = sub.add_parser("review")
+    p.add_argument("items_csv", type=Path)
+    p.add_argument("--port", type=int, default=5002)
     p = sub.add_parser("score")
     p.add_argument("items_csv", type=Path)
     args = parser.parse_args(argv)
+
+    if args.command == "review":
+        import webbrowser
+        from catalogue.quality_review import create_app
+        app = create_app(args.items_csv)
+        url = f"http://127.0.0.1:{args.port}/"
+        print(f"Review page: {url}  (stop with Ctrl+C)")
+        webbrowser.open(url)
+        app.run(host="127.0.0.1", port=args.port)
+        return 0
 
     if args.command == "score":
         result = score(read_csv(args.items_csv))
@@ -385,8 +398,6 @@ def main(argv=None) -> int:
         previous = read_csv(args.previous) if args.previous else None
         lines = export(conn, sample, args.base_url.rstrip("/"), previous)
     write_csv(out, ITEM_COLUMNS, lines)
-    for batch in sorted({l["batch"] for l in lines}, key=int):
-        (out.parent / f"{out.stem}-batch-{batch}.html").write_text(review_html(lines, batch), encoding="utf-8")
     counts = Counter(l["status"] or "to check" for l in lines)
     print(f"{len(lines)} items for {len(sample)} recordings -> {out} ({dict(counts)})")
     return 0
