@@ -92,3 +92,14 @@ def test_title_with_subtitle_is_marked_by_its_main_title(catalogue_db):
     r = review(catalogue_db, recording_of(catalogue_db, "m"))
     work = next(x for x in r.rows if x.kind == "work")
     assert work.where.endswith("· 245 $a")
+
+
+def test_two_credits_of_one_name_get_their_own_keys(catalogue_db):
+    # "Text und Musik: Fritz Weber" gives a composer and a lyricist credit with the same text.
+    fixture(catalogue_db)
+    credit(catalogue_db, "b", None, None, name="Fritz Weber", role="composer", position=1)
+    credit(catalogue_db, "b", None, None, name="Fritz Weber", role="lyricist", position=2)
+    credit(catalogue_db, "b", None, None, name="Fritz Weber", role="lyricist", position=3)
+    catalogue_db.commit()
+    rows = [x for x in review(catalogue_db, recording_of(catalogue_db, "b")).rows if x.kind == "person"]
+    assert len(rows) == 3 and len({x.key for x in rows}) == 3

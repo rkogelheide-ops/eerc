@@ -97,6 +97,14 @@ def review(conn, recording_id: int) -> RecordingReview | None:
             key = f"person|{s.source_code}|{s.external_id}|{c.source_text or ''}|{c.name}|{c.person_id or '-'}"
             pending.append(("person", key, c.name, c.source_text, s, _person_fields(conn, c, present)))
 
+    # A key names one row: a repeat (one name credited twice in one role, two entries of one
+    # matrix on one record) gets its occurrence appended, in source order.
+    seen = {}
+    for i, (kind, key, *rest) in enumerate(pending):
+        seen[key] = seen.get(key, 0) + 1
+        if seen[key] > 1:
+            pending[i] = (kind, f"{key}#{seen[key]}", *rest)
+
     counters = {"entry": 0, "work": 0, "person": 0}
     labelled = []
     for kind, key, text, prefer, s, fields in pending:
