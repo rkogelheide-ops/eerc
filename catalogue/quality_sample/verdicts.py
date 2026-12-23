@@ -13,14 +13,16 @@ from pathlib import Path
 
 VERDICTS = {
     "entry": ("right", "wrong", "unsure"),
-    "work": ("right", "wrong", "should", "missing", "unsure"),
-    "person": ("right", "wrong", "mixed", "should", "missing", "unsure"),
+    "work": ("right", "wrong", "should", "missing", "foreign", "unsure"),
+    "person": ("right", "wrong", "mixed", "should", "missing", "foreign", "unsure"),
 }
 # Fields set with a verdict (a new verdict replaces them) and info ticks (kept across verdicts).
 VERDICT_FIELDS = ("verdict", "target", "reason")
 TICK_FIELDS = ("role_ok", "name_ok", "duplicate")
 CRITERION = 0.05
-MEASURES = ("entry", "work", "person", "mixed_page", "role_info", "name_info")
+# "foreign": a credit or work that belongs to another side or disc (a parser error, owner 2026-12-23).
+# It counts in its own measure and in no other one.
+MEASURES = ("entry", "work", "person", "mixed_page", "foreign", "role_info", "name_info")
 
 
 class VerdictFile:
@@ -112,10 +114,18 @@ def score(reviews, vfile: VerdictFile) -> dict:
         duplicates += [(recording_id, r.key) for r in rows if saved.get(r.key, {}).get("duplicate")]
         for measure in MEASURES:
             t = tally[measure]
+            if measure == "foreign":
+                mine = [(r, saved.get(r.key, {})) for r in rows if r.kind in ("work", "person")]
+                t["unsure"] += sum(v.get("verdict") == "unsure" for _, v in mine)
+                _count(t["wrong"], t["unchecked"], [v for _, v in mine if v.get("verdict") != "unsure"],
+                       lambda v: v.get("verdict") == "foreign")
+                continue
             kind = {"mixed_page": "person", "role_info": "person", "name_info": "person"}.get(measure, measure)
             mine = [(r, saved.get(r.key, {})) for r in rows if r.kind == kind]
             t["unsure"] += sum(v.get("verdict") == "unsure" for _, v in mine)
             mine = [(r, v) for r, v in mine if v.get("verdict") != "unsure"]
+            if measure in ("mixed_page", "role_info", "name_info"):
+                mine = [(r, v) for r, v in mine if v.get("verdict") != "foreign"]
             if measure in ("entry", "work", "person"):
                 _count(t["wrong"], t["unchecked"], [v for _, v in mine], lambda v: v.get("verdict") == "wrong")
             if measure in ("work", "person"):

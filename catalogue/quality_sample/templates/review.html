@@ -33,7 +33,7 @@
 <section class="q"><h2>{{ heading }}</h2><p class="ask">{{ ask }}</p>
 {% for x in r.rows if x.kind == kind %}
  {% set v = saved["items"].get(x.key, {}) %}
- {% set bad_on = v.get("verdict") in ("wrong", "should", "missing", "mixed") %}
+ {% set bad_on = v.get("verdict") in ("wrong", "should", "missing", "mixed", "foreign") %}
  <div class="item{% if x.linked_id is none and kind != 'entry' %} missing{% endif %}{% if 'verdict' not in v %} open{% endif %}{% if bad_on %} showreason{% endif %}" data-key="{{ x.key }}">
   <div class="src"><span class="ref">{{ x.label }}</span> <code>{{ x.where }}</code> “{{ x.text }}”</div>
   <div class="eerc">
