@@ -40,3 +40,11 @@ def test_marked_segments_join_back_to_the_line():
     segs, _ = mark_lines(lines, [("P1", "bruno balz", None)])
     assert ["".join(s.text for s in line) for line in segs] == [l.text for l in lines]
     assert [s for line in segs for s in line if s.mark][0].text == "Bruno Balz"   # source casing kept
+
+
+def test_decomposed_umlauts_in_the_record_still_match():
+    # DNB payloads store "ü" as "u" + combining diaeresis; titles in the catalogue are composed.
+    import unicodedata
+    nfd = {"df": [["245", "1", "0", [["a", unicodedata.normalize("NFD", "Willst du das süße Mädel sein")]]]]}
+    segs, found = mark_lines(raw_lines(nfd), [("W1", "Willst du das süße Mädel sein", None)])
+    assert found == {"W1"} and segs[0][1].text == "Willst du das süße Mädel sein"

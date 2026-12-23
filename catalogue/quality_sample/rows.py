@@ -204,9 +204,10 @@ def _person_fields(conn, c, present: dict[int, str]) -> dict:
     if c.person_id is not None:
         p = _persons(conn, "p.id = %s", (c.person_id,))[0]
         name = display_name(c.person_name, c.person_name_source)
-        return {**_blank(), "linked_id": c.person_id, "linked_name": p.name, "linked_detail": p.detail,
+        detail = " · ".join(x for x in (p.detail, f"{p.credits} credits") if x)
+        return {**_blank(), "linked_id": c.person_id, "linked_name": p.name, "linked_detail": detail,
                 "shown_as": f"{_role(c)}: {name}"}
-    return {**_blank(), "shown_as": f"{_role(c)}: {c.name} (no link)",
+    return {**_blank(), "shown_as": f"{_role(c)}: {c.name}",
             "candidates": _person_candidates(conn, c.name, present)}
 
 

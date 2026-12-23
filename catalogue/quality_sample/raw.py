@@ -1,6 +1,7 @@
 """Raw source records as lines, and marks for the names and titles the review rows refer to."""
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 
@@ -17,16 +18,21 @@ class Segment:
 
 
 def raw_lines(payload: dict) -> list[RawLine]:
-    """Every field of a stored payload: MARC (has "df") as tag lines, else JSON leaf paths."""
+    """Every field of a stored payload: MARC (has "df") as tag lines, else JSON leaf paths.
+    Text is composed (NFC): DNB stores umlauts decomposed, the catalogue's titles and names composed."""
     if "df" in payload:
-        lines = [RawLine(tag, str(value)) for tag, value in (payload.get("cf") or {}).items()]
+        lines = [RawLine(tag, _nfc(value)) for tag, value in (payload.get("cf") or {}).items()]
         for field in payload["df"]:
             tag, subfields = field[0], field[-1]
-            lines.append(RawLine(tag, " ".join(f"${code} {value}" for code, value in subfields)))
+            lines.append(RawLine(tag, _nfc(" ".join(f"${code} {value}" for code, value in subfields))))
         return lines
     lines = []
     _walk(payload, "", lines)
     return lines
+
+
+def _nfc(value) -> str:
+    return unicodedata.normalize("NFC", str(value))
 
 
 def _walk(value, path: str, out: list[RawLine]) -> None:
@@ -39,7 +45,7 @@ def _walk(value, path: str, out: list[RawLine]) -> None:
         for i, item in enumerate(value):
             _walk(item, f"{path}[{i}]", out)
     else:
-        out.append(RawLine(path, str(value)))
+        out.append(RawLine(path, _nfc(value)))
 
 
 def mark_lines(lines: list[RawLine], needles: list[tuple[str, str, str | None]]
@@ -51,10 +57,10 @@ def mark_lines(lines: list[RawLine], needles: list[tuple[str, str, str | None]]
     for label, text, prefer in needles:
         if not text:
             continue
-        pattern = re.compile(re.escape(text), re.IGNORECASE)
+        pattern = re.compile(re.escape(_nfc(text)), re.IGNORECASE)
         order = list(range(len(lines)))
         if prefer:
-            wanted = re.compile(re.escape(prefer), re.IGNORECASE)
+            wanted = re.compile(re.escape(_nfc(prefer)), re.IGNORECASE)
             first = next((i for i, line in enumerate(lines) if wanted.search(line.text)), None)
             if first is not None:
                 order.remove(first)

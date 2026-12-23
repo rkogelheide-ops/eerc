@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Quality sample review</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='review.css') }}"></head>
+<body><div class="wrap">
+<h1>Quality sample review</h1>
+<p class="small">Local and read-only: every click is saved to the verdict file at once. "Open" is shown once a page has been loaded.</p>
+{% for batch, rows in batches.items() %}
+<h2>Batch {{ batch }}</h2>
+<table class="list"><tr><th>#</th><th>Recording</th><th>Time</th><th>Label family</th><th>Source</th><th>Checked</th><th>Open</th></tr>
+{% for row in rows %}
+<tr><td><a href="/r/{{ row.rank }}">{{ row.rank }}</a></td><td>{{ row.recording_id }}</td><td>{{ row.era }}</td>
+<td>{{ row.family }}</td><td>{{ row.source }}</td>
+<td>{{ row.checked }}{% if row.total is not none %} / {{ row.total }}{% endif %}</td>
+<td>{% if row.open is not none %}{{ row.open }}{% else %}–{% endif %}</td></tr>
+{% endfor %}</table>
+{% endfor %}
+</div></body></html>
