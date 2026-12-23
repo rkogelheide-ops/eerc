@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Mockup: quality sample review (#261)</title>
+<style>
+:root{--ink:#1d1d1f;--mute:#6b6b70;--line:#dcdce0;--bg:#f6f5f2;--ok:#2f7d4f;--bad:#b3261e;--unsure:#8a6d00;--hl:#fff2b8;--miss:#fde4e1}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,Segoe UI,sans-serif;color:var(--ink);background:var(--bg)}
+.note{background:#222;color:#eee;padding:8px 16px;font-size:13px}
+header{display:flex;justify-content:space-between;align-items:baseline;padding:12px 20px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+header b{font-size:17px}header .mute{color:var(--mute);font-size:13px}
+.wrap{max-width:1280px;margin:0 auto;padding:16px 20px 60px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.panel h3{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.marc{font:13px/1.6 Consolas,monospace;white-space:pre-wrap}
+.marc .tag{color:var(--mute)}
+mark{background:var(--hl);padding:0 2px;border-radius:3px}
+mark sup,.ref{font:bold 10px system-ui;background:#333;color:#fff;border-radius:8px;padding:0 5px;margin-left:2px}
+.site{font-size:14px}.site .t{font-size:18px;font-weight:600;margin:2px 0 6px}
+.site a{color:#1a56a8}.site .nolink{color:var(--ink);border-bottom:1px dashed var(--bad)}
+.site dl{display:grid;grid-template-columns:110px 1fr;margin:6px 0;gap:2px 8px}.site dt{color:var(--mute)}
+.small{font-size:12px;color:var(--mute)}
+section.q{margin-top:18px}
+section.q>h2{font-size:16px;margin:0 0 2px}section.q>p.ask{margin:0 0 8px;color:var(--mute)}
+.item{display:grid;grid-template-columns:1.1fr 1.2fr auto;gap:12px;align-items:start;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.item.missing{background:linear-gradient(90deg,var(--miss) 0 5px,#fff 5px)}
+.item .src{font-size:13px}.item .src code{font-size:12px;background:#f0f0f0;padding:1px 4px;border-radius:3px}
+.item .eerc{font-size:14px}
+.btns{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:330px}
+button{font:inherit;font-size:13px;border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px 10px;cursor:pointer}
+button.ok:hover,button.ok.on{background:var(--ok);color:#fff;border-color:var(--ok)}
+button.bad:hover,button.bad.on{background:var(--bad);color:#fff;border-color:var(--bad)}
+button.un:hover,button.un.on{background:var(--unsure);color:#fff;border-color:var(--unsure)}
+.cand{margin:4px 0 0;padding:0;list-style:none;font-size:13px}.cand li{padding:3px 0;border-top:1px dotted var(--line)}
+.info{grid-column:1/-1;display:flex;gap:18px;font-size:13px;color:var(--mute);border-top:1px dotted var(--line);padding-top:6px}
+.info label{display:flex;gap:6px;align-items:center}
+.reason{grid-column:1/-1;display:none}.reason input{width:100%;font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--bad);border-radius:6px}
+.item.showreason .reason{display:block}
+footer{display:flex;justify-content:space-between;margin-top:20px}
+.case2{margin-top:50px;border-top:3px solid #333;padding-top:10px}
+.tagline{display:inline-block;font-size:11px;padding:1px 6px;border-radius:9px;background:#eee;color:#444;margin-left:6px}
+</style></head><body>
+<div class="note">MOCKUP for #261 (not wired; buttons only highlight). Real data from local build 17. Case 1 = recording 75256 in full; case 2 below = only the "missed entries" block for 254617.</div>
+
+<header><div><b>Recording 75256</b> · Willst du das süße Mädel sein : Tango <span class="mute">· Matrix 8151½ GR · Grammophon</span></div>
+<div class="mute">Batch 1 · 7 / 40 · stratum: undated × Gramophone × DNB only · <a href="#">← prev</a> · <a href="#">next →</a></div></header>
+
+<div class="wrap">
+<div class="cols">
+ <div class="panel"><h3>Source record, as stored · DNB 1132217148 <a class="small" href="https://d-nb.info/1132217148">open at DNB ↗</a></h3>
+<div class="marc"><span class="tag">028</span> $b Grammophon (LC 0040) $a 2904
+<span class="tag">028</span> $a <mark>8151 1/2 GR 8<sup>E1</sup></mark>
+<span class="tag">245</span> $a <mark>Willst du das süße Mädel sein<sup>W1</sup></mark> $b Tango $c Musik: <mark>Fritz Weber<sup>P1</sup></mark>, Text: <mark>Bruno Balz<sup>P2</sup></mark>
+<span class="tag">264</span> $b Deutsche Grammophon G.m.b.H., Berlin
+<span class="tag">300</span> $a 1 Schellackplatte $b [78 UpM] $c 25 cm
+<span class="tag">500</span> $a <mark>Fritz Weber Tanz-Orchester<sup>P3</sup></mark> mit Refraingesang: <mark>Fritz Weber<sup>P4</sup></mark>
+<span class="tag">777</span> $i Erscheint mit $t Kleine Frau, warum so traurig $w (DE-101)1132217075</div>
+ <p class="small">All fields of the record are shown (here shortened by 016/035/040/3xx admin fields for the mockup). With several sources, one panel per record, stacked.</p>
+ </div>
+ <div class="panel site"><h3>EERC shows · <a class="small" href="http://localhost:5001/en/recording/75256">open page ↗</a></h3>
+  <div class="small">Recording · Matrix 8151½ GR (reading not based on a researched label scheme) · Grammophon (LC 0040)</div>
+  <div class="t">Willst du das süße Mädel sein : Tango</div>
+  <div><span class="nolink">Fritz Weber Tanz-Orchester</span>, Ensemble · <a href="#">Fritz Weber</a>, Voice · <a href="#">Fritz Weber</a>, Composer</div>
+  <div>Work: <a href="#">Willst du das süße Mädel sein</a></div>
+  <dl><dt>Issued on</dt><dd><a href="#">Grammophon (LC 0040) 2904</a> · with 8149 1/2 GR 8 Kleine Frau, warum so traurig</dd>
+  <dt>People</dt><dd>Ensemble <span class="nolink">Fritz Weber Tanz-Orchester</span><br>Voice <a href="#">Fritz Weber</a><br>Composer <a href="#">Fritz Weber</a><br>Lyricist <span class="nolink">Bruno Balz</span></dd></dl>
+  <p class="small">Rendered by the site's own templates. Names with a red dashed line are shown but not linked to a person page.</p>
+ </div>
+</div>
+
+<!-- ENTRIES -->
+<section class="q"><h2>1 · Entries</h2><p class="ask">Does this source entry belong to this matrix? (Takes are an attribute, not a different recording.)</p>
+ <div class="item"><div class="src"><span class="ref">E1</span> DNB 1132217148 · <code>028 $a 8151 1/2 GR 8</code></div>
+  <div class="eerc">On this recording as matrix <b>8151½ GR</b></div>
+  <div class="btns"><button class="ok">Belongs</button><button class="bad">Doesn't belong</button><button class="un">Unsure</button></div>
+  <div class="reason"><input placeholder="Why wrong? (optional)"></div></div>
+ <p class="ask"><b>Possibly missing:</b> entries elsewhere with the same catalogue number and a similar title.</p>
+ <div class="item"><div class="src small">No candidates found (Grammophon 2904, title similarity ≥ 0.3).</div><div></div><div></div></div>
+</section>
+
+<!-- WORKS -->
+<section class="q"><h2>2 · Works</h2><p class="ask">Is the title linked to the right work, and is a work missing?</p>
+ <div class="item"><div class="src"><span class="ref">W1</span> <code>245 $a</code> “Willst du das süße Mädel sein”</div>
+  <div class="eerc">→ <a href="#">Willst du das süße Mädel sein</a> (work 741342, no GND)<br><span class="small">Why linked: no GND work found; EERC made this work from title + composer Fritz Weber. 3 recordings carry it.</span></div>
+  <div class="btns"><button class="ok">Right work</button><button class="bad">Wrong work</button><button class="un">Unsure</button></div>
+  <div class="reason"><input placeholder="Why wrong? (optional)"></div></div>
+</section>
+
+<!-- PERSONS -->
+<section class="q"><h2>3 · People</h2><p class="ask">For every name in the source: is it linked to the right person? If it is not linked, should it be?</p>
+
+ <div class="item"><div class="src"><span class="ref">P1</span> <code>245 $c</code> “Musik: <b>Fritz Weber</b>”</div>
+  <div class="eerc">→ <a href="#">Weber, Fritz</a> (35361) · 1909–1984 · GND 134690044 · 87 credits<br><span class="small">shown as <b>Composer</b></span></div>
+  <div class="btns"><button class="ok">Right person</button><button class="bad">Wrong person</button><button class="un">Unsure</button></div>
+  <div class="info"><span>Info only:</span><label><input type="checkbox" checked> role “Composer” right</label><label><input type="checkbox" checked> name as shown right</label></div>
+  <div class="reason"><input placeholder="Why wrong? (optional)"></div></div>
+
+ <div class="item missing"><div class="src"><span class="ref">P2</span> <code>245 $c</code> “Text: <b>Bruno Balz</b>”</div>
+  <div class="eerc"><b style="color:var(--bad)">Not linked</b> · shown as plain text “Lyricist Bruno Balz”<br>EERC persons with this name:
+   <ul class="cand"><li><a href="#">Balz, Bruno</a> (18785) · 1902–1988 · GND 128968214 · 1,681 credits</li>
+   <li><a href="#">Balz, Bruno</a> (5236) · no dates, no IDs · 19 credits</li></ul></div>
+  <div class="btns"><button class="bad">Should be 18785</button><button class="bad">Should be 5236</button><button class="bad">Person missing in EERC</button><button class="ok">Unlinked is right</button><button class="un">Unsure</button></div>
+  <div class="info"><label><input type="checkbox"> 18785 and 5236 are the same person (duplicate)</label></div></div>
+
+ <div class="item missing"><div class="src"><span class="ref">P3</span> <code>500 $a</code> “<b>Fritz Weber Tanz-Orchester</b> mit Refraingesang …”</div>
+  <div class="eerc"><b style="color:var(--bad)">Not linked</b> · shown as plain text, role Ensemble<br>EERC persons with this name:
+   <ul class="cand"><li><a href="#">Fritz Weber Tanz-Orchester</a> (36374) · Discogs 460309 · 22 credits</li></ul></div>
+  <div class="btns"><button class="bad">Should be 36374</button><button class="bad">Person missing in EERC</button><button class="ok">Unlinked is right</button><button class="un">Unsure</button></div></div>
+
+ <div class="item"><div class="src"><span class="ref">P4</span> <code>500 $a</code> “mit Refraingesang: <b>Fritz Weber</b>”</div>
+  <div class="eerc">→ <a href="#">Weber, Fritz</a> (35361) · same as P1<br><span class="small">shown as <b>Voice</b></span></div>
+  <div class="btns"><button class="ok">Right person</button><button class="bad">Wrong person</button><button class="un">Unsure</button></div>
+  <div class="info"><span>Info only:</span><label><input type="checkbox" checked> role “Voice” right</label><label><input type="checkbox" checked> name as shown right</label></div></div>
+</section>
+
+<!-- MERGES -->
+<section class="q"><h2>4 · Pages that may mix things</h2><p class="ask">Does the page show one thing only? Open it and look.</p>
+ <div class="item"><div class="src">Disc <a href="#">Grammophon (LC 0040) 2904</a> (78314)</div>
+  <div class="eerc small">2 sides: 8151 1/2 GR 8 “Willst du das süße Mädel sein” · 8149 1/2 GR 8 “Kleine Frau, warum so traurig” · 1 source (DNB)</div>
+  <div class="btns"><button class="ok">One disc</button><button class="bad">Mixes several</button><button class="un">Unsure</button></div></div>
+ <div class="item"><div class="src">Person <a href="#">Weber, Fritz</a> (35361)</div>
+  <div class="eerc small">1909–1984 · 87 credits: Refraingesang 47, no role 15, Musik 8, Vocals 10, other 7 · labels Grammophon, Imperial, Odeon, Pallas, Polydor, Telefunken, … · 1936–1950 · <a href="#">open page</a></div>
+  <div class="btns"><button class="ok">One person</button><button class="bad">Mixes several</button><button class="un">Unsure</button></div></div>
+</section>
+
+<footer><button>Rest right</button><span class="small">Saved on every click · 0 open questions on this recording</span><button>Next recording →</button></footer>
+
+<!-- CASE 2: missed entries -->
+<div class="case2">
+<h2 style="margin:0">Case 2 · Recording 254617 · Kleines Herz zu vermieten · Matrix K7478 <span class="tagline">only block 1 shown</span></h2>
+<section class="q"><h2>1 · Entries</h2><p class="ask">Does this source entry belong to this matrix?</p>
+ <div class="item"><div class="src"><span class="ref">E1</span> DNB 381647749 · <code>028 $a K7478</code><br><span class="small">same record also has <code>028 $a W 7478</code></span></div><div class="eerc">On this recording as matrix <b>K7478</b></div>
+  <div class="btns"><button class="ok">Belongs</button><button class="bad">Doesn't belong</button><button class="un">Unsure</button></div></div>
+ <div class="item"><div class="src"><span class="ref">E2</span> DNB 381653188 · <code>028 $a K7478</code></div><div class="eerc">On this recording as matrix <b>K7478</b></div>
+  <div class="btns"><button class="ok">Belongs</button><button class="bad">Doesn't belong</button><button class="un">Unsure</button></div></div>
+ <div class="item"><div class="src"><span class="ref">E3</span> Discogs 31553980 · <code>identifiers: Runout, side B = K7478</code><br><span class="small">also <code>Label, side B = W 7478</code></span></div><div class="eerc">On this recording as matrix <b>K7478</b></div>
+  <div class="btns"><button class="ok">Belongs</button><button class="bad">Doesn't belong</button><button class="un">Unsure</button></div></div>
+
+ <p class="ask"><b>Possibly missing:</b> entries elsewhere with the same catalogue number (8359) and a similar title. Does it belong to this recording?</p>
+ <div class="item missing"><div class="src">DNB 381647749 · <code>028 $a W 7478</code> · Elite Special 8359</div>
+  <div class="eerc">On recording <a href="#">254616</a> (matrix W 7478, 2 entries)<br><span class="small">the same DNB records give both W 7478 and K7478</span></div>
+  <div class="btns"><button class="bad">Same recording (missed)</button><button class="ok">Different recording</button><button class="un">Unsure</button></div></div>
+ <div class="item missing"><div class="src">Discogs 14731002 · Austroton 8359 · “Von Acht Bis Acht / Kleines Herz Zu Vermieten”<br><span class="small">no matrix in the record</span></div>
+  <div class="eerc"><b style="color:var(--bad)">On no recording</b></div>
+  <div class="btns"><button class="bad">Belongs here (missed)</button><button class="ok">Doesn't belong</button><button class="un">Unsure</button></div></div>
+</section>
+</div>
+</div>
+<script>
+document.querySelectorAll('.item').forEach(it=>it.querySelectorAll('button').forEach(b=>b.onclick=()=>{it.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');it.classList.toggle('showreason',b.classList.contains('bad'))}));
+</script>
+</body></html>

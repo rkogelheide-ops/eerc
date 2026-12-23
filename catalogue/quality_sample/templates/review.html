@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>{{ rank }} · Recording {{ r.recording_id if r else row.recording_id }} · quality sample</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='review.css') }}"></head>
+<body data-rank="{{ rank }}">
+<header><div>{% if r %}<b>Recording {{ r.recording_id }}</b> · {{ r.title }}
+ <span class="mute">· Matrix {{ r.matrix }}{% if r.label %} · {{ r.label }}{% endif %}</span>
+ {% if r.recording_id != row.recording_id %}<span class="mute">(drawn as {{ row.recording_id }}, merged since)</span>{% endif %}
+ {% else %}<b>Recording {{ row.recording_id }}</b> · gone in this build{% endif %}</div>
+<div class="mute">Batch {{ row.batch }} · {{ position }} / {{ batch_total }} ·
+ stratum: {{ row.era }} × {{ row.family }} × {{ row.source }} ·
+ {% if prev %}<a href="/r/{{ prev }}">← prev</a>{% else %}← prev{% endif %} ·
+ <a href="/">all</a> ·
+ {% if next %}<a href="/r/{{ next }}">next →</a>{% else %}next →{% endif %}</div></header>
+
+<div class="wrap">
+{% if r %}
+<div class="cols">
+ <div>
+ {% for rec in r.records %}
+ <div class="panel"><h3>Source record, as stored · {{ rec.source_name }} {{ rec.external_id }}
+  {% if rec.url %}<a class="small" href="{{ rec.url }}" target="_blank" rel="noopener">open at the source ↗</a>{% endif %}</h3>
+ <div class="marc">{% for line in rec.lines %}<div><span class="tag">{{ rec.labels[loop.index0] }}</span> {% for s in line %}{% if s.mark %}<mark>{{ s.text }}<sup>{{ s.mark }}</sup></mark>{% else %}{{ s.text }}{% endif %}{% endfor %}</div>{% endfor %}</div>
+ </div>
+ {% endfor %}
+ </div>
+ <div class="panel site"><h3>EERC shows · <a class="small" href="{{ eerc }}/en/recording/{{ r.recording_id }}" target="_blank" rel="noopener">open page ↗</a></h3>
+  <iframe src="{{ eerc }}/en/recording/{{ r.recording_id }}" title="EERC recording page"></iframe>
+ </div>
+</div>
+
+{% for kind, heading, ask in blocks %}
+<section class="q"><h2>{{ heading }}</h2><p class="ask">{{ ask }}</p>
+{% for x in r.rows if x.kind == kind %}
+ {% set v = saved["items"].get(x.key, {}) %}
+ {% set bad_on = v.get("verdict") in ("wrong", "should", "missing", "mixed") %}
+ <div class="item{% if x.linked_id is none and kind != 'entry' %} missing{% endif %}{% if 'verdict' not in v %} open{% endif %}{% if bad_on %} showreason{% endif %}" data-key="{{ x.key }}">
+  <div class="src"><span class="ref">{{ x.label }}</span> <code>{{ x.where }}</code> “{{ x.text }}”</div>
+  <div class="eerc">
+  {% if kind == "entry" %}
+   On this recording as matrix <b>{{ x.text }}</b>{% if x.linked_name %} · {{ x.linked_name }}{% endif %}<br><span class="small">{{ x.linked_detail }}</span>
+  {% elif x.linked_id is not none %}
+   → <a href="{{ eerc }}/en/{{ 'work' if kind == 'work' else 'person' }}/{{ x.linked_id }}" target="_blank" rel="noopener">{{ x.linked_name }}</a>
+   ({{ 'work' if kind == 'work' else 'person' }} {{ x.linked_id }}){% if x.linked_detail %} · {{ x.linked_detail }}{% endif %}
+   {% if kind == "work" %}<br><span class="small">Why linked: {{ x.why }}</span>
+   {% else %}<br><span class="small">shown as <b>{{ x.shown_as }}</b></span>{% endif %}
+  {% else %}
+   <b class="bad-text">Not linked</b>{% if x.shown_as %} · shown as plain text “{{ x.shown_as }}”{% endif %}<br>
+   {% if x.candidates %}EERC {{ 'works with this title' if kind == 'work' else 'persons with this name' }}:
+   <ul class="cand">{% for c in x.candidates %}<li><a href="{{ eerc }}/en/{{ 'work' if kind == 'work' else 'person' }}/{{ c.id }}" target="_blank" rel="noopener">{{ c.name }}</a>
+    ({{ c.id }}){% if c.detail %} · {{ c.detail }}{% endif %} · {{ c.credits }} {{ 'recordings' if kind == 'work' else 'credits' }}</li>{% endfor %}</ul>
+   {% else %}<span class="small">No EERC {{ 'work with this title' if kind == 'work' else 'person with this name' }} found.</span>{% endif %}
+  {% endif %}
+  </div>
+  <div class="btns">{% for b in buttons(x) %}<button data-verdict="{{ b.verdict }}" class="{{ b.css }}{% if v.get('verdict') == b.verdict and (b.verdict != 'should' or v.get('target') == b.target) %} on{% endif %}"{% if b.target %} data-target="{{ b.target }}"{% endif %}>{{ b.text }}</button>{% endfor %}</div>
+  {% if kind == "person" and x.linked_id is not none %}
+  <div class="info"><span>Info only:</span>
+   <label><input type="checkbox" data-tick="role_ok"{% if v.get('role_ok') is not false %} checked{% endif %}> role as shown right</label>
+   <label><input type="checkbox" data-tick="name_ok"{% if v.get('name_ok') is not false %} checked{% endif %}> name as shown right</label></div>
+  {% endif %}
+  {% if x.candidates|length >= 2 %}
+  <div class="info"><label><input type="checkbox" data-tick="duplicate"{% if v.get('duplicate') %} checked{% endif %}>
+   {{ x.candidates|map(attribute='id')|join(', ') }} are the same {{ 'work' if kind == 'work' else 'person' }} (duplicate)</label></div>
+  {% endif %}
+  <div class="reason"><input placeholder="Why? (optional)" value="{{ v.get('reason', '') }}"></div>
+ </div>
+{% else %}
+ <p class="small">None on this recording.</p>
+{% endfor %}
+</section>
+{% endfor %}
+
+<section class="q"><h2>Something else is missing or wrong</h2>
+ <p class="ask">For example a name in the record that has no row above.</p>
+ <textarea id="note" rows="3">{{ saved.note }}</textarea></section>
+
+<footer><button id="rest">Rest right</button>
+ <span class="small">Saved on every click · <b id="open">{{ open }}</b> open on this recording</span>
+ {% if next %}<a class="button" href="/r/{{ next }}">Next recording →</a>{% else %}<a class="button" href="/">Back to the list</a>{% endif %}</footer>
+{% else %}
+<p>This recording is gone in the current build and has no successor.</p>
+{% endif %}
+</div>
+<script src="{{ url_for('static', filename='review.js') }}"></script>
+</body></html>
