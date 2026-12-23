@@ -85,6 +85,16 @@ def credits_by_mention(conn, mention_ids, derived: bool = False) -> dict[int, li
     return credits
 
 
+def shown_credits(credit_rows) -> list:
+    """The credits one entry shows: carried-over performers (#129) only when the entry names no
+    performer itself, linked or not; otherwise they would repeat its own, often more exact, names.
+    They still find the entry for the person page and the search."""
+    rows = list(credit_rows)
+    if any(c["derived_from"] is None and c["role_category"] in PERFORMING for c in rows):
+        return [c for c in rows if c["derived_from"] is None]
+    return rows
+
+
 def performer_names(credit_rows) -> tuple[str, ...]:
     """Distinct performing names of one mention's credits, in order: the person's display
     name if resolved, otherwise the name as credited."""

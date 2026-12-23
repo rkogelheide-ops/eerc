@@ -780,3 +780,17 @@ def test_disc_row_shows_derived_performer(catalogue_db):   # #129
     rows = {row.disc_id: row for row in _search(catalogue_db, "Be 7123").discs.items}
     dnb = rows[disc_of(catalogue_db, "dnb", "idn")]
     assert dnb.performers == () and dnb.derived_performers == ("Enrico Caruso",)
+
+
+def test_disc_row_hides_derived_performer_when_entry_names_one(catalogue_db):   # #129
+    from rebuild.stage_b_facts import run_recording_facts
+
+    p = add_person(catalogue_db, "Enrico Caruso")
+    add_statement(catalogue_db, source="discogs", external_id="rel", credits=(("E. Caruso", "Vocals", p, "vocal"),))
+    add_statement(catalogue_db, source="dnb", external_id="idn", catalog_no="DNB 1",
+                  credits=(("Caruso", "Tenor", None, "vocal"),))
+    run_recording_facts(catalogue_db)
+    catalogue_db.commit()
+    rows = {row.disc_id: row for row in _search(catalogue_db, "Be 7123").discs.items}
+    dnb = rows[disc_of(catalogue_db, "dnb", "idn")]
+    assert dnb.performers == ("Caruso",) and dnb.derived_performers == ()

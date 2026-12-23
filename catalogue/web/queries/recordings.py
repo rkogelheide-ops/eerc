@@ -9,7 +9,7 @@ from catalogue.matrix_keys import derive_key
 from catalogue.web.model import (
     CopyInfo, Credit, DiscRef, RecordingPage, RecordingRef, Statement, choose_title_statement,
 )
-from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention, resolve_id
+from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention, resolve_id, shown_credits
 
 # Anchor rule of catalogue.linking.choose_anchor: hand-confirmed first, then
 # holding sources, then the lowest source record id.
@@ -36,7 +36,8 @@ def load_statements(conn, where_sql: str, params: tuple, derived: bool = False) 
         name=c["name_as_credited"], role_raw=c["role"], category=c["role_category"],
         person_id=c["person_id"], person_name=c["person_name"], role_term=c["role_term"],
         source_text=c["source_text"], person_name_source=c["person_name_source"],
-        person_kind=c["person_kind"], derived_from=c["derived_from"], derived_code=c["derived_code"]) for c in rows]
+        person_kind=c["person_kind"], derived_from=c["derived_from"], derived_code=c["derived_code"])
+        for c in shown_credits(rows)]
         for mention_id, rows in credits_by_mention(conn, ids, derived).items()}
 
     copies = defaultdict(list)

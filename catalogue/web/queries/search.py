@@ -7,7 +7,7 @@ from catalogue.matrix import matrix_family
 from catalogue.web.model import DiscRow, Page, PersonHit, SearchFilters, SearchResults
 from catalogue.web.names import name_source_sql
 from catalogue.web.queries.common import (
-    PUBLIC_SQL, credits_by_mention, like_pattern, performer_names, search_figures_stored,
+    PUBLIC_SQL, credits_by_mention, like_pattern, performer_names, search_figures_stored, shown_credits,
 )
 from catalogue.web.queries.discs import estimates_by_disc, joined_titles, recording_years_by_disc
 from catalogue.web.queries.recordings import ANCHOR_ORDER
@@ -237,8 +237,9 @@ def disc_rows(conn, rows: list[dict], categories: dict[int, tuple[str, ...]] | N
             year_from, year_to, year_source = derived[row["disc_id"]]
             year_to = None if year_to == year_from else year_to
         # the anchor's own performers, then those carried over from another entry of its recording (#129)
-        own = performer_names([c for c in credits[d["id"]] if c["derived_from"] is None])
-        carried = [c for c in credits[d["id"]] if c["derived_from"] is not None]
+        shown = shown_credits(credits[d["id"]])
+        own = performer_names([c for c in shown if c["derived_from"] is None])
+        carried = [c for c in shown if c["derived_from"] is not None]
         derived_names = tuple(n for n in performer_names(carried) if n not in own)
         derived_source = carried[0]["derived_from"] if derived_names else None
         items.append(DiscRow(
