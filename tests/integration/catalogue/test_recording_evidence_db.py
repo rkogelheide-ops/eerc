@@ -42,10 +42,10 @@ def tosca(conn, *extra):
     return recording_of(conn, "v"), recording_of(conn, "h")
 
 
-def credit(conn, external_id, person_id, method, role="performer", position=1):
+def credit(conn, external_id, person_id, method, role="performer", position=1, name="Caruso"):
     conn.execute("insert into mention_person (mention_id, position, name_as_credited, person_id, role_category,"
-                 " link_method) values (%s, %s, 'Caruso', %s, %s, %s)",
-                 (mention_of(conn, external_id), position, person_id, role, method))
+                 " link_method) values (%s, %s, %s, %s, %s, %s)",
+                 (mention_of(conn, external_id), position, name, person_id, role, method))
 
 
 def work_link(conn, external_id, work_id, status="candidate"):

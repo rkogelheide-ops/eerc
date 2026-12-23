@@ -2,6 +2,7 @@
 
 from catalogue.importers.flow import run_import
 from catalogue.quality_sample.draw import draw, read_sample, write_sample
+from catalogue.quality_sample.rows import WHY, review
 from tests.integration.catalogue.test_recording_evidence_db import (
     Holding, credit, rec, recording_of, work_link,
 )
@@ -36,3 +37,58 @@ def test_sample_file_round_trips(tmp_path, catalogue_db):
     rows = draw(catalogue_db, size=10, batches=2, seed="s")
     write_sample(tmp_path / "s.json", rows)
     assert read_sample(tmp_path / "s.json") == rows
+
+
+def test_review_rows_cover_entries_titles_and_every_credit(catalogue_db):
+    p, w = fixture(catalogue_db)                      # Caruso linked on "a", work "Ave Maria"
+    credit(catalogue_db, "a", None, None, name="Bruno Balz", role="lyricist", position=2)   # unlinked credit
+    q = catalogue_db.execute("insert into person (name) values ('Balz, Bruno') returning id").fetchone()["id"]
+    catalogue_db.commit()
+    r = review(catalogue_db, recording_of(catalogue_db, "a"))
+    kinds = [row.kind for row in r.rows]
+    assert kinds.count("entry") == 1 and kinds.count("work") == 1 and kinds.count("person") == 2
+    assert [row.label for row in r.rows] == ["E1", "W1", "P1", "P2"]
+    work = next(x for x in r.rows if x.kind == "work")
+    assert work.linked_id == w and work.why == WHY["local"]
+    balz = next(x for x in r.rows if x.text == "Bruno Balz")
+    assert balz.linked_id is None and [c.id for c in balz.candidates] == [q]
+    caruso = next(x for x in r.rows if x.kind == "person" and x.linked_id == p)
+    assert caruso.shown_as.startswith("Vocal")      # site label, not "vocal"
+    assert "Enrico Caruso" in caruso.shown_as        # name as the page shows it
+    assert all("$" in x.where or "·" in x.where for x in r.rows)
+    assert [rec.source_code for rec in r.records] == ["dnb"]
+    marks = {s.mark for line in r.records[0].lines for s in line if s.mark}
+    assert {"E1", "W1"} <= marks                     # matrix and title found in the raw record
+
+
+def test_unlinked_title_lists_works_of_that_title(catalogue_db):
+    fixture(catalogue_db)
+    other = catalogue_db.execute("insert into work (title, origin, status) values ('Mattinata', 'gnd', 'candidate')"
+                                 " returning id").fetchone()["id"]
+    catalogue_db.execute("insert into work_title (work_id, title, normalized, kind, source)"
+                         " values (%s, 'Mattinata', 'mattinata', 'preferred', 'gnd')", (other,))
+    catalogue_db.commit()
+    r = review(catalogue_db, recording_of(catalogue_db, "c"))
+    work = next(x for x in r.rows if x.kind == "work")
+    assert work.linked_id is None and work.text == "Mattinata" and [c.id for c in work.candidates] == [other]
+    assert work.key.endswith("|Mattinata|-")
+
+
+def test_review_follows_a_merge(catalogue_db):
+    fixture(catalogue_db)
+    a = recording_of(catalogue_db, "a")
+    catalogue_db.execute("insert into recording_redirect (old_id, new_id) values (%s, %s)", (a + 1000, a))
+    assert review(catalogue_db, a + 1000).recording_id == a
+    assert review(catalogue_db, a + 2000) is None
+
+
+def test_title_with_subtitle_is_marked_by_its_main_title(catalogue_db):
+    from catalogue.importers.model import SourceRecord
+    payload = {"mentions": [{"matrix_raw": "A 400", "label": "Victor", "catalog_no": None,
+                             "title": "Mattinata : Lied", "date_text": None, "year_from": None, "year_to": None,
+                             "catalog_url": None}],
+               "df": [["245", "1", "0", [["a", "Mattinata"], ["b", "Lied"]]]]}
+    run_import(catalogue_db, Holding, [SourceRecord("m", payload)], complete=True)
+    r = review(catalogue_db, recording_of(catalogue_db, "m"))
+    work = next(x for x in r.rows if x.kind == "work")
+    assert work.where.endswith("· 245 $a")
