@@ -14,7 +14,9 @@ export   One line per item to check (ITEM_KINDS) of each sampled recording into 
          what the sources say and what EERC shows (column `data`, JSON), plus one `recording`
          line per recording for context (unlinked credits). --previous: a checked items file of
          an earlier build; unchanged items keep their verdict, new ones are left blank, items
-         gone since are kept with status `gone` (a wrong one counts as fixed).
+         whose shown name, roles or title changed get status `changed` and a blank verdict (the
+         old one in the note), items gone since are kept with status `gone` (a wrong one counts
+         as fixed).
 review   A local review page (catalogue.quality_review, no database): one click per verdict
          (ok | wrong | unsure) and, for a wrong one, the reasons; saved at once into ITEMS_CSV.
 score    Error rates per measure with 95 % Wilson intervals, overall and per stratum.
@@ -270,6 +272,15 @@ def recording_items(conn, recording_id: int, base_url: str) -> list[dict]:
     return items
 
 
+def shown(kind: str, data: dict) -> tuple:
+    """What EERC shows for an item beyond its key; a verdict only carries over while this stays."""
+    if kind == "person":
+        return (data.get("name"), tuple(data.get("roles", ())))
+    if kind == "work":
+        return (data.get("title"), data.get("composer"))
+    return ()
+
+
 def export(conn, sample: list[dict], base_url: str, previous: list[dict] | None = None) -> list[dict]:
     """Item lines (ITEM_COLUMNS) for the sample; with previous, verdicts carried over by
     (recording, kind, key) and items gone since added with status `gone`."""
@@ -295,10 +306,15 @@ def export(conn, sample: list[dict], base_url: str, previous: list[dict] | None 
             before = old.get(key)
             status, verdict, reason, note = "", "", "", ""
             if previous is not None and item["kind"] not in INFO_KINDS:
-                if before is not None:
-                    status, verdict, reason, note = "same", before["verdict"], before.get("reason", ""), before["note"]
-                else:
+                if before is None:
                     status = "new"
+                elif shown(before["kind"], json.loads(before.get("data") or "{}")) != shown(item["kind"], item["data"]):
+                    # What EERC shows changed (a person's name or roles, a work's title): check again.
+                    status = "changed"
+                    note = (f"before: {before.get('label', '')} [{before['verdict'] or 'open'}"
+                            + (f": {before['reason']}" if before.get("reason") else "") + "]")
+                else:
+                    status, verdict, reason, note = "same", before["verdict"], before.get("reason", ""), before["note"]
             if current != recording_id and item["kind"] in INFO_KINDS:
                 note = f"now recording {current}"
             lines.append({**base, **item, "data": json.dumps(item["data"], ensure_ascii=False),

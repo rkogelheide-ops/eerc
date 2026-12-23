@@ -137,3 +137,23 @@ def test_disc_item_lists_label_number_and_title_per_record(catalogue_db):
     assert discs[0]["label"].endswith(": Victor 5000, 2 records")
     assert [(r["id"], r["label"], r["number"], r["title"]) for r in data(discs[0])["records"]] == [
         ("a", "Victor", "5000", "Ave Maria"), ("b", "Victor", "5000", "Celeste Aida")]
+
+
+def test_rerun_rechecks_items_whose_shown_name_or_roles_changed(catalogue_db):
+    p, w = fixture(catalogue_db)
+    sample = sample_rows(catalogue_db, size=10, batches=1, seed="s")
+    checked = [{**l, "recording_id": str(l["recording_id"]),
+                "verdict": "wrong" if l["kind"] == "person" else "ok" if l["kind"] != "recording" else "",
+                "reason": "wrong_name" if l["kind"] == "person" else "",
+                "note": "kept" if l["kind"] == "work" else ""}
+               for l in export(catalogue_db, sample, "http://x")]
+
+    # Next build: the person's name is fixed; the work is unchanged.
+    catalogue_db.execute("update person set name = 'Caruso, Enrico (tenor)' where id = %s", (p,))
+    catalogue_db.commit()
+    lines = export(catalogue_db, sample, "http://x", previous=checked)
+    [person] = [l for l in lines if l["kind"] == "person"]
+    assert (person["status"], person["verdict"], person["reason"]) == ("changed", "", "")
+    assert person["note"] == "before: Enrico Caruso (1873–) · vocal [wrong: wrong_name]"
+    [work] = [l for l in lines if l["kind"] == "work"]
+    assert (work["status"], work["verdict"], work["note"]) == ("same", "ok", "kept")

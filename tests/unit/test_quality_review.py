@@ -79,3 +79,31 @@ def test_rest_right_fills_open_items_and_goes_to_the_next_open_recording(tmp_pat
     c.post("/api/rest-ok", json={"recording_id": "8"})
     assert c.post("/api/rest-ok", json={"recording_id": "9"}).get_json()["next"] == "/"
     assert "All recordings are checked" in c.get("/").get_data(as_text=True)
+
+
+def test_a_failed_save_changes_nothing(tmp_path, monkeypatch):
+    c, path = client(tmp_path)
+    store = c.application.config["STORE"]
+
+    def locked():
+        raise PermissionError("file is open in Excel")
+    monkeypatch.setattr(store, "save", locked)
+    assert c.post("/api/verdict", json={"i": 1, "verdict": "wrong"}).status_code == 503
+    assert store.lines[1]["verdict"] == ""
+    monkeypatch.undo()
+    c.post("/api/verdict", json={"i": 2, "verdict": "ok"})
+    assert [l["verdict"] for l in read_csv(path)][1:3] == ["", "ok"]   # the failed click never reaches the file
+
+
+def test_bad_requests_and_unsafe_links(tmp_path):
+    lines = sample()
+    lines[1]["link"] = "javascript:alert(1)"
+    c, _ = client(tmp_path, lines)
+    assert c.post("/api/verdict", json={"i": "x", "verdict": "ok"}).status_code == 400
+    assert c.post("/api/verdict", data="not json", content_type="application/json").status_code == 400
+    assert "javascript:" not in c.get("/r/7").get_data(as_text=True)
+
+
+def test_empty_file(tmp_path):
+    c, _ = client(tmp_path, [line("7", "recording", "")])
+    assert "no recordings to check" in c.get("/").get_data(as_text=True)
