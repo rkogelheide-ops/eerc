@@ -430,6 +430,14 @@ def test_disc_page_marks_derived_performer(web, catalogue_db):
     assert f"/person/{p}" in people and DERIVED_MARK in people
 
 
+def test_derived_performer_hidden_when_entry_names_a_performer(web, catalogue_db):
+    # the entry's own (unlinked) performer wins; the carried-over one would repeat it (#129)
+    p, _ = _derived_caruso(catalogue_db, dnb_credits=(("Caruso", "Tenor", None, "vocal"),))
+    html = web.get(f"/en/disc/{disc_of(catalogue_db, 'dnb', 'idn')}").get_data(as_text=True)
+    people = _section(html, "h-people")
+    assert "Caruso" in people and DERIVED_MARK not in people and f"/person/{p}" not in people
+
+
 def test_recording_page_shows_no_derived_credit(web, catalogue_db):
     _, rid = _derived_caruso(catalogue_db)
     html = web.get(f"/en/recording/{rid}").get_data(as_text=True)

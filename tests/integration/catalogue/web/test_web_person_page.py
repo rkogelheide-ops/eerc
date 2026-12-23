@@ -398,15 +398,16 @@ def _caruso_on_two_entries(conn):
     return p
 
 
-def test_person_page_lists_derived_disc_marked(web, catalogue_db):
+def test_person_page_lists_derived_disc_with_its_own_name(web, catalogue_db):
+    # the DNB entry is found through the carried-over credit, but shows its own "Caruso" (#129)
     p = _caruso_on_two_entries(catalogue_db)
     page = get_person(catalogue_db, p)
     assert page.counts["discs"] == 2
     dnb = next(row for row in page.rows.items if row.disc_id == disc_of(catalogue_db, "dnb", "idn"))
-    assert dnb.derived_performers == ("Enrico Caruso",) and dnb.derived_performer_source == "Discogs"
+    assert dnb.performers == ("Caruso",) and dnb.derived_performers == ()
     assert dnb.categories == ("vocal",)
     html = web.get(f"/en/person/{p}").get_data(as_text=True)
-    assert "Performer from another entry for this recording (Discogs)" in html
+    assert "Performer from another entry for this recording (Discogs)" not in html
 
 
 def test_credited_as_lists_only_source_names(catalogue_db):
