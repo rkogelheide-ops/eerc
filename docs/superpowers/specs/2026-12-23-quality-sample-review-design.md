@@ -116,8 +116,11 @@ rejected by the owner as not readable; counting by query (#293) was chosen inste
 ## Builder's calls (marked as mine, the owner may correct)
 
 - English UI, like the rest of the project.
-- The right column is built from the website's own queries and role labels (`catalogue.web`), not a
-  copy of the page; the site cannot be embedded (CSP `frame-ancestors 'none'`).
+- The right column is the real EERC page: the review app mounts the website app under `/eerc` and
+  shows the recording page in an iframe (the site's CSP `frame-ancestors 'none'` is relaxed to
+  `'self'` only inside the local review app). Role and name in the rows use the site's own labels.
+- Mockup of the accepted layout: `2026-12-23-quality-sample-review-mockup.html` (case 1; case 2 and
+  block 4 there are superseded by this document).
 - Highlighting: a name or title is marked where its credited text occurs in the rendered raw record;
   where it cannot be found, the row shows the stored source line instead and no mark.
 - A free text field per recording, "Something else is missing or wrong", for names the parser never
