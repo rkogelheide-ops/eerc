@@ -37,10 +37,10 @@ def test_wilson_of_nothing():
     assert wilson(0, 0) == (0.0, 0.0)
 
 
-def line(rid, kind, verdict="ok", status="", era="undated", key="k"):
+def line(rid, kind, verdict="ok", status="", era="undated", key="k", reason=""):
     return {"batch": "1", "recording_id": str(rid), "era": era, "family": "generic", "source": "discogs",
-            "kind": kind, "key": key, "item": f"{kind} {key}", "detail": "", "link": "", "status": status,
-            "verdict": verdict, "note": ""}
+            "kind": kind, "key": key, "label": f"{kind} {key}", "data": "{}", "link": "", "status": status,
+            "verdict": verdict, "reason": reason, "note": ""}
 
 
 def rate(result, measure, stratum="all"):
@@ -49,35 +49,41 @@ def rate(result, measure, stratum="all"):
 
 def test_score_counts_recordings_per_measure_with_applicable_denominator():
     lines = [
-        line(1, "entry"), line(1, "work", "wrong"), line(1, "person"), line(1, "person", "wrong", key="p2"),
-        line(2, "entry", era="1940+"), line(2, "person", "merged", era="1940+"),
-        line(3, "entry", "wrong"), line(3, "disc", "wrong"),
+        line(0, "recording", ""),                                   # context line: never counted
+        line(1, "entry"), line(1, "work", "wrong", reason="other_piece"), line(1, "person"),
+        line(1, "person", "wrong", key="p2"),                       # wrong without a reason: wrong person
+        line(2, "entry", era="1940+"), line(2, "person", "wrong", era="1940+", reason="mixed,wrong_name"),
+        line(3, "entry", "wrong"), line(3, "disc", "wrong"), line(3, "person", "wrong", reason="wrong_role"),
     ]
     result = score(lines)
     assert (rate(result, "matrix").n, rate(result, "matrix").wrong) == (3, 1)
     assert (rate(result, "work").n, rate(result, "work").wrong) == (1, 1)        # only recording 1 has a work
-    assert (rate(result, "person").n, rate(result, "person").wrong) == (2, 1)    # `merged` is not a wrong person
-    assert (rate(result, "merge").n, rate(result, "merge").wrong) == (3, 2)      # merged person + wrong disc
+    assert (rate(result, "person").n, rate(result, "person").wrong) == (3, 1)    # a mixed or role error is not
+    assert (rate(result, "merge").n, rate(result, "merge").wrong) == (3, 2)      # mixed person + wrong disc
+    assert (rate(result, "role").n, rate(result, "role").wrong) == (3, 1)
+    assert (rate(result, "name").n, rate(result, "name").wrong) == (3, 1)
     assert rate(result, "matrix", "era=1940+").n == 1
     assert result["invalid"] == [] and result["to_check"] == []
 
 
 def test_score_reports_open_items_fixed_and_invalid_verdicts():
     lines = [line(1, "entry", ""), line(2, "entry", "unsure"), line(3, "entry", "yes"),
+             line(5, "person", "wrong", reason="typo"),
              line(4, "work", "wrong", status="gone"), line(4, "entry", "ok", status="same")]
     result = score(lines)
     matrix = rate(result, "matrix")
     assert (matrix.n, matrix.wrong, matrix.unsure, matrix.unchecked) == (4, 0, 1, 1)
     assert [l["recording_id"] for l in result["fixed"]] == ["4"]
     assert not any(r.measure == "work" for r in result["rates"])                # gone items are not scored
-    assert [l["verdict"] for l in result["invalid"]] == ["yes"]
+    assert [(l["verdict"], l["reason"]) for l in result["invalid"]] == [("yes", ""), ("wrong", "typo")]
     assert [l["recording_id"] for l in result["to_check"]] == ["1"]
 
 
 def test_criterion_is_met_only_when_everything_is_checked():
-    def verdict_of(lines):
-        row = next(r for r in format_rates(score(lines)).splitlines() if r.startswith("matrix   all"))
+    def verdict_of(lines, measure="matrix"):
+        row = next(r for r in format_rates(score(lines)).splitlines() if r.startswith(f"{measure:<8} all"))
         return row.split()[-1]
     assert verdict_of([line(1, "entry", "")]) == "incomplete"
     assert verdict_of([line(1, "entry", "ok")]) == "meets"
     assert verdict_of([line(1, "entry", "wrong"), line(2, "entry", "")]) == "FAILS"
+    assert verdict_of([line(1, "person", "wrong", reason="wrong_role")], "role") == "info"

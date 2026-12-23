@@ -1,49 +1,81 @@
-# Review page of the quality sample (#261): clicks are saved into the items CSV at once.
+# Review page of the quality sample (#261): one recording per view, clicks saved into the items CSV at once.
+
+import json
 
 from catalogue.quality_review import create_app
 from catalogue.quality_sample import ITEM_COLUMNS, read_csv, write_csv
 
+PERSON = {"name": "Erwin <Halletz>", "life": "1923–2008", "roles": ["composer", "performer"],
+          "ids": {"gnd": "134396367"},
+          "credits": [{"name": "Erwin Halletz", "role": "Music By", "source": "Discogs", "n": 1}]}
 
-def line(rid, kind, key, batch="1", status=""):
+
+def line(rid, kind, key, data=None, batch="1", status=""):
     return {"batch": batch, "recording_id": rid, "era": "undated", "family": "generic", "source": "dnb",
-            "kind": kind, "key": key, "item": f"{kind} <{key}>", "detail": "why", "link": "http://x/1",
-            "status": status, "verdict": "", "note": ""}
+            "kind": kind, "key": key, "label": f"{kind} {key}", "data": json.dumps(data or {}),
+            "link": "http://x/1", "status": status, "verdict": "", "reason": "", "note": ""}
 
 
-def client(tmp_path, lines):
+def sample():
+    return [line("7", "recording", "", {"matrix_key": "k|A|1|", "unlinked": [
+                 {"name": "Axel Mahrberg", "role": "Text", "source": "DNB", "n": 2}]}),
+            line("7", "entry", "e", {"source": "DNB", "id": "1", "label": "Odeon", "number": "5",
+                                     "matrix": "xB 1", "take": "", "side": "", "title": "Ave", "date": ""}),
+            line("7", "person", "4685", PERSON),
+            line("7", "work", "9", {"title": "Ave", "composer": "", "gnd": "", "authority": False,
+                                    "source_titles": ["Ave"], "how": ["title only"], "also": [], "notes": []},
+                 status="gone"),
+            line("8", "entry", "f", {"source": "DNB", "id": "2", "label": "", "number": "", "matrix": "",
+                                     "take": "", "side": "", "title": "", "date": ""}),
+            line("9", "entry", "g", {"source": "DNB", "id": "3", "label": "", "number": "", "matrix": "",
+                                     "take": "", "side": "", "title": "", "date": ""}, batch="2")]
+
+
+def client(tmp_path, lines=None):
     path = tmp_path / "items.csv"
-    write_csv(path, ITEM_COLUMNS, lines)
+    write_csv(path, ITEM_COLUMNS, lines or sample())
     return create_app(path).test_client(), path
 
 
-def test_batch_page_shows_items_escaped_and_person_buttons(tmp_path):
-    c, _ = client(tmp_path, [line("7", "entry", "e"), line("7", "person", "p"), line("8", "work", "gone", status="gone")])
-    page = c.get("/batch/1").get_data(as_text=True)
-    assert "entry &lt;e&gt;" in page and "<e>" not in page
-    assert page.count('data-v="merged"') == 1                # persons only
-    assert "work &lt;gone&gt;" not in page                     # gone items are not shown
-    assert "0 of 1" in page
-    assert c.get("/batch/9").status_code == 404
+def test_recording_page_shows_sources_beside_eerc_escaped(tmp_path):
+    c, _ = client(tmp_path)
+    page = c.get("/r/7").get_data(as_text=True)
+    assert "Erwin &lt;Halletz&gt;" in page and "<Halletz>" not in page
+    assert "Music By" in page and "composer, performer" in page and "GND 134396367" in page
+    assert "Not linked to a person" in page and "Axel Mahrberg" in page and "2×" in page
+    assert "matrix <b>xB 1</b>" in page
+    assert "<h2>Work</h2>" not in page                           # the gone work is not shown
+    assert page.count("data-reason=") == 4                       # person reasons only
+    assert "recording 1 of 2" in page and 'href="/r/8"' in page
+    assert c.get("/r/99").status_code == 404
 
 
-def test_click_saves_verdict_and_clearing_works(tmp_path):
-    c, path = client(tmp_path, [line("7", "entry", "e"), line("7", "person", "p")])
-    res = c.post("/api/verdict", json={"i": 1, "verdict": "merged"}).get_json()
-    assert res["verdict"] == "merged" and res["progress"] == {"recordings": 1, "done": 0}
-    assert [l["verdict"] for l in read_csv(path)] == ["", "merged"]
-    c.post("/api/verdict", json={"i": 1, "verdict": ""})
-    assert [l["verdict"] for l in read_csv(path)] == ["", ""]
-    assert c.post("/api/verdict", json={"i": 0, "verdict": "merged"}).status_code == 400   # not a person
-    assert c.post("/api/verdict", json={"i": 5, "verdict": "ok"}).status_code == 404
+def test_verdict_reason_and_note_are_saved(tmp_path):
+    c, path = client(tmp_path)
+    res = c.post("/api/verdict", json={"i": 2, "verdict": "wrong"}).get_json()
+    assert res["verdict"] == "wrong" and res["done"] is False
+    c.post("/api/reason", json={"i": 2, "reason": "wrong_name"})
+    c.post("/api/reason", json={"i": 2, "reason": "mixed"})
+    c.post("/api/reason", json={"i": 2, "reason": "mixed"})      # second click takes it back
+    c.post("/api/note", json={"i": 2, "note": "Discogs name"})
+    saved = read_csv(path)[2]
+    assert (saved["verdict"], saved["reason"], saved["note"]) == ("wrong", "wrong_name", "Discogs name")
+    c.post("/api/verdict", json={"i": 2, "verdict": "ok"})         # a right verdict drops the reasons
+    assert (read_csv(path)[2]["verdict"], read_csv(path)[2]["reason"]) == ("ok", "")
+    assert c.post("/api/reason", json={"i": 1, "reason": "mixed"}).status_code == 400   # entries have none
+    assert c.post("/api/verdict", json={"i": 1, "verdict": "merged"}).status_code == 400
+    assert c.post("/api/verdict", json={"i": 0, "verdict": "ok"}).status_code == 404    # context line
+    assert c.post("/api/verdict", json={"i": 3, "verdict": "ok"}).status_code == 404    # gone
 
 
-def test_rest_ok_fills_only_open_items_and_notes_are_saved(tmp_path):
-    c, path = client(tmp_path, [line("7", "entry", "e"), line("7", "work", "w"), line("8", "entry", "f")])
-    c.post("/api/verdict", json={"i": 1, "verdict": "wrong"})
+def test_rest_right_fills_open_items_and_goes_to_the_next_open_recording(tmp_path):
+    c, path = client(tmp_path)
+    c.post("/api/verdict", json={"i": 2, "verdict": "unsure"})
     res = c.post("/api/rest-ok", json={"recording_id": "7"}).get_json()
-    assert res["changed"] == [0] and res["progress"] == {"recordings": 2, "done": 1}
-    c.post("/api/note", json={"i": 1, "note": "GND duplicate"})
-    saved = read_csv(path)
-    assert [l["verdict"] for l in saved] == ["ok", "wrong", ""]
-    assert saved[1]["note"] == "GND duplicate"
-    assert "Batch 1</a>: 1 of 2" in c.get("/").get_data(as_text=True)
+    assert res["next"] == "/r/8"
+    assert [l["verdict"] for l in read_csv(path)] == ["", "ok", "unsure", "", "", ""]
+    overview = c.get("/").get_data(as_text=True)
+    assert "Batch 1: 1 of 2 recordings checked" in overview and 'href="/r/8"' in overview
+    c.post("/api/rest-ok", json={"recording_id": "8"})
+    assert c.post("/api/rest-ok", json={"recording_id": "9"}).get_json()["next"] == "/"
+    assert "All recordings are checked" in c.get("/").get_data(as_text=True)
