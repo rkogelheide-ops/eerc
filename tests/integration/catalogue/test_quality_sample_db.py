@@ -93,3 +93,19 @@ def test_rerun_follows_a_merged_recording(catalogue_db):
     lines = export(catalogue_db, sample, "http://x", previous=[])
     for_c = [l for l in lines if l["recording_id"] == c]
     assert for_c and all(f"now recording {a}" in l["note"] for l in for_c)
+
+
+def test_disc_item_lists_label_number_and_title_per_record(catalogue_db):
+    fixture(catalogue_db)
+    # Records a and b on one disc (two sides); c stays on a disc of its own and is not listed.
+    catalogue_db.execute("update source_record set disc_id = (select disc_id from source_record where external_id = 'a')"
+                         " where external_id = 'b'")
+    catalogue_db.execute("update mention set catalog_no = '5000'")
+    catalogue_db.commit()
+    lines = export(catalogue_db, sample_rows(catalogue_db, size=10, batches=1, seed="s"), "http://x")
+    discs = {(l["recording_id"], l["item"], l["detail"]) for l in lines if l["kind"] == "disc"}
+    assert {(rid, item) for rid, item, _ in discs} == {
+        (recording_of(catalogue_db, k), next(iter(discs))[1]) for k in "ab"}
+    item, detail = next(iter(discs))[1:]
+    assert item.endswith(": Victor 5000, 2 records")
+    assert detail == "dnb a: Victor 5000 · Ave Maria\ndnb b: Victor 5000 · Celeste Aida"

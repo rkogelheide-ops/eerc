@@ -115,7 +115,7 @@ def create_app(path: Path) -> Flask:
 
 STYLE = """<style>
 body{font:15px/1.45 system-ui,sans-serif;max-width:64rem;margin:1.5rem auto;padding:0 1rem;color:#222}
-a{color:#1a4fa0}small,.muted{color:#666}
+a{color:#1a4fa0}small,.muted{color:#666}small.detail{white-space:pre-line}
 header{position:sticky;top:0;background:#fff;padding:.4rem 0;border-bottom:1px solid #ccc;z-index:1}
 section{border:1px solid #ccc;border-radius:6px;padding:.6rem .9rem;margin:1rem 0}
 section.done{border-color:#7a7;background:#f6fbf6}
@@ -153,7 +153,7 @@ BATCH = """<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Quality s
 <table>{% for i, l in items %}<tr data-i="{{ i }}"{% if l.status == 'new' %} class="new"{% endif %}>
 <td class="k">{{ l.kind }}</td>
 <td>{% if l.link %}<a href="{{ l.link }}" target="_blank" rel="noopener">{{ l.item }}</a>{% else %}{{ l.item }}{% endif %}
-{% if l.detail %}<br><small>{{ l.detail }}</small>{% endif %}
+{% if l.detail %}<br><small class="detail">{{ l.detail }}</small>{% endif %}
 <input class="note" placeholder="note (optional)" value="{{ l.note }}"></td>
 <td class="b">{% for v, label in (person_buttons if l.kind == 'person' else buttons).items() %}<button data-v="{{ v }}"{% if l.verdict == v %} class="on"{% endif %}>{{ label }}</button>{% endfor %}</td>
 </tr>{% endfor %}</table>

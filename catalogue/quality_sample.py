@@ -48,7 +48,8 @@ ITEM_KINDS = {
     "entry": "the source entry belongs to this recording (matrix; another take is fine)",
     "work": "the linked work is the piece recorded",
     "person": "the linked person is the one credited, in this role; `merged`: the person page mixes several people",
-    "disc": "the disc page groups only records of one physical disc (listed for discs of two or more records)",
+    "disc": "all records listed belong to one physical disc (its sides, or the same disc in several sources);"
+            " a disc split into two pages is no error (listed for discs of two or more records)",
 }
 MEASURES = {"matrix": ("entry",), "work": ("work",), "person": ("person",), "merge": ("disc", "person")}
 CRITERION = 0.05
@@ -185,15 +186,26 @@ def recording_items(conn, recording_id: int, base_url: str) -> list[dict]:
                       "detail": "; ".join(notes), "link": f"{base_url}/work/{work.id}"})
 
     for disc_id in dict.fromkeys(s.disc_id for s in statements if s.disc_id is not None):
+        # Each record with what the source says about the disc: label, number, side, title.
         records = conn.execute(
-            "select s.code, r.external_id from source_record r join source s on s.id = r.source_id"
-            f" where {PUBLIC_SQL} and r.disc_id = %s order by s.code, r.external_id", (disc_id,)).fetchall()
+            "select s.code, r.external_id, (array_agg(m.label order by m.id))[1] label,"
+            " (array_agg(m.catalog_no order by m.id))[1] catalog_no,"
+            " string_agg(distinct m.side, '/') side,"
+            " coalesce(r.title, (array_agg(m.title order by m.id))[1]) title"
+            " from source_record r join source s on s.id = r.source_id"
+            " left join mention m on m.source_record_id = r.id"
+            f" where {PUBLIC_SQL} and r.disc_id = %s"
+            " group by s.code, r.external_id, r.title order by s.code, r.external_id", (disc_id,)).fetchall()
         if len(records) < 2:
             continue   # one record: nothing on this disc can be wrongly merged
         record_list = ", ".join(f"{r['code']} {r['external_id']}" for r in records)
+        issues = list(dict.fromkeys(f"{r['label'] or '?'} {r['catalog_no'] or '?'}" for r in records))
+        detail = "\n".join(
+            f"{r['code']} {r['external_id']}: {r['label'] or '?'} {r['catalog_no'] or '?'}"
+            + (f", side {r['side']}" if r["side"] else "") + f" · {r['title'] or ''}" for r in records)
         items.append({"kind": "disc", "key": f"{disc_id}|{record_list}",
-                      "item": f"disc {disc_id}: {len(records)} record(s)", "detail": record_list,
-                      "link": f"{base_url}/disc/{disc_id}"})
+                      "item": f"disc {disc_id}: {' / '.join(issues)}, {len(records)} records",
+                      "detail": detail, "link": f"{base_url}/disc/{disc_id}"})
     return items
 
 
