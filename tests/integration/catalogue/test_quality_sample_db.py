@@ -50,8 +50,8 @@ def test_export_lists_entries_persons_and_works(catalogue_db):
     mine = [(l["kind"], l["key"]) for l in lines if l["recording_id"] == a]
     assert mine == [("recording", ""), ("entry", "dnb|a|A 100"), ("work", str(w)), ("person", str(p))]
     person = next(l for l in lines if l["kind"] == "person")
-    assert person["label"] == "Enrico Caruso (1873–) · vocal" and person["link"] == f"http://x/person/{p}"
-    assert data(person) == {"name": "Enrico Caruso", "life": "1873–", "roles": ["vocal"], "ids": {},
+    assert person["label"] == "Enrico Caruso (1873–) · Vocal" and person["link"] == f"http://x/person/{p}"
+    assert data(person) == {"name": "Enrico Caruso", "life": "1873–", "roles": ["Vocal"], "ids": {},
                             "credits": [{"name": "Caruso", "role": "", "source": "Deutsche Nationalbibliothek", "n": 1}]}
     entry = next(l for l in lines if l["kind"] == "entry" and l["recording_id"] == a)
     assert data(entry)["matrix"] == "A 100" and data(entry)["title"] == "Ave Maria"
@@ -67,7 +67,7 @@ def test_one_person_line_with_all_roles_and_unlinked_credits_as_context(catalogu
     lines = export(catalogue_db, sample_rows(catalogue_db, size=10, batches=1, seed="s"), "http://x")
     a = recording_of(catalogue_db, "a")
     [person] = [l for l in lines if l["kind"] == "person"]
-    assert data(person)["roles"] == ["vocal", "composer"]
+    assert data(person)["roles"] == ["Vocal", "Composition"]
     [info] = [l for l in lines if l["kind"] == "recording" and l["recording_id"] == a]
     assert data(info)["unlinked"] == [{"name": "Axel Mahrberg", "role": "Text",
                                        "source": "Deutsche Nationalbibliothek", "n": 1}]
@@ -154,6 +154,26 @@ def test_rerun_rechecks_items_whose_shown_name_or_roles_changed(catalogue_db):
     lines = export(catalogue_db, sample, "http://x", previous=checked)
     [person] = [l for l in lines if l["kind"] == "person"]
     assert (person["status"], person["verdict"], person["reason"]) == ("changed", "", "")
-    assert person["note"] == "before: Enrico Caruso (1873–) · vocal [wrong: wrong_name]"
+    assert person["note"] == "before: Enrico Caruso (1873–) · Vocal [wrong: wrong_name]"
     [work] = [l for l in lines if l["kind"] == "work"]
     assert (work["status"], work["verdict"], work["note"]) == ("same", "ok", "kept")
+
+
+def test_person_roles_are_the_labels_the_recording_page_shows(catalogue_db):
+    p, _ = fixture(catalogue_db)
+    catalogue_db.execute("update mention_person set role = 'Bariton', role_term = 'baritone'")
+    catalogue_db.commit()
+    lines = export(catalogue_db, sample_rows(catalogue_db, size=10, batches=1, seed="s"), "http://x")
+    [person] = [l for l in lines if l["kind"] == "person"]
+    assert data(person)["roles"] == ["Baritone"]
+    assert data(person)["credits"][0]["role"] == "Bariton"
+
+
+def test_rerun_keeps_an_unchecked_line_open_without_marking_it_changed(catalogue_db):
+    p, _ = fixture(catalogue_db)
+    sample = sample_rows(catalogue_db, size=10, batches=1, seed="s")
+    unchecked = [{**l, "recording_id": str(l["recording_id"])} for l in export(catalogue_db, sample, "http://x")]
+    catalogue_db.execute("update person set name = 'Caruso, Enrico (tenor)' where id = %s", (p,))
+    catalogue_db.commit()
+    [person] = [l for l in export(catalogue_db, sample, "http://x", previous=unchecked) if l["kind"] == "person"]
+    assert (person["status"], person["verdict"], person["note"]) == ("same", "", "")

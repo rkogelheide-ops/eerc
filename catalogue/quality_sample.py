@@ -38,6 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from catalogue.db import connect
+from catalogue.web.credits import credit_entries
 from catalogue.web.names import display_name
 from catalogue.web.queries.common import PUBLIC_SQL, resolve_id
 from catalogue.web.queries.recordings import load_statements
@@ -191,10 +192,8 @@ def recording_items(conn, recording_id: int, base_url: str) -> list[dict]:
             if c.person_id is None:
                 unlinked.append((c.name, c.role_raw, s.source_name))
                 continue
-            p = persons.setdefault(c.person_id, {"categories": [], "credits": [], "name": c.person_name,
+            p = persons.setdefault(c.person_id, {"credits": [], "name": c.person_name,
                                                  "name_source": c.person_name_source})
-            if c.category not in p["categories"]:
-                p["categories"].append(c.category)
             p["credits"].append((c.name, c.role_raw, s.source_name))
     items.append({"kind": "recording", "key": "", "label": f"recording {recording_id}",
                   "data": {"matrix_key": rec["matrix_key"] if rec else "",
@@ -233,6 +232,8 @@ def recording_items(conn, recording_id: int, base_url: str) -> list[dict]:
             "link": f"{base_url}/work/{work.id}"})
 
     if persons:
+        # The role labels exactly as the recording page shows them ("Baritone", "Composer / text").
+        labels = {e["person_id"]: e["labels"] for e in credit_entries(statements, lambda c: c.person_id is not None)}
         rows = {r["id"]: r for r in conn.execute(
             "select id, birth_text, death_text, gnd, discogs, wikidata from person where id = any(%s)",
             (list(persons),))}
@@ -243,8 +244,8 @@ def recording_items(conn, recording_id: int, base_url: str) -> list[dict]:
             ids = {k: row[k] for k in ("gnd", "discogs", "wikidata") if row[k]}
             items.append({
                 "kind": "person", "key": str(person_id),
-                "label": f"{shown}" + (f" ({life})" if life else "") + f" · {', '.join(p['categories'])}",
-                "data": {"name": shown, "life": life, "roles": p["categories"], "ids": ids,
+                "label": f"{shown}" + (f" ({life})" if life else "") + f" · {', '.join(labels[person_id])}",
+                "data": {"name": shown, "life": life, "roles": labels[person_id], "ids": ids,
                          "credits": _credit_counts(p["credits"])},
                 "link": f"{base_url}/person/{person_id}"})
 
@@ -308,7 +309,8 @@ def export(conn, sample: list[dict], base_url: str, previous: list[dict] | None 
             if previous is not None and item["kind"] not in INFO_KINDS:
                 if before is None:
                     status = "new"
-                elif shown(before["kind"], json.loads(before.get("data") or "{}")) != shown(item["kind"], item["data"]):
+                elif before["verdict"] and (shown(before["kind"], json.loads(before.get("data") or "{}"))
+                                            != shown(item["kind"], item["data"])):
                     # What EERC shows changed (a person's name or roles, a work's title): check again.
                     status = "changed"
                     note = (f"before: {before.get('label', '')} [{before['verdict'] or 'open'}"
