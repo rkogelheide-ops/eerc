@@ -27,3 +27,11 @@ Subsets of the harvested data under the real file names, so every importer's
   (10; the LP and the CD drop out) in the raw harvest form, and a done marker as the
   harvest writes it. Written with `parse_iso2709` and `in_scope` from
   `catalogue.harvest.sbn_marc`, one JSON line per record (`ensure_ascii=False`).
+
+## cce/
+
+Verbatim excerpts of the Internet Archive OCR text of the Catalog of Copyright Entries,
+music volumes (US government work, public domain), for the CCE parser tests (#71):
+`1910_caps.txt` (catalogofcopyrig53libr), `1929_end_number.txt` and `1929_index.txt`
+(catalogofcopyrig243libr), `1940_first_word.txt` (catalogofcopyrig353libr), `1922_bare_number.txt`
+(catalogofcopyri173libr, lines 590-735).
