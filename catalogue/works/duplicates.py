@@ -7,7 +7,7 @@ every run give the same merges (#208).
 
 import logging
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from catalogue.works.clustering import GENERIC_TITLES
 from catalogue.works.matching import TEMPO_WORDS
@@ -50,7 +50,25 @@ def _rank(a: Anchor) -> tuple:
 
 def plan_merges(anchors: list[Anchor]) -> list[tuple[int, int]]:
     """(keep, drop) pairs, sorted by drop. A work is in at most one group; a group holds only
-    works that meet the pair rule with every member."""
+    works that meet the pair rule with every member. Parents are resolved through the merges
+    planned so far and the plan repeats until nothing new appears, so the children of two
+    duplicate parents merge too."""
+    redirect: dict[int, int] = {}
+    while True:
+        def resolve(x):
+            while x in redirect:
+                x = redirect[x]
+            return x
+        live = [replace(a, parent=resolve(a.parent) if a.parent is not None else None)
+                for a in anchors if a.id not in redirect]
+        new = _plan_round(live)
+        if not new:
+            break
+        redirect.update((drop, keep) for keep, drop in new)
+    return sorted(((resolve(d), d) for d in redirect), key=lambda p: (p[1], p[0]))
+
+
+def _plan_round(anchors: list[Anchor]) -> list[tuple[int, int]]:
     buckets: dict[tuple[str, str], list[Anchor]] = defaultdict(list)
     for a in anchors:
         if a.composer_key is None:

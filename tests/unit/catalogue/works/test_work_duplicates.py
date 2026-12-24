@@ -41,10 +41,16 @@ def test_group_of_three_merges_into_one_keeper():
 def test_member_failing_against_another_is_left_out():
     pairs = plan_merges([a(1, "Liebesleid", "kreisler", titles=3, cat="op. 1"), a(2, "Liebesleid", "kreisler"),
                          a(3, "Liebesleid", "kreisler", cat="op. 2")])
-    assert pairs == [(1, 2)] or pairs == [(1, 3)]
-    assert len(pairs) == 1
+    assert pairs == [(1, 2)]
 
 
 def test_plan_does_not_depend_on_input_order():
     xs = [a(1, "Liebesleid", "kreisler"), a(2, "Liebesleid", "kreisler"), a(3, "Liebesleid", "kreisler")]
+    assert plan_merges(xs) == plan_merges(list(reversed(xs)))
+
+
+def test_children_of_duplicate_parents_merge_too():
+    xs = [a(9, "Pagliacci"), a(10, "Pagliacci"),
+          a(1, "Vesti la giubba", parent=9), a(2, "Vesti la giubba", parent=10)]
+    assert plan_merges(xs) == [(1, 2), (10, 9)]      # keeper: lowest gnd in string order, "10" < "9"
     assert plan_merges(xs) == plan_merges(list(reversed(xs)))
