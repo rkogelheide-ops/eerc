@@ -122,7 +122,7 @@ Mails come from Azure Monitor to the address in the GitHub secret `ALERT_EMAIL` 
 
 | Rule | Fires when | Check first |
 |---|---|---|
-| `website_failing` | Staging: one request answered 5xx in 15 min, not counting refused database connections (the nightly stop). Production: 5 or more and at least 5 % of the requests, or one `QueryCanceled` | Diagnose, "Website errors by type and route"; then the table above. During an import on staging, long transactions can make pages wait on locks and time out: a real effect, the mail is right |
+| `website_failing` | Staging: one request answered 5xx in 15 min, not counting refused database connections (the nightly stop) and the `/health` routes (the deploy's smoke check may time out once on a cold cache). Production: 5 or more and at least 5 % of the requests, or one `QueryCanceled` | Diagnose, "Website errors by type and route"; then the table above. During an import on staging, long transactions can make pages wait on locks and time out: a real effect, the mail is right |
 | `web_crashed` | The website's container ended with a non-zero exit code | Diagnose, "Website container events"; the console lines just before the exit (out of memory, import error after a deploy) |
 | `ingress_errors` | The ingress answered 502/504 three times in 15 min: gunicorn timed out or a worker died | slow requests and `QueryCanceled` in Diagnose; replica restarts |
 | `db_log` | The server logged PANIC, or more than 20 lock waits in 15 min | Diagnose, "Database server log" and "Locks"; a blocking session gets cancelled only with the owner's OK. An import can produce lock waits too |

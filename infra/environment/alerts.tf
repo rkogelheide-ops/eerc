@@ -39,6 +39,8 @@ locals {
   # Staging: a refused connection is the server stopped at night (21:00 UTC),
   # so it does not count. Production: every 5xx counts.
   failed_counts = var.environment == "prod" ? "true" : "tobool(r.db_connect_failed) != true"
+  # Health routes do not count: the deploy's smoke check may answer 503 once
+  # on a cold cache and retries, and CI reports a deploy that never passes.
   # Staging mails on the first failure; production on 5 failures that are at
   # least 5 % of the requests, or on any query cancelled by the timeout.
   failing_when = var.environment == "prod" ? "(failed >= 5 and failed * 100 >= total * 5) or canceled >= 1" : "failed >= 1"
@@ -62,6 +64,7 @@ resource "azurerm_monitor_scheduled_query_rules_alert_v2" "website_failing" {
       | where ContainerAppName_s == "${local.web_app}"
       | extend r = parse_json(Log_s)
       | where tostring(r.type) == "request"
+      | where tostring(r.route) !startswith "views.health"
       | summarize failed = countif(toint(r.status) >= 500 and ${local.failed_counts}), canceled = countif(tostring(r.error_type) == "QueryCanceled"), total = count()
       | where ${local.failing_when}
     KQL

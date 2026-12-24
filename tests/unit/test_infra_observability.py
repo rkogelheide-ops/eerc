@@ -181,3 +181,10 @@ def test_saved_searches():
     searches = text.split("saved_searches = {", 1)[1].split("\n  }", 1)[0]
     assert re.findall(r"^\s{4}(\w+)\s*=", searches, re.MULTILINE) == [
         "errors_last_3h", "slow_requests", "requests_per_route", "job_executions"]
+
+
+def test_website_failing_ignores_health_routes():
+    # The deploy's smoke check may time out once on a cold cache (503) and
+    # retries; a failed deploy is reported by CI, not by this alert.
+    block = _alerts()["website_failing"]
+    assert '| where tostring(r.route) !startswith "views.health"' in block
