@@ -203,7 +203,7 @@ def _state(url, scope="fixtures"):
 def test_registry_changes_only_when_the_build_goes_live(rebuild_url, fixture_store, tmp_path):
     _build(rebuild_url, fixture_store, tmp_path, 1)
     assert _state(rebuild_url) == 1
-    _build(rebuild_url, fixture_store, tmp_path, 2, until="figures")
+    _build(rebuild_url, fixture_store, tmp_path, 2, until="indexes")
     assert _state(rebuild_url) == 1
     assert _one(rebuild_url, "select 1 from core.id_registry where last_build = 2") == []
     swap(rebuild_url, "build_2")

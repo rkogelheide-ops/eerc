@@ -1,4 +1,4 @@
-"""The whole rebuild of one sample: stage A, B1-B5, figures and prerender into build_<n>, then the swap.
+"""The whole rebuild of one sample: stage A, B1-B8, ids, indexes and figures into build_<n>, then the swap.
 
 Every step is recorded in core.build_state (start, end, rows, database size) under the
 sample's name and the build number, and logs its wall time and rows per second. With
@@ -33,12 +33,12 @@ from rebuild.stage_b_merges import run_recording_merges
 from rebuild.stage_b_persons import run_persons
 from rebuild.stage_b_recordings import run_recordings
 from rebuild.stage_b_works import run_works
-from rebuild.stage_c import run_figures, run_prerender
+from rebuild.stage_c import run_figures
 from rebuild.state import done_steps, finish_step, start_step
 
 log = logging.getLogger(__name__)
 
-STEPS = ("read", "A", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "ids", "indexes", "figures", "prerender")
+STEPS = ("read", "A", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "ids", "indexes", "figures")
 
 
 def data_dirs(root: Path, sbn: Path | None = None) -> dict[str, Path]:
@@ -93,7 +93,7 @@ def analyze(conn) -> None:
 
 def _rows(result) -> int:
     if isinstance(result, dict):
-        for key in ("source_record", "indexes", "records", "mentions", "created", "sides", "pairs", "records", "statements", "pages", "groups"):
+        for key in ("source_record", "indexes", "records", "mentions", "created", "sides", "pairs", "records", "statements", "groups"):
             if isinstance(result.get(key), int):
                 return result[key]
     return 0
@@ -103,7 +103,7 @@ ALL = "all"
 
 
 def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_dir: Path, works_snapshot: Path,
-          resume: bool = False, prerender_limit: int | None = None, extract_dir: Path | None = None,
+          resume: bool = False, extract_dir: Path | None = None,
           until: str | None = None, gnd_persons: Path | None = None) -> dict:
     """Build the sample (every record for sample None) into build_<n> and swap it live; returns
     the result of every step run. Without a sample the extract files go to <data>/rebuild/all/.
@@ -154,7 +154,6 @@ def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_di
         "ids": in_schema(lambda conn: run_ids(conn, stem, n)),
         "indexes": in_schema(lambda conn: {"indexes": create_deferred_indexes(conn)}),
         "figures": in_schema(run_figures),
-        "prerender": lambda: run_prerender(url, schema, prerender_limit),
     }
     results: dict[str, dict] = {}
     last = STEPS.index(until) if until else len(STEPS) - 1
@@ -204,7 +203,7 @@ def save_result(url: str, sample: Path | None, n: int, result: dict, results_dir
 def run_build(args) -> None:
     url = rebuild_url()
     result = build(url, args.sample, args.build, data_dirs(args.data, args.sbn), args.store, args.works,
-                   resume=args.resume, prerender_limit=args.prerender_limit,
+                   resume=args.resume,
                    extract_dir=args.data / "rebuild" / ALL, until=args.until, gnd_persons=args.gnd_persons)
     save_result(url, args.sample, args.build, result, args.results)
     for step, values in result["steps"].items():
@@ -224,7 +223,6 @@ def _build_arguments(parser) -> None:
     parser.add_argument("--works", type=Path, required=True, help="GND works snapshot file")
     parser.add_argument("--gnd-persons", type=Path, help="GND music persons snapshot file (#136); without it"
                                                          " the name match of B2 is skipped")
-    parser.add_argument("--prerender-limit", type=int)
     parser.add_argument("--until", choices=STEPS, help="stop after this step (resume later with --resume)")
     parser.add_argument("--results", type=Path, default=Path("/data/rebuild/results"))
 

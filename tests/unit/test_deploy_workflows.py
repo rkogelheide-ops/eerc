@@ -339,14 +339,32 @@ def test_catalogue_job_signs_in_again_before_the_image_check():
 
 # Page cache (#111): prerender and figures can be started on staging.
 
-def _job_args(env: dict, folder: Path) -> str:
+def _run_job_args(env: dict, folder: Path) -> tuple[subprocess.CompletedProcess, Path]:
     steps = workflow("catalogue-job.yml")["jobs"]["run"]["steps"]
     script = next(s["run"] for s in steps if s.get("id") == "args")
     out = folder / f"job-args-{len(list(folder.iterdir()))}.out"
     result = subprocess.run(["bash", "-c", script], env={"PATH": "/usr/bin:/bin", "GITHUB_OUTPUT": str(out), **env},
                             capture_output=True, text=True)
+    return result, out
+
+
+def _job_args(env: dict, folder: Path) -> str:
+    result, out = _run_job_args(env, folder)
     assert result.returncode == 0, result.stdout + result.stderr
     return out.read_text().strip().removeprefix("args=")
+
+
+def test_rebuild_job_accepts_until_for_every_build_step(tmp_path):
+    from rebuild.build import STEPS
+    for step in STEPS:
+        args = f"--build 2 --harvest 2026-11-30 --until {step}"
+        assert _job_args({"COMMAND": "rebuild", "REBUILD_ARGS": args}, tmp_path) == f"rebuild {args}"
+
+
+def test_rebuild_job_rejects_until_prerender(tmp_path):
+    result, _ = _run_job_args({"COMMAND": "rebuild", "REBUILD_ARGS": "--build 2 --harvest 2026-11-30 --until prerender"},
+                              tmp_path)
+    assert result.returncode != 0
 
 
 def test_catalogue_job_offers_figures_and_prerender():
