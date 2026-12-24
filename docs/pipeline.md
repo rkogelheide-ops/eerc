@@ -43,7 +43,7 @@ Then the swap: `build_<N>` becomes `live`, the web role gets read access, in one
 - After a rule change that should reach the data (parsers, labels, linkers).
 - After `fetch-authorities`, `fetch-gnd-works` or `fetch-gnd-persons` brought new reference data.
 
-After a build: `prerender` fills the page cache of the new live schema (`docs/operations.md`, "Page cache").
+After a build no `prerender` is run (owner decision, 2026-12-24, #284): the heavy pages render live (`docs/operations.md`, "Page cache").
 
 ## Jobs
 
@@ -56,7 +56,7 @@ After a build: `prerender` fills the page cache of the new live schema (`docs/op
 | `rebuild --build N --harvest DATE [--sbn-harvest DATE] [--until STEP] [--resume]` | the build; `--until` and `--resume` split it into executions under the job's time limit (runbook: `docs/operations.md`, "Build the catalogue") |
 | `rebuild-export --build N` | the live build's grouping to Blob Storage, to compare it with another environment's build (`python -m rebuild compare-exports A B`) |
 | `figures` | refreshes the stored figures of the live schema by hand |
-| `prerender [--limit N]` | renders page 1 of the heaviest person and work pages into `page_cache` |
+| `prerender [--limit N]` | renders page 1 of the heaviest person and work pages into `page_cache`; not run routinely since 2026-12-24 (#284) |
 | `db-health` | read-only report for the Diagnose workflow |
 
 ## Local build

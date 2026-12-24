@@ -223,7 +223,7 @@ Alert mails (website failing, database resources and log, failed jobs; `infra/en
 gh workflow run staging-up.yml
 gh workflow run catalogue-job.yml -f command=rebuild -f rebuild_args="--build 2 --harvest 2026-11-30 --sbn-harvest 2026-12-13 --until B1"
 gh workflow run catalogue-job.yml -f command=fetch-authorities
-gh workflow run catalogue-job.yml -f command=prerender
+gh workflow run catalogue-job.yml -f command=figures
 gh workflow run staging-down.yml
 ```
 
