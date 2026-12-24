@@ -12,6 +12,7 @@ from catalogue.web.queries.common import (
 from catalogue.web.queries.discs import estimates_by_disc, joined_titles, recording_years_by_disc
 from catalogue.web.queries.recordings import ANCHOR_ORDER
 from catalogue.web.search_input import ParsedQuery
+from catalogue.web.timing import timed
 
 # Matching mentions per kind of fuzzy match; counts cover at most this many.
 MAX_HITS = 1000
@@ -326,6 +327,7 @@ def _persons(conn, q: ParsedQuery) -> tuple[PersonHit, ...]:
                            death_text=r["death_text"], n_credits=r["n_credits"], kind=r["kind"]) for r in rows)
 
 
+@timed("search.search")
 def search(conn, q: ParsedQuery, filters: SearchFilters, page: int = 1, per_page: int = 50) -> SearchResults:
     """Search results for a parsed query; an empty query gives empty results without a query.
 

@@ -47,7 +47,7 @@ limiter = Limiter(
 UNLIMITED_ENDPOINTS = {"static", "views.health", "views.robots_txt"}
 
 # HTML answers that browsers must not keep (cache_headers in create_app).
-NO_CACHE_ENDPOINTS = {"views.health", "views.health_smoke", "views.robots_txt"}
+NO_CACHE_ENDPOINTS = {"views.health", "views.health_smoke", "views.health_db", "views.robots_txt"}
 
 
 @limiter.request_filter
@@ -135,15 +135,22 @@ def _write_request_record(exc=None) -> None:
             return
         if exc is not None and state["error_type"] is None:
             state["error_type"] = type(exc).__name__
+        duration_ms = round((time.monotonic() - state["started"]) * 1000, 1)
+        route = request.endpoint or "-"
         obs.record(
             log, "request", request_id=state["request_id"], method=request.method,
-            route=request.endpoint or "-", status=status,
-            duration_ms=round((time.monotonic() - state["started"]) * 1000, 1),
+            route=route, status=status, duration_ms=duration_ms,
             db_ms=round(state["db_ms"], 1), db_queries=state["db_queries"], lang=g.get("lang"),
             bot=bool(BOT.search(request.headers.get("User-Agent", ""))),
             page_cache=state["page_cache"], db_connect_failed=state["db_connect_failed"],
             error_type=state["error_type"],
         )
+        if duration_ms > current_app.config["SLOW_REQUEST_MS"]:
+            fields = {"request_id": state["request_id"], "route": route, "duration_ms": duration_ms,
+                      "queries": state.get("query_times", [])}
+            if current_app.config["LOG_SEARCH_TEXT"] and request.args.get("q"):
+                fields["q"] = request.args["q"][:100]
+            obs.record(log, "slow_request", **fields)
     except Exception:
         pass  # a record must never change the response
 
@@ -188,6 +195,11 @@ def create_app(config: dict | None = None) -> Flask:
         PAGE_CACHE_READ=True,
         # Request, error and slow-request records (#80); the prerender job switches them off.
         REQUEST_RECORDS=True,
+        # A request slower than this gets an extra record with its query times.
+        SLOW_REQUEST_MS=int(env.get("SLOW_REQUEST_MS", "2000")),
+        # Search text (cut to 100 characters) in slow-request records; off unless the owner
+        # decides otherwise (observability spec, open question 1).
+        LOG_SEARCH_TEXT=env.get("LOG_SEARCH_TEXT", "").lower() in ("1", "true", "yes"),
     )
     app.config.update(config or {})
 

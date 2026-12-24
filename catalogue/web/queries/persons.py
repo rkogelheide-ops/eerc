@@ -12,6 +12,7 @@ from catalogue.web.queries.recordings import ANCHOR_ORDER
 from catalogue.web.queries.search import dated_sql, disc_rows
 from catalogue.web.queries.works import person_works
 from catalogue.roles import CATEGORIES, role_category
+from catalogue.web.timing import timed
 
 ID_COLUMNS = ("gnd", "wikidata", "viaf", "musicbrainz", "discogs", "bnf", "sbn")
 
@@ -135,6 +136,7 @@ def _credited(credited, person_name: str | None = None) -> tuple[tuple[str, ...]
     return tuple(shown), tuple(c for c in CATEGORIES if c in categories)
 
 
+@timed("persons.get_person")
 def get_person(conn, person_id: int, page: int = 1, per_page: int = 50) -> PersonPage | None:
     """The person page; None if the person does not exist or has no public statement
     (redirects: see resolve_id). A page number past the end shows the last page.

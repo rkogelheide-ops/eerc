@@ -5,6 +5,7 @@ from dataclasses import replace
 from catalogue.web.model import PER_SIDE_SOURCES, SIDE_TITLE_SEPARATOR, DiscPage, YearEstimate
 from catalogue.web.queries.common import PUBLIC_SQL
 from catalogue.web.queries.recordings import ANCHOR_ORDER, load_statements
+from catalogue.web.timing import timed
 
 
 def estimates_by_disc(conn, disc_ids: list[int]) -> dict[int, YearEstimate]:
@@ -41,6 +42,7 @@ def recording_years_by_disc(conn, disc_ids: list[int],
     return {row["disc_id"]: (row["year_from"], row["year_to"], row["source_name"]) for row in rows}
 
 
+@timed("discs.get_disc")
 def get_disc(conn, disc_id: int) -> DiscPage | None:
     """The disc page; None if the disc does not exist or has no record of a publishable
     source (a closed source's disc must not reveal that it exists). Redirects: resolve_id."""
@@ -58,6 +60,7 @@ def get_disc(conn, disc_id: int) -> DiscPage | None:
     return page
 
 
+@timed("discs.disc_of_record")
 def disc_of_record(conn, source_code: str, external_id: str) -> int | None:
     """Disc of a record of a publishable source (withdrawn records included), else None."""
     row = conn.execute(

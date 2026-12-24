@@ -4,9 +4,7 @@ The unit app has a dummy database URL: pages that read the database get a refuse
 connection (503); the imprint and /health need no database.
 """
 
-import io
 import json
-import logging
 import re
 import uuid
 
@@ -18,27 +16,6 @@ from catalogue.web import create_app
 
 DUMMY = {"DATABASE_URL": "postgresql://x/none_test"}
 HEX32 = re.compile(r"^[0-9a-f]{32}$")
-
-
-@pytest.fixture
-def records():
-    """Captures every record that reaches the root logger as parsed JSON; call with a type
-    to filter."""
-    stream = io.StringIO()
-    handler = logging.StreamHandler(stream)
-    handler.setFormatter(obs.JsonFormatter())
-    root = logging.getLogger()
-    saved_level = root.level
-    root.addHandler(handler)
-    root.setLevel(logging.INFO)
-
-    def parsed(type_=None):
-        rows = [json.loads(line) for line in stream.getvalue().splitlines() if line.startswith("{")]
-        return [r for r in rows if type_ is None or r.get("type") == type_]
-
-    yield parsed
-    root.removeHandler(handler)
-    root.setLevel(saved_level)
 
 
 def _app_with_route(exc, **config):
