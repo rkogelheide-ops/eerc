@@ -9,6 +9,7 @@ import logging
 from collections import defaultdict
 from dataclasses import dataclass, replace
 
+from catalogue.works.build import RESOLVED
 from catalogue.works.clustering import GENERIC_TITLES
 from catalogue.works.matching import TEMPO_WORDS
 from catalogue.works.signals import Signals, catalogue_conflict, work_signals
@@ -113,7 +114,9 @@ def load_anchors(conn) -> list[Anchor]:
     """The anchor works without a redirect, with what plan_merges needs."""
     rows = conn.execute(
         "select w.id, w.gnd, w.composer_key, w.title, w.catalogue_no, w.work_type,"
-        " (select min(r.to_work_id) from work_relation r where r.from_work_id = w.id and r.type = 'part_of') parent"
+        # the parent resolved through earlier merges, as load_index and plan_merges see it (#208)
+        f" (select min({RESOLVED.format('r.to_work_id')}) from work_relation r"
+        " where r.from_work_id = w.id and r.type = 'part_of') parent"
         " from work w where w.origin <> 'local' and not exists (select 1 from work_redirect rd where rd.old_id = w.id)"
         " order by w.id").fetchall()
     titles: dict[int, list[tuple[str, str]]] = defaultdict(list)

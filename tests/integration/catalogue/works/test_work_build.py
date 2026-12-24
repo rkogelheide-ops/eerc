@@ -331,7 +331,9 @@ def test_load_index_reads_catalogue_number_from_original_case_title(gnd_loaded):
 
 def test_load_index_prefers_the_survivors_own_row_for_a_merged_work(gnd_loaded):
     conn = gnd_loaded
-    keep, drop = gnd_work(conn, "1290802076"), gnd_work(conn, "7657679-6")
+    # the keeper has the higher id: plain id order would pick the merged work's row
+    a, b = gnd_work(conn, "1290802076"), gnd_work(conn, "7657679-6")
+    keep, drop = max(a, b), min(a, b)
     for work, title in ((keep, "Sonaten, Klavier, D 845"), (drop, "Sonaten, Klavier, D 100")):
         conn.execute("update work set title = %s, catalogue_no = null, work_type = null where id = %s", (title, work))
     conn.commit()

@@ -3,7 +3,7 @@
     python -m catalogue.works fetch <dir>                 GND works snapshot from lobid into <dir>
     python -m catalogue.works load <dir>                  load the snapshot in <dir> into the work tables
     python -m catalogue.works build [--sample N] [--dry-run]
-    python -m catalogue.works merge-duplicates [--dry-run] [--without RULE ...]
+    python -m catalogue.works merge-duplicates [--dry-run] [--without duplicates]
     python -m catalogue.works report recall <testlist.csv>
     python -m catalogue.works report sample <method> [--n 30]
     python -m catalogue.works report rematch <parts|local|all> [--n 30] [--variants CSV]
@@ -89,7 +89,8 @@ def parser() -> argparse.ArgumentParser:
     build.set_defaults(func=_build)
     merge = commands.add_parser("merge-duplicates")
     merge.add_argument("--dry-run", action="store_true")
-    merge.add_argument("--without", action="append", default=[], metavar="RULE")
+    # only the duplicates rule acts on a merge; other names would be accepted and do nothing
+    merge.add_argument("--without", action="append", default=[], choices=["duplicates"])
     merge.set_defaults(func=_merge_duplicates)
     report = commands.add_parser("report")
     report.add_argument("kind", choices=["recall", "sample", "rematch"])

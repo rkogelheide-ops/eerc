@@ -445,6 +445,20 @@ def test_parse_without_validates_names():
         parse_without(["nope"])
 
 
+def test_parse_without_starts_from_the_enabled_rules(monkeypatch):
+    from catalogue.works import rules
+    monkeypatch.setattr(rules, "ENABLED", frozenset({"signals"}))
+    assert rules.parse_without([]) == {"signals"}         # a rule taken out of ENABLED stays out
+    assert rules.parse_without(["signals"]) == frozenset()
+
+
+def test_merge_duplicates_switches_only_its_own_rule():
+    from catalogue.works.__main__ import parser
+    assert parser().parse_args(["merge-duplicates", "--without", "duplicates"]).without == ["duplicates"]
+    with pytest.raises(SystemExit):
+        parser().parse_args(["merge-duplicates", "--without", "signals"])   # no effect on a merge: refused
+
+
 def test_original_case_title_gives_catalogue_number(classical):
     assert ("d", "845") in classical.signals(31).catalogue          # catalogue_no is None, the title has it
 
