@@ -154,3 +154,27 @@ def test_runbook_has_a_section_per_rule():
     section = ops.split("## Alert mails", 1)[1].split("\n## ", 1)[0]
     for name in _alerts():
         assert f"`{name}`" in section, name
+
+
+def test_workbook_has_a_stable_name_on_the_workspace():
+    block = _block(_text("workbook.tf"), 'azurerm_application_insights_workbook" "overview')
+    assert re.search(r'name\s*=\s*uuidv5\("url", "eerc-overview-\$\{var\.environment\}"\)', block)
+    assert re.search(r"source_id\s*=\s*lower\(azurerm_log_analytics_workspace\.env\.id\)", block)
+    assert re.search(r"data_json\s*=\s*jsonencode\(", block)
+    assert "count" not in block  # the workbook does not depend on the mail address
+
+
+def test_workbook_tiles_cover_the_records():
+    text = _text("workbook.tf")
+    for needle in ("percentile(toreal(r.duration_ms), 95)", "r.db_ms", "r.page_cache", '"slow_request"',
+                   "BackoffLimitExceeded", "cpu_credits_remaining", "memory_percent"):
+        assert needle in text, needle
+
+
+def test_saved_searches():
+    text = _text("workbook.tf")
+    names = re.findall(r'resource "azurerm_log_analytics_saved_search" "(\w+)"', text)
+    assert names == ["searches"] and re.search(r"for_each\s*=\s*local\.saved_searches", text)
+    searches = text.split("saved_searches = {", 1)[1].split("\n  }", 1)[0]
+    assert re.findall(r"^\s{4}(\w+)\s*=", searches, re.MULTILINE) == [
+        "errors_last_3h", "slow_requests", "requests_per_route", "job_executions"]
