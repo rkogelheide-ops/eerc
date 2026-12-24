@@ -81,7 +81,8 @@ def test_heading_layout_1946():
     e = parse_text("GITTLE, ALBERT LEON, 1922- I can’t forget you; words by A. L. Gittle. © 12-18-46; "
                    "A. L. Gittle, Council Bluffs, Ia.; EU56952.", 1946, reg_key="EU56952")
     assert e.id == "vol#EU56952" and e.title == "I can’t forget you"
-    assert roles(e) == [("Albert Leon Gittle", "music"), ("A. L. Gittle", "words")]
+    assert roles(e) == [("A. L. Gittle", "words")]                # heading and credit are one person
+    assert e.persons[0].full_name == "Albert Leon Gittle"
     assert (e.reg_class, e.reg_number, e.reg_date) == ("EU", "56952", "1946-12-18")
 
 
