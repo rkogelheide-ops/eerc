@@ -4,6 +4,8 @@ import pytest
 
 from catalogue.works.matching import WorkIndex, match
 from catalogue.works.model import WorkMatch
+from catalogue.works.rules import ALL
+from catalogue.works.signals import text_signals
 from catalogue.works.text import normalize
 from catalogue.works.titles import parse_title
 
@@ -350,3 +352,163 @@ def test_person_match_on_generic_title_needs_accompanist():
     assert match(parse_title("Mattinata", "dnb"), set(), index, None, frozenset({154})) == []
     found = match(parse_title("Mattinata", "dnb"), set(), index, None, frozenset({154}), frozenset({154}))
     assert [(m.work_id, m.method) for m in found] == [(30, "composer_person")]
+
+
+# --- contradiction filter (#180) ---------------------------------------------------------------------------
+
+CLASSICAL = [
+    (20, "Sonaten, Klavier, op. 22 (B-Dur)", "preferred", "beethoven"),
+    (21, "Rondo", "preferred", "beethoven"),
+    (21, "Klaviersonate Nr. 9 E-Dur Rondo", "variant", "beethoven"),
+    (30, "Scherzo", "preferred", "schubert"),
+    (30, "III. Satz, Scherzos", "variant", "schubert"),
+    (31, "Sonaten, Klavier, D 845", "preferred", "schubert"),
+    (40, "Fuga", "preferred", "bach"),
+    (40, "Praeludium Dur", "variant", "bach"),
+    (41, "Präludium und Fuge, Orgel, BWV 534 (f-Moll)", "preferred", "bach"),
+    (50, "Humoresken, Klavier, B 187", "preferred", "dvorak"),
+    (57, "Humoresken, Klavier, B 187. Nr. 7", "preferred", "dvorak"),
+    (57, "Humoresque 7", "variant", "dvorak"),
+    (57, "Humoreske 7", "variant", "dvorak"),
+    (58, "Humoresken, Klavier, B 187. Nr. 8", "preferred", "dvorak"),
+    (58, "Humoresque 8", "variant", "dvorak"),
+    (58, "Humoreske 8", "variant", "dvorak"),
+    (60, "Sonaten, Klavier, op. 28 (D-Dur)", "preferred", "beethoven"),
+    (60, "Pastorale", "variant", "beethoven"),
+    (61, "Sinfonien, Nr. 6, op. 68 (F-Dur)", "preferred", "beethoven"),
+    (61, "Pastorale", "variant", "beethoven"),
+]
+CLASSICAL_PARENTS = {21: 20, 30: 31, 40: 41, 57: 50, 58: 50}
+CLASSICAL_INFO = {20: (None, "sonate", None), 50: ("op. 101", None, None), 31: (None, "sonate", "Sonaten, Klavier, D 845"), 40: ("BWV 534/2", None, None),
+                  60: (None, "sonate", None), 61: (None, "symphonie", None)}
+
+
+@pytest.fixture(scope="module")
+def classical():
+    return WorkIndex.from_rows([(w, normalize(t), k, c) for w, t, k, c in CLASSICAL], CLASSICAL_PARENTS,
+                               work_info=CLASSICAL_INFO)
+
+
+def linked(index, title, source="dnb", keys=(), signals=True, **kw):
+    rules = ALL if signals else ALL - {"signals"}
+    return {m.work_id for m in match(parse_title(title, source), set(keys), index, None, rules=rules, **kw)}
+
+
+def assert_dropped(index, title, work_ids, source="dnb", keys=()):
+    """Without the signals rule the works are linked today; with it they are not."""
+    assert set(work_ids) <= linked(index, title, source, keys, signals=False)
+    assert not set(work_ids) & linked(index, title, source, keys)
+
+
+def test_fuzzy_skips_work_with_other_opus(classical):
+    assert_dropped(classical, "Klaviersonate Nr. 9 E-Dur, op. 14, Nr. 1 : 3. Satz: Rondo", {21}, keys={"beethoven"})
+
+
+def test_fuzzy_skips_piano_sonata_for_symphony_scherzo(classical):
+    assert_dropped(classical, "VII. [Sinfonie], C-Dur : III. Satz: Scherzo", {30}, keys={"schubert"})
+
+
+def test_fuzzy_skips_fugue_in_other_key(classical):
+    assert_dropped(classical, "Praeludium G-Dur / Fuge a-Moll", {40}, "discogs", keys={"bach"})
+
+
+def test_unnumbered_humoresque_links_the_set_weakly(classical):
+    [m] = run(classical, "Humoresque", "discogs", keys={"dvorak"})
+    assert (m.work_id, m.method) == (50, "parent_only")
+
+
+def test_numbered_humoresque_links_its_number(classical):
+    assert {m.work_id for m in run(classical, "Humoreske, op. 101, no. 7", "discogs", keys={"dvorak"})} == {57}
+
+
+def test_exact_title_of_two_works_is_narrowed_by_genre(classical):
+    assert {m.work_id for m in run(classical, "Sinfonie Nr. 6 F-Dur : Pastorale", keys={"beethoven"})} == {61}
+
+
+def test_switch_off_keeps_todays_links(classical):
+    assert linked(classical, "Humoresque", "discogs", {"dvorak"}, signals=False) == {57, 58}
+    assert linked(classical, "Humoresque", "discogs", {"dvorak"}) == {50}
+
+
+def test_numbered_set_needs_two_numbered_parts(classical):
+    assert (classical.numbered_set(57), classical.numbered_set(21), classical.numbered_set(50)) == (50, None, None)
+
+
+def test_work_signals_inherit_from_ancestors(classical):
+    assert ("op", "22") in classical.signals(21).catalogue and "sonata" in classical.signals(21).genres
+
+
+def test_parse_without_validates_names():
+    from catalogue.works.rules import ALL, parse_without
+    assert parse_without(["signals"]) == ALL - {"signals"}
+    with pytest.raises(ValueError):
+        parse_without(["nope"])
+
+
+def test_parse_without_starts_from_the_enabled_rules(monkeypatch):
+    from catalogue.works import rules
+    monkeypatch.setattr(rules, "ENABLED", frozenset({"signals"}))
+    assert rules.parse_without([]) == {"signals"}         # a rule taken out of ENABLED stays out
+    assert rules.parse_without(["signals"]) == frozenset()
+
+
+def test_merge_duplicates_switches_only_its_own_rule():
+    from catalogue.works.__main__ import parser
+    assert parser().parse_args(["merge-duplicates", "--without", "duplicates"]).without == ["duplicates"]
+    with pytest.raises(SystemExit):
+        parser().parse_args(["merge-duplicates", "--without", "signals"])   # no effect on a merge: refused
+
+
+def test_original_case_title_gives_catalogue_number(classical):
+    assert ("d", "845") in classical.signals(31).catalogue          # catalogue_no is None, the title has it
+
+
+def test_fuzzy_skips_scherzo_of_sonata_with_other_d_number(classical):
+    assert 30 not in {m.work_id for m in run(classical, "Sonate D 850 : Scherzoo", keys={"schubert"})}
+
+
+EXTRA = [
+    (1, "Fruhlingsstimmen", "preferred", "strauss"),
+    (2, "Fruhlingsstimmen, Walz", "preferred", "strauss"),
+    (70, "Pastorale", "preferred", "x"),
+    (71, "Pastorale", "preferred", "x"),
+    (80, "Humoresque Nr. 3", "preferred", "dvorak"),
+    (57, "Humoresque Nr. 7", "preferred", "dvorak"),
+    (58, "Humoresque Nr. 8", "preferred", "dvorak"),
+    (57, "Humoreske Nr. 7", "variant", "dvorak"),
+    (58, "Humoreske Nr. 8", "variant", "dvorak"),
+]
+
+
+@pytest.fixture(scope="module")
+def more():
+    return WorkIndex.from_rows([(w, normalize(t), k, c) for w, t, k, c in EXTRA], {57: 50, 58: 50},
+                               work_info={1: ("op. 5", None, None), 80: ("op. 99", None, None),
+                                          50: ("op. 101", None, None), 70: (None, "sonate", None),
+                                          71: (None, "symphonie", None)})
+
+
+def test_next_best_candidate_wins_after_a_drop(more):
+    assert linked(more, "Fruhlingsstimmem, op. 9", keys={"strauss"}, signals=False) == {1}
+    assert linked(more, "Fruhlingsstimmem, op. 9", keys={"strauss"}) == {2}
+
+
+def test_exact_hits_that_all_contradict_stay(more):
+    extra = text_signals("Streichquartett")
+    assert linked(more, "Pastorale", keys={"x"}, extra=extra) == {70, 71}
+
+
+def test_mixed_drop_does_not_return_the_set(more):
+    side = text_signals("op. 101")
+    assert linked(more, "Humoresque", keys={"dvorak"}, extra=side) == set()
+
+
+def test_extra_signals_narrow_a_fuzzy_match(more):
+    assert linked(more, "Humoreske", keys={"dvorak"}, extra=text_signals("op. 101, no. 7")) == {57}
+
+
+def test_digest_changes_with_rules():
+    from catalogue.works.build import _digest
+    m = {"code": "dnb", "title": "t", "side": None}
+    args = ("v", m, {"k"}, "k", (frozenset(), frozenset()))
+    assert _digest(*args, ALL) != _digest(*args, ALL - {"signals"})

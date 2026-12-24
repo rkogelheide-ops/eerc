@@ -72,6 +72,29 @@ def test_part_of_cycle_terminates(catalogue_db):
     assert [r.title for r in page.part_of] == ["B"]
 
 
+def test_parts_and_parents_follow_merged_works(catalogue_db):
+    """Duplicate works merged (#172): the survivor lists the parts of the merged parent, a merged
+    part shows as its survivor, and a part names the surviving parent."""
+    conn = catalogue_db
+    old_opera, opera = add_work(conn, "Opera (old)"), add_work(conn, "Opera")
+    aria, duet = add_work(conn, "Aria"), add_work(conn, "Duet")
+    old_act, act, scene = add_work(conn, "Act (old)"), add_work(conn, "Act"), add_work(conn, "Scene")
+    add_part(conn, aria, old_opera)          # only the merged parent has the aria
+    add_part(conn, duet, opera)
+    add_part(conn, old_act, opera)
+    add_part(conn, act, opera)
+    add_part(conn, scene, old_act)           # below the merged act only
+    link_work(conn, _side(conn, "a", 1), aria)
+    link_work(conn, _side(conn, "b", 2), duet)
+    link_work(conn, _side(conn, "c", 3), scene)
+    conn.execute("insert into work_redirect (old_id, new_id) values (%s, %s), (%s, %s)",
+                 (old_opera, opera, old_act, act))
+    conn.commit()
+    assert sorted((p.title, p.discs) for p in get_work(conn, opera).parts) == [("Act", 0), ("Aria", 1), ("Duet", 1)]
+    assert [r.title for r in get_work(conn, aria).part_of] == ["Opera"]
+    assert [r.title for r in get_work(conn, scene).part_of] == ["Act", "Opera"]
+
+
 def test_paging_runs_over_groups(catalogue_db):
     conn = catalogue_db
     w = add_work(conn, "Habanera")

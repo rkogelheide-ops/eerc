@@ -41,6 +41,8 @@ from typing import Iterable
 
 from catalogue.works.clustering import GENERIC_TITLES
 from catalogue.works.model import TitleSegment, WorkMatch
+from catalogue.works.rules import ENABLED
+from catalogue.works.signals import EMPTY, Signals, contradicts, text_signals, work_signals
 from catalogue.works.text import fold, normalize, set_similarity, trigrams, trigrams_folded
 
 FUZZY_THRESHOLD = 0.6
@@ -91,6 +93,41 @@ class WorkIndex:
         self._grams: OrderedDict[str, "_ComposerGrams"] = OrderedDict()
         self._parts: OrderedDict[int, list[tuple[int, str, str, frozenset[str]]]] = OrderedDict()
         self._deletions: dict[str, set[str]] | None = None
+        self.work_info: dict[int, tuple[str | None, str | None, str | None]] = {}   # work -> (catalogue_no, work_type, title)
+        self._titles: dict[int, list[str]] = defaultdict(list)          # work -> all normalised titles
+        self._own: dict[int, Signals] = {}
+        self._signals: dict[int, Signals] = {}
+        self._numbered: dict[int, int | None] = {}
+
+    def own_signals(self, work_id: int) -> Signals:
+        """What the work's own titles, catalogue number and type say (no ancestors)."""
+        found = self._own.get(work_id)
+        if found is None:
+            catalogue_no, work_type, title = self.work_info.get(work_id, (None, None, None))
+            # the original-case title first: normalised titles lose "D 845", "K. 466"
+            titles = ([title] if title else []) + self._titles.get(work_id, [])
+            found = self._own[work_id] = work_signals(titles, catalogue_no, work_type)
+        return found
+
+    def signals(self, work_id: int) -> Signals:
+        """Own signals merged with the ancestors' (a movement inherits its opus and genre), cached."""
+        found = self._signals.get(work_id)
+        if found is None:
+            found = self.own_signals(work_id)
+            for ancestor in self.ancestors(work_id):
+                found = found.merged(self.own_signals(ancestor))
+            self._signals[work_id] = found
+        return found
+
+    def numbered_set(self, work_id: int) -> int | None:
+        """The parent when the work has a member number and the parent has at least 2 parts with one."""
+        if work_id not in self._numbered:
+            parent, found = self.parents.get(work_id), None
+            if parent is not None and self.own_signals(work_id).members:
+                if sum(1 for c in self.children[parent] if self.own_signals(c).members) >= 2:
+                    found = parent
+            self._numbered[work_id] = found
+        return self._numbered[work_id]
 
     def composer_grams(self, key: str) -> "_ComposerGrams":
         """The trigram index of one composer's titles."""
@@ -149,9 +186,12 @@ class WorkIndex:
 
     @classmethod
     def from_rows(cls, titles: Iterable[tuple[int, str, str, str | None]], parents: dict[int, int],
-                  composer_persons: dict[int, int] | None = None) -> "WorkIndex":
-        """titles: (work_id, normalized title, kind, composer_key); parents: work -> part_of parent."""
+                  composer_persons: dict[int, int] | None = None,
+                  work_info: dict[int, tuple[str | None, str | None, str | None]] | None = None) -> "WorkIndex":
+        """titles: (work_id, normalized title, kind, composer_key); parents: work -> part_of parent;
+        work_info: work -> (catalogue_no, work_type, title)."""
         index = cls()
+        index.work_info = dict(work_info or {})
         index.parents = dict(parents)
         index.person_of = dict(composer_persons or {})
         for child, parent in index.parents.items():
@@ -160,6 +200,7 @@ class WorkIndex:
             if not norm or _DESIGNATION.match(norm):
                 continue
             index.by_title[norm].append((work_id, kind))
+            index._titles[work_id].append(norm)
             if key:
                 index.by_composer[key].append((work_id, norm, kind))
                 index.composer_of[work_id] = key
@@ -205,12 +246,18 @@ def _kind(work_kind: str, from_translation: bool) -> str:
     return "translation" if from_translation or work_kind == "translation" else "original"
 
 
-def _composer_match(texts: list[tuple[str, bool]], keys: set[str], index: WorkIndex):
-    """Best matches among the composers' works: list of (work, text, kind, method, confidence)."""
+def _composer_match(texts: list[tuple[str, bool]], keys: set[str], index: WorkIndex, side: Signals | None = None):
+    """Best matches among the composers' works: list of (work, text, kind, method, confidence).
+
+    side: what the side's titles say (opus, key, genre, member number); None leaves the contradiction
+    filter off. composer_fuzzy drops works that contradict it; composer_exact only narrows several hits.
+    """
     if not any(key in index.by_composer for key in keys):
         return _variant_match(texts, keys, index)
     for text, from_translation in texts:                       # exact, main title first
         hits = {w: k for w, k in index.by_title.get(normalize(text), ()) if index.composer_of.get(w) in keys}
+        if side is not None and len(hits) > 1:      # "Pastorale": the sonata or the symphony
+            hits = {w: k for w, k in hits.items() if not contradicts(side, index.signals(w))} or hits
         if len(hits) > MAX_WORKS:
             return []
         if hits:
@@ -224,11 +271,32 @@ def _composer_match(texts: list[tuple[str, bool]], keys: set[str], index: WorkIn
             for sim, w, k in index.composer_grams(key).similar(grams, FUZZY_THRESHOLD):
                 if sim > best.get(w, (0.0,))[0]:
                     best[w] = (sim, text, _kind(k, from_translation))
+    if side is not None:
+        dropped = {w: v for w, v in best.items() if _contradicts_side(side, w, index)}
+        best = {w: v for w, v in best.items() if w not in dropped}
+        if not best:
+            return _numbered_set_match(dropped, side, index)
     if not best:
         return []
     top = max(s for s, _, _ in best.values())
     found = [(w, t, k, "composer_fuzzy", round(s, 2)) for w, (s, t, k) in sorted(best.items()) if s == top]
     return found if len(found) <= MAX_WORKS else []
+
+
+def _contradicts_side(side: Signals, work_id: int, index: WorkIndex) -> bool:
+    """The work cannot be what the side names; a numbered member of a set counts when the side names no number."""
+    return contradicts(side, index.signals(work_id)) or (not side.members and index.numbered_set(work_id) is not None)
+
+
+def _numbered_set_match(dropped: dict[int, tuple[float, str, str]], side: Signals, index: WorkIndex):
+    """Every dropped candidate is a numbered member of one set and the side names no number: the set, weakly."""
+    if side.members or not dropped:
+        return []
+    sets = {index.numbered_set(w) for w in dropped}
+    if len(sets) != 1 or None in sets:
+        return []
+    _, (_, text, kind) = max(dropped.items(), key=lambda item: (item[1][0], -item[0]))
+    return [(sets.pop(), text, kind, "parent_only", PARENT)]
 
 
 def _variant_match(texts: list[tuple[str, bool]], keys: set[str], index: WorkIndex):
@@ -401,7 +469,7 @@ def _person_match(texts: list[tuple[str, bool]], person_ids: frozenset[int], acc
 
 
 def _match_segment(seg: TitleSegment, keys: set[str], index: WorkIndex, person_ids: frozenset[int] = frozenset(),
-                   accompanist_ids: frozenset[int] = frozenset()):
+                   accompanist_ids: frozenset[int] = frozenset(), side: Signals | None = None):
     texts = [(seg.title, False)] + [(t, True) for t in seg.translations]
     if not keys:
         found = (_with_parts(_person_match(texts, person_ids, accompanist_ids, index), texts, index)
@@ -409,9 +477,9 @@ def _match_segment(seg: TitleSegment, keys: set[str], index: WorkIndex, person_i
         return found or _match_without_composer(seg, texts, index)
     # "Opera : \"Aria\"" parses the quoted aria as the parent: search the opera's parts there too (#247).
     tail = [(seg.parent, False)] if seg.parent else []
-    found = _with_parts(_composer_match(texts, keys, index), texts + tail, index)
+    found = _with_parts(_composer_match(texts, keys, index, side), texts + tail, index)
     if not found and seg.parent:
-        parents = _composer_match([(seg.parent, False)], keys, index)
+        parents = _composer_match([(seg.parent, False)], keys, index, side)
         for work_id, text, kind, _, _ in parents:
             parts = _find_part(work_id, texts, index)
             found.extend(parts or [(work_id, text, kind, "parent_only", PARENT)])
@@ -431,14 +499,28 @@ def select_segments(segments: list[TitleSegment], side: str | None) -> tuple[lis
     return segments, many
 
 
+def _side_signals(segments: list[TitleSegment], extra: Signals) -> Signals:
+    """Signals of all texts of the side, the catalogue numbers the parser read, and the borrowed ones."""
+    found = extra
+    for seg in segments:
+        for text in (seg.title, seg.parent, seg.catalogue_no, *seg.translations):
+            found = found.merged(text_signals(text))
+    return found
+
+
 def match(segments: list[TitleSegment], composer_keys: set[str], index: WorkIndex,
           side: str | None, person_ids: frozenset[int] = frozenset(),
-          accompanist_ids: frozenset[int] = frozenset()) -> list[WorkMatch]:
-    """Work matches of one side; one per work, the most confident one."""
+          accompanist_ids: frozenset[int] = frozenset(), *, extra: Signals = EMPTY,
+          rules: frozenset[str] = ENABLED) -> list[WorkMatch]:
+    """Work matches of one side; one per work, the most confident one.
+
+    extra: signals borrowed from elsewhere (the recording's other sides); counts with the side's own.
+    """
     segments, uncertain = select_segments(segments, side)
+    signals = _side_signals(segments, extra) if "signals" in rules else None
     result: dict[int, WorkMatch] = {}
     for seg in segments:
-        for work_id, text, kind, method, confidence in _match_segment(seg, composer_keys, index, person_ids, accompanist_ids):
+        for work_id, text, kind, method, confidence in _match_segment(seg, composer_keys, index, person_ids, accompanist_ids, signals):
             if seg.form in CONTAINED_FORMS:
                 kind = "contained_in"
             m = WorkMatch(work_id, text, kind, method, confidence, uncertain)

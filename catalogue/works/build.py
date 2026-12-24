@@ -34,14 +34,16 @@ from catalogue.roles import AUTHORING
 from catalogue.works import clustering
 from catalogue.works.clustering import (UnmatchedSide, is_non_musical, local_work_key, plan_local_works,
                                         split_key)
+from catalogue.works import rules as works_rules
 from catalogue.works.matching import WorkIndex, match, select_segments
 from catalogue.works.text import composer_key, normalize
 from catalogue.works.titles import parse_title
 
 log = logging.getLogger("catalogue.works.build")
 
-BUILD_VERSION = "works-5"   # works-2..4: parts before the whole, parent without composer (#105)
+BUILD_VERSION = "works-6"   # works-2..4: parts before the whole, parent without composer (#105)
                             # works-5: composer keys skip phrases, particle fallback, person match (#163, #121)
+                            # works-6: signals, duplicates (#180 #172)
 BATCH = 10_000
 KEY_CHUNK = 10_000
 PUBLIC = ("from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
@@ -93,7 +95,13 @@ def load_index(conn, learned: Sequence[tuple[int, str, str]] = ()) -> tuple[Work
         " where origin <> 'local' and composer_person_id is not null")}
     version = conn.execute("select coalesce(max(updated_at)::text, '') || '|' || count(*) v from work"
                            " where origin <> 'local'").fetchone()["v"]
-    return WorkIndex.from_rows(rows, parents, persons), version
+    info: dict[int, tuple[str | None, str | None, str | None]] = {}
+    # Every non-local work: the original-case title carries numbers ("Scherzo, D 845") the normalised one loses.
+    # A merged work resolves to its survivor: the survivor's own row first, then by id (a fixed order, #208).
+    for r in conn.execute(f"select {RESOLVED.format('id')} work_id, catalogue_no, work_type, title from work"
+                          f" where origin <> 'local' order by id <> {RESOLVED.format('id')}, id"):
+        info.setdefault(r["work_id"], (r["catalogue_no"], r["work_type"], r["title"]))
+    return WorkIndex.from_rows(rows, parents, persons, info), version
 
 
 def _persons(conn, ids: list[int]) -> dict[int, tuple[frozenset[int], frozenset[int]]]:
@@ -134,9 +142,9 @@ def _credits(conn, ids: list[int]) -> dict[int, tuple[set[str], str | None, set[
 
 
 def _digest(index_version: str, m: dict, keys: set[str], primary: str | None,
-            persons: tuple[frozenset[int], frozenset[int]]) -> str:
+            persons: tuple[frozenset[int], frozenset[int]], rules: frozenset[str] = works_rules.ENABLED) -> str:
     data = [BUILD_VERSION, index_version, m["code"], m["title"], m["side"], sorted(keys), primary,
-            sorted(persons[0]), sorted(persons[1])]
+            sorted(persons[0]), sorted(persons[1]), sorted(rules)]
     return hashlib.sha1(json.dumps(data, ensure_ascii=False).encode()).hexdigest()
 
 

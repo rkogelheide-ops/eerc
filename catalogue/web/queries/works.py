@@ -8,6 +8,7 @@ from catalogue.web.queries.recordings import ANCHOR_ORDER
 from catalogue.web.queries.common import like_pattern, search_figures_stored
 from catalogue.web.queries.search import MIN_LIKE_LENGTH, _like_source, dated_sql, disc_rows
 from catalogue.web.search_input import ParsedQuery
+from catalogue.works.build import RESOLVED
 from catalogue.works.text import normalize
 from catalogue.web.timing import timed
 
@@ -70,9 +71,12 @@ WORK_PAGE_SQL = (
 )
 
 # The direct part_of parent of work w (columns par.id, par.title); the same choice as _part_of.
+# Merged works (work_redirect, #172) count as their survivor on both sides of the relation.
 PARENT_JOIN = (
-    " left join lateral (select pw.id, pw.title from work_relation wr join work pw on pw.id = wr.to_work_id"
-    "   where wr.from_work_id = w.id and wr.type = 'part_of'"
+    " left join lateral (select pw.id, pw.title from work_relation wr"
+    f"   join work pw on pw.id = {RESOLVED.format('wr.to_work_id')}"
+    "   where wr.from_work_id = any(array(select w.id union all select rd.old_id from work_redirect rd where rd.new_id = w.id))"
+    "   and wr.type = 'part_of' and pw.id <> w.id"
     "   order by wr.position nulls last, pw.id limit 1) par on true"
 )
 
@@ -89,12 +93,18 @@ DISC_COUNTS_SQL = (
 def _parts(conn, work_id: int) -> tuple[WorkPart, ...]:
     """Direct parts that have public discs themselves or somewhere below them, most discs first."""
     tree = conn.execute(
+        # merged works (work_redirect, #172) count as their survivor: a node's parts include
+        # those of the works merged into it, and a merged part shows as its survivor
         "with recursive tree(root, id, depth) as ("
-        "   select from_work_id, from_work_id, 1 from work_relation where to_work_id = %s and type = 'part_of'"
-        "   union all"
-        "   select t.root, wr.from_work_id, t.depth + 1 from tree t"
-        "   join work_relation wr on wr.to_work_id = t.id and wr.type = 'part_of' where t.depth < %s)"
-        " select distinct root, id from tree", (work_id, MAX_DEPTH)).fetchall()
+        f"   select {RESOLVED.format('wr.from_work_id')}, {RESOLVED.format('wr.from_work_id')}, 1 from work_relation wr"
+        "   where wr.type = 'part_of' and (wr.to_work_id = %(work)s"
+        "   or wr.to_work_id in (select old_id from work_redirect where new_id = %(work)s))"
+        "   union"
+        f"   select t.root, {RESOLVED.format('wr.from_work_id')}, t.depth + 1 from tree t"
+        "   left join work_redirect rd on rd.new_id = t.id"
+        "   join work_relation wr on wr.type = 'part_of' and wr.to_work_id in (t.id, rd.old_id)"
+        "   where t.depth < %(depth)s)"
+        " select distinct root, id from tree", {"work": work_id, "depth": MAX_DEPTH}).fetchall()
     if not tree:
         return ()
     counts = {r["work_id"]: r["discs"] for r in conn.execute(
@@ -107,14 +117,18 @@ def _parts(conn, work_id: int) -> tuple[WorkPart, ...]:
 
 
 def _part_of(conn, work_id: int) -> tuple[WorkRef, ...]:
-    """The part_of chain above the work, direct parent first; stops at a cycle or MAX_DEPTH."""
+    """The part_of chain above the work, direct parent first (merged works resolved, #172); stops
+    at a cycle or MAX_DEPTH."""
     chain, seen, current = [], {work_id}, work_id
     for _ in range(MAX_DEPTH):
         row = conn.execute(
             f"select w.id, w.title, {COMPOSER_ID_SQL} composer_person_id, {COMPOSER_SQL} composer"
-            " from work_relation wr join work w on w.id = wr.to_work_id left join person p on p.id = w.composer_person_id"
-            " where wr.from_work_id = %s and wr.type = 'part_of' order by wr.position nulls last, w.id limit 1",
-            (current,)).fetchone()
+            f" from work_relation wr join work w on w.id = {RESOLVED.format('wr.to_work_id')}"
+            " left join person p on p.id = w.composer_person_id"
+            " where wr.from_work_id = any(array(select %(w)s::bigint union all"
+            " select old_id from work_redirect where new_id = %(w)s)) and wr.type = 'part_of' and w.id <> %(w)s"
+            " order by wr.position nulls last, w.id limit 1",
+            {"w": current}).fetchone()
         if row is None or row["id"] in seen:
             break
         chain.append(WorkRef(id=row["id"], title=row["title"], composer=row["composer"],

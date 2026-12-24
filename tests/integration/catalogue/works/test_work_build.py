@@ -317,3 +317,26 @@ def test_only_generic_keys_with_a_local_work_are_reclustered(gnd_loaded):
     build.build_works(conn)
     keys = ["-|morgenlied ohne namen", "-|potpourri"]
     assert build.formed_local_keys(conn, keys) == {"-|morgenlied ohne namen"}
+
+
+def test_load_index_reads_catalogue_number_from_original_case_title(gnd_loaded):
+    conn = gnd_loaded
+    work = gnd_work(conn, "300122241")
+    conn.execute("update work set title = 'Sonaten, Klavier, D 845', catalogue_no = null, work_type = null"
+                 " where id = %s", (work,))
+    conn.commit()
+    index, _ = build.load_index(conn)
+    assert ("d", "845") in index.signals(work).catalogue
+
+
+def test_load_index_prefers_the_survivors_own_row_for_a_merged_work(gnd_loaded):
+    conn = gnd_loaded
+    # the keeper has the higher id: plain id order would pick the merged work's row
+    a, b = gnd_work(conn, "1290802076"), gnd_work(conn, "7657679-6")
+    keep, drop = max(a, b), min(a, b)
+    for work, title in ((keep, "Sonaten, Klavier, D 845"), (drop, "Sonaten, Klavier, D 100")):
+        conn.execute("update work set title = %s, catalogue_no = null, work_type = null where id = %s", (title, work))
+    conn.commit()
+    build.merge_works(conn, keep, drop)
+    index, _ = build.load_index(conn)
+    assert index.signals(keep).catalogue >= {("d", "845")} and ("d", "100") not in index.signals(keep).catalogue
