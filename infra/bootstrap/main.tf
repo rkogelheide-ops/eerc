@@ -46,6 +46,10 @@ provider "azurerm" {
   #   Microsoft.ResourceHealth                  - read by the Diagnose
   #                                               workflow (availability of
   #                                               the database server)
+  #   Microsoft.Insights                        - alerts, action group,
+  #                                               workbook and the database
+  #                                               server's diagnostic setting
+  #                                               (environment stack)
   resource_provider_registrations = "none"
   resource_providers_to_register = [
     "Microsoft.Storage",
@@ -57,6 +61,7 @@ provider "azurerm" {
     "Microsoft.ContainerRegistry",
     "Microsoft.ManagedIdentity",
     "Microsoft.ResourceHealth",
+    "Microsoft.Insights",
   ]
 
   # No subscription_id here on purpose: since azurerm 4.x the provider needs
