@@ -27,15 +27,15 @@ class Sides:
 
     @staticmethod
     def derive(payload):
-        return [MentionData(matrix_raw=m.get("matrix", ""), label="Odeon", catalog_no=None, title=m["title"],
+        return [MentionData(matrix_raw=m.get("matrix", ""), label=m.get("label", "Odeon"), catalog_no=None, title=m["title"],
                             date_text=None, year_from=None, year_to=None, catalog_url=None, side=m.get("side"),
                             persons=[PersonCredit(name, role) for name, role in m.get("credits", [])])
                 for m in payload["mentions"]]
 
 
-def record(external_id, title, credits=(), side=None, matrix=""):
+def record(external_id, title, credits=(), side=None, matrix="", label="Odeon"):
     return SourceRecord(external_id, {"mentions": [
-        {"title": title, "credits": list(credits), "side": side, "matrix": matrix}]})
+        {"title": title, "credits": list(credits), "side": side, "matrix": matrix, "label": label}]})
 
 
 def import_sides(conn, *records):

@@ -1,0 +1,219 @@
+"""Read-only measurement: what would the CCE snapshot add to the catalogue (#71)?
+
+Reads sides the way the work build does (catalogue.works.build: public mentions, title
+segments, composer keys from the authoring credits) and matches them against CCE pieces.
+Nothing is written: the CLI opens a read-only session, and run() only selects.
+"""
+
+import json
+import logging
+import re
+import time
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+
+from catalogue.cce.match import CceIndex
+from catalogue.cce.pieces import group
+from catalogue.cce.snapshot import QUALITY_FILE, SNAPSHOT_FILE, read
+from catalogue.progress import Progress
+from catalogue.works.build import PUBLIC, _credits
+from catalogue.works.text import composer_key, normalize, trigram_similarity
+from catalogue.works.titles import parse_title
+
+log = logging.getLogger("catalogue.cce.measure")
+
+US_LABELS = re.compile(
+    r"^(victor|bluebird|brunswick|okeh|edison|decca|vocalion|gennett|paramount|perfect|banner|"
+    r"melotone|harmony|cameo|emerson|black swan|romeo|oriole|domino|conqueror|champion|superior|"
+    r"columbia|montgomery ward|sears|silvertone|grey gull|plaza|regal|pathe actuelle|aeolian)", re.I)
+STATES = ("gnd", "local", "none")
+EXAMPLES = 10
+
+
+@dataclass
+class Report:
+    group_counts: dict[str, dict[str, int]]
+    examples: dict[str, list[dict]]
+    local_works_anchored: int
+    gnd_agreement: tuple[int, int]
+    full_names: tuple[int, int]
+    pseudonyms: tuple[int, int]
+    seconds: float
+    sides: int
+    pieces: int = 0
+    entries: int = 0
+    notes: list[str] = field(default_factory=list)
+
+
+def _short_name(name: str | None) -> bool:
+    """A surname alone or with initials only ("Lincke", "P. Lincke", "Lincke, P.")."""
+    if not name:
+        return False
+    words = [w for w in re.split(r"[\s,]+", name) if w]
+    return all(len(w.rstrip(".")) <= 1 for w in words[:-1]) if "," not in name else \
+        all(len(w.rstrip(".")) <= 1 for w in words[1:])
+
+
+def _full(name: str) -> bool:
+    return any(len(w.rstrip(".")) > 1 for w in name.split()[:-1])
+
+
+def _side_ids(conn, sample: int | None, seed: int) -> list[int]:
+    if sample:
+        conn.execute("select setseed(%s)", (((seed % 1000) / 1000.0),))
+        return [r["id"] for r in conn.execute(
+            f"select m.id {PUBLIC} and m.title is not null order by random() limit %s", (sample,))]
+    return [r["id"] for r in conn.execute(f"select m.id {PUBLIC} and m.title is not null order by m.id")]
+
+
+def _pseudonyms(cce_dir: Path, entries) -> list[tuple[str, str]]:
+    pairs = {tuple(p) for e in entries for p in e.pseudonyms}
+    quality = cce_dir / QUALITY_FILE
+    if quality.exists():
+        pairs |= {tuple(p) for p in json.loads(quality.read_text(encoding="utf-8")).get("pseudonyms", [])}
+    return sorted(pairs)
+
+
+def run(conn, snapshot_path: Path, *, sample: int | None = None, seed: int = 1, batch: int = 5000) -> Report:
+    started = time.monotonic()
+    entries = list(read(snapshot_path))
+    pieces = group(entries)
+    index = CceIndex.from_pieces(pieces)
+    pairs = _pseudonyms(snapshot_path.parent, entries)
+
+    ids = _side_ids(conn, sample, seed)
+    counts: dict[str, dict[str, int]] = {s: defaultdict(int) for s in ("us", "other")}
+    examples: dict[str, list[dict]] = defaultdict(list)
+    anchored: set[int] = set()
+    gnd_agree = gnd_matched = 0
+    short_names: set[str] = set()
+    gained_names: dict[str, str] = {}
+    progress = Progress("cce measure (sides)", len(ids))
+
+    def example(key: str, row: dict, keys: set[str], found) -> None:
+        if len(examples[key]) < EXAMPLES:
+            examples[key].append({"title": row["title"], "label": row["label"], "credits": sorted(keys),
+                                  "pieces": [(p.title, ", ".join(sorted(p.surnames)), p.entry_ids[:3]) for p in found]})
+
+    for start in range(0, len(ids), batch):
+        chunk = ids[start:start + batch]
+        conn.execute("set local statement_timeout = '120s'")
+        rows = conn.execute("select m.id, m.title, m.side, m.label, s.code " + PUBLIC + " and m.id = any(%s)",
+                            (chunk,)).fetchall()
+        credits = _credits(conn, chunk)
+        works = defaultdict(list)
+        for w in conn.execute(
+                "select mw.mention_id, w.id, w.origin, w.title, w.composer_key, w.composer_text from mention_work mw"
+                " join work w on w.id = mw.work_id where mw.status <> 'rejected' and mw.mention_id = any(%s)", (chunk,)):
+            works[w["mention_id"]].append(w)
+        no_work = {r["mention_id"] for r in conn.execute(
+            "select mention_id from mention_no_work where mention_id = any(%s)", (chunk,))}
+        for row in rows:
+            if row["id"] in no_work:
+                continue
+            ws = works.get(row["id"], [])
+            origins = {w["origin"] for w in ws}
+            state = "gnd" if "gnd" in origins else "local" if "local" in origins else "none"
+            scope = "us" if US_LABELS.match(row["label"] or "") else "other"
+            keys = credits.get(row["id"], (set(), None, set()))[0]
+            c = counts[scope]
+            c[state] += 1
+            result = index.match(parse_title(row["title"], row["code"]), keys)
+            if result.pieces:
+                c[f"{state}_matched"] += 1
+                example(f"{scope}_{state}_matched", row, keys, result.pieces)
+                if len(result.pieces) > 1:
+                    c[f"{state}_ambiguous"] += 1
+                    example(f"{scope}_ambiguous", row, keys, result.pieces)
+                for w in ws:
+                    if w["origin"] == "local":
+                        anchored.add(w["id"])
+                        if _short_name(w["composer_text"]):
+                            short_names.add(w["composer_text"])
+                            k = composer_key(w["composer_text"])
+                            for p in result.pieces:
+                                full = p.full_names.get(k or "")
+                                if full and _full(full):
+                                    gained_names[w["composer_text"]] = full
+                    elif w["origin"] == "gnd":
+                        gnd_matched += 1
+                        if any((w["composer_key"] in p.surnames)
+                               and trigram_similarity(normalize(w["title"]), normalize(p.title)) >= 0.8
+                               for p in result.pieces):
+                            gnd_agree += 1
+                        elif len(examples["gnd_disagree"]) < EXAMPLES:
+                            example("gnd_disagree", row, keys, result.pieces)
+                            examples["gnd_disagree"][-1]["gnd_work"] = w["title"]
+            elif result.title_only:
+                c[f"{state}_title_only"] += 1
+                example(f"{scope}_title_only", row, keys, result.title_only)
+        progress.advance(len(chunk))
+
+    for name, full in list(gained_names.items())[:EXAMPLES]:
+        examples["full_names"].append({"title": name, "label": "", "credits": [], "pieces": [(full, "", ())]})
+    found_pseud = 0
+    if pairs:
+        names = sorted({p[0].casefold() for p in pairs})
+        found_pseud = conn.execute(
+            "select count(distinct lower(name_as_credited)) n from mention_person where lower(name_as_credited) = any(%s)",
+            (names,)).fetchone()["n"]
+    return Report({s: dict(c) for s, c in counts.items()}, dict(examples), len(anchored), (gnd_agree, gnd_matched),
+                  (len(gained_names), len(short_names)), (len(pairs), found_pseud), time.monotonic() - started,
+                  len(ids), len(pieces), len(entries))
+
+
+def _pct(a: int, b: int) -> str:
+    return f"{a / b:.1%}" if b else "–"
+
+
+def render(report: Report, quality_md: str) -> str:
+    out = [f"# CCE measurement ({date.today().isoformat()})", "",
+           f"Snapshot: {report.entries:,} registrations in {report.pieces:,} pieces. Sides measured: "
+           f"{report.sides:,} ({report.seconds / 60:.1f} min). A side counts as matched only when the title and a "
+           "music/words surname agree; title-only hits are listed apart and are no gain.", "",
+           "| scope | current work | sides | matched | share | ambiguous | title only |",
+           "|---|---|---|---|---|---|---|"]
+    for scope in ("us", "other"):
+        c = report.group_counts.get(scope, {})
+        for state in STATES:
+            n = c.get(state, 0)
+            out.append(f"| {'US labels' if scope == 'us' else 'other labels'} | {state} | {n:,} | "
+                       f"{c.get(state + '_matched', 0):,} | {_pct(c.get(state + '_matched', 0), n)} | "
+                       f"{c.get(state + '_ambiguous', 0):,} | {c.get(state + '_title_only', 0):,} |")
+    a, m = report.gnd_agreement
+    out += ["",
+            f"- Local works that would get a CCE anchor: {report.local_works_anchored:,}.",
+            f"- Precision proxy: of {m:,} matches on sides with a GND work, {a:,} ({_pct(a, m)}) agree with the "
+            "GND work (same composer, similar title).",
+            f"- Local-work composers given as surname or initials only: {report.full_names[1]:,}; the CCE gives a "
+            f"full name for {report.full_names[0]:,}.",
+            f"- Pseudonym pairs found: {report.pseudonyms[0]:,}; pseudonyms that occur in our credits: "
+            f"{report.pseudonyms[1]:,}.", "", "## Examples", ""]
+    for key in sorted(report.examples):
+        out += [f"### {key}", "", "| side title | label | credit keys | CCE piece (surnames, entries) |",
+                "|---|---|---|---|"]
+        for ex in report.examples[key]:
+            pieces = "; ".join(f"{t} ({s}; {', '.join(ids)})" for t, s, ids in ex["pieces"])
+            extra = f" — GND: {ex['gnd_work']}" if ex.get("gnd_work") else ""
+            out.append(f"| {ex['title']} | {ex['label']} | {', '.join(ex['credits'])} | {pieces}{extra} |")
+        out.append("")
+    return "\n".join(out) + "\n" + quality_md
+
+
+def main(cce_dir: Path, *, sample: int | None = None, seed: int = 1) -> str:
+    from catalogue.cce.quality import VolumeQuality, render as render_quality
+    from catalogue.db import connect
+
+    with connect(options="-c default_transaction_read_only=on -c statement_timeout=120000") as conn:
+        report = run(conn, cce_dir / SNAPSHOT_FILE, sample=sample, seed=seed)
+    quality_md = ""
+    qfile = cce_dir / QUALITY_FILE
+    if qfile.exists():
+        q = json.loads(qfile.read_text(encoding="utf-8"))
+        quality_md = render_quality([VolumeQuality(**v) for v in q["volumes"]], q.get("two_scan"))
+    md = render(report, quality_md)
+    suffix = f"-sample{sample}" if sample else ""
+    (cce_dir / f"cce-report-{date.today().isoformat()}{suffix}.md").write_text(md, encoding="utf-8")
+    return md
