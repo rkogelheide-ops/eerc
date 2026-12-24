@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-22 16:07+0000\n"
+"POT-Creation-Date: 2026-12-24 05:28+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -18,7 +18,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
-#: catalogue/web/__init__.py:130
+#: catalogue/web/__init__.py:240
 msgid "Too many requests. Please wait a minute and try again."
 msgstr ""
 "Zu viele Anfragen. Bitte warten Sie eine Minute und versuchen Sie es "
@@ -203,58 +203,58 @@ msgid "Arranger"
 msgstr "Bearbeitung"
 
 #: catalogue/web/templates/base.html:21 catalogue/web/templates/base.html:23
-#: catalogue/web/templates/error.html:6 catalogue/web/templates/search.html:5
+#: catalogue/web/templates/error.html:7 catalogue/web/templates/search.html:5
 #: catalogue/web/templates/search.html:36 catalogue/web/templates/start.html:11
-#: catalogue/web/templates/start.html:13 catalogue/web/views.py:205
+#: catalogue/web/templates/start.html:13 catalogue/web/views.py:201
 msgid "Search"
 msgstr "Suche"
 
 #: catalogue/web/templates/base.html:39
-#: catalogue/web/templates/legal/imprint.html:18 catalogue/web/views.py:223
+#: catalogue/web/templates/legal/imprint.html:18 catalogue/web/views.py:219
 msgid "Sources and licence"
 msgstr "Quellen und Lizenz"
 
 #: catalogue/web/templates/base.html:40
-#: catalogue/web/templates/legal/privacy.html:10 catalogue/web/views.py:228
+#: catalogue/web/templates/legal/privacy.html:10 catalogue/web/views.py:224
 msgid "Imprint"
 msgstr "Impressum"
 
-#: catalogue/web/templates/base.html:41 catalogue/web/views.py:233
+#: catalogue/web/templates/base.html:41 catalogue/web/views.py:229
 msgid "Privacy"
 msgstr "Datenschutz"
 
-#: catalogue/web/templates/base.html:42 catalogue/web/views.py:238
+#: catalogue/web/templates/base.html:42 catalogue/web/views.py:234
 msgid "Accessibility"
 msgstr "Barrierefreiheit"
 
-#: catalogue/web/views.py:251
+#: catalogue/web/views.py:247
 msgid "Title"
 msgstr "Titel"
 
-#: catalogue/web/views.py:253
+#: catalogue/web/views.py:249
 msgid "Catalogue no."
 msgstr "Katalognummer"
 
-#: catalogue/web/views.py:255
+#: catalogue/web/views.py:251
 msgid "Date"
 msgstr "Datum"
 
-#: catalogue/web/views.py:257
+#: catalogue/web/views.py:253
 msgid "Performers"
 msgstr "Mitwirkende"
 
-#: catalogue/web/views.py:259
+#: catalogue/web/views.py:255
 msgid "Copy"
 msgstr "Exemplar"
 
 #: catalogue/web/templates/macros.html:23
 #: catalogue/web/templates/recording.html:13
 #: catalogue/web/templates/recording.html:24
-#: catalogue/web/templates/sources.html:29 catalogue/web/views.py:336
+#: catalogue/web/templates/sources.html:29 catalogue/web/views.py:332
 msgid "Recording"
 msgstr "Aufnahme"
 
-#: catalogue/web/templates/disc.html:10 catalogue/web/views.py:358
+#: catalogue/web/templates/disc.html:10 catalogue/web/views.py:354
 msgid "Entry withdrawn"
 msgstr "Eintrag zurückgezogen"
 
@@ -262,15 +262,15 @@ msgstr "Eintrag zurückgezogen"
 #: catalogue/web/templates/macros.html:167
 #: catalogue/web/templates/macros.html:172
 #: catalogue/web/templates/recording.html:19
-#: catalogue/web/templates/sources.html:27 catalogue/web/views.py:388
+#: catalogue/web/templates/sources.html:27 catalogue/web/views.py:385
 msgid "Record"
 msgstr "Tonträger"
 
-#: catalogue/web/views.py:533
+#: catalogue/web/views.py:531
 msgid "Page not found"
 msgstr "Seite nicht gefunden"
 
-#: catalogue/web/views.py:534
+#: catalogue/web/views.py:532
 msgid ""
 "This address does not exist (any more). Try the search or go to the start"
 " page."
@@ -278,11 +278,11 @@ msgstr ""
 "Diese Adresse gibt es nicht (mehr). Versuch es mit der Suche oder geh zur"
 " Startseite."
 
-#: catalogue/web/views.py:542
+#: catalogue/web/views.py:540
 msgid "Entry removed"
 msgstr "Eintrag entfernt"
 
-#: catalogue/web/views.py:543
+#: catalogue/web/views.py:541
 msgid ""
 "This entry was removed from the catalogue. Try the search or go to the "
 "start page."
@@ -290,21 +290,21 @@ msgstr ""
 "Dieser Eintrag wurde aus dem Katalog entfernt. Versuch es mit der Suche "
 "oder geh zur Startseite."
 
-#: catalogue/web/views.py:560
+#: catalogue/web/views.py:552
 msgid "This page is taking too long"
 msgstr "Diese Seite braucht gerade zu lange"
 
-#: catalogue/web/views.py:561
+#: catalogue/web/views.py:553
 msgid "The catalogue is busy right now. Please try again in a minute."
 msgstr ""
 "Der Katalog ist gerade ausgelastet. Bitte versuch es in einer Minute noch"
 " einmal."
 
-#: catalogue/web/views.py:571
+#: catalogue/web/views.py:566
 msgid "Something went wrong"
 msgstr "Etwas ist schiefgelaufen"
 
-#: catalogue/web/views.py:572
+#: catalogue/web/views.py:567
 msgid "The page could not be loaded. Please try again in a moment."
 msgstr ""
 "Die Seite konnte nicht geladen werden. Bitte versuch es gleich noch "
@@ -409,6 +409,11 @@ msgid "Copy citation"
 msgstr "Zitat kopieren"
 
 #: catalogue/web/templates/error.html:6
+#, python-format
+msgid "Error reference: %(id)s"
+msgstr "Fehlerkennung: %(id)s"
+
+#: catalogue/web/templates/error.html:7
 msgid "Start page"
 msgstr "Startseite"
 

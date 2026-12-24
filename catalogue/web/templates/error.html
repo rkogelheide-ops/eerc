@@ -3,5 +3,6 @@
 {% block content %}
 <h1>{{ title }}</h1>
 <p>{{ message }}</p>
+{% if request_id %}<p>{{ _("Error reference: %(id)s", id=request_id) }}</p>{% endif %}
 <p><a href="{{ url_for('views.search') }}">{{ _("Search") }}</a> · <a href="{{ url_for('views.start') }}">{{ _("Start page") }}</a></p>
 {% endblock %}

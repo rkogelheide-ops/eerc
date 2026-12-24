@@ -1,14 +1,19 @@
 """EERC catalogue website: read-only Flask app on top of the catalogue database."""
 
+import logging
 import os
+import re
+import time
+import uuid
 
-from flask import Flask, current_app, g, render_template, request
+import psycopg
+from flask import Flask, current_app, g, has_request_context, render_template, request
 from flask_babel import Babel, gettext as _
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from catalogue import db
+from catalogue import db, obs
 from catalogue.web.language import DEFAULT, parse_languages
 from catalogue.web.citation import composer_short
 from catalogue.web.names import display_name
@@ -50,16 +55,97 @@ def _unlimited() -> bool:
     return request.endpoint in UNLIMITED_ENDPOINTS
 
 
+# Request and error records (#80): one JSON line per request, written after the response.
+log = logging.getLogger("catalogue.web")
+
+# A request id from the ingress is kept only in one of these shapes (32 hex or a UUID), so a
+# client cannot put arbitrary text into the logs or the response header.
+REQUEST_ID = re.compile(r"[0-9a-f]{32}|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", re.IGNORECASE)
+BOT = re.compile(r"bot|crawl|spider|slurp|facebookexternalhit|bingpreview", re.IGNORECASE)
+
+
+def request_obs() -> dict:
+    """This request's record state, created on first use. Every hook reads it through here, so
+    a request aborted before any before_request (language 404, rate limit 429) is complete too."""
+    state = g.get("obs")
+    if state is None:
+        header = request.headers.get("X-Request-Id", "")
+        state = g.obs = {
+            "request_id": header if REQUEST_ID.fullmatch(header) else uuid.uuid4().hex,
+            "started": time.monotonic(), "status": None, "db_ms": 0.0, "db_queries": 0,
+            "db_connect_failed": False, "page_cache": False, "error_type": None,
+        }
+    return state
+
+
+def log_error(exc: BaseException) -> str:
+    """Write one error record for exc (type, message, traceback in one row); returns the request
+    id for the error page."""
+    state = request_obs()
+    state["error_type"] = type(exc).__name__
+    if current_app.config["REQUEST_RECORDS"]:
+        try:
+            log.error("%s in %s", type(exc).__name__, request.endpoint or "-",
+                      exc_info=(type(exc), exc, exc.__traceback__),
+                      extra={"obs": {"type": "error", "request_id": state["request_id"],
+                                     "route": request.endpoint or "-"}})
+        except Exception:
+            pass
+    return state["request_id"]
+
+
+class TimedCursor(psycopg.Cursor):
+    """Adds each statement's time to the request's db_ms and db_queries."""
+
+    def execute(self, query, params=None, **kwargs):
+        if not has_request_context():
+            return super().execute(query, params, **kwargs)
+        start = time.perf_counter()
+        try:
+            return super().execute(query, params, **kwargs)
+        finally:
+            state = request_obs()
+            state["db_ms"] += (time.perf_counter() - start) * 1000
+            state["db_queries"] += 1
+
+
 def get_db():
     """Return this request's read-only connection, opened on first use."""
     if "db" not in g:
-        from flask import current_app
-
         timeout = int(current_app.config["STATEMENT_TIMEOUT_MS"])
-        conn = db.connect(current_app.config["DATABASE_URL"], options=f"-c statement_timeout={timeout}")
+        try:
+            conn = db.connect(current_app.config["DATABASE_URL"], options=f"-c statement_timeout={timeout}",
+                              cursor_factory=TimedCursor)
+        except psycopg.OperationalError:
+            # Refused or unreachable: on staging this is the server stopped at night (#81).
+            request_obs()["db_connect_failed"] = True
+            raise
         conn.read_only = True
         g.db = conn
     return g.db
+
+
+def _write_request_record(exc=None) -> None:
+    if not current_app.config["REQUEST_RECORDS"] or request.endpoint == "static":
+        return
+    try:
+        state = request_obs()
+        status = state["status"] or 500
+        if request.endpoint == "views.health" and status == 200:
+            return
+        if exc is not None and state["error_type"] is None:
+            state["error_type"] = type(exc).__name__
+        obs.record(
+            log, "request", request_id=state["request_id"], method=request.method,
+            route=request.endpoint or "-", status=status,
+            duration_ms=round((time.monotonic() - state["started"]) * 1000, 1),
+            db_ms=round(state["db_ms"], 1), db_queries=state["db_queries"], lang=g.get("lang"),
+            bot=bool(BOT.search(request.headers.get("User-Agent", ""))),
+            page_cache=state["page_cache"], db_connect_failed=state["db_connect_failed"],
+            error_type=state["error_type"],
+        )
+    except Exception:
+        pass  # a record must never change the response
 
 
 def _close_db(_exc=None):
@@ -100,6 +186,8 @@ def create_app(config: dict | None = None) -> Flask:
         BABEL_TRANSLATION_DIRECTORIES="translations",
         # Serve pre-rendered pages from page_cache (#111). The prerender job renders with False.
         PAGE_CACHE_READ=True,
+        # Request, error and slow-request records (#80); the prerender job switches them off.
+        REQUEST_RECORDS=True,
     )
     app.config.update(config or {})
 
@@ -123,6 +211,28 @@ def create_app(config: dict | None = None) -> Flask:
     Babel(app, locale_selector=_select_locale)
     app.teardown_appcontext(_close_db)
     limiter.init_app(app)
+    # Flask-Limiter logs "ratelimit ... (<client IP>) exceeded" at INFO; never let it through,
+    # whichever server runs the app.
+    logging.getLogger("flask-limiter").setLevel(logging.ERROR)
+
+    # First before_request, ahead of the rate limit check that init_app registered.
+    # (A wrapper: a before_request function that returns a value ends the request with it.)
+    def _begin_request() -> None:
+        request_obs()
+
+    app.before_request_funcs.setdefault(None, []).insert(0, _begin_request)
+    # The error handlers log each exception once as a record (log_error); Flask's own
+    # plain-text traceback would be a second, multi-line copy.
+    app.log_exception = lambda _exc_info: None
+
+    @app.after_request
+    def request_id_header(response):
+        state = request_obs()
+        state["status"] = response.status_code
+        response.headers["X-Request-Id"] = state["request_id"]
+        return response
+
+    app.teardown_request(_write_request_record)
 
     @app.errorhandler(429)
     def too_many_requests(_e):
