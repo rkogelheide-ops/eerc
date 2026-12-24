@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-24 13:23+0000\n"
+"POT-Creation-Date: 2026-12-24 14:28+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -215,7 +215,7 @@ msgid "Sources and licence"
 msgstr "Quellen und Lizenz"
 
 #: catalogue/web/templates/base.html:40
-#: catalogue/web/templates/legal/privacy.html:10 catalogue/web/views.py:249
+#: catalogue/web/templates/legal/privacy.html:9 catalogue/web/views.py:249
 msgid "Imprint"
 msgstr "Impressum"
 
@@ -537,10 +537,6 @@ msgstr "Werk aus einem anderen Eintrag dieser Aufnahme (%(source)s)"
 #: catalogue/web/templates/macros.html:189
 msgid "[to be filled before going live]"
 msgstr "[vor der Veröffentlichung auszufüllen]"
-
-#: catalogue/web/templates/macros.html:194
-msgid "draft, legal review pending"
-msgstr "Entwurf, rechtliche Prüfung ausstehend"
 
 #: catalogue/web/templates/person.html:17
 msgid "Credited as"
@@ -1283,7 +1279,7 @@ msgid "Information according to § 5 DDG"
 msgstr "Angaben gemäß § 5 DDG"
 
 #: catalogue/web/templates/legal/imprint.html:10
-#: catalogue/web/templates/legal/privacy.html:41
+#: catalogue/web/templates/legal/privacy.html:40
 msgid "Email"
 msgstr "E-Mail"
 
@@ -1322,7 +1318,7 @@ msgstr ""
 "Links zu Digitalisaten und Einträgen der Quellen führen auf Websites "
 "anderer Einrichtungen. Für deren Inhalte sind diese verantwortlich."
 
-#: catalogue/web/templates/legal/privacy.html:7
+#: catalogue/web/templates/legal/privacy.html:6
 msgid ""
 "You can use this site without giving any personal data. There are no "
 "accounts, no forms and no newsletter. This page lists the little that is "
@@ -1332,19 +1328,19 @@ msgstr ""
 " gibt keine Konten, keine Formulare und keinen Newsletter. Diese Seite "
 "listet das Wenige auf, das bei deinem Besuch verarbeitet wird."
 
-#: catalogue/web/templates/legal/privacy.html:9
+#: catalogue/web/templates/legal/privacy.html:8
 msgid "Controller"
 msgstr "Verantwortlicher"
 
-#: catalogue/web/templates/legal/privacy.html:12
+#: catalogue/web/templates/legal/privacy.html:11
 msgid "What this site does not do"
 msgstr "Was diese Website nicht tut"
 
-#: catalogue/web/templates/legal/privacy.html:14
+#: catalogue/web/templates/legal/privacy.html:13
 msgid "No analytics and no tracking."
 msgstr "Keine Analyse und kein Tracking."
 
-#: catalogue/web/templates/legal/privacy.html:15
+#: catalogue/web/templates/legal/privacy.html:14
 msgid ""
 "No third-party resources: fonts, scripts and images come from this site "
 "only."
@@ -1352,7 +1348,7 @@ msgstr ""
 "Keine Ressourcen Dritter: Schriften, Skripte und Bilder stammen "
 "ausschließlich von dieser Website."
 
-#: catalogue/web/templates/legal/privacy.html:16
+#: catalogue/web/templates/legal/privacy.html:15
 msgid ""
 "Audio is only linked. Following a link to a library or archive leaves "
 "this site; their privacy policies apply there."
@@ -1361,11 +1357,11 @@ msgstr ""
 "Archiv folgt, verlässt diese Website; dort gelten deren "
 "Datenschutzhinweise."
 
-#: catalogue/web/templates/legal/privacy.html:19
+#: catalogue/web/templates/legal/privacy.html:18
 msgid "Delivery through Cloudflare"
 msgstr "Auslieferung über Cloudflare"
 
-#: catalogue/web/templates/legal/privacy.html:20
+#: catalogue/web/templates/legal/privacy.html:19
 msgid ""
 "This site is delivered through the network of Cloudflare. Cloudflare "
 "processes the IP address, the requested address and browser data to "
@@ -1384,7 +1380,7 @@ msgstr ""
 "Data Privacy Framework zertifiziert, außerdem gelten "
 "Standardvertragsklauseln."
 
-#: catalogue/web/templates/legal/privacy.html:21
+#: catalogue/web/templates/legal/privacy.html:20
 msgid ""
 "Legal basis: Art. 6 (1) (f) GDPR. The legitimate interest is a secure "
 "site that loads quickly."
@@ -1392,11 +1388,11 @@ msgstr ""
 "Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse "
 "ist eine sichere und schnell erreichbare Website."
 
-#: catalogue/web/templates/legal/privacy.html:23
+#: catalogue/web/templates/legal/privacy.html:22
 msgid "Cookies"
 msgstr "Cookies"
 
-#: catalogue/web/templates/legal/privacy.html:25
+#: catalogue/web/templates/legal/privacy.html:24
 msgid ""
 "\"lang\" remembers the language you chose. It lasts one year and holds no"
 " personal data."
@@ -1404,7 +1400,7 @@ msgstr ""
 "\"lang\" merkt sich die gewählte Sprache. Es gilt ein Jahr und enthält "
 "keine personenbezogenen Daten."
 
-#: catalogue/web/templates/legal/privacy.html:26
+#: catalogue/web/templates/legal/privacy.html:25
 msgid ""
 "To fend off automated access, Cloudflare may set \"__cf_bm\", and after a"
 " security check \"cf_clearance\". Both last about 30 minutes."
@@ -1413,7 +1409,7 @@ msgstr ""
 "nach einer Sicherheitsprüfung auch \"cf_clearance\". Beide gelten etwa 30"
 " Minuten."
 
-#: catalogue/web/templates/legal/privacy.html:28
+#: catalogue/web/templates/legal/privacy.html:27
 msgid ""
 "All these cookies are strictly necessary for their purpose. No consent "
 "banner is needed."
@@ -1421,15 +1417,15 @@ msgstr ""
 "Alle diese Cookies sind für ihren Zweck unbedingt erforderlich. Ein "
 "Einwilligungsbanner ist nicht nötig."
 
-#: catalogue/web/templates/legal/privacy.html:29
+#: catalogue/web/templates/legal/privacy.html:28
 msgid "Legal basis: § 25 (2) no. 2 TDDDG."
 msgstr "Rechtsgrundlage: § 25 Abs. 2 Nr. 2 TDDDG."
 
-#: catalogue/web/templates/legal/privacy.html:31
+#: catalogue/web/templates/legal/privacy.html:30
 msgid "Website logs"
 msgstr "Protokolle der Website"
 
-#: catalogue/web/templates/legal/privacy.html:32
+#: catalogue/web/templates/legal/privacy.html:31
 msgid ""
 "For each request the website records the time and the kind of page (not "
 "the full address and no search terms), the status code, the duration, the"
@@ -1448,7 +1444,7 @@ msgstr ""
 "der Fehlersuche und der Abwehr von Angriffen. Sie werden nach 30 Tagen "
 "gelöscht."
 
-#: catalogue/web/templates/legal/privacy.html:33
+#: catalogue/web/templates/legal/privacy.html:32
 msgid ""
 "Legal basis: Art. 6 (1) (f) GDPR. The legitimate interest is a secure and"
 " working site."
@@ -1456,11 +1452,11 @@ msgstr ""
 "Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse "
 "ist eine sichere und funktionierende Website."
 
-#: catalogue/web/templates/legal/privacy.html:35
+#: catalogue/web/templates/legal/privacy.html:34
 msgid "Protection against overload"
 msgstr "Schutz vor Überlastung"
 
-#: catalogue/web/templates/legal/privacy.html:36
+#: catalogue/web/templates/legal/privacy.html:35
 msgid ""
 "So that nobody can flood the site with requests, the website counts the "
 "requests per IP address. For this the address is held in working memory "
@@ -1470,11 +1466,11 @@ msgstr ""
 "je IP-Adresse. Die Adresse liegt dafür höchstens eine Minute im "
 "Arbeitsspeicher und wird nicht gespeichert."
 
-#: catalogue/web/templates/legal/privacy.html:38
+#: catalogue/web/templates/legal/privacy.html:37
 msgid "Database server log"
 msgstr "Protokoll des Datenbankservers"
 
-#: catalogue/web/templates/legal/privacy.html:39
+#: catalogue/web/templates/legal/privacy.html:38
 msgid ""
 "The database server logs failed connection attempts with the IP address "
 "of the computer that tried to connect. This concerns computers that "
@@ -1486,7 +1482,7 @@ msgstr ""
 "Rechner, die den Server direkt ansprechen, nicht Besucher dieser Website."
 " Die Einträge werden nach 30 Tagen gelöscht."
 
-#: catalogue/web/templates/legal/privacy.html:42
+#: catalogue/web/templates/legal/privacy.html:41
 msgid ""
 "Emails to the address in the imprint are forwarded by Cloudflare to the "
 "operator's mailbox. They are used only to answer you and are deleted when"
@@ -1499,11 +1495,11 @@ msgstr ""
 "Aufbewahrungsfristen entgegenstehen. Rechtsgrundlage: Art. 6 Abs. 1 lit. "
 "f DSGVO."
 
-#: catalogue/web/templates/legal/privacy.html:44
+#: catalogue/web/templates/legal/privacy.html:43
 msgid "Hosting"
 msgstr "Hosting"
 
-#: catalogue/web/templates/legal/privacy.html:45
+#: catalogue/web/templates/legal/privacy.html:44
 msgid ""
 "Website, database and logs run on Microsoft Azure in the region Sweden "
 "Central (European Union). Microsoft processes the data on our behalf "
@@ -1514,11 +1510,11 @@ msgstr ""
 "unserem Auftrag auf Grundlage eines Auftragsverarbeitungsvertrags (Art. "
 "28 DSGVO)."
 
-#: catalogue/web/templates/legal/privacy.html:47
+#: catalogue/web/templates/legal/privacy.html:46
 msgid "Your rights"
 msgstr "Deine Rechte"
 
-#: catalogue/web/templates/legal/privacy.html:48
+#: catalogue/web/templates/legal/privacy.html:47
 msgid ""
 "You have the right of access, rectification, erasure, restriction of "
 "processing and objection, and the right to lodge a complaint with a data "
@@ -1577,4 +1573,7 @@ msgstr ""
 #~ "der Website, der Fehlersuche und der "
 #~ "Abwehr von Angriffen. Sie werden nach"
 #~ " 30 Tagen gelöscht."
+
+#~ msgid "draft, legal review pending"
+#~ msgstr "Entwurf, rechtliche Prüfung ausstehend"
 

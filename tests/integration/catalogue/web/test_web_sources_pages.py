@@ -167,14 +167,14 @@ def test_imprint_without_configuration_shows_placeholder(monkeypatch):
     assert "[vor der Veröffentlichung auszufüllen]" in _app().test_client().get("/de/imprint").get_data(as_text=True)
 
 
-def test_privacy_page_statements_and_draft_marker():
+def test_privacy_page_statements_without_draft_marker():
     client = _app().test_client()
     html = client.get("/en/privacy").get_data(as_text=True)
-    assert "draft, legal review pending" in html
+    assert "draft, legal review pending" not in html
     for phrase in ("analytics", "cookie", "Azure"):
         assert phrase in html
     german = client.get("/de/privacy").get_data(as_text=True)
-    assert "Entwurf, rechtliche Prüfung ausstehend" in german and "Analyse" in german
+    assert "Entwurf, rechtliche Prüfung ausstehend" not in german and "Analyse" in german
 
 
 def test_privacy_page_names_every_processing():

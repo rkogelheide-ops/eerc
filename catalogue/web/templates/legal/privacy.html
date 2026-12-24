@@ -1,9 +1,8 @@
 {% extends "base.html" %}
-{% from "macros.html" import operator_value, draft_marker with context %}
+{% from "macros.html" import operator_value with context %}
 {% block title %}{{ title }} - {{ config.PLATFORM_NAME }}{% endblock %}
 {% block content %}
 <h1>{{ title }}</h1>
-{{ draft_marker() }}
 <p>{{ _("You can use this site without giving any personal data. There are no accounts, no forms and no newsletter. This page lists the little that is processed when you visit.") }}</p>
 
 <h2>{{ _("Controller") }}</h2>
