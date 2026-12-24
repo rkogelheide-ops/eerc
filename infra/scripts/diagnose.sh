@@ -170,7 +170,25 @@ workspace_id="$(az monitor log-analytics workspace show --resource-group "$rg" \
 if [ -z "$workspace_id" ]; then
   printf '_Workspace %s not found._\n' "$workspace"
 else
-  printf '### Website errors by exception\n\n'
+  printf '### Website errors by type and route\n\n'
+  kql "ContainerAppConsoleLogs_CL
+| where ContainerAppName_s == '${web}'
+| extend r = parse_json(Log_s)
+| where r.type == \"error\"
+| summarize n = count(), first_seen = min(TimeGenerated), last_seen = max(TimeGenerated), example = take_any(substring(tostring(r.error), 0, 200)) by error_type = tostring(r.error_type), route = tostring(r.route)
+| order by last_seen desc"
+
+  printf '\n### Website slow requests (last 20)\n\n'
+  kql "ContainerAppConsoleLogs_CL
+| where ContainerAppName_s == '${web}'
+| extend r = parse_json(Log_s)
+| where r.type == \"slow_request\"
+| project TimeGenerated, route = tostring(r.route), duration_ms = toreal(r.duration_ms), queries = substring(tostring(r.queries), 0, 200)
+| order by TimeGenerated desc
+| take 20"
+
+  # Plain-text tracebacks of images from before the JSON records (#80); drop after 2027-01-31.
+  printf '\n### Website errors by exception (plain-text lines, older images)\n\n'
   kql "ContainerAppConsoleLogs_CL
 | where ContainerAppName_s == '${web}'
 | where Log_s matches regex @'^[A-Za-z_][A-Za-z0-9_.]*(Error|Exception|Canceled|Timeout|Violation)[A-Za-z0-9_.]*: '
@@ -201,7 +219,13 @@ else
 | order by TimeGenerated desc
 | take 30"
 
-  printf '\n### Database server log\n\n_Not collected yet (observability plan, Part 3)._\n'
+  printf '\n### Database server log (errors and lock waits)\n\n'
+  kql "AzureDiagnostics
+| where Category == 'PostgreSQLLogs'
+| where errorLevel_s in ('ERROR', 'FATAL', 'PANIC') or Message has 'still waiting for'
+| project TimeGenerated, level = errorLevel_s, message = substring(Message, 0, 300)
+| order by TimeGenerated desc
+| take 30"
 fi
 
 # ---------------------------------------------------------------------------

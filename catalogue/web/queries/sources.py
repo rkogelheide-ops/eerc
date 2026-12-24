@@ -10,6 +10,7 @@ import time
 
 from catalogue.figures import compute_figures, stored_figures
 from catalogue.web.model import SourceInfo
+from catalogue.web.timing import timed
 
 CACHE_SECONDS = 3600
 _cache: dict[str, tuple[float, object]] = {}
@@ -39,6 +40,7 @@ def _figures(conn) -> dict[int | None, dict]:
     return _cached("figures", lambda: stored_figures(conn) or _live_figures(conn))
 
 
+@timed("sources.list_sources")
 def list_sources(conn) -> list[SourceInfo]:
     """Publishable sources in import order, with public statement and digitised-copy counts."""
     return _cached("sources", lambda: _list_sources(conn))
@@ -62,6 +64,7 @@ def _list_sources(conn) -> list[SourceInfo]:
             for r in rows]
 
 
+@timed("sources.catalogue_counts")
 def catalogue_counts(conn) -> dict[str, int]:
     """Totals over public statements: recordings and discs with at least one, statements, copies,
     digitised and listenable copies."""

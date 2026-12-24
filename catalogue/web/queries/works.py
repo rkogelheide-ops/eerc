@@ -9,6 +9,7 @@ from catalogue.web.queries.common import like_pattern, search_figures_stored
 from catalogue.web.queries.search import MIN_LIKE_LENGTH, _like_source, dated_sql, disc_rows
 from catalogue.web.search_input import ParsedQuery
 from catalogue.works.text import normalize
+from catalogue.web.timing import timed
 
 # A placeholder composer ("Traditional", #162) has no page: the work keeps its own composer
 # text and links no person. Both expressions need "left join person p on p.id = w.composer_person_id".
@@ -123,6 +124,7 @@ def _part_of(conn, work_id: int) -> tuple[WorkRef, ...]:
     return tuple(chain)
 
 
+@timed("works.get_work")
 def get_work(conn, work_id: int, page: int = 1, per_page: int = 50) -> WorkPage | None:
     """The work page; None if no such work (redirects: see resolve_id). A page number past
     the end shows the last page."""
@@ -151,6 +153,7 @@ def get_work(conn, work_id: int, page: int = 1, per_page: int = 50) -> WorkPage 
         groups=tuple(GROUP_ORDER[g - 1] for g in result["granks"]))
 
 
+@timed("works.recording_works")
 def recording_works(conn, recording_id: int) -> tuple[tuple[WorkRef, ...], tuple[WorkRef, ...]]:
     """Works of the recording's public, non-rejected links: (certain, side unknown), by title.
 

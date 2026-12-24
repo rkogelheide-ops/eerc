@@ -111,3 +111,16 @@ variable "imprint_email" {
   default     = ""
   sensitive   = true
 }
+
+variable "log_retention_days" {
+  description = "Days the Log Analytics workspace keeps logs (owner decision 2026-12-24: 30 in both environments)."
+  type        = number
+  default     = 30
+}
+
+variable "alert_email" {
+  description = "Recipient of the alert mails (GitHub secret ALERT_EMAIL). Empty: no alerts."
+  type        = string
+  default     = ""
+  sensitive   = true
+}

@@ -114,6 +114,26 @@ How to read it, and the known causes:
 
 Write each new cause into this table once it is understood.
 
+The website writes one JSON record per request (`type` `request`), per error (`error`, with the error reference shown on the page) and per request slower than 2 s (`slow_request`, with the times of its query functions) to `ContainerAppConsoleLogs_CL`; read them with `parse_json(Log_s)`. The workbook "EERC overview" (Azure portal, Monitor, Workbooks) and the saved searches of category `EERC` in `log-eerc-<env>` show them per route. `/health/db` answers whether the database is reachable and how long two small queries take. Known gap: when an error handler itself fails, gunicorn logs "Error handling request" with the URL including the query string.
+
+## Alert mails
+
+Mails come from Azure Monitor to the address in the GitHub secret `ALERT_EMAIL` (`infra/environment/alerts.tf`). Every alert sends a second mail ("Resolved") when its condition is gone. No rule fires on missing data: a stopped server and a website scaled to zero are silent. First step for every mail: run **Diagnose** for the time of the mail (see above).
+
+| Rule | Fires when | Check first |
+|---|---|---|
+| `website_failing` | Staging: one request answered 5xx in 15 min, not counting refused database connections (the nightly stop). Production: 5 or more and at least 5 % of the requests, or one `QueryCanceled` | Diagnose, "Website errors by type and route"; then the table above. During an import on staging, long transactions can make pages wait on locks and time out: a real effect, the mail is right |
+| `web_crashed` | The website's container ended with a non-zero exit code | Diagnose, "Website container events"; the console lines just before the exit (out of memory, import error after a deploy) |
+| `ingress_errors` | The ingress answered 502/504 three times in 15 min: gunicorn timed out or a worker died | slow requests and `QueryCanceled` in Diagnose; replica restarts |
+| `db_log` | The server logged PANIC, or more than 20 lock waits in 15 min | Diagnose, "Database server log" and "Locks"; a blocking session gets cancelled only with the owner's OK. An import can produce lock waits too |
+| `job_failed` | An execution of `eerc-job-<env>` reached its retry limit or its deadline (also out of memory) | the workflow run that started it; `ContainerAppConsoleLogs_CL` of the execution (the run's summary names it) |
+| `db_storage` | Storage above 80 % for 30 min | `database_size_bytes`; leftovers of a rebuild swap; storage can grow, never shrink |
+| `db_memory` (prod) | Memory above 90 % for 30 min | sessions and running jobs in Diagnose; tier (#175) |
+| `db_cpu` (prod) | CPU above 90 % for 30 min | as above |
+| `db_credits` (prod) | Fewer than 10 CPU credits left for 30 min: the burstable server runs at its base rate | running jobs; slow requests; tier (#175) |
+
+Staging has no CPU, memory or credits alert, because imports run its server at full load for hours. A starved staging server that refuses connections therefore sends no mail (its 503s count as the nightly stop); it shows in Diagnose.
+
 The section "Resource health of the database server" needs the resource provider `Microsoft.ResourceHealth` registered in the subscription. It is in `infra/bootstrap` (`resource_providers_to_register`), which is applied by hand from the laptop (see "The login redirect URI must be added after the first start", step 3, for the commands). Until then the section shows `AuthError ... Make sure the resource provider has been registered`; the rest of the report is not affected.
 
 ## Stumbling blocks

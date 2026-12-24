@@ -412,3 +412,16 @@ def test_smoke_passes_on_a_late_try():
         server.shutdown()
     assert result.returncode == 0, result.stdout + result.stderr
     assert len(calls) == 5
+
+
+def test_staging_login_excludes_health_db():
+    paths = re.search(r"excludedPaths\s*=\s*\[([^\]]*)\]", (TF / "auth.tf").read_text()).group(1)
+    assert '"/health/db"' in paths
+
+
+def test_image_build_passes_the_version():
+    # The image carries its commit sha as APP_VERSION (catalogue/obs.py, #80).
+    assert '--build-arg APP_VERSION="${image##*:}"' in (ROOT / "infra/scripts/ensure_image.sh").read_text()
+    runtime = (ROOT / "Dockerfile").read_text().split("FROM base AS runtime", 1)[1]
+    copy = runtime.index("COPY . .")
+    assert copy < runtime.index("ARG APP_VERSION=dev") < runtime.index("ENV APP_VERSION=$APP_VERSION")

@@ -4,6 +4,7 @@ from collections import defaultdict
 
 from catalogue.roles import PERFORMING, role_category, role_term
 from catalogue.web.names import display_name, name_source_sql
+from catalogue.web.timing import timed
 
 # Public statements only: the source is cleared for publication and the record
 # is still delivered. Aliases: m mention, r source_record, s source.
@@ -26,6 +27,7 @@ def like_pattern(text: str) -> str:
     return f"%{escaped}%"
 
 
+@timed("common.resolve_id")
 def resolve_id(conn, table: str, id: int) -> int | None:
     """Follow merge redirects from id; None on a cycle or more than MAX_HOPS hops."""
     if table not in REDIRECT_TABLES:
@@ -41,6 +43,7 @@ def resolve_id(conn, table: str, id: int) -> int | None:
     return None
 
 
+@timed("common.is_gone")
 def is_gone(conn, kind: str, id: int) -> bool:
     """Whether the ID was removed from the catalogue without a successor (id_gone, #199).
     False while the live schema is older than the table (a build from before migration 022)."""

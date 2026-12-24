@@ -1,6 +1,5 @@
 """Routes of the catalogue website."""
 
-import logging
 import os
 import time
 from datetime import date
@@ -10,10 +9,12 @@ from flask import (
     Blueprint, Response, abort, current_app, g, make_response, redirect, render_template, request, url_for,
 )
 from flask_babel import format_decimal, gettext as _
+import psycopg
 from psycopg import OperationalError
 
+from catalogue import db
 from catalogue.matrix import FAMILIES
-from catalogue.web import get_db, limiter
+from catalogue.web import get_db, limiter, log_error, request_obs, server_unreachable
 from catalogue.web.citation import composer_short, format_citation
 from catalogue.web.language import DEFAULT, SUPPORTED, choose_language
 from catalogue.web.model import SearchFilters
@@ -37,8 +38,6 @@ from catalogue.web.issues import issue_groups
 from catalogue.web.roles import category_label
 from catalogue.web.sides import record_layout
 from catalogue.web.search_input import LABEL_ALIASES, parse_query
-
-log = logging.getLogger(__name__)
 
 # Seconds a visitor is asked to wait after a timed-out page (#110).
 RETRY_AFTER_SECONDS = 60
@@ -139,6 +138,28 @@ def health():
     revision unhealthy, and the probe must stay cheap.
     """
     return {"status": "ok", "env": current_app.config["APP_ENV"]}
+
+
+@bp.route("/health/db")
+def health_db():
+    """Database check for the runbook and deploy checks (#80): select 1 and a count of
+    public_figures with a 2 s budget, on its own short-lived connection. Not a readiness probe,
+    and rate-limited like a normal page."""
+    started = time.monotonic()
+    try:
+        conn = psycopg.connect(db.database_url(current_app.config["DATABASE_URL"]), connect_timeout=2,
+                               options="-c statement_timeout=2000")
+    except psycopg.Error as e:
+        request_obs()["db_connect_failed"] = server_unreachable(e)  # the nightly stop, not a failure
+        return {"status": "degraded", "error": type(e).__name__}, 503
+    try:
+        conn.execute("select 1")
+        conn.execute("select count(*) from public_figures")
+    except psycopg.Error as e:
+        return {"status": "degraded", "error": type(e).__name__}, 503
+    finally:
+        conn.close()
+    return {"status": "ok", "db_ms": round((time.monotonic() - started) * 1000, 1)}
 
 
 @bp.route("/health/smoke")
@@ -402,6 +423,7 @@ def _cached(kind: str, id: int) -> Response | None:
     page = cached_page(get_db(), kind, id, request.path, current_app.config["RENDER_VERSION"])
     if page is None:
         return None
+    request_obs()["page_cache"] = True
     return _conditional(Response(page.body, 200, mimetype="text/html"), page.data_version)
 
 
@@ -544,30 +566,28 @@ def gone(_e):
         message=_("This entry was removed from the catalogue. Try the search or go to the start page.")), 410
 
 
-@bp.before_app_request
-def _start_timer():
-    g.started = time.monotonic()
-
-
 @bp.app_errorhandler(OperationalError)
 def database_unavailable(e):
     """A query cancelled by statement_timeout (QueryCanceled) or a lost database connection:
     temporary, so 503 with Retry-After and a page that says so (#110). Rendered without
     the database."""
-    ms = (time.monotonic() - g.get("started", time.monotonic())) * 1000
-    log.warning("503 %s %s after %d ms: %s", request.endpoint, request.path, ms, type(e).__name__)
+    request_id = log_error(e)
     g.setdefault("lang", _error_language())
     response = make_response(render_template(
         "error.html", title=_("This page is taking too long"),
-        message=_("The catalogue is busy right now. Please try again in a minute.")), 503)
+        message=_("The catalogue is busy right now. Please try again in a minute."),
+        request_id=request_id), 503)
     response.headers["Retry-After"] = str(RETRY_AFTER_SECONDS)
     return response
 
 
 @bp.app_errorhandler(500)
-def internal_error(_e):
-    """Rendered without the database: it may be the cause."""
+def internal_error(e):
+    """Rendered without the database: it may be the cause. Flask passes an InternalServerError
+    that wraps the unhandled exception (none for abort(500))."""
+    request_id = log_error(getattr(e, "original_exception", None) or e)
     g.setdefault("lang", _error_language())
     return render_template(
         "error.html", title=_("Something went wrong"),
-        message=_("The page could not be loaded. Please try again in a moment.")), 500
+        message=_("The page could not be loaded. Please try again in a moment."),
+        request_id=request_id), 500

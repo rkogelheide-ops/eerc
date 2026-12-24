@@ -49,9 +49,9 @@ def candidate_paths(conn, languages: Sequence[str], limit: int | None = None) ->
 
 def rendering_app() -> Flask:
     """The website's app with the cache read switched off, a longer statement timeout and no
-    rate limit; every other setting comes from the environment, as for the website."""
+    rate limit and no request records; every other setting comes from the environment, as for the website."""
     return create_app({"PAGE_CACHE_READ": False, "STATEMENT_TIMEOUT_MS": str(RENDER_TIMEOUT_MS),
-                       "RATELIMIT_ENABLED": False})
+                       "RATELIMIT_ENABLED": False, "REQUEST_RECORDS": False})
 
 
 def prerender(conn, app: Flask, limit: int | None = None) -> dict[str, int]:

@@ -10,6 +10,7 @@ from catalogue.web.model import (
     CopyInfo, Credit, DiscRef, RecordingPage, RecordingRef, Statement, choose_title_statement,
 )
 from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention, resolve_id, shown_credits
+from catalogue.web.timing import timed
 
 # Anchor rule of catalogue.linking.choose_anchor: hand-confirmed first, then
 # holding sources, then the lowest source record id.
@@ -67,6 +68,7 @@ def _statement(row, credits, copies) -> Statement:
         side_key=scope_free_key(row["matrix_key"]), recording_place=row["recording_place"])
 
 
+@timed("recordings.get_recording")
 def get_recording(conn, recording_id: int) -> RecordingPage | None:
     """The recording page; None only if the recording does not exist (redirects: see resolve_id)."""
     rec = conn.execute("select id, matrix_key from recording where id = %s", (recording_id,)).fetchone()
@@ -140,6 +142,7 @@ def _raw_group_key(s: Statement) -> str:
     return f"raw:{(s.label or '').casefold()}|{number}"
 
 
+@timed("recordings.recording_refs")
 def recording_refs(conn, ids) -> list[RecordingRef]:
     """One representative public statement per recording id; ids without public statements are left out."""
     ids = list(ids)
@@ -155,6 +158,7 @@ def recording_refs(conn, ids) -> list[RecordingRef]:
             for r in rows]
 
 
+@timed("recordings.recording_by_matrix")
 def recording_by_matrix(conn, label: str, matrix: str) -> int | None:
     """Recording id for a label and matrix as typed, following merge redirects."""
     key = derive_key(matrix, label=label, catalog_no=None, match=default_registry().resolve(label)).key
@@ -164,6 +168,7 @@ def recording_by_matrix(conn, label: str, matrix: str) -> int | None:
     return resolve_id(conn, "recording_redirect", row["id"])
 
 
+@timed("recordings.has_public_statement")
 def has_public_statement(conn, recording_id: int) -> bool:
     """Whether any public statement is linked to the recording."""
     return conn.execute(
@@ -184,6 +189,7 @@ AUTHORITY_URLS = (
 ISNI_URL = "https://isni.org/isni/{}"
 
 
+@timed("recordings.person_authorities")
 def person_authorities(conn, person_ids) -> dict[int, list[tuple[str, str]]]:
     """Authority links (label, URL) per person id, for the persons that have any."""
     ids = sorted(set(person_ids))

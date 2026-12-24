@@ -138,6 +138,12 @@ USER appuser
 # The actual mapping to your computer's port is in compose.yaml ("ports").
 EXPOSE 5000
 
+# Code version (the commit sha) for the JSON logs (catalogue/obs.py, #80);
+# infra/scripts/ensure_image.sh passes it, local builds keep "dev". Last, so a
+# new sha only rebuilds this layer.
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
+
 # Default settings. compose.yaml (or a hosting provider) can override them.
 #   HOST=0.0.0.0 is required inside a container: 127.0.0.1 would only accept
 #   connections from INSIDE the container itself, so the browser on your

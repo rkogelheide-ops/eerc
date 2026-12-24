@@ -203,7 +203,9 @@ The catalogue runs in Azure (region Sweden Central) as a **staging** environment
 | `rg-eerc-shared` (permanent, `infra/bootstrap`, applied by hand) | Storage account with containers `tfstate` (Terraform state), `harvest` (raw harvest files, one folder per date) and `wikidata-cache`; container registry; the GitHub Actions identity (OIDC, no passwords); the staging login app; budget `eerc-budget` (50 EUR, mails at 50 % and 100 %) |
 | `rg-eerc-staging` (`infra/environment`, created by "Start staging") | PostgreSQL 17 server (B1ms, 64 GB, 7 days point-in-time restore) with database `catalogue`; key vault with the database URL; website `eerc-web-staging`; jobs `eerc-job-staging` (pipeline) and `eerc-diag-staging` (read-only `db-health`); Log Analytics |
 
-The website asks for a Microsoft login; only accounts assigned to the app `eerc-staging-login` get in (add people in the Entra admin center under Enterprise applications). `/health` and `/health/smoke` (smoke test, answers only check names and ok/fail) are open.
+The website asks for a Microsoft login; only accounts assigned to the app `eerc-staging-login` get in (add people in the Entra admin center under Enterprise applications). `/health`, `/health/smoke` (smoke test, answers only check names and ok/fail) and `/health/db` (database reachable, answers ok/degraded and the time) are open.
+
+Alert mails (website failing, database resources and log, failed jobs; `infra/environment/alerts.tf`, what to do: `docs/operations.md`, "Alert mails") go to the address in the GitHub secret `ALERT_EMAIL` (repository settings, Secrets and variables, Actions). Without the secret no alert exists. Logs are kept 30 days (`log_retention_days`).
 
 ### Workflows
 

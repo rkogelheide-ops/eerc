@@ -54,3 +54,13 @@ def test_runtime_image_starts_the_catalogue():
     # The last CMD of the Dockerfile is the runtime stage's start command.
     cmds = [line for line in open("Dockerfile", encoding="utf-8") if line.startswith("CMD ")]
     assert cmds[-1].strip() == 'CMD ["gunicorn", "catalogue.web:create_app()"]'
+
+
+def test_access_log_is_off(monkeypatch):
+    # gunicorn's access log line contains the client IP; the app writes its own records (#80).
+    assert load(monkeypatch)["accesslog"] is None
+
+
+def test_workers_log_json(monkeypatch):
+    config = load(monkeypatch)
+    assert callable(config["on_starting"]) and callable(config["post_fork"])

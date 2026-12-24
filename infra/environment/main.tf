@@ -102,13 +102,13 @@ resource "azurerm_resource_group" "env" {
 }
 
 # Log Analytics workspace: collects the logs of the website and the job.
-# PerGB2018 = pay per GB ingested; logs are kept for 30 days.
+# PerGB2018 = pay per GB ingested; logs are kept var.log_retention_days (30).
 resource "azurerm_log_analytics_workspace" "env" {
   name                = "log-eerc-${var.environment}"
   resource_group_name = azurerm_resource_group.env.name
   location            = azurerm_resource_group.env.location
   sku                 = "PerGB2018"
-  retention_in_days   = 30
+  retention_in_days   = var.log_retention_days
 }
 
 
@@ -211,6 +211,41 @@ resource "azurerm_postgresql_flexible_server_configuration" "extensions" {
   name      = "azure.extensions"
   server_id = azurerm_postgresql_flexible_server.env.id
   value     = "pg_trgm,unaccent"
+}
+
+# Server log settings (#81). Slow statements, lock waits and long autovacuum runs
+# reach the log; bound parameters (search terms) never do. All five are dynamic:
+# no restart. Checked on staging on 2026-12-24.
+locals {
+  postgres_log_parameters = {
+    log_min_duration_statement        = "2000"
+    log_parameter_max_length          = "0"
+    log_parameter_max_length_on_error = "0"
+    log_lock_waits                    = "on"
+    log_autovacuum_min_duration       = "10000"
+  }
+}
+
+resource "azurerm_postgresql_flexible_server_configuration" "logging" {
+  for_each  = local.postgres_log_parameters
+  name      = each.key
+  server_id = azurerm_postgresql_flexible_server.env.id
+  value     = each.value
+}
+
+# The server log goes to the environment's workspace (table AzureDiagnostics,
+# Category "PostgreSQLLogs"). Only this category: sessions, table stats and
+# Query Store would cost ingestion without an alert that reads them. The log
+# also carries FATAL lines of foreign login attempts with their source IP
+# (accepted by the owner on 2026-12-24, D2 of the observability plan).
+resource "azurerm_monitor_diagnostic_setting" "postgres" {
+  name                       = "postgres-to-log-analytics"
+  target_resource_id         = azurerm_postgresql_flexible_server.env.id
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.env.id
+
+  enabled_log {
+    category = "PostgreSQLLogs"
+  }
 }
 
 resource "azurerm_postgresql_flexible_server_database" "catalogue" {

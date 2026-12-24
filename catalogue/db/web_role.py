@@ -24,9 +24,12 @@ def ensure_web_role(conn, password: str, role: str = DEFAULT_ROLE) -> None:
     """Create role (or set its password), give it read access to schema public, commit."""
     ident = sql.Identifier(role)
     exists = conn.execute("select 1 from pg_roles where rolname = %s", (role,)).fetchone()
-    # DDL takes no bind parameters, hence sql.Literal for the password.
+    # DDL takes no bind parameters, hence sql.Literal. The literal is a SCRAM verifier computed
+    # here, not the password: the server logs slow statements with their text (#81), and the
+    # plain password must never reach a log.
+    verifier = conn.pgconn.encrypt_password(password.encode(), role.encode(), b"scram-sha-256").decode()
     verb = sql.SQL("alter role") if exists else sql.SQL("create role")
-    conn.execute(sql.SQL("{} {} login password {}").format(verb, ident, sql.Literal(password)))
+    conn.execute(sql.SQL("{} {} login password {}").format(verb, ident, sql.Literal(verifier)))
     database = conn.execute("select current_database() as name").fetchone()["name"]
     conn.execute(sql.SQL("grant connect on database {} to {}").format(sql.Identifier(database), ident))
     conn.execute(sql.SQL("grant usage on schema public to {}").format(ident))

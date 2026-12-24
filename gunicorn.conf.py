@@ -29,10 +29,24 @@ bind = f"{os.environ.get('HOST', '127.0.0.1')}:{os.environ.get('PORT', '5000')}"
 # knows for this; set it to change the number without touching the code.
 workers = int(os.environ.get("WEB_CONCURRENCY", "2"))
 
-# Write one log line per request to standard output ("-"). In a container,
-# everything printed there shows up in "docker compose logs" and in the
-# hosting provider's log view.
-accesslog = "-"
+# No access log: gunicorn's line contains the client IP. The app writes one
+# JSON record per request itself (catalogue/obs.py, #80); in a container,
+# standard output shows up in "docker compose logs" and in Log Analytics.
+accesslog = None
+
+
+def on_starting(server):
+    """JSON logs in the master process (it loads the app, see preload_app)."""
+    from catalogue.obs import configure_logging
+
+    configure_logging()
+
+
+def post_fork(server, worker):
+    """JSON logs in every worker process too."""
+    from catalogue.obs import configure_logging
+
+    configure_logging()
 
 # Load the app ONCE in the gunicorn "master" process, before it starts
 # ("forks") the worker processes. Without this, every worker would import

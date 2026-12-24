@@ -130,3 +130,23 @@ def test_web_role_reads_tables_a_migration_adds_to_live(catalogue_db):
         _drop_role(catalogue_db, ROLE)
         catalogue_db.execute("drop schema live cascade")
         catalogue_db.commit()
+
+
+def test_web_role_password_is_sent_as_scram_verifier(catalogue_db, monkeypatch):
+    # With log_min_duration_statement on (#81), a slow "alter role ... password" is logged with
+    # its text: only a SCRAM verifier may be in it, never the plain password.
+    sent = []
+    original = catalogue_db.execute
+
+    def spy(query, *args, **kwargs):
+        sent.append(query.as_string(catalogue_db) if hasattr(query, "as_string") else str(query))
+        return original(query, *args, **kwargs)
+
+    monkeypatch.setattr(catalogue_db, "execute", spy)
+    try:
+        ensure_web_role(catalogue_db, "plain-secret-123", role=ROLE)
+        assert not any("plain-secret-123" in s for s in sent)
+        assert any("SCRAM-SHA-256$" in s for s in sent)
+    finally:
+        monkeypatch.undo()
+        _drop_role(catalogue_db, ROLE)

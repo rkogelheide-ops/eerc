@@ -26,7 +26,7 @@ resource "azapi_resource" "staging_auth" {
       globalValidation = {
         unauthenticatedClientAction = "RedirectToLoginPage"
         redirectToProvider          = "azureactivedirectory"
-        excludedPaths               = ["/health", "/health/smoke"]
+        excludedPaths               = ["/health", "/health/smoke", "/health/db"]
       }
       identityProviders = {
         azureActiveDirectory = {
