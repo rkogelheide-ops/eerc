@@ -18,7 +18,7 @@ from catalogue.cce.index import attach, parse_index
 from catalogue.cce.model import Entry
 from catalogue.cce.quality import VolumeQuality, for_volume, two_scan_agreement
 from catalogue.cce.segment import RawEntry, split_volume
-from catalogue.cce.volumes import select
+from catalogue.cce.volumes import Volume, select
 from catalogue.progress import Progress
 
 log = logging.getLogger("catalogue.cce.snapshot")
@@ -55,6 +55,18 @@ def _parse_volume(raw: list[RawEntry], year: int) -> tuple[list[Entry], list[Raw
     return entries, failed
 
 
+def _best_binding(text: str, v: Volume) -> tuple[tuple[list[Entry], list[RawEntry]], list[str]]:
+    """The parsed volume; for 'auto' (1923: both bindings occur) the binding that reads more entries."""
+    layouts = ("end", "after") if v.layout == "auto" else (v.layout,)
+    best = None
+    for layout in layouts:
+        raw, index_lines, _ = split_volume(text, v.identifier, layout)
+        parsed = _parse_volume(raw, v.year)
+        if best is None or len(parsed[0]) > len(best[0][0]):
+            best = (parsed, index_lines)
+    return best
+
+
 def parse_all(cce_dir: Path) -> ParseResult:
     volumes = select(cce_dir / "volumes.tsv")
     progress = Progress("cce parse (volumes)", len(volumes))
@@ -63,8 +75,7 @@ def parse_all(cce_dir: Path) -> ParseResult:
     index_volume_of_year: dict[int, list[str]] = defaultdict(list)
     for v in volumes:
         text = (cce_dir / "djvu_txt" / v.file).read_text(encoding="utf-8", errors="replace")
-        raw, index_lines, _ = split_volume(text, v.identifier, v.layout)
-        per_volume[v.identifier] = _parse_volume(raw, v.year)
+        per_volume[v.identifier], index_lines = _best_binding(text, v)
         if index_lines:
             index_by_year[v.year] += parse_index(index_lines, v.year)
             index_volume_of_year[v.year].append(v.identifier)

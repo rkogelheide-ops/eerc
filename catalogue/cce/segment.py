@@ -226,6 +226,36 @@ def _chain(cands: list[tuple[int, list[str]]], layout: str) -> list[tuple[int, t
     return result
 
 
+def _fill(chain: list[tuple[int, tuple[int, ...]]], extra: list[tuple[int, list[str]]]
+          ) -> list[tuple[int, tuple[int, ...]]]:
+    """The bracket chain with its gaps filled by bare numbers that fit between two neighbours.
+
+    A bracket "[n" is a safe entry number; a bare number at a line end can also be a page
+    number or a year, so it only counts in place of a missing "[n" ("… [of Ue. 12253").
+    """
+    items = sorted((pos, nums) for pos, tokens in extra if (nums := _numbers(tokens)))
+    out: list[tuple[int, tuple[int, ...]]] = []
+    hi = chain[0][1][0]
+    for pos, nums in reversed([it for it in items if it[0] < chain[0][0]]):   # before the first "[n"
+        if hi - MAX_JUMP < nums[0] and nums[-1] < hi:
+            out.insert(0, (pos, nums))
+            hi = nums[0]
+    i = 0
+    for a, b in zip(chain, chain[1:] + [None]):
+        out.append(a)
+        lo, hi = a[1][-1], b[1][0] if b is not None else a[1][-1] + WINDOW + 1
+        hi_pos = b[0] if b is not None else float("inf")
+        while i < len(items) and items[i][0] <= a[0]:
+            i += 1
+        while i < len(items) and items[i][0] < hi_pos:
+            pos, nums = items[i]
+            if lo < nums[0] and nums[-1] < hi:
+                out.append((pos, nums))
+                lo = nums[-1]
+            i += 1
+    return out
+
+
 # --- headings -------------------------------------------------------------------------
 
 _HEADER_START = re.compile(
@@ -281,7 +311,11 @@ def _end_entries(lines: list[str], volume: str) -> tuple[list[RawEntry], list[st
 def _mid_entries(lines: list[str], volume: str, layout: str) -> tuple[list[RawEntry], list[str]]:
     """'bracket' and 'mid': header, number, then registration up to the next header."""
     marker_layout = layout if layout in ("bracket", "mixed") else "end"
-    chain = _chain(_candidates(lines, marker_layout), marker_layout)
+    if layout == "mixed":
+        chain = _chain(_candidates(lines, "bracket"), "bracket")
+        chain = _fill(chain, _candidates(lines, "end")) if chain else _chain(_candidates(lines, "end"), "end")
+    else:
+        chain = _chain(_candidates(lines, marker_layout), marker_layout)
     if not chain:
         return [], lines
 
