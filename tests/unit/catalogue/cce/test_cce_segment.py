@@ -85,3 +85,16 @@ def test_number_list_capped():
            "SONG THREE; by C. Brown. [142\nC 3.\nSONG FOUR; by D. Black. [143\nC 4.\nSONG FIVE; by E. White. [144\nC 5.\n"
     entries, _, _ = split_volume(text, "v", "bracket")
     assert entries[0].numbers == (140,)
+
+
+def test_monthly_index_block_between_entries():
+    entries_text = fixture("1929_end_number.txt")
+    index = fixture("1929_index.txt").splitlines()
+    pages = "\n\nINDEX\n\n".join("\n".join(index[i:i + 40]) for i in range(0, len(index), 40))
+    front = "\n".join(["WASHINGTON", "GOVERNMENT PRINTING OFFICE", "1929"] * 40) + "\n"   # next issue's title pages
+    later = "Zebra song; words and music by A. Smith. © June 4, 1929; E pub. 1; A. Smith, Boston. 14116\n" \
+            "Zither song; words and music by B. Smith. © June 4, 1929; E pub. 2; B. Smith, Boston. 14117\n"
+    entries, index_lines, _ = split_volume(entries_text + "\n\nINDEX\n\n" + pages + "\n" + front + later, "v")
+    numbers = {e.numbers[0] for e in entries}
+    assert {14110, 14116, 14117} <= numbers
+    assert any(line.startswith("Zuro (Josiah)") for line in index_lines)

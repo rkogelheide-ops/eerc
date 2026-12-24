@@ -21,7 +21,8 @@ import re
 from dataclasses import dataclass
 
 WINDOW = 5          # a number counts when it is at most this far above the last one
-_INDEX_HEADS = 5    # the name index starts at the first "INDEX" head followed by this many more
+_INDEX_HEADS = 5    # an index block has at least this many "INDEX" running heads
+_PAGE_MAX = 400     # lines between two running heads of one block, at most
 
 
 @dataclass(frozen=True)
@@ -73,15 +74,28 @@ def _join(lines: list[str]) -> str:
 
 
 def _split_index(raw_lines: list[str]) -> tuple[list[str], list[str]]:
-    """Body and name index. The index is the first dense run of "INDEX" running heads; a
-    lone "INDEX" on a monthly title page does not start it."""
+    """Body and name index lines. An index block is a run of at least _INDEX_HEADS "INDEX"
+    running heads at most a page apart; it ends one typical page after its last head. Some
+    volumes have one block at the end, others one per monthly issue; a lone "INDEX" on a
+    monthly title page is no block."""
     heads = [i for i, line in enumerate(raw_lines) if line.strip() == "INDEX"]
-    dense = max(200, len(raw_lines) * 3 // 100)
-    for k in range(len(heads) - _INDEX_HEADS):
-        if heads[k + _INDEX_HEADS] - heads[k] <= dense:
-            i = heads[k]
-            return raw_lines[:i], [ln.strip() for ln in raw_lines[i + 1:] if ln.strip()]
-    return raw_lines, []
+    blocks: list[list[int]] = []
+    for h in heads:
+        if blocks and h - blocks[-1][-1] <= _PAGE_MAX:
+            blocks[-1].append(h)
+        else:
+            blocks.append([h])
+    in_index = [False] * len(raw_lines)
+    for block in blocks:
+        if len(block) < _INDEX_HEADS:
+            continue
+        gaps = sorted(b - a for a, b in zip(block, block[1:]))
+        end = min(len(raw_lines), block[-1] + gaps[len(gaps) // 2])
+        for i in range(block[0], end):
+            in_index[i] = True
+    body = [ln for ln, idx in zip(raw_lines, in_index) if not idx]
+    index = [ln.strip() for ln, idx in zip(raw_lines, in_index) if idx and ln.strip() and ln.strip() != "INDEX"]
+    return body, index
 
 
 def _body(raw_lines: list[str]) -> list[str]:
@@ -190,7 +204,8 @@ def _chain(cands: list[tuple[int, list[str]]], layout: str) -> list[tuple[int, t
     chosen = _runs(chosen, items)
     keep = set(chosen)
     # repair pass: damaged numbers between two chain members, one walk over the leftovers
-    left = [(pos, tokens) for pos, tokens in cands if pos not in {items[k][0] for k in keep}]
+    kept_pos = {items[k][0] for k in keep}
+    left = [(pos, tokens) for pos, tokens in cands if pos not in kept_pos]
     result: list[tuple[int, tuple[int, ...]]] = []
     i = 0
     for a, b in zip(chosen, chosen[1:] + [None]):
