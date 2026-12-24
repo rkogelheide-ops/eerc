@@ -55,7 +55,9 @@ def test_catchword_number_is_not_an_entry():
 
 
 def test_index_lines_split_off():
-    text = fixture("1929_end_number.txt") + "\n" + "\n\nINDEX\n\n".join([fixture("1929_index.txt")] * 6)
+    index = fixture("1929_index.txt").splitlines()
+    pages = ["\n".join(index[i:i + 40]) for i in range(0, len(index), 40)]    # 6 index pages
+    text = fixture("1929_end_number.txt") + "\n\nINDEX\n\n" + "\n\nINDEX\n\n".join(pages)
     entries, index, _ = split_volume(text, "v")
     assert any(line.startswith("Zuro (Josiah)") for line in index)
     assert max(e.numbers[0] for e in entries) <= 14113

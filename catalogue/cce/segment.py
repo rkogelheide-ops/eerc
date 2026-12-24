@@ -73,9 +73,13 @@ def _join(lines: list[str]) -> str:
 
 
 def _split_index(raw_lines: list[str]) -> tuple[list[str], list[str]]:
+    """Body and name index. The index is the first dense run of "INDEX" running heads; a
+    lone "INDEX" on a monthly title page does not start it."""
     heads = [i for i, line in enumerate(raw_lines) if line.strip() == "INDEX"]
-    for k, i in enumerate(heads):
-        if len(heads) - k - 1 >= _INDEX_HEADS:
+    dense = max(200, len(raw_lines) * 3 // 100)
+    for k in range(len(heads) - _INDEX_HEADS):
+        if heads[k + _INDEX_HEADS] - heads[k] <= dense:
+            i = heads[k]
             return raw_lines[:i], [ln.strip() for ln in raw_lines[i + 1:] if ln.strip()]
     return raw_lines, []
 
@@ -142,6 +146,21 @@ def _numbers(tokens: list[str]) -> tuple[int, ...] | None:
     return tuple(rest)
 
 
+MAX_JUMP = 200      # a run of entry numbers breaks at a larger jump
+MIN_RUN = 5         # shorter runs are noise (registration numbers, page numbers)
+
+
+def _runs(chosen: list[int], items: list[tuple[int, tuple[int, ...]]]) -> list[int]:
+    """The chosen items that sit in runs of at least MIN_RUN numbers without a big jump."""
+    runs: list[list[int]] = []
+    for k in chosen:
+        if runs and items[k][1][0] - items[runs[-1][-1]][1][-1] <= MAX_JUMP:
+            runs[-1].append(k)
+        else:
+            runs.append([k])
+    return [k for run in runs if len(run) >= MIN_RUN for k in run]
+
+
 def _chain(cands: list[tuple[int, list[str]]], layout: str) -> list[tuple[int, tuple[int, ...]]]:
     """The accepted (line index, numbers): the longest increasing run of candidate numbers.
 
@@ -168,6 +187,7 @@ def _chain(cands: list[tuple[int, list[str]]], layout: str) -> list[tuple[int, t
         chosen.append(k)
         k = prev[k]
     chosen.reverse()
+    chosen = _runs(chosen, items)
     keep = set(chosen)
     # repair pass: damaged numbers between two chain members, one walk over the leftovers
     left = [(pos, tokens) for pos, tokens in cands if pos not in {items[k][0] for k in keep}]
