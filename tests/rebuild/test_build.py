@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 from tests.rebuild_helpers import IMPORTERS, fixture_sources
 
+from catalogue import jobs
 from rebuild import build as build_module
 from rebuild.build import STEPS, build
 from rebuild.compare import compare, unexplained
@@ -164,3 +165,14 @@ def test_until_must_name_a_step(rebuild_url, fixture_store, tmp_path):
     sample, works = _inputs(tmp_path)
     with pytest.raises(ValueError):
         build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works, until="B9")
+    with pytest.raises(ValueError):
+        build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works, until="prerender")
+
+
+def test_the_build_ends_with_figures():
+    assert STEPS[-1] == "figures" and "prerender" not in STEPS
+
+
+def test_the_cli_rejects_until_prerender():
+    with pytest.raises(SystemExit):
+        jobs._parser().parse_args(["rebuild", "--build", "2", "--harvest", "2026-11-30", "--until", "prerender"])

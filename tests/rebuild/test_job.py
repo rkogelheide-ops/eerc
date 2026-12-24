@@ -10,6 +10,7 @@ import pytest
 from catalogue import jobs
 from rebuild import job
 from rebuild.build import STEPS
+from rebuild.state import finish_step, start_step
 from rebuild.db import connect_build
 from rebuild.snapshot import KINDS, snapshot
 from tests.catalogue_helpers import FIXTURES
@@ -97,3 +98,10 @@ def test_references_with_a_persons_snapshot(clients, tmp_path):
     store.blobs[PERSONS.prefix + PERSONS.marker] = b'{"records": 1}'
     _store, _works, persons = job.download_references(store, tmp_path / "refs")
     assert persons == tmp_path / "refs" / "persons" / PERSONS.file and persons.exists()
+
+
+def test_a_build_that_recorded_the_old_prerender_step_still_counts_as_live(rebuild_url):
+    with connect_build("core", rebuild_url) as conn:
+        for step in (*STEPS, "prerender"):
+            finish_step(conn, start_step(conn, step, "all@7"), 0, "done")
+    assert job.live_build(rebuild_url) == 7
