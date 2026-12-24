@@ -7,6 +7,7 @@ Nothing is written: the CLI opens a read-only session, and run() only selects.
 
 import json
 import logging
+import random
 import re
 import time
 from collections import defaultdict
@@ -61,11 +62,13 @@ def _full(name: str) -> bool:
 
 
 def _side_ids(conn, sample: int | None, seed: int) -> list[int]:
-    if sample:
-        conn.execute("select setseed(%s)", (((seed % 1000) / 1000.0),))
-        return [r["id"] for r in conn.execute(
-            f"select m.id {PUBLIC} and m.title is not null order by random() limit %s", (sample,))]
-    return [r["id"] for r in conn.execute(f"select m.id {PUBLIC} and m.title is not null order by m.id")]
+    """All public side ids with a title, or a fixed-seed random sample of them (chosen in Python:
+    "order by random()" over 1.5 M sides exceeds the statement timeout)."""
+    conn.execute("set local statement_timeout = '600s'")
+    ids = [r["id"] for r in conn.execute(f"select m.id {PUBLIC} and m.title is not null order by m.id")]
+    if sample and sample < len(ids):
+        ids = sorted(random.Random(seed).sample(ids, sample))
+    return ids
 
 
 def _pseudonyms(cce_dir: Path, entries) -> list[tuple[str, str]]:
