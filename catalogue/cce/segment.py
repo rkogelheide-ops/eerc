@@ -40,6 +40,7 @@ _NOISE = [
     (re.compile(r"\bDee\."), "Dec."),
     (re.compile(r"\b(?:EH|EK|BE|KH|HE)(?= (?:pub|unp|for)\.| \d)"), "E"),
     (re.compile(r"\bmusie\b"), "music"),
+    (re.compile(r"\bwards and\b"), "words and"),
     (re.compile(r"\bine\.(?=,|\s|$)"), "inc."),
     (re.compile(r"\binec\.(?=,|\s|$)"), "inc."),
     (re.compile(r"\bU\.+ ?8S?\."), "U. S."),
