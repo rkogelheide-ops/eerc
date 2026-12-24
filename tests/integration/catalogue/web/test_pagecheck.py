@@ -83,12 +83,12 @@ def test_profile_lists_every_statement_of_a_person_page(catalogue_db):
 
 def test_a_timeout_is_recorded_and_the_next_case_runs(catalogue_db):
     p = _caruso_on_two_entries(catalogue_db)
-    catalogue_db.execute("set statement_timeout = 1")
-    catalogue_db.execute("create or replace function pg_temp.slow() returns int as 'select 1 from pg_sleep(0.05)' language sql")
-    first = pagecheck.page_output(catalogue_db, Case("person", p, 1, "x"), before=lambda conn: conn.execute(
-        "select pg_temp.slow()"))
+    def slow(conn):   # only inside the case's transaction: set local ends with its rollback
+        conn.execute("set local statement_timeout = 1")
+        conn.execute("select pg_sleep(0.05)")
+
+    first = pagecheck.page_output(catalogue_db, Case("person", p, 1, "x"), before=slow)
     assert "timeout_at" in first
-    catalogue_db.execute("set statement_timeout = 0")
     second = pagecheck.page_output(catalogue_db, Case("person", p, 1, "x"))
     assert second["counts"] == {"discs": 2}
 

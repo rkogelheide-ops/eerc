@@ -188,14 +188,34 @@ def _buffers(node: dict) -> int:
     return node.get("Shared Hit Blocks", 0) + node.get("Shared Read Blocks", 0)
 
 
+def _cte_name(node: dict) -> str | None:
+    name = node.get("Subplan Name") or ""
+    return name[4:] if name.startswith("CTE ") else None
+
+
 def _top_node(plan: dict) -> dict:
-    """The node with the most exclusive buffers: its own minus those of its child plans
-    (InitPlans, SubPlans and CTEs are child plans in EXPLAIN's JSON too)."""
+    """The node with the most exclusive buffers: its own minus those of its child plans.
+
+    A materialized CTE's body is a child plan ("Subplan Name": "CTE <name>") of the node it
+    belongs to, but its buffers also show up in the CTE Scan that pulls from it. So a body is not
+    subtracted from its parent, and a CTE Scan subtracts the body instead (a second scan of the
+    same CTE reads only the stored rows, so it is not charged the body again)."""
+    bodies, stack = {}, [plan]
+    while stack:
+        node = stack.pop()
+        if _cte_name(node):
+            bodies[_cte_name(node)] = _buffers(node)
+        stack.extend(node.get("Plans", []))
+    charged: set[str] = set()
     best, stack = None, [plan]
     while stack:
         node = stack.pop()
         children = node.get("Plans", [])
-        own = _buffers(node) - sum(_buffers(c) for c in children)
+        own = _buffers(node) - sum(_buffers(c) for c in children if not _cte_name(c))
+        if node["Node Type"] == "CTE Scan" and node.get("CTE Name") in bodies:
+            own -= bodies[node["CTE Name"]] if node["CTE Name"] not in charged else 0
+            charged.add(node["CTE Name"])
+            own = max(own, 0)
         if best is None or own > best["exclusive_buffers"]:
             best = {"type": node["Node Type"], "relation": node.get("Relation Name") or node.get("CTE Name"),
                     "exclusive_buffers": own,
