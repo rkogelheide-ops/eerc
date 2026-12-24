@@ -22,6 +22,13 @@ from catalogue.web.search_input import parse_query
 
 RUNS = 5
 CARUSO_GND = "118667335"
+# The heaviest pages of the #161 measurement (2026-12-24), as (label, GND, target in ms): the
+# person with most public discs (own and derived credits), Čajkovskij from #161, and the work
+# with most public discs (own and derived links). Targets about 3x the warm time after #161.
+HEAVY_PERSONS = (("most credits", "118626523", 5000), ("Čajkovskij", "118638157", 1500))
+HEAVY_WORKS = (("most links, own and derived", "4399716-8", 500),)
+VERDI_GND, CAJKOVSKIJ_GND = HEAVY_PERSONS[0][1], HEAVY_PERSONS[1][1]
+DONAU_GND = HEAVY_WORKS[0][1]
 # (input, target in ms). Guards against regressions, with headroom for the noise of a
 # laptop run (the same query varies by up to 3x): measured after #98 at 30-280 ms, the
 # common word "liebe" at about 1.2 s. The goal "every search under 100 ms" is #150.
@@ -96,6 +103,24 @@ def _cases(conn) -> list[tuple[str, float, object]]:
                       lambda: get_person(conn, caruso["id"])))
         cases.append((f"get_person {caruso['id']} (Caruso) page {last_page}", 100,
                       lambda: get_person(conn, caruso["id"], page=last_page)))
+    for label, gnd, target in HEAVY_PERSONS:
+        person = conn.execute("select id from person where gnd = %s", (gnd,)).fetchone()
+        if person:
+            first = get_person(conn, person["id"])
+            last_page = first.rows.last_page if first else 1
+            cases.append((f"get_person {person['id']} ({label}) page 1", target,
+                          lambda pid=person["id"]: get_person(conn, pid)))
+            cases.append((f"get_person {person['id']} ({label}) page {last_page}", target,
+                          lambda pid=person["id"], page=last_page: get_person(conn, pid, page=page)))
+    for label, gnd, target in HEAVY_WORKS:
+        work = conn.execute("select id from work where gnd = %s", (gnd,)).fetchone()
+        if work:
+            first = get_work(conn, work["id"])
+            last_page = first.rows.last_page if first else 1
+            cases.append((f"get_work {work['id']} ({label}) page 1", target,
+                          lambda wid=work["id"]: get_work(conn, wid)))
+            cases.append((f"get_work {work['id']} ({label}) page {last_page}", target,
+                          lambda wid=work["id"], page=last_page: get_work(conn, wid, page=page)))
     for text, target in SEARCHES:
         query = parse_query(text)
         cases.append((f"search {text!r}", target,

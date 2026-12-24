@@ -194,14 +194,18 @@ def recording_works(conn, recording_id: int) -> tuple[tuple[WorkRef, ...], tuple
 def person_works(conn, person_id: int) -> tuple[WorkCount, ...]:
     """Works the person composed (composer_person_id) that have public discs, most discs first;
     each with its direct part_of parent, so a part and its parent of the same title can be told apart."""
+    # The link relation is filtered by the composer's works before it is joined: with a join on
+    # work_id alone the planner read every work link and checked every derived one (#161).
     rows = conn.execute(
         "with counts as (select w.id, w.title, count(distinct r.disc_id) discs from work w"
         f" join {work_links_sql()} mw on mw.work_id = w.id join mention m on m.id = mw.mention_id"
         " join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
-        f" where w.composer_person_id = %s and {PUBLIC_SQL} and r.disc_id is not null and mw.status <> 'rejected'"
+        f" where w.composer_person_id = %(person)s and {PUBLIC_SQL} and r.disc_id is not null"
+        " and mw.status <> 'rejected'"
+        " and mw.work_id = any(array(select id from work where composer_person_id = %(person)s))"
         " group by w.id, w.title)"
         " select w.id, w.title, w.discs, par.id parent_id, par.title parent_title from counts w"
-        f"{PARENT_JOIN} order by w.discs desc, w.title, w.id", (person_id,)).fetchall()
+        f"{PARENT_JOIN} order by w.discs desc, w.title, w.id", {"person": person_id}).fetchall()
     return tuple(WorkCount(id=r["id"], title=r["title"], discs=r["discs"], parent_id=r["parent_id"],
                            parent_title=r["parent_title"]) for r in rows)
 
