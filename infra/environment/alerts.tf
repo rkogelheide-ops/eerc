@@ -85,13 +85,19 @@ resource "azurerm_monitor_scheduled_query_rules_alert_v2" "web_crashed" {
   evaluation_frequency    = "PT15M"
   window_duration         = "PT15M"
   auto_mitigation_enabled = true
-  description             = "The website's container ended with an error (gunicorn crashed). Scale to zero writes no such event. See docs/operations.md, Alert mails, web_crashed."
+  # Only a numeric exit code other than 0 counts. A revision that is deactivated
+  # or scaled in writes an empty code or the reason ManuallyStopped. On staging
+  # the web app wrote no ContainerTerminated at all in the 30 days before
+  # 2026-12-24 (95 revisions, 145 scale-to-zero events).
+  description = "The website's container ended with a non-zero exit code (gunicorn crashed, out of memory). See docs/operations.md, Alert mails, web_crashed."
 
   criteria {
     query                   = <<-KQL
       ContainerAppSystemLogs_CL
       | where ContainerAppName_s == "${local.web_app}"
-      | where Reason_s == "ContainerTerminated" and Log_s !has "exit code '0'"
+      | where Reason_s == "ContainerTerminated" and Log_s !has "ManuallyStopped"
+      | extend code = extract(@"exit code '(\d+)'", 1, Log_s)
+      | where code != "" and code != "0"
     KQL
     time_aggregation_method = "Count"
     operator                = "GreaterThan"

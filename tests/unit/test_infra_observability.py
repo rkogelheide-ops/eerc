@@ -141,7 +141,10 @@ def test_job_failed_matches_real_reasons():
 
 def test_web_crash_ignores_clean_exits():
     block = _alerts()["web_crashed"]
-    assert "ContainerTerminated" in block and "exit code '0'" in block
+    assert "ContainerTerminated" in block
+    # Only a real exit code other than 0: deactivated revisions write an empty code ("exit code ''").
+    assert r"""extract(@"exit code '(\d+)'", 1, Log_s)""" in block
+    assert 'code != "" and code != "0"' in block and "ManuallyStopped" in block
 
 
 def test_no_rule_alerts_on_missing_data():

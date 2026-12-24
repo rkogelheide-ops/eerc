@@ -83,15 +83,29 @@ def log_error(exc: BaseException) -> str:
     id for the error page."""
     state = request_obs()
     state["error_type"] = type(exc).__name__
-    if current_app.config["REQUEST_RECORDS"]:
-        try:
-            log.error("%s in %s", type(exc).__name__, request.endpoint or "-",
-                      exc_info=(type(exc), exc, exc.__traceback__),
-                      extra={"obs": {"type": "error", "request_id": state["request_id"],
-                                     "route": request.endpoint or "-"}})
-        except Exception:
-            pass
+    # Without records (the prerender job) the exception is still logged with its traceback, as
+    # a plain line in the job's own log format; only the record fields are left out.
+    fields = {"obs": {"type": "error", "request_id": state["request_id"], "route": request.endpoint or "-"}}
+    try:
+        log.error("%s in %s", type(exc).__name__, request.endpoint or "-",
+                  exc_info=(type(exc), exc, exc.__traceback__),
+                  extra=fields if current_app.config["REQUEST_RECORDS"] else None)
+    except Exception:
+        pass
     return state["request_id"]
+
+
+# Messages of a connection attempt that reached no running server. psycopg gives connection
+# errors no sqlstate, so the server's FATAL text is the only way to tell a stopped server from a
+# rejected login (wrong password, too many connections), which is a real failure.
+_STOPPED_SERVER = ("the database system is starting up", "the database system is shutting down")
+
+
+def server_unreachable(exc: psycopg.Error) -> bool:
+    """True when the connection failed because no server answered (refused, timeout, unknown
+    host) or the server was starting or stopping: on staging, the nightly stop (#81)."""
+    message = str(exc)
+    return "FATAL:" not in message or any(text in message for text in _STOPPED_SERVER)
 
 
 class TimedCursor(psycopg.Cursor):
@@ -116,9 +130,9 @@ def get_db():
         try:
             conn = db.connect(current_app.config["DATABASE_URL"], options=f"-c statement_timeout={timeout}",
                               cursor_factory=TimedCursor)
-        except psycopg.OperationalError:
+        except psycopg.OperationalError as e:
             # Refused or unreachable: on staging this is the server stopped at night (#81).
-            request_obs()["db_connect_failed"] = True
+            request_obs()["db_connect_failed"] = server_unreachable(e)
             raise
         conn.read_only = True
         g.db = conn

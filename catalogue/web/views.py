@@ -14,7 +14,7 @@ from psycopg import OperationalError
 
 from catalogue import db
 from catalogue.matrix import FAMILIES
-from catalogue.web import get_db, limiter, log_error, request_obs
+from catalogue.web import get_db, limiter, log_error, request_obs, server_unreachable
 from catalogue.web.citation import composer_short, format_citation
 from catalogue.web.language import DEFAULT, SUPPORTED, choose_language
 from catalogue.web.model import SearchFilters
@@ -150,7 +150,7 @@ def health_db():
         conn = psycopg.connect(db.database_url(current_app.config["DATABASE_URL"]), connect_timeout=2,
                                options="-c statement_timeout=2000")
     except psycopg.Error as e:
-        request_obs()["db_connect_failed"] = True  # stopped or unreachable server
+        request_obs()["db_connect_failed"] = server_unreachable(e)  # the nightly stop, not a failure
         return {"status": "degraded", "error": type(e).__name__}, 503
     try:
         conn.execute("select 1")

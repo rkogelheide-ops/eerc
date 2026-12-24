@@ -5,14 +5,15 @@ connection (503); the imprint and /health need no database.
 """
 
 import json
+import logging
 import re
 import uuid
 
 import psycopg
 import pytest
 
-from catalogue import obs
-from catalogue.web import create_app
+from catalogue import db, obs
+from catalogue.web import create_app, server_unreachable
 
 DUMMY = {"DATABASE_URL": "postgresql://x/none_test"}
 HEX32 = re.compile(r"^[0-9a-f]{32}$")
@@ -87,6 +88,8 @@ def test_exception_logs_one_error_record(records, capsys):
     assert resp.status_code == 500
     errors = records("error")
     assert len(errors) == 1
+    # Also no second, untyped record from Flask's own log_exception ("Exception on ...").
+    assert len([r for r in records() if r["level"] == "ERROR"]) == 1
     assert errors[0]["error_type"] == "RuntimeError" and errors[0]["error"] == "boom"
     assert "Traceback" in errors[0]["traceback"]
     assert errors[0]["request_id"] == resp.headers["X-Request-Id"]
@@ -127,3 +130,33 @@ def test_prerender_app_writes_no_records(records):
     app = create_app({**DUMMY, "REQUEST_RECORDS": False})
     app.test_client().get("/en/imprint")
     assert records("request") == []
+
+
+@pytest.mark.parametrize("message, unreachable", [
+    ('connection failed: connection to server at "10.0.0.1", port 5432 failed: Connection refused', True),
+    ("failed to resolve host 'x': [Errno -2] Name or service not known", True),
+    ("connection timeout expired", True),
+    ('connection failed: ... failed: FATAL:  the database system is starting up', True),
+    ('connection failed: ... failed: FATAL:  the database system is shutting down', True),
+    ('connection failed: ... failed: FATAL:  password authentication failed for user "eerc_web"', False),
+    ("connection failed: ... failed: FATAL:  sorry, too many clients already", False),
+    ('connection failed: ... failed: FATAL:  database "catalogue" does not exist', False),
+])
+def test_only_an_unreachable_server_counts_as_stopped(message, unreachable):
+    assert server_unreachable(psycopg.OperationalError(message)) is unreachable
+
+
+def test_rejected_login_is_not_marked_as_stopped(client, records, monkeypatch):
+    def rejected(*_a, **_k):
+        raise psycopg.OperationalError('connection failed: FATAL:  password authentication failed for user "eerc_web"')
+
+    monkeypatch.setattr(db, "connect", rejected)
+    assert client.get("/en/search?q=x").status_code == 503
+    assert records("request")[-1]["db_connect_failed"] is False
+
+
+def test_errors_keep_their_traceback_without_records(caplog):
+    app = _app_with_route(RuntimeError("boom"), REQUEST_RECORDS=False)
+    with caplog.at_level(logging.ERROR):
+        assert app.test_client().get("/raise").status_code == 500
+    assert [r.exc_info[0] for r in caplog.records if r.exc_info] == [RuntimeError]
