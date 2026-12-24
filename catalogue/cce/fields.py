@@ -126,14 +126,18 @@ def _names(text: str) -> tuple[list[str], str | None, list[tuple[str, str]]]:
     return names, country, pairs
 
 
-def _persons(text: str) -> tuple[list[Person], list[tuple[str, str]]]:
+def _persons(text: str) -> tuple[list[Person], list[tuple[str, str]], list[str]]:
+    """Persons with role, pseudonym pairs, and the roles named without a person ("w and melody.")."""
     persons: list[Person] = []
     pairs: list[tuple[str, str]] = []
+    nameless: list[str] = []
     marks = list(_ROLE.finditer(text))
     for k, m in enumerate(marks):
         stop = marks[k + 1].start() if k + 1 < len(marks) else len(text)
         names, country, found = _names(text[m.end():stop])
         if not names:
+            if m.group(1).lower() not in ("by", "w", "m"):
+                nameless.append(_role(m.group(1)))
             continue
         pairs += found
         role = _role(m.group(1))
@@ -141,7 +145,24 @@ def _persons(text: str) -> tuple[list[Person], list[tuple[str, str]]]:
         if country:
             for p in persons:
                 p.country = p.country or country
-    return persons, pairs
+    return persons, pairs, nameless
+
+
+_PUBLISHER = re.compile(r"\b(?:co|inc|corp|corporation|ltd|pub|publishing|publisher|music|press|company|bros|"
+                        r"sons|edition|editions|verlag|studios?|productions?|records?)\b\.?", re.I)
+_HEADING_INLINE = re.compile(r"^([A-Z][\w'’\-]+(?: [A-Z][\w'’\-]+)?) \(([^)]*[A-Za-z][^)]*)\)\s+(?=\S)")
+_ARTICLES = frozenset("the a an la le les l' der die das el il lo un une ein eine".split())
+
+
+def _claimant_people(claimant: str | None) -> list[str]:
+    """The persons who claim an unpublished work (they are its authors), publishers excluded."""
+    if not claimant:
+        return []
+    head = claimant.split(", ")[0]
+    if _PUBLISHER.search(head):
+        return []
+    names = [n.strip(" .") for n in re.split(r"\s+(?:and|&)\s+", head)]
+    return [n for n in names if len(n.split()) >= 2 and re.match(r"^[A-Z]", n)]
 
 
 def _split_title(text: str) -> tuple[str, str]:
@@ -172,6 +193,10 @@ def parse_entry(raw: RawEntry, year: int, previous_title: str | None) -> Entry |
         head_person = f"{re.sub(r',? \\d{4}-.*$', '', given).strip()} {sur.title()}"
     if raw.heading and text[:1].islower() and not raw.reg_key:
         text = f"{raw.heading} {text}"
+    inline = _HEADING_INLINE.match(text) if not raw.reg_key else None
+    if inline and inline.group(2).strip().lower() not in _ARTICLES:   # "Thompson (Roy) Ballad", not "Nite (The)"
+        head_person = f"{_given_name(inline.group(2))} {inline.group(1)}"
+        text = text[inline.end():]
 
     reg_at = text.find("©")
     if raw.repeat_title:
@@ -187,7 +212,7 @@ def parse_entry(raw: RawEntry, year: int, previous_title: str | None) -> Entry |
     if pm:
         parent = pm.group(1).strip(" .,")
         body = body[:pm.start()] + body[pm.end():]          # "von" in "Der graf von Luxemburg" is no role
-    found, pairs = _persons(body)
+    found, pairs, nameless = _persons(body)
     if head_person:
         persons.append(Person(head_person, "music", None))
     persons += found
@@ -208,8 +233,15 @@ def parse_entry(raw: RawEntry, year: int, previous_title: str | None) -> Entry |
         after = tail[reg.end():].strip(" ;.,")
         if after:
             claimant = re.sub(r"\s*\d{1,6}$", "", after).strip(" ;.,") or None
-        elif "©" not in text:
-            claimant = None
+    if reg_class in ("E unp.", "EU") and not persons:
+        role = nameless[0] if nameless else "music"
+        persons = [Person(n, role, None) for n in _claimant_people(claimant)]
     ident =raw.reg_key if raw.reg_key else str(raw.numbers[0])
     return Entry(f"{raw.volume}#{ident}", raw.volume, year, raw.numbers, title, parent, persons, reg_class,
                  reg_number, reg_date, claimant, pairs, raw.text, renewal=bool(raw.reg_key and raw.reg_key.startswith("R")))
+
+
+def _given_name(text: str) -> str:
+    """'Roy' -> 'Roy'; 'H..E.' -> 'H. E.'"""
+    text = re.sub(r"\.{2,}", ".", text.strip())
+    return re.sub(r"\s+", " ", re.sub(r"\.(?=[A-Z])", ". ", text)).strip()

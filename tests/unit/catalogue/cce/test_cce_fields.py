@@ -113,3 +113,30 @@ def test_json_round_trip():
 def test_empty_pseudonym_bracket_does_not_crash():
     e = parse_text("Song; words by [i. e. ] Smith. © June 4, 1929; E pub. 1; A, Boston.", 1929)
     assert e is not None
+
+
+def test_composer_heading_inline_1930s():
+    e = parse_text("Thompson (Roy) Ballad; violoncello and pf. © Feb. 1, 1935; E for. 38320; Augener, ltd., London.", 1935)
+    assert e.title == "Ballad" and roles(e) == [("Roy Thompson", "music")]
+
+
+def test_inverted_article_is_no_composer_heading():
+    e = parse_text("Nite (The) was mine; pf., with w. © 1 c. Dec. 26, 1935; E unp. 115341; Bertha Horowitz, New York.", 1935)
+    assert e.title == "The nite was mine"
+
+
+def test_unpublished_role_without_name_takes_claimant():
+    e = parse_text("Is my baby tired; w and melody. © 1 c. Apr. 9, 1935; E unp. 102378; Joe Schmainda, Detroit.", 1935)
+    assert roles(e) == [("Joe Schmainda", "words_and_music")]
+
+
+def test_unpublished_without_roles_takes_claimants():
+    e = parse_text("Old (An) fashioned love song; song. © 1 c. Dec. 27, 1935; E unp. 115379; "
+                   "Arthur Pirro and Ernie Harman, Piedmont, Calif.", 1935)
+    assert roles(e) == [("Arthur Pirro", "music"), ("Ernie Harman", "music")]
+
+
+def test_publisher_claimant_is_no_author():
+    e = parse_text("I can’t use you anymore; w & melody. © 1 c. May 29, 1940; E unp. 222779; "
+                   "Southern music pub. co., inc., New York.", 1940)
+    assert e.persons == []
