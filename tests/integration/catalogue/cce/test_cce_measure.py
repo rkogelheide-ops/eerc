@@ -59,3 +59,29 @@ def test_render_lists_examples(catalogue_db, tmp_path):
 def test_sample_limits_sides(catalogue_db, tmp_path):
     _sides(catalogue_db)
     assert run(catalogue_db, _snapshot(tmp_path), sample=2).sides == 2
+
+
+def test_measure_finds_duplicate_local_works(catalogue_db, tmp_path):
+    import_sides(catalogue_db, record("a", "One Sweet Kiss", DREYER, label="Victor"),
+                 record("e", "One sweet kiss", [("Al Jolson", "Composed By")], label="Victor"))
+    build.build_works(catalogue_db)
+    r = run(catalogue_db, _snapshot(tmp_path))
+    assert r.identification["us"]["duplicate_pieces"] == {"local+local": 1}
+    assert r.identification["us"]["confirmed_local"] == 2
+    assert "Work identification" in render(r, "")
+
+
+def test_testlist_recall_with_cce(catalogue_db, tmp_path):
+    from catalogue.cce.identify import testlist_recall
+    from catalogue.cce.match import CceIndex
+    from catalogue.cce.pieces import group
+    from catalogue.cce.snapshot import read
+    import_sides(catalogue_db, record("a", "One Sweet Kiss", DREYER, label="Victor"),
+                 record("e", "One sweet kiss", [("Al Jolson", "Composed By")], label="Victor"))
+    build.build_works(catalogue_db)
+    csv = tmp_path / "testlist.csv"
+    csv.write_text("piece,work_hint,source,external_id,matrix_raw\n"
+                   "kiss,One sweet kiss,discogs,a,\nkiss,One sweet kiss,discogs,e,\n", encoding="utf-8")
+    index = CceIndex.from_pieces(group(list(read(_snapshot(tmp_path), lean=True))))
+    assert testlist_recall(catalogue_db, index, csv) == [
+        {"piece": "kiss", "sides": 2, "found": 1, "found_with_cce": 2}]

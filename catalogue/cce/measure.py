@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
+from catalogue.cce.identify import Identification, testlist_recall
 from catalogue.cce.match import CceIndex, clear
 from catalogue.cce.pieces import group
 from catalogue.cce.snapshot import QUALITY_FILE, SNAPSHOT_FILE, read
@@ -32,6 +33,7 @@ US_LABELS = re.compile(
     r"columbia|montgomery ward|sears|silvertone|grey gull|plaza|regal|pathe actuelle|aeolian)", re.I)
 STATES = ("gnd", "local", "none")
 EXAMPLES = 10
+CASES = 50          # duplicate and conflation cases each, for the agent check
 
 
 @dataclass
@@ -47,6 +49,9 @@ class Report:
     pieces: int = 0
     entries: int = 0
     notes: list[str] = field(default_factory=list)
+    identification: dict = field(default_factory=dict)
+    cases: list[dict] = field(default_factory=list)
+    testlist: list[dict] = field(default_factory=list)
 
 
 def _short_name(name: str | None) -> bool:
@@ -62,11 +67,12 @@ def _full(name: str) -> bool:
     return any(len(w.rstrip(".")) > 1 for w in name.split()[:-1])
 
 
-def _side_ids(conn, sample: int | None, seed: int) -> list[int]:
-    """All public side ids with a title, or a fixed-seed random sample of them (chosen in Python:
-    "order by random()" over 1.5 M sides exceeds the statement timeout)."""
+def _side_ids(conn, sample: int | None, seed: int, us_only: bool = False) -> list[int]:
+    """All public side ids with a title (US labels only if asked), or a fixed-seed random sample of
+    them (chosen in Python: "order by random()" over 1.5 M sides exceeds the statement timeout)."""
     conn.execute("set local statement_timeout = '600s'")
-    ids = [r["id"] for r in conn.execute(f"select m.id {PUBLIC} and m.title is not null order by m.id")]
+    ids = [r["id"] for r in conn.execute(f"select m.id, m.label {PUBLIC} and m.title is not null order by m.id")
+           if not us_only or US_LABELS.match(r["label"] or "")]
     if sample and sample < len(ids):
         ids = sorted(random.Random(seed).sample(ids, sample))
     return ids
@@ -80,14 +86,16 @@ def _pseudonyms(cce_dir: Path, entries) -> list[tuple[str, str]]:
     return sorted(pairs)
 
 
-def run(conn, snapshot_path: Path, *, sample: int | None = None, seed: int = 1, batch: int = 5000) -> Report:
+def run(conn, snapshot_path: Path, *, sample: int | None = None, seed: int = 1, batch: int = 5000,
+        us_only: bool = False, testlist: Path | None = None, testlist_pieces: set[str] | None = None) -> Report:
     started = time.monotonic()
     entries = list(read(snapshot_path, lean=True))
     pieces = group(entries)
     index = CceIndex.from_pieces(pieces)
     pairs = _pseudonyms(snapshot_path.parent, entries)
 
-    ids = _side_ids(conn, sample, seed)
+    ids = _side_ids(conn, sample, seed, us_only)
+    ident = Identification()
     counts: dict[str, dict[str, int]] = {s: defaultdict(int) for s in ("us", "other")}
     examples: dict[str, list[dict]] = defaultdict(list)
     anchored: set[int] = set()
@@ -135,6 +143,7 @@ def run(conn, snapshot_path: Path, *, sample: int | None = None, seed: int = 1, 
                 example(f"{scope}_ambiguous", row, keys, result.pieces)
             elif result.pieces:
                 c[f"{state}_matched"] += 1
+                ident.add(row["title"], scope, ws, result.pieces)
                 example(f"{scope}_{state}_matched", row, keys, result.pieces)
                 if state == "local":
                     for name in credited.get(row["id"], ()):
@@ -170,13 +179,45 @@ def run(conn, snapshot_path: Path, *, sample: int | None = None, seed: int = 1, 
         found_pseud = conn.execute(
             "select count(distinct lower(name_as_credited)) n from mention_person where lower(name_as_credited) = any(%s)",
             (names,)).fetchone()["n"]
-    return Report({s: dict(c) for s, c in counts.items()}, dict(examples), len(anchored), (gnd_agree, gnd_matched),
-                  (len(gained_names), len(short_names)), (len(pairs), found_pseud), time.monotonic() - started,
-                  len(ids), len(pieces), len(entries))
+    dates = {e.id: e.reg_date for e in entries}
+    report = Report({s: dict(c) for s, c in counts.items()}, dict(examples), len(anchored), (gnd_agree, gnd_matched),
+                    (len(gained_names), len(short_names)), (len(pairs), found_pseud), time.monotonic() - started,
+                    len(ids), len(pieces), len(entries))
+    report.identification = ident.summary(dates)
+    report.cases = ident.cases(dates, CASES, seed)
+    if testlist:
+        report.testlist = testlist_recall(conn, index, testlist, testlist_pieces)
+    report.seconds = time.monotonic() - started
+    return report
 
 
 def _pct(a: int, b: int) -> str:
     return f"{a / b:.1%}" if b else "–"
+
+
+def _render_identification(report: Report) -> list[str]:
+    out = ["## Work identification", "",
+           "From the sides with a clear match: CCE pieces hit by sides of several EERC works (likely duplicates), "
+           "EERC works whose sides hit CCE pieces with different titles (likely mixed works), and local works "
+           "whose sides all point to one CCE title (confirmed, with registration and copyright date).", "",
+           "| scope | duplicates local+local | gnd+local | gnd+gnd | local works in duplicates | mixed local works "
+           "| mixed GND works | local works matched | confirmed | with © date |",
+           "|---|---|---|---|---|---|---|---|---|---|"]
+    for scope in ("us", "other"):
+        i = report.identification.get(scope)
+        if not i:
+            continue
+        d, m = i["duplicate_pieces"], i["conflated_works"]
+        out.append(f"| {'US labels' if scope == 'us' else 'other labels'} | {d.get('local+local', 0):,} | "
+                   f"{d.get('gnd+local', 0):,} | {d.get('gnd+gnd', 0):,} | {i['duplicate_local_works']:,} | "
+                   f"{m.get('local', 0):,} | {m.get('gnd', 0):,} | {i['matched_local_works']:,} | "
+                   f"{i['confirmed_local']:,} | {i['dated_local']:,} |")
+    if report.testlist:
+        out += ["", "Works test list (#67), sides on the majority work today and when a clear match to the "
+                "majority CCE piece also counts:", "", "| piece | sides | found today | found with CCE |",
+                "|---|---|---|---|"]
+        out += [f"| {t['piece']} | {t['sides']} | {t['found']} | {t['found_with_cce']} |" for t in report.testlist]
+    return out + [""]
 
 
 def render(report: Report, quality_md: str) -> str:
@@ -202,7 +243,9 @@ def render(report: Report, quality_md: str) -> str:
             f"- Local-work composers given as surname or initials only: {report.full_names[1]:,}; the CCE gives a "
             f"full name for {report.full_names[0]:,}.",
             f"- Pseudonym pairs found: {report.pseudonyms[0]:,}; pseudonyms that occur in our credits: "
-            f"{report.pseudonyms[1]:,}.", "", "## Examples", ""]
+            f"{report.pseudonyms[1]:,}.", ""]
+    out += _render_identification(report)
+    out += ["## Examples", ""]
     for key in sorted(report.examples):
         out += [f"### {key}", "", "| side title | label | credit keys | CCE piece (surnames, entries) |",
                 "|---|---|---|---|"]
@@ -214,18 +257,23 @@ def render(report: Report, quality_md: str) -> str:
     return "\n".join(out) + "\n" + quality_md
 
 
-def main(cce_dir: Path, *, sample: int | None = None, seed: int = 1) -> str:
+def main(cce_dir: Path, *, sample: int | None = None, seed: int = 1, us_only: bool = False,
+         testlist: Path | None = None, testlist_pieces: set[str] | None = None) -> str:
     from catalogue.cce.quality import VolumeQuality, render as render_quality
     from catalogue.db import connect
 
     with connect(options="-c default_transaction_read_only=on -c statement_timeout=120000") as conn:
-        report = run(conn, cce_dir / SNAPSHOT_FILE, sample=sample, seed=seed)
+        report = run(conn, cce_dir / SNAPSHOT_FILE, sample=sample, seed=seed, us_only=us_only, testlist=testlist,
+                     testlist_pieces=testlist_pieces)
     quality_md = ""
     qfile = cce_dir / QUALITY_FILE
     if qfile.exists():
         q = json.loads(qfile.read_text(encoding="utf-8"))
         quality_md = render_quality([VolumeQuality(**v) for v in q["volumes"]], q.get("two_scan"))
     md = render(report, quality_md)
-    suffix = f"-sample{sample}" if sample else ""
+    suffix = ("-us" if us_only else "") + (f"-sample{sample}" if sample else "")
+    with open(cce_dir / f"cce-identification-cases{suffix}.jsonl", "w", encoding="utf-8") as f:
+        for case in report.cases:
+            f.write(json.dumps(case, ensure_ascii=False) + "\n")
     (cce_dir / f"cce-report-{date.today().isoformat()}{suffix}.md").write_text(md, encoding="utf-8")
     return md
