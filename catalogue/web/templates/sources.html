@@ -18,6 +18,7 @@
     {% if s.attribution %}
     <p class="attribution">{{ s.attribution }}{% if s.last_import %}, {{ s.last_import | dateformat }}{% endif %}</p>
     {% endif %}
+    {% if s.code == "slub" %}<p class="attribution">Powered by <a href="https://www.deutsche-digitale-bibliothek.de/" rel="noopener">Deutsche Digitale Bibliothek</a></p>{% endif %}
   </div>
 </article>
 {% endfor %}
