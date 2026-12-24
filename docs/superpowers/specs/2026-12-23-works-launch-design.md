@@ -122,9 +122,9 @@ recording context, and one build saves both build time and review time.
 1. #180: signals and contradiction filter.
 2. #172: merge duplicate anchor works.
 3. Recording evidence: borrowed composer and catalogue numbers, majority work (#140 steps
-   2-3, extended by the borrowing; tracked on #140).
-4. Title rules: "X: Y", bracket/slash tails, `composer_prefix` (#171, #140 step 1).
-5. #259: recount and classify after the build.
+   2-3, extended by the borrowing; tracked on #140). (not shipped, see Outcome)
+4. Title rules: "X: Y", bracket/slash tails, `composer_prefix` (#171, #140 step 1). (not shipped, see Outcome)
+5. #259: recount and classify after the build. (not shipped, see Outcome)
 
 Steps 3 and 4 rely on steps 1 and 2: the borrowed links and the majority work are only as
 good as the links they start from.
@@ -167,8 +167,8 @@ A pure function plans the merges from the anchor works; a small writer applies t
   (`GENERIC_TITLES`, tempo words only, a bare number); no catalogue-number conflict (signals
   of step 1, from catalogue_no and titles); and the same parent or neither has a parent.
   Different parents never merge. "Only one has a parent" does not merge in v1 (owner
-  2026-12-23): 25 such pairs go into the review set, and the group joins in a second step if
-  the review is clean.
+  2026-12-23): 25 such pairs went into the review set; merging them is not part of this
+  change.
 - Groups: pairs form groups (union-find). A group merges only when every pair inside it meets
   the rule; otherwise only its pairs that do, keeping each work in at most one group.
 - Keeper (my call): the work with the most titles, then the first in GND id order. Links do
@@ -180,9 +180,9 @@ A pure function plans the merges from the anchor works; a small writer applies t
   public redirects. In the incremental path: a command `python -m catalogue.works
   merge-duplicates` after `load`, using `merge_works` (moves links and decisions), writing
   only new redirects.
-- "Vorspiel" and similar section names join `GENERIC_TITLES` if the review set confirms.
+- "Vorspiel" and similar section names are not added to `GENERIC_TITLES` in this change.
 
-### 3. Recording evidence (#140 steps 2-3, extended)
+### 3. Recording evidence (#140 steps 2-3, extended) (not shipped, see Outcome)
 
 Matching becomes recording-aware. A recording here is its **confirmed** public entries
 (`mention.link_status = 'confirmed'`), as in B8 (#129, `catalogue/recording_facts.py`):
@@ -255,7 +255,7 @@ one side behaves as today. The digest of the incremental build includes the sibl
 `WEAK_METHODS` in `catalogue/web/queries/works.py` gains `recording_majority` (title
 similarity only); `recording_composer` is shown like composer_exact.
 
-### 4. Title rules (#171, #140 step 1)
+### 4. Title rules (#171, #140 step 1) (not shipped, see Outcome)
 
 - `parse_title`: "X: Y" (letter, colon, space) splits like "X : Y" when X is not a form
   word. Times and ratios ("3:15") stay.
@@ -273,7 +273,7 @@ similarity only); `recording_composer` is shown like composer_exact.
   Gran Marcia Trionfale" does not link to Aida itself; "Nußknacker-Suite: Marsch" does not
   link to "Suite".
 
-### 5. #259 after the build
+### 5. #259 after the build (not shipped, see Outcome)
 
 Recount (all recording links as in the issue, and confirmed entries only) and classify a random sample of 100 by cause (mixed recording, wrong work
 link, GND duplicate / same melody); per cause the share, the count and the issue that carries
@@ -290,7 +290,7 @@ it, as a comment on #259.
   100 on build 17.
 - One combined review set for the owner before the full build, about 25 real rows per rule:
   fuzzy exclusions, merged pairs (core), "only one parent" pairs, recording_composer,
-  recording_majority, composer_prefix. Rows show the side title, credits, the old and the new
+  recording_majority, composer_prefix (the last three not shipped, see Outcome). Rows show the side title, credits, the old and the new
   work.
 - The #261 work cases above become test cases (unit tests from their titles and credits, or
   dry-run checks on their mentions) before the full build.
@@ -303,7 +303,7 @@ it, as a comment on #259.
 ## Owner decisions (2026-12-23)
 
 - Approach B: shared signals, one rule version, one full build.
-- #172: "only one has a parent" does not merge in v1; decide after the review sample.
+- #172: "only one has a parent" does not merge in v1.
 - #180: contradicting composer_fuzzy links are removed, not marked weak. Whether composer_fuzzy
   is shown as weak in general is decided after the new sample of 100 (if it is still above 5 %
   wrong).
@@ -319,9 +319,9 @@ it, as a comment on #259.
 
 - Exact regexes and the genre map of `signals.py`, within the rules above.
 - How the recording-ordered batches are paged, as long as a recording is never split and the
-  result does not depend on batch size.
+  result does not depend on batch size. (not shipped, see Outcome)
 - Confidence values within the order composer_exact > recording_composer > composer_prefix >
-  recording_majority > title_only.
+  recording_majority > title_only. (not shipped, see Outcome)
 
 ## Outcome
 
