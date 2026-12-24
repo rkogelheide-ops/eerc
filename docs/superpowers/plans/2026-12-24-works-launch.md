@@ -1,5 +1,7 @@
 # Works for the launch Implementation Plan
 
+> Outcome: only Tasks 0-3 (signals #180, duplicates #172) shipped; the later tasks stay on the local branch `feature/works-launch`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** One correct work page per piece: drop contradicting composer_fuzzy links (#180), merge duplicate GND works (#172), use the entries of one recording as evidence (#140), add title rules (#171, #140), then recount #259.

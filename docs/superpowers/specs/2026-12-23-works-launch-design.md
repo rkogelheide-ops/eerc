@@ -322,3 +322,7 @@ it, as a comment on #259.
   result does not depend on batch size.
 - Confidence values within the order composer_exact > recording_composer > composer_prefix >
   recording_majority > title_only.
+
+## Outcome
+
+On 2026-12-24 the owner shipped only #180 (signals) and #172 (duplicates). The recording rules (#140, #259) and the title rules (#171) were built and measured but left out: they raised the #67 recall only from 73.6 % to 74.9 %, and the title-prefix rule produced wrong links. That code stays on the local branch `feature/works-launch`.

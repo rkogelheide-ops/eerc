@@ -4,8 +4,7 @@ A rule that produced bad links in a run is left out with `--without <name>` (or 
 ENABLED) and the digest of every side changes, so the next build redoes the sides.
 """
 
-RULES = ("signals", "duplicates", "borrowed_numbers", "recording_composer", "recording_majority",
-         "whole_disc", "title_tails", "colon_split", "composer_prefix")
+RULES = ("signals", "duplicates")
 ALL: frozenset[str] = frozenset(RULES)
 ENABLED: frozenset[str] = ALL      # the switch: remove a name here to leave a rule out of the build
 
