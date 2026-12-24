@@ -1,0 +1,321 @@
+"""Split the OCR text of one CCE volume into raw entries, index lines and leftovers.
+
+Layouts (seen in the files, see the design):
+
+- 'end'     (1923–1945): an entry ends with its number ("… New York. 14110", or the number
+            alone on the next line; ranges "14113-14115").
+- 'bracket' (1907–1922): the header ends with "[5034"; claimant and registration follow,
+            up to the next header (a title in capitals, or "——" for the same title again).
+- 'mid'     (1906): as 'bracket', but the number is bare at the end of the header line.
+- 'heading' (1946 published/unpublished): no numbers; composer headings in capitals; an
+            entry ends with its registration number ("EU56952.").
+- 'renewals' (1946 renewals): no entry numbers; keyed by the renewal number "R…".
+
+'auto' picks 'bracket' when its number chain is at least half as long as the 'end' chain.
+Numbers form a chain: a number closes an entry only when it is a little above the last one
+(page catchwords, registration numbers and stray digits do not fit). OCR digit errors in
+bracket numbers ("[50386" for 5036, "[2386S" for 23868) are repaired when the repair fits.
+"""
+
+import re
+from dataclasses import dataclass
+
+WINDOW = 5          # a number counts when it is at most this far above the last one
+_INDEX_HEADS = 5    # the name index starts at the first "INDEX" head followed by this many more
+
+
+@dataclass(frozen=True)
+class RawEntry:
+    volume: str
+    numbers: tuple[int, ...]
+    text: str
+    heading: str | None
+    repeat_title: bool
+    reg_key: str | None = None
+
+
+_NOISE = [
+    (re.compile(r"\b(\d) ?(?:ce|ec|e|ca|@|¢|«|c¢)\.?(?= )"), r"\1 c."),
+    (re.compile(r"\b(\d) ?[¢@«]"), r"\1 c."),
+    (re.compile(r"\bDee\."), "Dec."),
+    (re.compile(r"\b(?:EH|EK|BE|KH|HE)(?= (?:pub|unp|for)\.| \d)"), "E"),
+    (re.compile(r"\bmusie\b"), "music"),
+    (re.compile(r"\bine\.(?=,|\s|$)"), "inc."),
+    (re.compile(r"\binec\.(?=,|\s|$)"), "inc."),
+    (re.compile(r"\bU\.+ ?8S?\."), "U. S."),
+    (re.compile(r"\bU\. §\."), "U. S."),
+]
+_FURNITURE = re.compile(
+    r"^(?:CATALOGUE OF COPYRIGHT ENTRIES|CATALOG OF COPYRIGHT ENTRIES|MUSICAL COMPOSITIONS|"
+    r"pt\.\s*\S{1,4},?\s*[no0]\.\s*s\.?.*|INDEX)\s*$", re.I)
+_BARE_NUMBER = re.compile(r"^\d{1,6}$")
+_STRAY = re.compile(r"^[^\s;,.:]{0,12}$")
+
+
+def clean_line(line: str) -> str:
+    """The line with common OCR errors fixed and surrounding blanks removed."""
+    line = line.strip()
+    for pattern, repl in _NOISE:
+        line = pattern.sub(repl, line)
+    return line
+
+
+def _join(lines: list[str]) -> str:
+    """Lines joined with blanks; "mu-" + "sic" becomes "music"."""
+    parts: list[str] = []
+    for line in lines:
+        if parts and parts[-1].endswith("-") and line[:1].islower():
+            parts[-1] = parts[-1][:-1] + line
+        else:
+            parts.append(line)
+    return " ".join(parts).strip()
+
+
+def _split_index(raw_lines: list[str]) -> tuple[list[str], list[str]]:
+    heads = [i for i, line in enumerate(raw_lines) if line.strip() == "INDEX"]
+    for k, i in enumerate(heads):
+        if len(heads) - k - 1 >= _INDEX_HEADS:
+            return raw_lines[:i], [ln.strip() for ln in raw_lines[i + 1:] if ln.strip()]
+    return raw_lines, []
+
+
+def _body(raw_lines: list[str]) -> list[str]:
+    lines = []
+    for raw in raw_lines:
+        line = clean_line(raw)
+        if line and not _FURNITURE.match(line):
+            lines.append(line)
+    return lines
+
+
+# --- number chains --------------------------------------------------------------------
+
+_END = re.compile(r"(?:^|\s)(\d{1,6})(?:\s*-\s*(\d{1,6}))?\s*$")
+_BRACKET = re.compile(r"\[\s*([0-9OSIlB]{1,7})(?:\s*,\s*([0-9OSIlB]{1,7}))*\s*$")
+_BRACKET_ALL = re.compile(r"[0-9OSIlB]{1,7}")
+_DIGIT_MAP = str.maketrans("OSIlB", "08118")
+
+
+def _value(token: str) -> int | None:
+    digits = token.translate(_DIGIT_MAP)
+    return int(digits) if digits.isdigit() else None
+
+
+def _repairs(token: str) -> list[int]:
+    """Readings of a damaged number: as printed, and with one stray digit removed."""
+    digits = token.translate(_DIGIT_MAP)
+    if not digits.isdigit():
+        return []
+    return [int(digits)] + [int(digits[:i] + digits[i + 1:]) for i in range(len(digits)) if len(digits) > 1]
+
+
+def _candidates(lines: list[str], layout: str) -> list[tuple[int, list[str]]]:
+    """(line index, number tokens) of every line that may carry an entry number.
+
+    A bare number right after a page number or a one- or two-letter line is a page
+    catchword, not an entry number.
+    """
+    found = []
+    for i, line in enumerate(lines):
+        if layout == "bracket":
+            m = _BRACKET.search(line)
+            if m:
+                found.append((i, _BRACKET_ALL.findall(m.group(0))))
+        else:
+            m = _END.search(line)
+            if not m:
+                continue
+            if _BARE_NUMBER.match(line) and i > 0 and (_BARE_NUMBER.match(lines[i - 1]) or len(lines[i - 1]) <= 2):
+                continue
+            found.append((i, [t for t in m.groups() if t]))
+    return found
+
+
+def _numbers(tokens: list[str]) -> tuple[int, ...] | None:
+    first = _value(tokens[0])
+    if first is None:
+        return None
+    if len(tokens) == 2 and tokens[1].isdigit() and first < int(tokens[1]) <= first + 50:
+        return tuple(range(first, int(tokens[1]) + 1))
+    rest = [first] + [v for v in (_value(t) for t in tokens[1:]) if v is not None and v > first]
+    return tuple(rest)
+
+
+def _chain(cands: list[tuple[int, list[str]]], layout: str) -> list[tuple[int, tuple[int, ...]]]:
+    """The accepted (line index, numbers): the longest increasing run of candidate numbers.
+
+    Numbers out of order (page numbers, registration numbers, OCR damage such as "[8158"
+    among 3158) fall out. A damaged number left in a gap is repaired when one reading fits
+    between its neighbours ("[50386" between 5035 and 5037 -> 5036).
+    """
+    items = [(pos, nums) for pos, tokens in cands if (nums := _numbers(tokens))]
+    # longest strictly increasing subsequence on the first number, O(n log n)
+    import bisect
+    tails: list[int] = []
+    tail_idx: list[int] = []
+    prev = [-1] * len(items)
+    for k, (_, nums) in enumerate(items):
+        j = bisect.bisect_left(tails, nums[0])
+        if j == len(tails):
+            tails.append(nums[0]); tail_idx.append(k)
+        else:
+            tails[j] = nums[0]; tail_idx[j] = k
+        prev[k] = tail_idx[j - 1] if j else -1
+    chosen = []
+    k = tail_idx[-1] if tail_idx else -1
+    while k >= 0:
+        chosen.append(k)
+        k = prev[k]
+    chosen.reverse()
+    keep = set(chosen)
+    # repair pass: damaged numbers between two chain members, one walk over the leftovers
+    left = [(pos, tokens) for pos, tokens in cands if pos not in {items[k][0] for k in keep}]
+    result: list[tuple[int, tuple[int, ...]]] = []
+    i = 0
+    for a, b in zip(chosen, chosen[1:] + [None]):
+        result.append(items[a])
+        lo = items[a][1][-1]
+        hi = items[b][1][0] if b is not None else lo + WINDOW + 1
+        hi_pos = items[b][0] if b is not None else float("inf")
+        while i < len(left) and left[i][0] <= items[a][0]:
+            i += 1
+        while i < len(left) and left[i][0] < hi_pos:
+            fits = [v for v in _repairs(left[i][1][0]) if lo < v < hi] if hi - lo > 1 else []
+            if fits:
+                result.append((left[i][0], (fits[0],)))
+                lo = fits[0]
+            i += 1
+    return result
+
+
+# --- headings -------------------------------------------------------------------------
+
+_HEADER_START = re.compile(
+    r"^(?:—|-{2})|^[\"“‘']?[A-Z0-9][A-Z0-9’'\-]+(?:[ ,;:!?.]|$)|^[A-Z][a-z’']+ \((?:THE|A|AN|LA|LE|LES|DER|DIE|DAS|EL|IL|LO)\)")
+_SHORT_CAPS = re.compile(r"^[A-Z]\.?$")
+
+
+def _starts_header(line: str, previous: str) -> bool:
+    if not _HEADER_START.match(line) or line.startswith("©"):
+        return False
+    first = line.split()[0].strip("\"“‘',;:.")
+    if _SHORT_CAPS.match(first) or first in ("E", "C", "N", "U", "S"):
+        return False
+    return previous.endswith((".", ")", "]", "?", "!"))
+
+
+def _strip_repeat(text: str) -> tuple[str, bool]:
+    m = re.match(r"^(?:—+|-{2,})\s*", text)
+    return (text[m.end():], True) if m else (text, False)
+
+
+def _strip_number(line: str, layout: str) -> str:
+    pattern = _BRACKET if layout == "bracket" else _END
+    return pattern.sub("", line).rstrip()
+
+
+# --- layouts --------------------------------------------------------------------------
+
+def _end_entries(lines: list[str], volume: str) -> tuple[list[RawEntry], list[str]]:
+    chain = _chain(_candidates(lines, "end"), "end")
+    entries, start, heading = [], 0, None
+    for pos, nums in chain:
+        chunk = [ln for ln in lines[start:pos] if not _BARE_NUMBER.match(ln)]
+        tail = _strip_number(lines[pos], "end")
+        if tail:
+            chunk.append(tail)
+        while len(chunk) > 1 and _STRAY.match(chunk[0]):   # OCR debris such as "Lema", "La", "-"
+            chunk.pop(0)
+        text, repeat = _strip_repeat(_join(chunk))
+        if text[:1].isupper():
+            heading = text.split()[0]        # entries below that start lower-case drop this word
+        entries.append(RawEntry(volume, nums, text, heading if text[:1].islower() else None, repeat))
+        start = pos + 1
+    return entries, lines[start:]
+
+
+def _mid_entries(lines: list[str], volume: str, layout: str) -> tuple[list[RawEntry], list[str]]:
+    """'bracket' and 'mid': header, number, then registration up to the next header."""
+    cands = _candidates(lines, "bracket" if layout == "bracket" else "end")
+    chain = _chain(cands, "bracket" if layout == "bracket" else "end")
+    if not chain:
+        return [], lines
+    marker_layout = "bracket" if layout == "bracket" else "end"
+
+    def header_start(lo: int, hi: int, last: bool) -> int:
+        """Index of the first (or last) header line in lines[lo:hi]."""
+        hits = [j for j in range(lo + 1, hi + 1) if j < len(lines) and _starts_header(lines[j], lines[j - 1])]
+        if not hits:
+            return hi
+        return hits[-1] if last else hits[0]
+
+    starts = [header_start(-1 if chain[0][0] == 0 else max(0, chain[0][0] - 12) - 1, chain[0][0], True)]
+    for (pos, _), (nxt, _) in zip(chain, chain[1:]):
+        starts.append(header_start(pos, nxt, False))
+    ends = starts[1:] + [len(lines)]
+    entries, heading = [], None
+    for (pos, nums), s, e in zip(chain, starts, ends):
+        s = max(0, min(s, pos))
+        head = [ln for ln in lines[s:pos] if not _BARE_NUMBER.match(ln)]
+        head.append(_strip_number(lines[pos], marker_layout))
+        reg = [ln for ln in lines[pos + 1:e] if not _BARE_NUMBER.match(ln)]
+        text, repeat = _strip_repeat(_join(head + reg))
+        if text[:1].isupper():
+            heading = text.split()[0]
+        entries.append(RawEntry(volume, nums, text, heading if text[:1].islower() else None, repeat))
+    return entries, lines[:starts[0]]
+
+
+_COMPOSER_HEADING = re.compile(r"^[A-Z][A-Z'’\-]+(?: [A-Z][A-Z'’\-]+)*, [A-Z][A-Z.'’\- ]+(?:, \d{4}-(?:\d{4})?)?\.?$")
+_REG_KEY = re.compile(r"\b[EH]?[EHK]?([PUF])\s?(\d{3,6})\.?\s*$")
+
+
+def _heading_entries(lines: list[str], volume: str) -> tuple[list[RawEntry], list[str]]:
+    entries, buf, heading = [], [], None
+    for line in lines:
+        if _COMPOSER_HEADING.match(line) and not buf:
+            heading = line.rstrip(".")
+            continue
+        buf.append(line)
+        m = _REG_KEY.search(line)
+        if m:
+            text, _ = _strip_repeat(_join(buf))
+            entries.append(RawEntry(volume, (), text, heading, False, f"E{m.group(1)}{m.group(2)}"))
+            buf = []
+    return entries, buf
+
+
+_RENEWAL_KEY = re.compile(r"\bR\s?([0-9A-Za-z]{3,7});")
+
+
+def _renewal_entries(lines: list[str], volume: str) -> tuple[list[RawEntry], list[str]]:
+    entries, buf, key = [], [], None
+    for line in lines:
+        buf.append(line)
+        if key is None:
+            m = _RENEWAL_KEY.search(" ".join(buf))
+            key = m.group(1) if m else None
+        if key and re.search(r"\([A-Z]{1,4}\)", " ".join(buf)) and line.endswith("."):
+            entries.append(RawEntry(volume, (), _join(buf), None, False, "R" + key))
+            buf, key = [], None
+    return entries, buf
+
+
+def split_volume(text: str, volume: str, layout: str = "auto") -> tuple[list[RawEntry], list[str], list[str]]:
+    """(entries, name index lines, unassigned lines) of one volume's OCR text."""
+    body_raw, index = _split_index(text.splitlines())
+    lines = _body(body_raw)
+    if layout == "heading":
+        entries, rest = _heading_entries(lines, volume)
+    elif layout == "renewals":
+        entries, rest = _renewal_entries(lines, volume)
+    elif layout == "mid":
+        entries, rest = _mid_entries(lines, volume, "mid")
+    elif layout in ("bracket", "end"):
+        entries, rest = (_mid_entries(lines, volume, "bracket") if layout == "bracket"
+                         else _end_entries(lines, volume))
+    else:
+        bracket = _mid_entries(lines, volume, "bracket")
+        end = _end_entries(lines, volume)
+        entries, rest = bracket if len(bracket[0]) * 2 >= len(end[0]) else end
+    return entries, index, rest

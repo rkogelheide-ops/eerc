@@ -1,0 +1,78 @@
+from catalogue.cce.segment import RawEntry, clean_line, split_volume
+from tests.catalogue_helpers import FIXTURES
+
+CCE = FIXTURES / "cce"
+
+
+def fixture(name: str) -> str:
+    return (CCE / name).read_text(encoding="utf-8")
+
+
+def by_no(text: str, layout: str = "auto") -> dict[int, RawEntry]:
+    entries, _, _ = split_volume(text, "v", layout)
+    return {e.numbers[0]: e for e in entries}
+
+
+def test_end_numbers_close_entries():
+    by = by_no(fixture("1929_end_number.txt"))
+    assert set(range(14093, 14113)) <= set(by)
+    assert by[14103].text.startswith("On the road again; words and music by J. B. Jones and Will Shade.")
+    assert by[14113].numbers == (14113, 14114, 14115)
+
+
+def test_furniture_dropped_inside_entry():
+    text = by_no(fixture("1929_end_number.txt"))[14098].text
+    assert "CATALOGUE OF COPYRIGHT" not in text and "137" not in text
+    assert text.startswith("Old (The) rugged road; words and music by J. Albert McColm")
+
+
+def test_hyphenated_line_break_joined():
+    assert "words and music by F. A. Wiren" in by_no(fixture("1929_end_number.txt"))[14094].text
+
+
+def test_bracket_numbers_and_repeat():
+    by = by_no(fixture("1910_caps.txt"))
+    assert by[5035].repeat_title is True and by[5034].repeat_title is False
+    assert by[5034].text.startswith("LIED DES GRAFEN VON LUXEMBURG; aus der operette")
+    assert "Vienna, Austria." in by[5034].text           # the registration after "[5034" belongs to 5034
+    assert by[5041].text.startswith("LIFE’S HOPE; words and music by")
+
+
+def test_bracket_number_ocr_error_repaired():
+    assert 5036 in by_no(fixture("1910_caps.txt"))        # printed as "[50386"
+
+
+def test_first_word_heading_1940s():
+    by = by_no(fixture("1940_first_word.txt"))
+    assert by[16399].text.startswith("could use a dream")
+    assert by[16399].heading == "I"
+
+
+def test_catchword_number_is_not_an_entry():
+    by = by_no(fixture("1940_first_word.txt"))
+    assert 16417 not in by                               # page catchword between 16403 and 16404
+    assert 16404 in by
+
+
+def test_index_lines_split_off():
+    text = fixture("1929_end_number.txt") + "\n" + "\n\nINDEX\n\n".join([fixture("1929_index.txt")] * 6)
+    entries, index, _ = split_volume(text, "v")
+    assert any(line.startswith("Zuro (Josiah)") for line in index)
+    assert max(e.numbers[0] for e in entries) <= 14113
+
+
+def test_heading_layout_keyed_by_registration():
+    text = ("GITTLE, ALBERT LEON, 1922- I can’t forget you;\nwords by A. L. Gittle. © 12-18-46; A. L. Gittle,\n"
+            "Council Bluffs, Ia.; EU56952.\nGIUFFRE, ALFRED JOSEPH. Now I realize; words\n"
+            "by Mel Burks. © 4-4-46; A. J. Giuffré, Oakland,\nCalif.; HU15177.\n")
+    entries, _, _ = split_volume(text, "v", "heading")
+    assert [e.reg_key for e in entries] == ["EU56952", "EU15177"]
+    assert entries[1].text.startswith("GIUFFRE, ALFRED JOSEPH. Now I realize; words by Mel Burks.")
+
+
+def test_clean_line_noise():
+    assert clean_line("Wright. © May 14, 1929; 2 ce. June 4; EH unp. 7407") == \
+        "Wright. © May 14, 1929; 2 c. June 4; E unp. 7407"
+    assert clean_line("© Dee. 20, 1909; 2 ¢. Jan. 6, 1910;") == "© Dec. 20, 1909; 2 c. Jan. 6, 1910;"
+    assert clean_line("Southern musie pub. co., ine., New York.") == "Southern music pub. co., inc., New York."
+    assert clean_line("of U. 8.; pf.") == "of U. S.; pf."
