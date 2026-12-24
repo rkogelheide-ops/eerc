@@ -11,7 +11,7 @@ Layouts (seen in the files, see the design):
             entry ends with its registration number ("EU56952.").
 - 'renewals' (1946 renewals): no entry numbers; keyed by the renewal number "R…".
 
-'auto' picks 'bracket' when its number chain is at least half as long as the 'end' chain.
+'auto' picks 'bracket' when there are at least half as many "[n" candidates as end numbers.
 Numbers form a chain: a number closes an entry only when it is a little above the last one
 (page catchwords, registration numbers and stray digits do not fit). OCR digit errors in
 bracket numbers ("[50386" for 5036, "[2386S" for 23868) are repaired when the repair fits.
@@ -142,7 +142,7 @@ def _numbers(tokens: list[str]) -> tuple[int, ...] | None:
         return None
     if len(tokens) == 2 and tokens[1].isdigit() and first < int(tokens[1]) <= first + 50:
         return tuple(range(first, int(tokens[1]) + 1))
-    rest = [first] + [v for v in (_value(t) for t in tokens[1:]) if v is not None and v > first]
+    rest = [first] + [v for v in (_value(t) for t in tokens[1:]) if v is not None and first < v <= first + 50]
     return tuple(rest)
 
 
@@ -336,7 +336,8 @@ def split_volume(text: str, volume: str, layout: str = "auto") -> tuple[list[Raw
         entries, rest = (_mid_entries(lines, volume, "bracket") if layout == "bracket"
                          else _end_entries(lines, volume))
     else:
-        bracket = _mid_entries(lines, volume, "bracket")
-        end = _end_entries(lines, volume)
-        entries, rest = bracket if len(bracket[0]) * 2 >= len(end[0]) else end
+        brackets = len(_candidates(lines, "bracket"))
+        ends = len(_candidates(lines, "end"))
+        entries, rest = (_mid_entries(lines, volume, "bracket") if brackets * 2 >= ends
+                         else _end_entries(lines, volume))
     return entries, index, rest

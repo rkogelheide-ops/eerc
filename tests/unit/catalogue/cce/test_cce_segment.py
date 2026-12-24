@@ -78,3 +78,10 @@ def test_clean_line_noise():
     assert clean_line("© Dee. 20, 1909; 2 ¢. Jan. 6, 1910;") == "© Dec. 20, 1909; 2 c. Jan. 6, 1910;"
     assert clean_line("Southern musie pub. co., ine., New York.") == "Southern music pub. co., inc., New York."
     assert clean_line("of U. 8.; pf.") == "of U. S.; pf."
+
+
+def test_number_list_capped():
+    text = "SONG ONE; by A. Smith. [140, 205364\nC 1, Jan. 2, 1908.\nSONG TWO; by B. Jones. [141\nC 2, Jan. 2, 1908.\n" \
+           "SONG THREE; by C. Brown. [142\nC 3.\nSONG FOUR; by D. Black. [143\nC 4.\nSONG FIVE; by E. White. [144\nC 5.\n"
+    entries, _, _ = split_volume(text, "v", "bracket")
+    assert entries[0].numbers == (140,)
