@@ -6,7 +6,7 @@ from catalogue.cce.snapshot import SNAPSHOT_FILE, ParseResult, write
 from catalogue.works import build
 from tests.works_helpers import import_sides, record
 
-DREYER = [("Dave Dreyer", "Composed By")]
+DREYER = [("Dreyer", "Composed By")]
 
 
 def _snapshot(tmp_path):
@@ -40,6 +40,7 @@ def test_measure_counts_us_side_with_local_work(catalogue_db, tmp_path):
     assert r.group_counts["other"]["local_matched"] == 1
     assert r.local_works_anchored >= 1
     assert r.pseudonyms == (1, 1)            # "Billy Male" occurs in the credits
+    assert r.full_names == (1, 1)            # "Dreyer" on the side, "David Dreyer" in the CCE
 
 
 def test_measure_writes_nothing(catalogue_db, tmp_path):

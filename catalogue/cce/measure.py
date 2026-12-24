@@ -19,6 +19,7 @@ from catalogue.cce.match import CceIndex
 from catalogue.cce.pieces import group
 from catalogue.cce.snapshot import QUALITY_FILE, SNAPSHOT_FILE, read
 from catalogue.progress import Progress
+from catalogue.roles import AUTHORING
 from catalogue.works.build import PUBLIC, _credits
 from catalogue.works.text import composer_key, normalize, trigram_similarity
 from catalogue.works.titles import parse_title
@@ -81,7 +82,7 @@ def _pseudonyms(cce_dir: Path, entries) -> list[tuple[str, str]]:
 
 def run(conn, snapshot_path: Path, *, sample: int | None = None, seed: int = 1, batch: int = 5000) -> Report:
     started = time.monotonic()
-    entries = list(read(snapshot_path))
+    entries = list(read(snapshot_path, lean=True))
     pieces = group(entries)
     index = CceIndex.from_pieces(pieces)
     pairs = _pseudonyms(snapshot_path.parent, entries)
@@ -113,6 +114,11 @@ def run(conn, snapshot_path: Path, *, sample: int | None = None, seed: int = 1, 
             works[w["mention_id"]].append(w)
         no_work = {r["mention_id"] for r in conn.execute(
             "select mention_id from mention_no_work where mention_id = any(%s)", (chunk,))}
+        credited = defaultdict(set)      # authoring names as credited on the side (local works keep no name)
+        for r in conn.execute("select mention_id, name_as_credited from mention_person"
+                              " where mention_id = any(%s) and role_category = any(%s)", (chunk, sorted(AUTHORING))):
+            if r["name_as_credited"]:
+                credited[r["mention_id"]].add(r["name_as_credited"])
         for row in rows:
             if row["id"] in no_work:
                 continue
@@ -130,16 +136,18 @@ def run(conn, snapshot_path: Path, *, sample: int | None = None, seed: int = 1, 
                 if len(result.pieces) > 1:
                     c[f"{state}_ambiguous"] += 1
                     example(f"{scope}_ambiguous", row, keys, result.pieces)
-                for w in ws:
-                    if w["origin"] == "local":
-                        anchored.add(w["id"])
-                        if _short_name(w["composer_text"]):
-                            short_names.add(w["composer_text"])
-                            k = composer_key(w["composer_text"])
+                if state == "local":
+                    for name in credited.get(row["id"], ()):
+                        if _short_name(name):
+                            short_names.add(name)
+                            k = composer_key(name)
                             for p in result.pieces:
                                 full = p.full_names.get(k or "")
                                 if full and _full(full):
-                                    gained_names[w["composer_text"]] = full
+                                    gained_names[name] = full
+                for w in ws:
+                    if w["origin"] == "local":
+                        anchored.add(w["id"])
                     elif w["origin"] == "gnd":
                         gnd_matched += 1
                         if any((w["composer_key"] in p.surnames)

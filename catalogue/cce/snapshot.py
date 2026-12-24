@@ -129,18 +129,24 @@ def write(result: ParseResult, cce_dir: Path) -> None:
     }, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def read(path: Path) -> Iterator[Entry]:
+def read(path: Path, lean: bool = False) -> Iterator[Entry]:
     with gzip.open(path, "rt", encoding="utf-8") as f:
         for line in f:
-            yield Entry.from_json(json.loads(line))
+            d = json.loads(line)
+            if lean:                      # the measurement needs neither raw text nor claimant
+                d["raw"], d["claimant"] = "", None
+            yield Entry.from_json(d)
 
 
 def sample(cce_dir: Path, n: int, seed: int) -> Path:
-    """n random entries (parsed record + raw text) for the agent review."""
-    entries = list(read(cce_dir / SNAPSHOT_FILE))
-    picked = random.Random(seed).sample(entries, min(n, len(entries)))
+    """n random entries (parsed record + raw text) for the agent review; the lines are drawn
+    by index, so the snapshot is never held in memory."""
+    with gzip.open(cce_dir / SNAPSHOT_FILE, "rt", encoding="utf-8") as f:
+        total = sum(1 for _ in f)
+    wanted = set(random.Random(seed).sample(range(total), min(n, total)))
     out = cce_dir / SAMPLE_FILE
-    with open(out, "w", encoding="utf-8") as f:
-        for e in picked:
-            f.write(json.dumps(e.to_json(), ensure_ascii=False) + "\n")
+    with gzip.open(cce_dir / SNAPSHOT_FILE, "rt", encoding="utf-8") as f, open(out, "w", encoding="utf-8") as o:
+        for i, line in enumerate(f):
+            if i in wanted:
+                o.write(line)
     return out

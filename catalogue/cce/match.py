@@ -24,7 +24,9 @@ class MatchResult:
 class CceIndex:
     def __init__(self):
         self.by_title: dict[str, list[Piece]] = defaultdict(list)
-        self.by_surname: dict[str, list[tuple[Piece, str, frozenset[str]]]] = defaultdict(list)
+        # fuzzy candidates per (surname, first two letters of the title): common surnames have
+        # thousands of pieces, and a title at similarity >= 0.8 nearly always starts the same way
+        self.by_surname: dict[tuple[str, str], list[tuple[Piece, str]]] = defaultdict(list)
 
     @classmethod
     def from_pieces(cls, pieces: list[Piece]) -> "CceIndex":
@@ -32,9 +34,8 @@ class CceIndex:
         for p in pieces:
             title = p.key.split("|", 1)[0]
             idx.by_title[title].append(p)
-            grams = trigrams_folded(title)
             for s in p.surnames:
-                idx.by_surname[s].append((p, title, grams))
+                idx.by_surname[(s, title[:2])].append((p, title))
         return idx
 
     def match(self, segments: list[TitleSegment], composer_keys: set[str]) -> MatchResult:
@@ -51,7 +52,7 @@ class CceIndex:
                 (found if p.surnames & composer_keys else title_only)[p.key] = p
             grams = trigrams_folded(norm)
             for k in composer_keys:
-                for p, title, pgrams in self.by_surname.get(k, ()):
-                    if p.key not in found and set_similarity(grams, pgrams) >= SIMILARITY:
+                for p, title in self.by_surname.get((k, norm[:2]), ()):
+                    if p.key not in found and set_similarity(grams, trigrams_folded(title)) >= SIMILARITY:
                         found[p.key] = p
         return MatchResult(list(found.values()), [p for k, p in title_only.items() if k not in found])

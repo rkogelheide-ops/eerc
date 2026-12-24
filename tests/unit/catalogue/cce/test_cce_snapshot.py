@@ -45,3 +45,17 @@ def test_parse_all_on_fixture_dir(tmp_path):
     q = result.quality[0]
     assert q.parsed >= 18 and q.missing == []
     assert any(e.title == "One sweet kiss" for e in result.entries)
+
+
+def test_lean_read_drops_raw_and_claimant(tmp_path):
+    e = entry(1929, 1)
+    e.raw = "raw text"
+    write(ParseResult([e], [], [], [], None), tmp_path)
+    lean = next(read(tmp_path / SNAPSHOT_FILE, lean=True))
+    assert lean.raw == "" and lean.claimant is None and lean.title == e.title
+
+
+def test_sample_draws_n_lines(tmp_path):
+    from catalogue.cce.snapshot import sample
+    write(ParseResult([entry(1929, n) for n in range(1, 21)], [], [], [], None), tmp_path)
+    assert len(sample(tmp_path, 5, 1).read_text(encoding="utf-8").splitlines()) == 5
