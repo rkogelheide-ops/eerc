@@ -48,8 +48,8 @@ whole-disc titles). Rank 55 (folk-song potpourri on Schumann op. 77) is checked 
 
 - A wrong link is worse than a missing one: every new rule fails closed (no link, or the
   existing link stays) when the evidence is ambiguous.
-- Borrowing must not spread errors across recordings that are really mixed (#259: 7,850
-  recordings, 1,481 with different composers).
+- Borrowing must not spread errors across recordings that are really mixed (#259: 3,847
+  confirmed recordings, 481 with different composers).
 
 ## Constraints
 
@@ -86,18 +86,20 @@ whole-disc titles). Rank 55 (folk-song potpourri on Schumann op. 77) is checked 
   whose target has parts, 701 generic heads, 2,194 ambiguous. 10,311 local works contain
   "X: Y" (colon without a leading space).
 - **#140:** 591 local works equal one authority title of the same composer once a bracket or
-  slash tail is cut. 4,417 sides sit on a local work with a title similar (trigram >= 0.5) to
-  the main work of their recording (main work: at least 2 entries).
-- **Borrowing:** 83,762 public entries have no composer key; 31,639 have fitting siblings
-  that name exactly one composer (2,237 have fitting siblings that disagree). Re-matched in
-  memory with the borrowed composer: 3,610 local -> authority work, 3,839 title_only ->
-  same work as composer_exact, 826 composer_person -> same work as composer_exact, 434 none ->
-  linked, 245 title_only -> another work, 1,223 title_only -> nothing (link stays),
-  17,211 local stay local. 5,525 entries without own opus/number have a fitting sibling with
-  one (493 of them composer_fuzzy).
-- **#259:** 7,850 of 135,263 recordings with a strong link carry strongly linked works with
-  different `part_of` roots: 2,475 are #172 pairs, 2,666 same composer with a shared variant
-  title, 1,228 same composer with different titles, 1,481 different composers.
+  slash tail is cut. On confirmed recordings, 3,642 sides sit on a local work with a title
+  similar (trigram >= 0.5) to the main work of their recording (main work: at least 2
+  entries).
+- **Borrowing (confirmed recordings only):** 50,953 public confirmed entries have no composer
+  key; 25,985 have fitting siblings that name exactly one composer (1,815 have fitting
+  siblings that disagree). Re-matched in memory with the borrowed composer: 3,015 local ->
+  authority work, 3,140 title_only -> same work as composer_exact, 717 composer_person ->
+  same work as composer_exact, 387 none -> linked, 228 title_only -> another work, 1,032
+  title_only -> nothing (link stays), 14,090 local stay local. 4,841 entries without own
+  opus/number have a fitting sibling with one (433 of them composer_fuzzy).
+- **#259:** with all recording links (as in the issue), 7,850 of 135,263 recordings with a
+  strong link carry strongly linked works with different `part_of` roots. On confirmed
+  entries only: 3,847 of 64,099 (6.0 %): 1,198 are #172 pairs, 1,386 same composer with a
+  shared variant title, 782 same composer with different titles, 481 different composers.
 
 ## Approaches
 
@@ -182,9 +184,12 @@ A pure function plans the merges from the anchor works; a small writer applies t
 
 ### 3. Recording evidence (#140 steps 2-3, extended)
 
-Matching becomes recording-aware. B3 (and the incremental build) read the public sides in
-batches ordered by `recording_id` (sides without a recording are their own group), never
-splitting a recording across batches. Per recording:
+Matching becomes recording-aware. A recording here is its **confirmed** public entries
+(`mention.link_status = 'confirmed'`), as in B8 (#129, `catalogue/recording_facts.py`):
+candidate matrix links (599,845 of 1,083,757 entries with a recording on build 17) neither
+give nor receive. Sides without a confirmed recording are their own group. B3 (and the
+incremental build) read the public sides in batches ordered by recording, never splitting a
+recording across batches. Per recording:
 
 1. **Pass 1:** every side is matched with its own credits, as today.
 2. **Fitting siblings:** two sides fit when one of their normalised segment titles (with
@@ -197,7 +202,11 @@ splitting a recording across batches. Per recording:
 4. **Borrowed numbers:** a side without own catalogue number or member number takes those of
    fitting siblings when all of them agree; only catalogue numbers (op., KV, BWV, D, ...) and
    numbers right after a genre word count, not series numbers ("rhythm-style series, no.
-   45"). They are used only for step 1's filter and tie-break, never as a title.
+   45"). My call: they are computed from the fitting siblings before pass 1 and added to the
+   side's own signals, so there is no extra pass. They can only narrow: drop a composer_fuzzy
+   candidate that contradicts, or pick among several composer_exact hits (step 1). They never
+   create a link on their own and never change the method; when they drop every candidate,
+   the fallbacks of step 1 apply.
 5. **Majority work:** a side still on no authority work, on a recording where at least two
    other sides link strongly (composer_exact, parent_part, composer_person, composer_variant,
    recording_composer) to one work W, links to W when its title is similar to a title of W
@@ -218,9 +227,23 @@ other with its own guesses:
 - #299 uses only work links found from the side's own credits (composer_exact, parent_part,
   composer_variant, composer_person; composer_fuzzy after step 1), never recording_composer,
   recording_majority, composer_prefix or title_only.
-- In the rebuild B2 runs before B3, so #299 needs the work links of B3 and runs after it; the
-  incremental build excludes #299 person links from the digest and from the composer keys.
-  The plan of #299 confirms this split.
+- In the rebuild B2 runs before B3, so #299 needs the work links of B3 and runs after it.
+  `mention_person` has no marker for #299 links today; #299 is not built and needs the
+  owner's OK. This plan adds no marker: #299's plan must make its links distinguishable (and
+  excluded from the composer keys of the incremental build) before it lands. A comment on
+  #299 records this.
+
+**B8 carry-over (my call).** B8 gives the work links of confirmed siblings to entries with no
+work link at all, as derived rows read only by the website and the gate. It stays. The
+majority rule (step 5) covers sides that sit on a local work, which B8 never receives. B8
+does not take `recording_majority` links as givers (they are already derived from the
+siblings); `recording_composer` links may give. B8's derived counts are rerun with the build.
+
+**Samples (my call).** Recording-aware rules cannot be tested on random sides, whose siblings
+are almost never in the sample. The build gets a `--sample-recordings N` option that draws
+whole confirmed recordings (about 10,000 sides) for counts, runtime and the review set. In a
+scoped incremental run, siblings outside the scope are read as evidence and their own links
+are not rewritten.
 
 B4 merges recordings after B3; the evidence uses the recordings of B1 and is not recomputed
 for merged recordings (my call; B4 merges few recordings, see its counts on #100).
@@ -252,7 +275,7 @@ similarity only); `recording_composer` is shown like composer_exact.
 
 ### 5. #259 after the build
 
-Recount the 7,850 and classify a random sample of 100 by cause (mixed recording, wrong work
+Recount (all recording links as in the issue, and confirmed entries only) and classify a random sample of 100 by cause (mixed recording, wrong work
 link, GND duplicate / same melody); per cause the share, the count and the issue that carries
 it, as a comment on #259.
 
@@ -286,6 +309,11 @@ it, as a comment on #259.
   wrong).
 - Composer and catalogue numbers may be borrowed from fitting siblings of the same recording,
   under the guard above.
+- Review set thresholds: every rule has its own switch. Per rule of about 25 rows: 0 wrong ->
+  in the build; 1 wrong -> look at it together, fix the rule or accept; 2 or more wrong -> the
+  rule stays out of this build and is refined later. The rates themselves are measured after
+  the build (#261 rescore, composer_fuzzy sample of 100).
+- The works-6 build does not wait for #299.
 
 ## Left to the builder
 
