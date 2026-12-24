@@ -167,14 +167,29 @@ def test_imprint_without_configuration_shows_placeholder(monkeypatch):
     assert "[vor der Veröffentlichung auszufüllen]" in _app().test_client().get("/de/imprint").get_data(as_text=True)
 
 
-def test_privacy_page_statements_and_draft_marker():
+def test_privacy_page_statements_without_draft_marker():
     client = _app().test_client()
     html = client.get("/en/privacy").get_data(as_text=True)
-    assert "draft, legal review pending" in html
+    assert "draft, legal review pending" not in html
     for phrase in ("analytics", "cookie", "Azure"):
         assert phrase in html
     german = client.get("/de/privacy").get_data(as_text=True)
-    assert "Entwurf, rechtliche Prüfung ausstehend" in german and "Analyse" in german
+    assert "Entwurf, rechtliche Prüfung ausstehend" not in german and "Analyse" in german
+
+
+def test_privacy_page_names_every_processing():
+    # #176: what the site and its providers really process (after #301).
+    client = _app().test_client()
+    html = client.get("/en/privacy").get_data(as_text=True)
+    for phrase in ("Cloudflare", "Data Privacy Framework", "__cf_bm", "cf_clearance",
+                   "The IP address and the browser identification are not stored",
+                   "at most one minute", "database server", "after 30 days", "forwarded by Cloudflare"):
+        assert phrase in html, phrase
+    assert "the browser type and the IP address" not in html
+    german = client.get("/de/privacy").get_data(as_text=True)
+    for phrase in ("Auslieferung über Cloudflare", "Schutz vor Überlastung",
+                   "Protokoll des Datenbankservers", "nicht gespeichert"):
+        assert phrase in german, phrase
 
 
 def test_accessibility_page_target_and_contact():
@@ -218,3 +233,9 @@ def test_start_page_counts_sides_described(web, catalogue_db):
     load_fixtures(catalogue_db)
     assert "Sides described" in web.get("/en/").get_data(as_text=True)
     assert "Beschriebene Seiten" in web.get("/de/").get_data(as_text=True)
+
+
+def test_sources_page_credits_ddb_for_slub(web, catalogue_db):
+    sources_queries.clear_cache()
+    html = _app().test_client().get("/en/sources").get_data(as_text=True)
+    assert "Powered by" in html and "Deutsche Digitale Bibliothek</a>" in html

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-24 05:28+0000\n"
+"POT-Creation-Date: 2026-12-24 14:28+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -18,7 +18,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
-#: catalogue/web/__init__.py:240
+#: catalogue/web/__init__.py:266
 msgid "Too many requests. Please wait a minute and try again."
 msgstr ""
 "Zu viele Anfragen. Bitte warten Sie eine Minute und versuchen Sie es "
@@ -38,7 +38,7 @@ msgstr "Dirigent"
 
 #: catalogue/web/roles.py:20 catalogue/web/templates/macros.html:23
 #: catalogue/web/templates/search.html:58
-#: catalogue/web/templates/sources.html:33
+#: catalogue/web/templates/sources.html:34
 msgid "Ensemble"
 msgstr "Ensemble"
 
@@ -205,56 +205,56 @@ msgstr "Bearbeitung"
 #: catalogue/web/templates/base.html:21 catalogue/web/templates/base.html:23
 #: catalogue/web/templates/error.html:7 catalogue/web/templates/search.html:5
 #: catalogue/web/templates/search.html:36 catalogue/web/templates/start.html:11
-#: catalogue/web/templates/start.html:13 catalogue/web/views.py:201
+#: catalogue/web/templates/start.html:13 catalogue/web/views.py:226
 msgid "Search"
 msgstr "Suche"
 
 #: catalogue/web/templates/base.html:39
-#: catalogue/web/templates/legal/imprint.html:18 catalogue/web/views.py:219
+#: catalogue/web/templates/legal/imprint.html:18 catalogue/web/views.py:244
 msgid "Sources and licence"
 msgstr "Quellen und Lizenz"
 
 #: catalogue/web/templates/base.html:40
-#: catalogue/web/templates/legal/privacy.html:10 catalogue/web/views.py:224
+#: catalogue/web/templates/legal/privacy.html:9 catalogue/web/views.py:249
 msgid "Imprint"
 msgstr "Impressum"
 
-#: catalogue/web/templates/base.html:41 catalogue/web/views.py:229
+#: catalogue/web/templates/base.html:41 catalogue/web/views.py:254
 msgid "Privacy"
 msgstr "Datenschutz"
 
-#: catalogue/web/templates/base.html:42 catalogue/web/views.py:234
+#: catalogue/web/templates/base.html:42 catalogue/web/views.py:259
 msgid "Accessibility"
 msgstr "Barrierefreiheit"
 
-#: catalogue/web/views.py:247
+#: catalogue/web/views.py:272
 msgid "Title"
 msgstr "Titel"
 
-#: catalogue/web/views.py:249
+#: catalogue/web/views.py:274
 msgid "Catalogue no."
 msgstr "Katalognummer"
 
-#: catalogue/web/views.py:251
+#: catalogue/web/views.py:276
 msgid "Date"
 msgstr "Datum"
 
-#: catalogue/web/views.py:253
+#: catalogue/web/views.py:278
 msgid "Performers"
 msgstr "Mitwirkende"
 
-#: catalogue/web/views.py:255
+#: catalogue/web/views.py:280
 msgid "Copy"
 msgstr "Exemplar"
 
 #: catalogue/web/templates/macros.html:23
 #: catalogue/web/templates/recording.html:13
 #: catalogue/web/templates/recording.html:24
-#: catalogue/web/templates/sources.html:29 catalogue/web/views.py:332
+#: catalogue/web/templates/sources.html:30 catalogue/web/views.py:357
 msgid "Recording"
 msgstr "Aufnahme"
 
-#: catalogue/web/templates/disc.html:10 catalogue/web/views.py:354
+#: catalogue/web/templates/disc.html:10 catalogue/web/views.py:379
 msgid "Entry withdrawn"
 msgstr "Eintrag zurückgezogen"
 
@@ -262,15 +262,15 @@ msgstr "Eintrag zurückgezogen"
 #: catalogue/web/templates/macros.html:167
 #: catalogue/web/templates/macros.html:172
 #: catalogue/web/templates/recording.html:19
-#: catalogue/web/templates/sources.html:27 catalogue/web/views.py:385
+#: catalogue/web/templates/sources.html:28 catalogue/web/views.py:410
 msgid "Record"
 msgstr "Tonträger"
 
-#: catalogue/web/views.py:531
+#: catalogue/web/views.py:556
 msgid "Page not found"
 msgstr "Seite nicht gefunden"
 
-#: catalogue/web/views.py:532
+#: catalogue/web/views.py:557
 msgid ""
 "This address does not exist (any more). Try the search or go to the start"
 " page."
@@ -278,11 +278,11 @@ msgstr ""
 "Diese Adresse gibt es nicht (mehr). Versuch es mit der Suche oder geh zur"
 " Startseite."
 
-#: catalogue/web/views.py:540
+#: catalogue/web/views.py:565
 msgid "Entry removed"
 msgstr "Eintrag entfernt"
 
-#: catalogue/web/views.py:541
+#: catalogue/web/views.py:566
 msgid ""
 "This entry was removed from the catalogue. Try the search or go to the "
 "start page."
@@ -290,21 +290,21 @@ msgstr ""
 "Dieser Eintrag wurde aus dem Katalog entfernt. Versuch es mit der Suche "
 "oder geh zur Startseite."
 
-#: catalogue/web/views.py:552
+#: catalogue/web/views.py:577
 msgid "This page is taking too long"
 msgstr "Diese Seite braucht gerade zu lange"
 
-#: catalogue/web/views.py:553
+#: catalogue/web/views.py:578
 msgid "The catalogue is busy right now. Please try again in a minute."
 msgstr ""
 "Der Katalog ist gerade ausgelastet. Bitte versuch es in einer Minute noch"
 " einmal."
 
-#: catalogue/web/views.py:566
+#: catalogue/web/views.py:591
 msgid "Something went wrong"
 msgstr "Etwas ist schiefgelaufen"
 
-#: catalogue/web/views.py:567
+#: catalogue/web/views.py:592
 msgid "The page could not be loaded. Please try again in a moment."
 msgstr ""
 "Die Seite konnte nicht geladen werden. Bitte versuch es gleich noch "
@@ -418,13 +418,13 @@ msgid "Start page"
 msgstr "Startseite"
 
 #: catalogue/web/templates/macros.html:23
-#: catalogue/web/templates/sources.html:31
+#: catalogue/web/templates/sources.html:32
 msgid "Person"
 msgstr "Person"
 
 #: catalogue/web/templates/macros.html:23
 #: catalogue/web/templates/recording.html:35
-#: catalogue/web/templates/sources.html:35
+#: catalogue/web/templates/sources.html:36
 msgid "Work"
 msgstr "Werk"
 
@@ -537,10 +537,6 @@ msgstr "Werk aus einem anderen Eintrag dieser Aufnahme (%(source)s)"
 #: catalogue/web/templates/macros.html:189
 msgid "[to be filled before going live]"
 msgstr "[vor der Veröffentlichung auszufüllen]"
-
-#: catalogue/web/templates/macros.html:194
-msgid "draft, legal review pending"
-msgstr "Entwurf, rechtliche Prüfung ausstehend"
 
 #: catalogue/web/templates/person.html:17
 msgid "Credited as"
@@ -810,11 +806,11 @@ msgstr "Lizenz"
 msgid "Data as of"
 msgstr "Datenstand"
 
-#: catalogue/web/templates/sources.html:25
+#: catalogue/web/templates/sources.html:26
 msgid "Terms"
 msgstr "Begriffe"
 
-#: catalogue/web/templates/sources.html:28
+#: catalogue/web/templates/sources.html:29
 msgid ""
 "A gramophone record or a phonograph cylinder, issued under one label and "
 "catalogue number."
@@ -822,7 +818,7 @@ msgstr ""
 "Eine Schallplatte oder eine Phonographenwalze, erschienen unter einem "
 "Label und einer Katalognummer."
 
-#: catalogue/web/templates/sources.html:30
+#: catalogue/web/templates/sources.html:31
 msgid ""
 "One matrix number with all its takes. The same recording can be issued on"
 " several records."
@@ -830,19 +826,19 @@ msgstr ""
 "Eine Matrizennummer mit allen ihren Takes. Dieselbe Aufnahme kann auf "
 "mehreren Tonträgern erschienen sein."
 
-#: catalogue/web/templates/sources.html:32
+#: catalogue/web/templates/sources.html:33
 msgid "Someone the sources credit on a record: performer, composer or author."
 msgstr ""
 "Jemand, den die Quellen auf einem Tonträger nennen: Interpret, Komponist "
 "oder Textdichter."
 
-#: catalogue/web/templates/sources.html:34
+#: catalogue/web/templates/sources.html:35
 msgid "An orchestra, choir, band or other group the sources credit on a record."
 msgstr ""
 "Ein Orchester, Chor, eine Band oder eine andere Gruppe, die die Quellen "
 "auf einem Tonträger nennen."
 
-#: catalogue/web/templates/sources.html:36
+#: catalogue/web/templates/sources.html:37
 msgid ""
 "A piece of music, such as an opera, an aria or a song, with all the "
 "titles it is known by. Records are linked to works automatically."
@@ -851,11 +847,11 @@ msgstr ""
 "Titeln, unter denen es bekannt ist. Tonträger werden automatisch mit "
 "Werken verknüpft."
 
-#: catalogue/web/templates/sources.html:39
+#: catalogue/web/templates/sources.html:40
 msgid "Person identities"
 msgstr "Identitäten von Personen"
 
-#: catalogue/web/templates/sources.html:40
+#: catalogue/web/templates/sources.html:41
 msgid ""
 "Authority IDs of persons (GND, ISNI, VIAF, MusicBrainz) and life dates "
 "are looked up in"
@@ -863,15 +859,15 @@ msgstr ""
 "Normdaten-IDs von Personen (GND, ISNI, VIAF, MusicBrainz) und Lebensdaten"
 " stammen aus"
 
-#: catalogue/web/templates/sources.html:41
+#: catalogue/web/templates/sources.html:42
 msgid ", whose data is available under CC0."
 msgstr ", dessen Daten unter CC0 stehen."
 
-#: catalogue/web/templates/sources.html:43
+#: catalogue/web/templates/sources.html:44
 msgid "What the platform adds"
 msgstr "Was die Plattform ergänzt"
 
-#: catalogue/web/templates/sources.html:44
+#: catalogue/web/templates/sources.html:45
 msgid ""
 "The sources stay as they are: their entries are stored unchanged. On top "
 "of them the platform compiles normalised matrix keys, links between the "
@@ -884,15 +880,15 @@ msgstr ""
 "Personenidentitäten. Jede Verknüpfung zeigt ihren Status: bestätigt, "
 "Kandidat oder Handentscheidung."
 
-#: catalogue/web/templates/sources.html:45
+#: catalogue/web/templates/sources.html:46
 msgid "These compiled data are published under"
 msgstr "Diese Daten der Plattform stehen unter"
 
-#: catalogue/web/templates/sources.html:47
+#: catalogue/web/templates/sources.html:48
 msgid "Please attribute them to"
 msgstr "Bitte nenne als Urheber"
 
-#: catalogue/web/templates/sources.html:48
+#: catalogue/web/templates/sources.html:49
 msgid ""
 "Statements taken from a source remain under that source's licence, listed"
 " above."
@@ -900,11 +896,11 @@ msgstr ""
 "Angaben, die aus einer Quelle stammen, bleiben unter der oben genannten "
 "Lizenz dieser Quelle."
 
-#: catalogue/web/templates/sources.html:50
+#: catalogue/web/templates/sources.html:51
 msgid "How to cite"
 msgstr "So zitierst du"
 
-#: catalogue/web/templates/sources.html:51
+#: catalogue/web/templates/sources.html:52
 msgid ""
 "Cite a recording or person by its permanent address. It does not depend "
 "on the language."
@@ -912,17 +908,17 @@ msgstr ""
 "Zitiere eine Aufnahme oder Person mit ihrer dauerhaften Adresse. Sie "
 "hängt nicht von der Sprache ab."
 
-#: catalogue/web/templates/sources.html:53
+#: catalogue/web/templates/sources.html:54
 msgid ""
 "Each recording page has a citation suggestion with the date you retrieved"
 " it."
 msgstr "Jede Aufnahmeseite hat einen Zitiervorschlag mit dem Datum deines Abrufs."
 
-#: catalogue/web/templates/sources.html:55
+#: catalogue/web/templates/sources.html:56
 msgid "Errors in the data"
 msgstr "Fehler in den Daten"
 
-#: catalogue/web/templates/sources.html:56
+#: catalogue/web/templates/sources.html:57
 msgid ""
 "Titles, names and dates are shown as the source records them, including "
 "the source's errors. If you find a wrong link between sources, please "
@@ -932,11 +928,11 @@ msgstr ""
 "einschließlich ihrer Fehler. Wenn du eine falsche Verknüpfung zwischen "
 "Quellen findest, schreib bitte an die Adresse im"
 
-#: catalogue/web/templates/sources.html:57
+#: catalogue/web/templates/sources.html:58
 msgid "imprint"
 msgstr "Impressum"
 
-#: catalogue/web/templates/sources.html:58
+#: catalogue/web/templates/sources.html:59
 msgid ""
 "Based on what the sources record (library holdings and discographies), "
 "not on everything that was recorded."
@@ -1283,7 +1279,7 @@ msgid "Information according to § 5 DDG"
 msgstr "Angaben gemäß § 5 DDG"
 
 #: catalogue/web/templates/legal/imprint.html:10
-#: catalogue/web/templates/legal/privacy.html:27
+#: catalogue/web/templates/legal/privacy.html:40
 msgid "Email"
 msgstr "E-Mail"
 
@@ -1322,7 +1318,7 @@ msgstr ""
 "Links zu Digitalisaten und Einträgen der Quellen führen auf Websites "
 "anderer Einrichtungen. Für deren Inhalte sind diese verantwortlich."
 
-#: catalogue/web/templates/legal/privacy.html:7
+#: catalogue/web/templates/legal/privacy.html:6
 msgid ""
 "You can use this site without giving any personal data. There are no "
 "accounts, no forms and no newsletter. This page lists the little that is "
@@ -1332,19 +1328,19 @@ msgstr ""
 " gibt keine Konten, keine Formulare und keinen Newsletter. Diese Seite "
 "listet das Wenige auf, das bei deinem Besuch verarbeitet wird."
 
-#: catalogue/web/templates/legal/privacy.html:9
+#: catalogue/web/templates/legal/privacy.html:8
 msgid "Controller"
 msgstr "Verantwortlicher"
 
-#: catalogue/web/templates/legal/privacy.html:12
+#: catalogue/web/templates/legal/privacy.html:11
 msgid "What this site does not do"
 msgstr "Was diese Website nicht tut"
 
-#: catalogue/web/templates/legal/privacy.html:14
+#: catalogue/web/templates/legal/privacy.html:13
 msgid "No analytics and no tracking."
 msgstr "Keine Analyse und kein Tracking."
 
-#: catalogue/web/templates/legal/privacy.html:15
+#: catalogue/web/templates/legal/privacy.html:14
 msgid ""
 "No third-party resources: fonts, scripts and images come from this site "
 "only."
@@ -1352,7 +1348,7 @@ msgstr ""
 "Keine Ressourcen Dritter: Schriften, Skripte und Bilder stammen "
 "ausschließlich von dieser Website."
 
-#: catalogue/web/templates/legal/privacy.html:16
+#: catalogue/web/templates/legal/privacy.html:15
 msgid ""
 "Audio is only linked. Following a link to a library or archive leaves "
 "this site; their privacy policies apply there."
@@ -1361,42 +1357,94 @@ msgstr ""
 "Archiv folgt, verlässt diese Website; dort gelten deren "
 "Datenschutzhinweise."
 
+#: catalogue/web/templates/legal/privacy.html:18
+msgid "Delivery through Cloudflare"
+msgstr "Auslieferung über Cloudflare"
+
 #: catalogue/web/templates/legal/privacy.html:19
-msgid "Cookie"
-msgstr "Cookie"
+msgid ""
+"This site is delivered through the network of Cloudflare. Cloudflare "
+"processes the IP address, the requested address and browser data to "
+"deliver the pages, keep copies in its cache and fend off attacks and "
+"automated access. Cloudflare works on our behalf under a data processing "
+"agreement (Art. 28 GDPR). Data may reach the USA; Cloudflare is certified"
+" under the EU-US Data Privacy Framework, and standard contractual clauses"
+" apply as well."
+msgstr ""
+"Diese Website wird über das Netz von Cloudflare ausgeliefert. Cloudflare "
+"verarbeitet dabei IP-Adresse, aufgerufene Adresse und Browserangaben, um "
+"die Seiten auszuliefern, Kopien im Zwischenspeicher zu halten und "
+"Angriffe und automatisierte Zugriffe abzuwehren. Cloudflare arbeitet für "
+"uns auf Grundlage eines Auftragsverarbeitungsvertrags (Art. 28 DSGVO). "
+"Daten können dabei in die USA gelangen; Cloudflare ist nach dem EU-US "
+"Data Privacy Framework zertifiziert, außerdem gelten "
+"Standardvertragsklauseln."
 
 #: catalogue/web/templates/legal/privacy.html:20
 msgid ""
-"This site sets one cookie, \"lang\", which remembers the language you "
-"chose. It is strictly necessary for that function, lasts one year and "
-"holds no personal data. No consent banner is needed."
+"Legal basis: Art. 6 (1) (f) GDPR. The legitimate interest is a secure "
+"site that loads quickly."
 msgstr ""
-"Diese Website setzt ein Cookie, \"lang\", das die gewählte Sprache merkt."
-" Es ist für diese Funktion unbedingt erforderlich, gilt ein Jahr und "
-"enthält keine personenbezogenen Daten. Ein Einwilligungsbanner ist nicht "
-"nötig."
+"Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse "
+"ist eine sichere und schnell erreichbare Website."
 
-#: catalogue/web/templates/legal/privacy.html:21
-msgid "Legal basis: § 25 (2) no. 2 TDDDG."
-msgstr "Rechtsgrundlage: § 25 Abs. 2 Nr. 2 TDDDG."
-
-#: catalogue/web/templates/legal/privacy.html:23
-msgid "Server logs"
-msgstr "Server-Logs"
+#: catalogue/web/templates/legal/privacy.html:22
+msgid "Cookies"
+msgstr "Cookies"
 
 #: catalogue/web/templates/legal/privacy.html:24
 msgid ""
-"For each request the server logs the time, the requested address, the "
-"status code, the browser type and the IP address. The logs are used only "
-"to run the site, find errors and fend off attacks. They are deleted after"
-" 30 days."
+"\"lang\" remembers the language you chose. It lasts one year and holds no"
+" personal data."
 msgstr ""
-"Bei jedem Aufruf protokolliert der Server Zeitpunkt, aufgerufene Adresse,"
-" Statuscode, Browsertyp und IP-Adresse. Die Logs dienen nur dem Betrieb "
-"der Website, der Fehlersuche und der Abwehr von Angriffen. Sie werden "
-"nach 30 Tagen gelöscht."
+"\"lang\" merkt sich die gewählte Sprache. Es gilt ein Jahr und enthält "
+"keine personenbezogenen Daten."
 
 #: catalogue/web/templates/legal/privacy.html:25
+msgid ""
+"To fend off automated access, Cloudflare may set \"__cf_bm\", and after a"
+" security check \"cf_clearance\". Both last about 30 minutes."
+msgstr ""
+"Zur Abwehr automatisierter Zugriffe kann Cloudflare \"__cf_bm\" setzen, "
+"nach einer Sicherheitsprüfung auch \"cf_clearance\". Beide gelten etwa 30"
+" Minuten."
+
+#: catalogue/web/templates/legal/privacy.html:27
+msgid ""
+"All these cookies are strictly necessary for their purpose. No consent "
+"banner is needed."
+msgstr ""
+"Alle diese Cookies sind für ihren Zweck unbedingt erforderlich. Ein "
+"Einwilligungsbanner ist nicht nötig."
+
+#: catalogue/web/templates/legal/privacy.html:28
+msgid "Legal basis: § 25 (2) no. 2 TDDDG."
+msgstr "Rechtsgrundlage: § 25 Abs. 2 Nr. 2 TDDDG."
+
+#: catalogue/web/templates/legal/privacy.html:30
+msgid "Website logs"
+msgstr "Protokolle der Website"
+
+#: catalogue/web/templates/legal/privacy.html:31
+msgid ""
+"For each request the website records the time and the kind of page (not "
+"the full address and no search terms), the status code, the duration, the"
+" language and whether the browser presents itself as a bot. The IP "
+"address and the browser identification are not stored. An error creates "
+"an error record with the error reference shown on the error page; it may "
+"contain parts of the request. The logs are used only to run the site, "
+"find errors and fend off attacks. They are deleted after 30 days."
+msgstr ""
+"Zu jedem Aufruf schreibt die Website die Zeit und die Art der Seite auf "
+"(nicht die vollständige Adresse und keine Suchbegriffe), dazu Statuscode,"
+" Dauer, Sprache und ob sich der Browser als Bot ausgibt. IP-Adresse und "
+"Browserkennung werden nicht gespeichert. Bei einem Fehler entsteht ein "
+"Fehlerprotokoll mit der Fehlerkennung, die auf der Fehlerseite steht; es "
+"kann Teile der Anfrage enthalten. Die Protokolle dienen nur dem Betrieb, "
+"der Fehlersuche und der Abwehr von Angriffen. Sie werden nach 30 Tagen "
+"gelöscht."
+
+#: catalogue/web/templates/legal/privacy.html:32
 msgid ""
 "Legal basis: Art. 6 (1) (f) GDPR. The legitimate interest is a secure and"
 " working site."
@@ -1404,22 +1452,54 @@ msgstr ""
 "Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse "
 "ist eine sichere und funktionierende Website."
 
-#: catalogue/web/templates/legal/privacy.html:28
+#: catalogue/web/templates/legal/privacy.html:34
+msgid "Protection against overload"
+msgstr "Schutz vor Überlastung"
+
+#: catalogue/web/templates/legal/privacy.html:35
 msgid ""
-"If you write an email, it is used only to answer you and is deleted when "
-"the matter is closed, unless retention periods require otherwise. Legal "
+"So that nobody can flood the site with requests, the website counts the "
+"requests per IP address. For this the address is held in working memory "
+"for at most one minute and is not stored."
+msgstr ""
+"Damit niemand die Website mit Anfragen überflutet, zählt sie die Aufrufe "
+"je IP-Adresse. Die Adresse liegt dafür höchstens eine Minute im "
+"Arbeitsspeicher und wird nicht gespeichert."
+
+#: catalogue/web/templates/legal/privacy.html:37
+msgid "Database server log"
+msgstr "Protokoll des Datenbankservers"
+
+#: catalogue/web/templates/legal/privacy.html:38
+msgid ""
+"The database server logs failed connection attempts with the IP address "
+"of the computer that tried to connect. This concerns computers that "
+"address the server directly, not visitors of this site. The entries are "
+"deleted after 30 days."
+msgstr ""
+"Der Datenbankserver protokolliert fehlgeschlagene Verbindungsversuche mit"
+" der IP-Adresse des Rechners, der sich verbinden wollte. Das betrifft "
+"Rechner, die den Server direkt ansprechen, nicht Besucher dieser Website."
+" Die Einträge werden nach 30 Tagen gelöscht."
+
+#: catalogue/web/templates/legal/privacy.html:41
+msgid ""
+"Emails to the address in the imprint are forwarded by Cloudflare to the "
+"operator's mailbox. They are used only to answer you and are deleted when"
+" the matter is closed, unless retention periods require otherwise. Legal "
 "basis: Art. 6 (1) (f) GDPR."
 msgstr ""
-"Wenn du eine E-Mail schreibst, wird sie nur für die Antwort verwendet und"
-" gelöscht, sobald die Sache erledigt ist, sofern keine "
+"E-Mails an die Adresse im Impressum leitet Cloudflare an das Postfach des"
+" Betreibers weiter. Sie werden nur für die Antwort verwendet und "
+"gelöscht, sobald die Sache erledigt ist, sofern keine "
 "Aufbewahrungsfristen entgegenstehen. Rechtsgrundlage: Art. 6 Abs. 1 lit. "
 "f DSGVO."
 
-#: catalogue/web/templates/legal/privacy.html:30
+#: catalogue/web/templates/legal/privacy.html:43
 msgid "Hosting"
 msgstr "Hosting"
 
-#: catalogue/web/templates/legal/privacy.html:31
+#: catalogue/web/templates/legal/privacy.html:44
 msgid ""
 "Website, database and logs run on Microsoft Azure in the region Sweden "
 "Central (European Union). Microsoft processes the data on our behalf "
@@ -1430,11 +1510,11 @@ msgstr ""
 "unserem Auftrag auf Grundlage eines Auftragsverarbeitungsvertrags (Art. "
 "28 DSGVO)."
 
-#: catalogue/web/templates/legal/privacy.html:33
+#: catalogue/web/templates/legal/privacy.html:46
 msgid "Your rights"
 msgstr "Deine Rechte"
 
-#: catalogue/web/templates/legal/privacy.html:34
+#: catalogue/web/templates/legal/privacy.html:47
 msgid ""
 "You have the right of access, rectification, erasure, restriction of "
 "processing and objection, and the right to lodge a complaint with a data "
@@ -1476,4 +1556,24 @@ msgstr ""
 
 #~ msgid "take %(num)s"
 #~ msgstr "Take %(num)s"
+
+#~ msgid ""
+#~ "For each request the server logs "
+#~ "the time, the requested address, the "
+#~ "status code, the browser type and "
+#~ "the IP address. The logs are used"
+#~ " only to run the site, find "
+#~ "errors and fend off attacks. They "
+#~ "are deleted after 30 days."
+#~ msgstr ""
+#~ "Bei jedem Aufruf protokolliert der "
+#~ "Server Zeitpunkt, aufgerufene Adresse, "
+#~ "Statuscode, Browsertyp und IP-Adresse. "
+#~ "Die Logs dienen nur dem Betrieb "
+#~ "der Website, der Fehlersuche und der "
+#~ "Abwehr von Angriffen. Sie werden nach"
+#~ " 30 Tagen gelöscht."
+
+#~ msgid "draft, legal review pending"
+#~ msgstr "Entwurf, rechtliche Prüfung ausstehend"
 
