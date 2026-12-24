@@ -84,3 +84,73 @@ def test_no_mail_address_in_terraform():
     for path in TF.glob("*.tf"):
         code = "\n".join(line.split("#", 1)[0] for line in path.read_text(encoding="utf-8").splitlines())
         assert not re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", code), path.name
+
+
+ALERTS = {
+    "azurerm_monitor_scheduled_query_rules_alert_v2": ["website_failing", "web_crashed", "db_log", "job_failed"],
+    "azurerm_monitor_metric_alert": ["ingress_errors", "db_storage", "db_memory", "db_cpu", "db_credits"],
+}
+
+
+def _alerts():
+    text = _text("alerts.tf")
+    return {name: _block(text, f'{kind}" "{name}') for kind, names in ALERTS.items() for name in names}
+
+
+def test_every_alert_uses_the_action_group():
+    for name, block in _alerts().items():
+        assert "azurerm_monitor_action_group.mail[0].id" in block, name
+
+
+def test_no_alert_without_mail_address():
+    for name, block in _alerts().items():
+        assert re.search(r"count\s*=\s*local\.alerts_on", block), name
+
+
+def test_every_alert_names_its_runbook_section():
+    for name, block in _alerts().items():
+        assert re.search(r'description\s*=\s*".*Alert mails', block), name
+
+
+def test_staging_ignores_refused_connections():
+    local = re.search(r"failed_counts\s*=\s*(.+)", _text("alerts.tf")).group(1)
+    assert local == 'var.environment == "prod" ? "true" : "tobool(r.db_connect_failed) != true"'
+    assert "${local.failed_counts}" in _alerts()["website_failing"]
+
+
+def test_query_canceled_has_no_rule_of_its_own():
+    assert "query_canceled" not in _text("alerts.tf")
+    assert "QueryCanceled" in _alerts()["website_failing"]
+
+
+def test_cpu_and_memory_alerts_production_only():
+    for name in ("db_memory", "db_cpu", "db_credits"):
+        assert re.search(r'count\s*=\s*local\.alerts_on && var\.environment == "prod"', _alerts()[name]), name
+
+
+def test_ingress_alert_counts_502_and_504_only():
+    block = _alerts()["ingress_errors"]
+    assert re.search(r'values\s*=\s*\["502", "504"\]', block) and '"statusCode"' in block
+
+
+def test_job_failed_matches_real_reasons():
+    block = _alerts()["job_failed"]
+    assert "BackoffLimitExceeded" in block and "DeadlineExceeded" in block
+    assert "eerc-job-${var.environment}" in block
+
+
+def test_web_crash_ignores_clean_exits():
+    block = _alerts()["web_crashed"]
+    assert "ContainerTerminated" in block and "exit code '0'" in block
+
+
+def test_no_rule_alerts_on_missing_data():
+    text = _text("alerts.tf")
+    assert not re.search(r"no_data|NoData|skip_metric_validation\s*=\s*true", text)
+
+
+def test_runbook_has_a_section_per_rule():
+    ops = (ROOT / "docs/operations.md").read_text(encoding="utf-8")
+    section = ops.split("## Alert mails", 1)[1].split("\n## ", 1)[0]
+    for name in _alerts():
+        assert f"`{name}`" in section, name
