@@ -42,7 +42,11 @@ class ParseResult:
 def _parse_volume(raw: list[RawEntry], year: int) -> tuple[list[Entry], list[RawEntry]]:
     entries, failed, previous = [], [], None
     for r in raw:
-        e = parse_entry(r, year, previous)
+        try:
+            e = parse_entry(r, year, previous)
+        except Exception:                      # one odd entry must not end a 25-minute run
+            log.exception("entry %s %s", r.volume, r.numbers or r.reg_key)
+            e = None
         if e is None:
             failed.append(r)
         else:

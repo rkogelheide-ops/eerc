@@ -116,8 +116,7 @@ def _names(text: str) -> tuple[list[str], str | None, list[tuple[str, str]]]:
         if p:
             real = (p.group(1) or p.group(2)).strip(" .")
             printed = re.sub(r"\s+", " ", _PSEUD.sub(" ", part)).strip()
-            if p.group(1) and len(real.split()) < len(printed.split()) and not real.split()[-1][0].isupper() is False \
-                    and all(w.endswith(".") for w in real.split()):
+            if p.group(1) and real and printed and all(w.endswith(".") for w in real.split()):
                 real = f"{real} {printed.split()[-1]}"          # "Anne [i. e. A. P.] Jones"
             pairs.append((printed, real))
             part = printed

@@ -108,3 +108,8 @@ def test_json_round_trip():
     e = parse(14110)
     assert Entry.from_json(e.to_json()) == e
     assert isinstance(e.persons[0], Person)
+
+
+def test_empty_pseudonym_bracket_does_not_crash():
+    e = parse_text("Song; words by [i. e. ] Smith. © June 4, 1929; E pub. 1; A, Boston.", 1929)
+    assert e is not None
