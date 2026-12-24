@@ -24,8 +24,9 @@
 #                                   (rebuild_args "--build N")
 #   figures                         refresh the stored figures by hand
 #   prerender                       render the heaviest person and work pages into the
-#                                   page cache (after a build or a deploy; fetch_limit:
-#                                   only the first N persons and works)
+#                                   page cache (by hand only, not after builds or
+#                                   deploys since #284; fetch_limit: only the first N
+#                                   persons and works)
 # A stopped database server is started first and left running; the nightly
 # "Stop staging" stops it again.
 #
@@ -34,7 +35,7 @@
 # database the pipeline lock refuses a second writer anyway.
 #
 # Examples: gh workflow run catalogue-job.yml -f command=rebuild #             -f rebuild_args="--build 2 --harvest 2026-11-30 --until B1"
-#           gh workflow run catalogue-job.yml -f command=prerender
+#           gh workflow run catalogue-job.yml -f command=figures
 
 name: Run catalogue job
 
