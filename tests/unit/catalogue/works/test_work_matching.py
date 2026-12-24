@@ -374,8 +374,8 @@ CLASSICAL = [
     (61, "Pastorale", "variant", "beethoven"),
 ]
 CLASSICAL_PARENTS = {21: 20, 30: 31, 40: 41, 57: 50, 58: 50}
-CLASSICAL_INFO = {20: (None, "sonate"), 50: ("op. 101", None), 31: ("D 845", "sonate"), 40: ("BWV 534/2", None),
-                  60: (None, "sonate"), 61: (None, "symphonie")}
+CLASSICAL_INFO = {20: (None, "sonate", None), 50: ("op. 101", None, None), 31: (None, "sonate", "Sonaten, Klavier, D 845"), 40: ("BWV 534/2", None, None),
+                  60: (None, "sonate", None), 61: (None, "symphonie", None)}
 
 
 @pytest.fixture(scope="module")
@@ -429,3 +429,11 @@ def test_parse_without_validates_names():
     assert parse_without(["signals"]) == ALL - {"signals"}
     with pytest.raises(ValueError):
         parse_without(["nope"])
+
+
+def test_original_case_title_gives_catalogue_number(classical):
+    assert ("d", "845") in classical.signals(31).catalogue          # catalogue_no is None, the title has it
+
+
+def test_fuzzy_skips_scherzo_of_sonata_with_other_d_number(classical):
+    assert 30 not in {m.work_id for m in run(classical, "Sonate D 850 : Scherzoo", keys={"schubert"})}

@@ -95,11 +95,11 @@ def load_index(conn, learned: Sequence[tuple[int, str, str]] = ()) -> tuple[Work
         " where origin <> 'local' and composer_person_id is not null")}
     version = conn.execute("select coalesce(max(updated_at)::text, '') || '|' || count(*) v from work"
                            " where origin <> 'local'").fetchone()["v"]
-    info: dict[int, tuple[str | None, str | None]] = {}
-    for r in conn.execute(f"select {RESOLVED.format('id')} work_id, catalogue_no, work_type from work"
+    info: dict[int, tuple[str | None, str | None, str | None]] = {}
+    for r in conn.execute(f"select {RESOLVED.format('id')} work_id, catalogue_no, work_type, title from work"
                           " where origin <> 'local' and (catalogue_no is not null or work_type is not null)"
                           " order by id"):
-        info.setdefault(r["work_id"], (r["catalogue_no"], r["work_type"]))
+        info.setdefault(r["work_id"], (r["catalogue_no"], r["work_type"], r["title"]))
     return WorkIndex.from_rows(rows, parents, persons, info), version
 
 

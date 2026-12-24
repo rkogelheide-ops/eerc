@@ -93,7 +93,7 @@ class WorkIndex:
         self._grams: OrderedDict[str, "_ComposerGrams"] = OrderedDict()
         self._parts: OrderedDict[int, list[tuple[int, str, str, frozenset[str]]]] = OrderedDict()
         self._deletions: dict[str, set[str]] | None = None
-        self.work_info: dict[int, tuple[str | None, str | None]] = {}   # work -> (catalogue_no, work_type)
+        self.work_info: dict[int, tuple[str | None, str | None, str | None]] = {}   # work -> (catalogue_no, work_type, title)
         self._titles: dict[int, list[str]] = defaultdict(list)          # work -> all normalised titles
         self._own: dict[int, Signals] = {}
         self._signals: dict[int, Signals] = {}
@@ -103,8 +103,10 @@ class WorkIndex:
         """What the work's own titles, catalogue number and type say (no ancestors)."""
         found = self._own.get(work_id)
         if found is None:
-            catalogue_no, work_type = self.work_info.get(work_id, (None, None))
-            found = self._own[work_id] = work_signals(self._titles.get(work_id, ()), catalogue_no, work_type)
+            catalogue_no, work_type, title = self.work_info.get(work_id, (None, None, None))
+            # the original-case title first: normalised titles lose "D 845", "K. 466"
+            titles = ([title] if title else []) + self._titles.get(work_id, [])
+            found = self._own[work_id] = work_signals(titles, catalogue_no, work_type)
         return found
 
     def signals(self, work_id: int) -> Signals:
@@ -185,9 +187,9 @@ class WorkIndex:
     @classmethod
     def from_rows(cls, titles: Iterable[tuple[int, str, str, str | None]], parents: dict[int, int],
                   composer_persons: dict[int, int] | None = None,
-                  work_info: dict[int, tuple[str | None, str | None]] | None = None) -> "WorkIndex":
+                  work_info: dict[int, tuple[str | None, str | None, str | None]] | None = None) -> "WorkIndex":
         """titles: (work_id, normalized title, kind, composer_key); parents: work -> part_of parent;
-        work_info: work -> (catalogue_no, work_type)."""
+        work_info: work -> (catalogue_no, work_type, title)."""
         index = cls()
         index.work_info = dict(work_info or {})
         index.parents = dict(parents)
