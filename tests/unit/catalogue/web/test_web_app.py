@@ -233,3 +233,18 @@ def test_smoke_fits_the_worker_timeout():
     from catalogue.web.smoke import CHECK_TIMEOUT_MS, SMOKE_STATEMENTS
 
     assert CHECK_TIMEOUT_MS * SMOKE_STATEMENTS <= 25_000
+
+
+def test_health_db_degraded_without_database(client):
+    resp = client.get("/health/db")
+    assert resp.status_code == 503 and resp.json["status"] == "degraded"
+    assert resp.json["error"] == "OperationalError"
+    assert "none_test" not in resp.get_data(as_text=True)  # no URL in the answer
+
+
+def test_health_db_marks_refused_connection(records):
+    from catalogue.web import create_app
+
+    create_app({"DATABASE_URL": "postgresql://x/none_test"}).test_client().get("/health/db")
+    request = [r for r in records() if r.get("type") == "request"][-1]
+    assert request["route"] == "views.health_db" and request["db_connect_failed"] is True

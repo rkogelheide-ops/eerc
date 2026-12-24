@@ -74,3 +74,11 @@ def test_report_artifact_name_matches_the_runbook():
 def test_diagnose_can_sign_in_to_azure_only():
     perms = workflow()["permissions"]
     assert perms == {"id-token": "write", "contents": "read"}
+
+
+def test_diagnose_reads_the_website_records():
+    # #80: errors from the JSON error records, slow requests, and the database server log.
+    script = (ROOT / "infra/scripts/diagnose.sh").read_text()
+    assert r'r.type == \"error\"' in script and r'r.type == \"slow_request\"' in script
+    assert "PostgreSQLLogs" in script
+    assert "Not collected yet" not in script

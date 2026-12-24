@@ -30,5 +30,6 @@ fi
 
 echo "Building ${image}"
 az acr login --name "$ACR_NAME"
-docker build --target runtime -t "$image" .
+# The tag is the commit sha; the image reports it as its version (catalogue/obs.py).
+docker build --target runtime --build-arg APP_VERSION="${image##*:}" -t "$image" .
 docker push "$image"

@@ -1,6 +1,7 @@
 """Routes of the catalogue website."""
 
 import os
+import time
 from datetime import date
 from urllib.parse import urlsplit
 
@@ -8,8 +9,10 @@ from flask import (
     Blueprint, Response, abort, current_app, g, make_response, redirect, render_template, request, url_for,
 )
 from flask_babel import format_decimal, gettext as _
+import psycopg
 from psycopg import OperationalError
 
+from catalogue import db
 from catalogue.matrix import FAMILIES
 from catalogue.web import get_db, limiter, log_error, request_obs
 from catalogue.web.citation import composer_short, format_citation
@@ -135,6 +138,28 @@ def health():
     revision unhealthy, and the probe must stay cheap.
     """
     return {"status": "ok", "env": current_app.config["APP_ENV"]}
+
+
+@bp.route("/health/db")
+def health_db():
+    """Database check for the runbook and deploy checks (#80): select 1 and a count of
+    public_figures with a 2 s budget, on its own short-lived connection. Not a readiness probe,
+    and rate-limited like a normal page."""
+    started = time.monotonic()
+    try:
+        conn = psycopg.connect(db.database_url(current_app.config["DATABASE_URL"]), connect_timeout=2,
+                               options="-c statement_timeout=2000")
+    except psycopg.Error as e:
+        request_obs()["db_connect_failed"] = True  # stopped or unreachable server
+        return {"status": "degraded", "error": type(e).__name__}, 503
+    try:
+        conn.execute("select 1")
+        conn.execute("select count(*) from public_figures")
+    except psycopg.Error as e:
+        return {"status": "degraded", "error": type(e).__name__}, 503
+    finally:
+        conn.close()
+    return {"status": "ok", "db_ms": round((time.monotonic() - started) * 1000, 1)}
 
 
 @bp.route("/health/smoke")
