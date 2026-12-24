@@ -53,3 +53,34 @@ def test_workspace_retention_is_a_variable():
     assert re.search(r"retention_in_days\s*=\s*var\.log_retention_days", block)
     variable = _text("variables.tf").split('variable "log_retention_days"', 1)[1].split("\n}", 1)[0]
     assert re.search(r"default\s*=\s*30\b", variable)
+
+
+WORKFLOWS = ROOT / ".github/workflows"
+
+
+def test_alert_email_is_a_sensitive_variable():
+    variable = _text("variables.tf").split('variable "alert_email"', 1)[1].split("\n}", 1)[0]
+    assert re.search(r"sensitive\s*=\s*true", variable)
+    assert re.search(r'default\s*=\s*""', variable)
+
+
+def test_action_group_only_with_a_mail_address():
+    alerts = _text("alerts.tf")
+    # nonsensitive(): only "set or not" leaves the sensitive variable, the address stays hidden.
+    assert re.search(r'alerts_on\s*=\s*nonsensitive\(var\.alert_email\s*!=\s*""\)', alerts)
+    block = _block(alerts, 'azurerm_monitor_action_group" "mail')
+    assert re.search(r"count\s*=\s*local\.alerts_on \? 1 : 0", block)
+    assert "email_receiver" in block and "var.alert_email" in block
+
+
+def test_every_terraform_workflow_passes_the_alert_email():
+    for path in WORKFLOWS.glob("*.yml"):
+        text = path.read_text(encoding="utf-8")
+        if "TF_VAR_acr_id" in text:
+            assert "TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}" in text, path.name
+
+
+def test_no_mail_address_in_terraform():
+    for path in TF.glob("*.tf"):
+        code = "\n".join(line.split("#", 1)[0] for line in path.read_text(encoding="utf-8").splitlines())
+        assert not re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", code), path.name

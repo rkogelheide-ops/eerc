@@ -117,3 +117,10 @@ variable "log_retention_days" {
   type        = number
   default     = 30
 }
+
+variable "alert_email" {
+  description = "Recipient of the alert mails (GitHub secret ALERT_EMAIL). Empty: no alerts."
+  type        = string
+  default     = ""
+  sensitive   = true
+}

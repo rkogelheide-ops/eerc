@@ -51,6 +51,7 @@ jobs:
       TF_VAR_harvest_container_id: ${{ vars.HARVEST_CONTAINER_ID }}
       TF_VAR_wikidata_cache_container_id: ${{ vars.WIKIDATA_CACHE_CONTAINER_ID }}
       TF_VAR_staging_login_client_id: ${{ vars.STAGING_LOGIN_CLIENT_ID }}
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
 
     steps:
       - name: Check out the code
