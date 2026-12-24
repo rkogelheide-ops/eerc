@@ -96,9 +96,10 @@ def load_index(conn, learned: Sequence[tuple[int, str, str]] = ()) -> tuple[Work
     version = conn.execute("select coalesce(max(updated_at)::text, '') || '|' || count(*) v from work"
                            " where origin <> 'local'").fetchone()["v"]
     info: dict[int, tuple[str | None, str | None, str | None]] = {}
+    # Every non-local work: the original-case title carries numbers ("Scherzo, D 845") the normalised one loses.
+    # A merged work resolves to its survivor: the survivor's own row first, then by id (a fixed order, #208).
     for r in conn.execute(f"select {RESOLVED.format('id')} work_id, catalogue_no, work_type, title from work"
-                          " where origin <> 'local' and (catalogue_no is not null or work_type is not null)"
-                          " order by id"):
+                          f" where origin <> 'local' order by id <> {RESOLVED.format('id')}, id"):
         info.setdefault(r["work_id"], (r["catalogue_no"], r["work_type"], r["title"]))
     return WorkIndex.from_rows(rows, parents, persons, info), version
 
