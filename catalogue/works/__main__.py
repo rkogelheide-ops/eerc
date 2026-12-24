@@ -3,6 +3,7 @@
     python -m catalogue.works fetch <dir>                 GND works snapshot from lobid into <dir>
     python -m catalogue.works load <dir>                  load the snapshot in <dir> into the work tables
     python -m catalogue.works build [--sample N] [--dry-run]
+    python -m catalogue.works merge-duplicates [--dry-run] [--without RULE ...]
     python -m catalogue.works report recall <testlist.csv>
     python -m catalogue.works report sample <method> [--n 30]
     python -m catalogue.works report rematch <parts|local|all> [--n 30] [--variants CSV]
@@ -38,6 +39,24 @@ def _build(args) -> None:
     print(build.main(argv))
 
 
+def _merge_duplicates(args) -> None:
+    from catalogue.db import connect, pipeline_lock
+    from catalogue.works import duplicates, rules
+
+    enabled = rules.parse_without(args.without)
+    if "duplicates" not in enabled:
+        print("rule 'duplicates' is left out: nothing to do")
+        return
+    with connect() as conn, pipeline_lock(conn):
+        pairs = duplicates.plan_merges(duplicates.load_anchors(conn))
+        if args.dry_run:
+            print(f"{len(pairs)} duplicate works would be merged")
+            for keep, drop in pairs[:20]:
+                print(f"  {drop} -> {keep}")
+            return
+        print(f"{duplicates.merge_all(conn, pairs)} duplicate works merged")
+
+
 def _report(args) -> None:
     from catalogue.db import connect
     from catalogue.works import evaluate
@@ -68,6 +87,10 @@ def parser() -> argparse.ArgumentParser:
     build.add_argument("--sample", type=int)
     build.add_argument("--dry-run", action="store_true")
     build.set_defaults(func=_build)
+    merge = commands.add_parser("merge-duplicates")
+    merge.add_argument("--dry-run", action="store_true")
+    merge.add_argument("--without", action="append", default=[], metavar="RULE")
+    merge.set_defaults(func=_merge_duplicates)
     report = commands.add_parser("report")
     report.add_argument("kind", choices=["recall", "sample", "rematch"])
     report.add_argument("arg", help="recall: test list CSV; sample: link method; rematch: parts, local or all")

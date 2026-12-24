@@ -6,8 +6,9 @@ batch, and the links are collected and written with COPY. Sides without a match 
 local-work keys; after the pass all of them are clustered once (plan_local_works), the
 local works are created in one statement and their links written with COPY.
 
-There is no digest state, no recheck list and no redirect: a build starts empty, so every
-side is new, and no local work can lose sides it never had.
+There is no digest state and no recheck list: a build starts empty, so every side is new, and
+no local work can lose sides it never had. The only redirects are the merged duplicate anchor
+works (duplicates.py), written right after the anchors are loaded.
 """
 
 import logging
@@ -15,7 +16,8 @@ import time
 from pathlib import Path
 
 from catalogue.progress import Progress
-from catalogue.works import anchors
+from catalogue.works import anchors, duplicates
+from catalogue.works import rules as works_rules
 from catalogue.works.build import (BUILD_VERSION, BATCH, PUBLIC, _credits, _persons, load_index)
 from catalogue.works.clustering import UnmatchedSide, is_non_musical, local_work_key, plan_local_works
 from catalogue.works.matching import match, select_segments
@@ -44,6 +46,13 @@ def run_works(conn, snapshot_path: Path) -> dict[str, int]:
     # All anchor works in memory: about 0.5 GB for the full snapshot.
     anchors.load(conn, sorted(anchors.snapshot.read_gnd(snapshot_path), key=lambda w: w.external_id))
     counts["anchors_s"] = round(time.monotonic() - started)
+
+    started = time.monotonic()
+    counts["duplicates_merged"] = 0
+    if "duplicates" in works_rules.ENABLED:
+        # Redirect rows only; load_index resolves titles, relations and composers to the keeper (#172).
+        counts["duplicates_merged"] = duplicates.write_redirects(conn, duplicates.plan_merges(duplicates.load_anchors(conn)))
+    counts["duplicates_s"] = round(time.monotonic() - started)
 
     started = time.monotonic()
     index, _ = load_index(conn)
