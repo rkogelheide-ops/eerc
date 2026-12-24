@@ -32,7 +32,7 @@ _CATALOGUE_SPECS = [
     ("kv", r"\bKV\.?\s*(\d+)", False),
     ("kv", r"\bK\.?\s*(\d{2,4})\b", True),
     ("bwv", r"\bBWV\.?\s*(\d+)", False),
-    ("d", r"\bD\.?\s*(\d{1,3})\b", True),
+    ("d", r"(?<!\b[Ii]n )\bD\.?\s*(\d{1,3})\b(?!\.?\s*(?i:satz|movement|mvt|teil))", True),
     ("hob", r"\bHob\.?\s*([IVX]+)\s*[:/]\s*(\d+)", False),
     ("b", r"\bB\.\s*(\d+)", True),
     ("rv", r"\bRV\.?\s*(\d+)", False),
@@ -46,7 +46,7 @@ _CATALOGUE = [(system, re.compile(p, 0 if case else re.I)) for system, p, case i
 
 # --- member numbers ----------------------------------------------------------------------------------------
 _NUMBERED = re.compile(r"(?<![^\W\d_])(?:nr|no|n°|nummer|number)\.?\s*(\d+)", re.I)
-_SERIES_BEFORE = re.compile(r"\b(?:series|serie|serien|reihe|vol|volume|vols)\b[\s,.:]*$", re.I)
+_SERIES_BEFORE = re.compile(r"\b(?:series|serie|serien|reihe|vol|volume|vols|take|takes|cat|catalog|catalogue|matrix|mx)\b[\s,.:]*$", re.I)
 _ROMAN_BEFORE_WORD = re.compile(r"\b([IVXLC]{1,6})\.\s*\[?\s*([^\W\d_]+)")
 _ROMAN = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100}
 
@@ -67,6 +67,8 @@ _GENRE_SPECS = [
     ("suite", ("suite",), True),
     ("mass", ("messe", "mass", "missa"), False),
 ]
+# "Menuetto and Trio", "Scherzo - Trio": a movement label, not the genre.
+_TRIO_MOVEMENT = re.compile(r"\b(?:menuett?o?|minuet(?:to)?|scherzo)\s*,?\s*trio\b|(?:\b(?:and|und)\b|&|[–—-])\s*trio\b", re.I)
 _PLURAL = r"(?:n|en|s|es|e|i)?"
 _GENRES = [(genre, re.compile(r"(?<![a-z])" + (r"[a-z]*" if compound else "") + "(?:" + "|".join(stems) + ")"
                               + _PLURAL + r"(?![a-z])"))
@@ -104,7 +106,7 @@ def text_signals(text: str | None) -> Signals:
     catalogue, members, keys = set(), set(), set()
     for system, rx in _CATALOGUE:
         for m in rx.finditer(text):
-            catalogue.add((system, ":".join(m.groups())))
+            catalogue.add((system, ":".join(g.lstrip("0") or "0" if g.isdigit() else g for g in m.groups())))
     for m in _NUMBERED.finditer(text):
         if not _SERIES_BEFORE.search(text[:m.start()]):
             members.add(str(int(m.group(1))))
@@ -116,7 +118,8 @@ def text_signals(text: str | None) -> Signals:
     for m in _ENGLISH_KEY.finditer(text):
         accidental = (m.group(3) or m.group(4) or "").lower() or None
         keys.add((_pitch_english(m.group(1) or m.group(2), accidental), m.group(5).lower() == "major"))
-    return Signals(frozenset(catalogue), frozenset(members), frozenset(keys), frozenset(_genres_of(fold(text))))
+    return Signals(frozenset(catalogue), frozenset(members), frozenset(keys),
+                   frozenset(_genres_of(fold(_TRIO_MOVEMENT.sub(" ", text)))))
 
 
 def work_signals(titles: Iterable[str], catalogue_no: str | None, work_type: str | None) -> Signals:
@@ -143,5 +146,8 @@ def catalogue_conflict(a: Signals, b: Signals) -> bool:
 
 def contradicts(side: Signals, work: Signals) -> bool:
     """The two cannot be the same work: a catalogue conflict, or keys, genres or members that exclude each other."""
+    # Member numbers count overall ("Sonate Nr. 9") or within an opus ("op. 14, Nr. 1"): comparable only
+    # when no catalogue number is involved or both name the same one.
+    members_comparable = (not side.catalogue and not work.catalogue) or bool(side.catalogue & work.catalogue)
     return (catalogue_conflict(side, work) or _disjoint(side.keys, work.keys)
-            or _disjoint(side.genres, work.genres) or _disjoint(side.members, work.members))
+            or _disjoint(side.genres, work.genres) or (members_comparable and _disjoint(side.members, work.members)))
