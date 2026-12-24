@@ -112,6 +112,7 @@ def _body(raw_lines: list[str]) -> list[str]:
 _END = re.compile(r"(?:^|\s)(\d{1,6})(?:\s*-\s*(\d{1,6}))?\s*$")
 _BRACKET = re.compile(r"\[\s*([0-9OSIlB]{1,7})(?:\s*,\s*([0-9OSIlB]{1,7}))*\s*$")
 _BRACKET_ALL = re.compile(r"[0-9OSIlB]{1,7}")
+_MID_BRACKET = re.compile(r"(?<=\S)\s+(\[\s*(?=[0-9OSIlB]*\d)[0-9OSIlB]{3,7})\s+(?=\S)")
 _DIGIT_MAP = str.maketrans("OSIlB", "08118")
 
 
@@ -136,11 +137,12 @@ def _candidates(lines: list[str], layout: str) -> list[tuple[int, list[str]]]:
     """
     found = []
     for i, line in enumerate(lines):
-        if layout == "bracket":
+        if layout in ("bracket", "mixed"):
             m = _BRACKET.search(line)
             if m:
                 found.append((i, _BRACKET_ALL.findall(m.group(0))))
-        else:
+                continue
+        if layout != "bracket":
             m = _END.search(line)
             if not m:
                 continue
@@ -229,10 +231,13 @@ def _chain(cands: list[tuple[int, list[str]]], layout: str) -> list[tuple[int, t
 _HEADER_START = re.compile(
     r"^(?:—|-{2})|^[\"“‘']?[A-Z0-9][A-Z0-9’'\-]+(?:[ ,;:!?.]|$)|^[A-Z][a-z’']+ \((?:THE|A|AN|LA|LE|LES|DER|DIE|DAS|EL|IL|LO)\)")
 _SHORT_CAPS = re.compile(r"^[A-Z]\.?$")
+_SEE = re.compile(r"\bSee [A-Z(]")
 
 
 def _starts_header(line: str, previous: str) -> bool:
-    if not _HEADER_START.match(line) or line.startswith("©"):
+    # a bare entry number or an opus continuation ("82, no. 3; piano.") is no header
+    if (not _HEADER_START.match(line) or line.startswith("©") or _BARE_NUMBER.match(line)
+            or re.match(r"^\d+,", line)):
         return False
     first = line.split()[0].strip("\"“‘',;:.")
     if _SHORT_CAPS.match(first) or first in ("E", "C", "N", "U", "S"):
@@ -246,8 +251,11 @@ def _strip_repeat(text: str) -> tuple[str, bool]:
 
 
 def _strip_number(line: str, layout: str) -> str:
-    pattern = _BRACKET if layout == "bracket" else _END
-    return pattern.sub("", line).rstrip()
+    if layout in ("bracket", "mixed"):
+        line = _BRACKET.sub("", line)
+    if layout != "bracket":
+        line = _END.sub("", line)
+    return line.rstrip()
 
 
 # --- layouts --------------------------------------------------------------------------
@@ -272,33 +280,34 @@ def _end_entries(lines: list[str], volume: str) -> tuple[list[RawEntry], list[st
 
 def _mid_entries(lines: list[str], volume: str, layout: str) -> tuple[list[RawEntry], list[str]]:
     """'bracket' and 'mid': header, number, then registration up to the next header."""
-    cands = _candidates(lines, "bracket" if layout == "bracket" else "end")
-    chain = _chain(cands, "bracket" if layout == "bracket" else "end")
+    marker_layout = layout if layout in ("bracket", "mixed") else "end"
+    chain = _chain(_candidates(lines, marker_layout), marker_layout)
     if not chain:
         return [], lines
-    marker_layout = "bracket" if layout == "bracket" else "end"
 
     def header_start(lo: int, hi: int, last: bool) -> int:
         """Index of the first (or last) header line in lines[lo:hi]."""
         hits = [j for j in range(lo + 1, hi + 1) if j < len(lines) and _starts_header(lines[j], lines[j - 1])]
         if not hits:
             return hi
-        return hits[-1] if last else hits[0]
+        if last:
+            return hits[-1]
+        # skip cross references ("AIR WITH VARIATIONS. See Haydn (Franz Josef)") before the header
+        return next((j for j in hits if not _SEE.search(" ".join(lines[j:hi]))), hits[0])
 
     starts = [header_start(-1 if chain[0][0] == 0 else max(0, chain[0][0] - 12) - 1, chain[0][0], True)]
     for (pos, _), (nxt, _) in zip(chain, chain[1:]):
         starts.append(header_start(pos, nxt, False))
     ends = starts[1:] + [len(lines)]
-    entries, heading = [], None
+    entries = []
     for (pos, nums), s, e in zip(chain, starts, ends):
         s = max(0, min(s, pos))
         head = [ln for ln in lines[s:pos] if not _BARE_NUMBER.match(ln)]
         head.append(_strip_number(lines[pos], marker_layout))
         reg = [ln for ln in lines[pos + 1:e] if not _BARE_NUMBER.match(ln)]
         text, repeat = _strip_repeat(_join(head + reg))
-        if text[:1].isupper():
-            heading = text.split()[0]
-        entries.append(RawEntry(volume, nums, text, heading if text[:1].islower() else None, repeat))
+        # no first-word grouping before 1923: an entry starting lower-case is a fragment
+        entries.append(RawEntry(volume, nums, text, None, repeat))
     return entries, lines[:starts[0]]
 
 
@@ -347,12 +356,32 @@ def split_volume(text: str, volume: str, layout: str = "auto") -> tuple[list[Raw
         entries, rest = _renewal_entries(lines, volume)
     elif layout == "mid":
         entries, rest = _mid_entries(lines, volume, "mid")
-    elif layout in ("bracket", "end"):
-        entries, rest = (_mid_entries(lines, volume, "bracket") if layout == "bracket"
-                         else _end_entries(lines, volume))
+    elif layout == "end":
+        entries, rest = _end_entries(lines, volume)
+    elif layout == "bracket":
+        entries, rest = _mid_entries(_split_mid_brackets(lines), volume, "bracket")
     else:
-        brackets = len(_candidates(lines, "bracket"))
-        ends = len(_candidates(lines, "end"))
-        entries, rest = (_mid_entries(lines, volume, "bracket") if brackets * 2 >= ends
-                         else _end_entries(lines, volume))
+        lines = _split_mid_brackets(lines)
+        if layout == "after":                   # numbers after the header, "[" often lost in the OCR
+            entries, rest = _mid_entries(lines, volume, "mixed")
+        elif len(_candidates(lines, "bracket")) * 2 >= len(_candidates(lines, "end")):
+            entries, rest = _mid_entries(lines, volume, "mixed")
+        else:                                   # the binding that leaves fewer entries starting at "©"
+            entries, rest = _end_entries(lines, volume)
+            after, after_rest = _mid_entries(lines, volume, "mixed")
+            if _misbound(after) * 2 < _misbound(entries):
+                entries, rest = after, after_rest
     return entries, index, rest
+
+
+def _split_mid_brackets(lines: list[str]) -> list[str]:
+    """'SONG; by A. Smith. [5034 Oliver Ditson co.' -> header line ending at '[5034', rest on its own line."""
+    out = []
+    for line in lines:
+        out += _MID_BRACKET.sub(lambda m: f" {m.group(1)}\n", line).split("\n")
+    return out
+
+
+def _misbound(entries: list[RawEntry]) -> int:
+    """Entries whose text starts with the previous entry's registration: the number is bound wrongly."""
+    return sum(e.text.lstrip(" |-.").startswith("©") for e in entries)

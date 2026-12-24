@@ -98,3 +98,32 @@ def test_monthly_index_block_between_entries():
     numbers = {e.numbers[0] for e in entries}
     assert {14110, 14116, 14117} <= numbers
     assert any(line.startswith("Zuro (Josiah)") for line in index_lines)
+
+
+def test_bare_number_after_header_1922():
+    # 1921-1922: the OCR lost most "[" of "[n"; the number still follows the header
+    by = by_no(fixture("1922_bare_number.txt"), "after")
+    assert by[12250].text.startswith("AINSI PARLA TOUT BAS MA BIEN-AIMEE")
+    assert "Henry Lemoine" in by[12250].text
+    assert by[12253].text.startswith("AIRCASTLES; words by S. E. Wolfe")
+    assert "1922" in by[12253].text                  # its registration, not the next entry's
+    assert by[12257].text.startswith("ABA (Dawn); by Ethelbert Nevin")
+
+
+def test_auto_picks_header_binding_when_numbers_lost_brackets():
+    assert by_no(fixture("1922_bare_number.txt"))[12253].text.startswith("AIRCASTLES")
+
+
+def test_bracket_number_mid_line_closes_its_header():
+    lines = []
+    for n in range(5030, 5038):
+        lines += [f"SONG {n}; by A. Smith{n % 10}. [{n} Oliver Ditson co., Boston.",
+                  f"© Jan. 3, 1910; 2 c. Jan. 4, 1910; E {220000 + n}; Oliver Ditson co.", ""]
+    by = by_no("\n".join(lines), "bracket")
+    assert by[5034].text.startswith("SONG 5034; by A. Smith4.")
+    assert "E 225034" in by[5034].text and "SONG 5035" not in by[5034].text
+
+
+def test_no_first_word_heading_in_header_layouts():
+    entries, _, _ = split_volume(fixture("1910_caps.txt"), "v", "bracket")
+    assert all(e.heading is None for e in entries)

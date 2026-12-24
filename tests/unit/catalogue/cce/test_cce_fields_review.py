@@ -143,3 +143,9 @@ def test_1946_form_line_removed():
                    reg_key="EF3056")
     assert e.title == "Ding, ding, dong"
     assert roles(e) == [("Jacques Horly", "words"), ("Aurelli", "music"), ("Keyne", "music")]
+
+
+def test_issue_header_is_no_first_word_case():
+    e = parse_text("no. 7, 1926 What’ll we do tonight; words by Benee Russell, melody by H. Smith. © May 1, 1926; "
+                   "E 640001; Leo Feist, inc.", 1926, heading="Whatll")
+    assert e.title == "What’ll we do tonight"

@@ -67,3 +67,14 @@ def test_parent_title_matches():
     idx = CceIndex.from_pieces(group([entry("The antique shop", [("Jean Beghon", "music")]), e]))
     assert [p.title for p in idx.match([seg("Selection", parent="The antique shop")], {"beghon"}).pieces] == \
         ["The antique shop"]
+
+
+def test_ambiguous_only_when_candidates_differ():
+    from catalogue.cce.match import clear
+    ps = group([entry("Alexander's ragtime band", [("Irving Berlin", "words_and_music")]),
+                entry("Alexander's ragtime band", [("Irving Berlin", "music"), ("Ted Snyder", "music")]),
+                entry("Alexander's ragtime band march", [("Irving Berlin", "music")])])
+    two = [p for p in ps if p.title == "Alexander's ragtime band"]
+    assert len(two) == 2 and clear(two, {"berlin"})          # same title, same composer: one work
+    assert not clear(ps, {"berlin"})                         # different titles: ambiguous
+    assert clear(ps[:1], {"berlin"})

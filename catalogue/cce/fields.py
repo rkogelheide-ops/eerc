@@ -286,6 +286,7 @@ def parse_entry(raw: RawEntry, year: int, previous_title: str | None) -> Entry |
     persons: list[Person] = []
     head_person = None
     heading = raw.heading
+    text = re.sub(r"^(?:no\. \d+, \d{4}\s+)+", "", text)          # issue header "no. 7, 1926" before a title
     keyed = bool(raw.reg_key and not raw.reg_key.startswith("R"))
     if keyed:
         text, heading = _own_part(text, heading)

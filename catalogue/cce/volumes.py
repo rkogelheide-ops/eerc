@@ -46,6 +46,8 @@ def select(tsv: Path) -> list[Volume]:
                 kind, layout = "renewals", "renewals"
             else:
                 kind = "entries"
-                layout = {1946: "heading", 1906: "mid"}.get(year, "auto")
+                # the number follows the header up to 1922 and closes the entry from 1924; 1923 has both
+                layout = {1946: "heading", 1906: "mid"}.get(
+                    year, "after" if year <= 1922 else "auto" if year == 1923 else "end")
             found.append(Volume(row["identifier"], title, year, kind, row["djvu_txt"], layout))
     return sorted((v for v in found if v.kind != "title_index"), key=lambda v: (v.year, v.identifier))

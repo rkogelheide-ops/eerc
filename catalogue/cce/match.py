@@ -21,6 +21,15 @@ class MatchResult:
     title_only: list[Piece] = field(default_factory=list)
 
 
+def clear(pieces: list[Piece], composer_keys: set[str]) -> bool:
+    """True when the found pieces name one work: a single piece, or pieces with one title that all
+    carry a composer of the side ("Berlin" and "Berlin, Snyder" registrations of one song)."""
+    if len(pieces) <= 1:
+        return bool(pieces)
+    shared = set(composer_keys).intersection(*(p.surnames for p in pieces))
+    return len({normalize(p.title) for p in pieces}) == 1 and bool(shared)
+
+
 class CceIndex:
     def __init__(self):
         self.by_title: dict[str, list[Piece]] = defaultdict(list)

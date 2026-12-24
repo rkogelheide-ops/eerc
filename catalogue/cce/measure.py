@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from catalogue.cce.match import CceIndex
+from catalogue.cce.match import CceIndex, clear
 from catalogue.cce.pieces import group
 from catalogue.cce.snapshot import QUALITY_FILE, SNAPSHOT_FILE, read
 from catalogue.progress import Progress
@@ -130,12 +130,12 @@ def run(conn, snapshot_path: Path, *, sample: int | None = None, seed: int = 1, 
             c = counts[scope]
             c[state] += 1
             result = index.match(parse_title(row["title"], row["code"]), keys)
-            if result.pieces:
+            if result.pieces and not clear(result.pieces, keys):     # several works: reported, no gain
+                c[f"{state}_ambiguous"] += 1
+                example(f"{scope}_ambiguous", row, keys, result.pieces)
+            elif result.pieces:
                 c[f"{state}_matched"] += 1
                 example(f"{scope}_{state}_matched", row, keys, result.pieces)
-                if len(result.pieces) > 1:
-                    c[f"{state}_ambiguous"] += 1
-                    example(f"{scope}_ambiguous", row, keys, result.pieces)
                 if state == "local":
                     for name in credited.get(row["id"], ()):
                         if _short_name(name):
@@ -183,7 +183,8 @@ def render(report: Report, quality_md: str) -> str:
     out = [f"# CCE measurement ({date.today().isoformat()})", "",
            f"Snapshot: {report.entries:,} registrations in {report.pieces:,} pieces. Sides measured: "
            f"{report.sides:,} ({report.seconds / 60:.1f} min). A side counts as matched only when the title and a "
-           "music/words surname agree; title-only hits are listed apart and are no gain.", "",
+           "music/words surname agree and the hit names one work; sides that hit several works (ambiguous) and "
+           "title-only hits are listed apart and are no gain.", "",
            "| scope | current work | sides | matched | share | ambiguous | title only |",
            "|---|---|---|---|---|---|---|"]
     for scope in ("us", "other"):

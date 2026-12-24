@@ -9,6 +9,8 @@ ROWS = [
     ("catalogofcopyrig413libr", "Catalog of Copyright Entries, New Series. Part 3: Musical Compositions Title Index 1946: Vol 41"),
     ("catalogofcopyrig41libr", "Catalog of Copyright Entries, New Series. Part 3: Unpublished Musical Compositions 1946: Vol 41"),
     ("catalogofcopyrig13libr", "Catalog of Copyright Entries, 1906 Musical Compositions Jul-Dec New Series Vol 1 Part 3"),
+    ("catalogofcopyri173libr", "Catalog of Copyright Entries, 1922 Music New Series Vol 17 Pt 3"),
+    ("catalogofcopy183libr", "Catalog of Copyright Entries, 1923 Music For the Year 1923 Vol 18 Part 3"),
 ]
 
 
@@ -18,8 +20,10 @@ def test_select_volumes_1906_1946(tmp_path):
     vols = select(tsv)
     assert [(v.identifier, v.year, v.kind, v.layout) for v in vols] == [
         ("catalogofcopyrig13libr", 1906, "entries", "mid"),
-        ("catalogofcopyrig243libr", 1929, "entries", "auto"),
+        ("catalogofcopyri173libr", 1922, "entries", "after"),
+        ("catalogofcopy183libr", 1923, "entries", "auto"),
+        ("catalogofcopyrig243libr", 1929, "entries", "end"),
         ("catalogofcopyr413libr", 1946, "renewals", "renewals"),
         ("catalogofcopyrig41libr", 1946, "entries", "heading"),
     ]
-    assert vols[1].file == "catalogofcopyrig243libr_djvu.txt"
+    assert vols[3].file == "catalogofcopyrig243libr_djvu.txt"
