@@ -35,6 +35,21 @@ def test_load_records_restores_the_search_indexes(catalogue_db):
     assert catalogue_db.execute(gin).fetchone()["n"] == before > 0
 
 
+def test_a_failed_stage_still_restores_the_search_indexes(catalogue_db, monkeypatch):
+    from rebuild import stage_b_recordings
+
+    def fail(conn):
+        raise RuntimeError("B1 failed")
+
+    gin = "select count(*) n from pg_indexes where schemaname = 'public' and indexdef like '%USING gin%'"
+    before = catalogue_db.execute(gin).fetchone()["n"]
+    monkeypatch.setattr(stage_b_recordings, "run_recordings", fail)
+    with pytest.raises(RuntimeError):
+        load_records(catalogue_db, {"dnb": dnb.read(FIXTURES)})
+    assert catalogue_db.execute(gin).fetchone()["n"] == before > 0
+    assert catalogue_db.execute("select to_regclass('_deferred_index') t").fetchone()["t"] is None
+
+
 def test_load_records_with_b2_creates_persons(catalogue_db):
     load_records(catalogue_db, {"slub": slub.read(FIXTURES)}, stages=("b1", "b2"))
     assert catalogue_db.execute("select count(*) n from person").fetchone()["n"] > 0

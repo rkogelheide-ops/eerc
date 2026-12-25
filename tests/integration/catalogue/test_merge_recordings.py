@@ -209,6 +209,15 @@ def h_method(conn):
                         ).fetchone()["link_method"]
 
 
+def follow_merges(conn, *external_ids):
+    """Put the records' mentions on the target of their merged-away recording (own = the merged one),
+    as they stand after a build's B4; stage A alone writes them on their own key's recording."""
+    conn.execute("update mention m set own_recording_id = m.recording_id, recording_id = d.new_id"
+                 " from source_record r, recording_redirect d where r.id = m.source_record_id"
+                 " and r.external_id = any(%s) and d.old_id = m.recording_id", (list(external_ids),))
+    conn.commit()
+
+
 def test_target_change_moves_group_without_redirect_cycle(catalogue_db):
     # After the merge b's key gains two mentions: b becomes the target, a is merged into b.
     a, b = strong_tosca(catalogue_db)
@@ -219,7 +228,7 @@ def test_target_change_moves_group_without_redirect_cycle(catalogue_db):
                                  (mention_of(catalogue_db, "h" if hmv == b else "v"),)).fetchone()["label"]
     load_records(catalogue_db, {"dnb": [rec("x1", label, "A 8346", "E lucevan le stelle"),
                                        rec("x2", label, "A 8346", "E lucevan le stelle")]}, importers={"dnb": Holding})
-    catalogue_db.commit()
+    follow_merges(catalogue_db, "x1", "x2")
     result = merge_recordings(catalogue_db)
 
     assert (result["merged"], result["undone"]) == (1, 1)
@@ -255,6 +264,7 @@ def test_hand_rejected_link_holds_after_merge(catalogue_db):
     ext, label = merged_side(catalogue_db, b)
     merge_recordings(catalogue_db)
     load_records(catalogue_db, {"dnb": [rec("x", label, "A 8346", "E lucevan le stelle")]}, importers={"dnb": Holding})
+    follow_merges(catalogue_db, "x")
     record_decision(catalogue_db, mention_of(catalogue_db, "x"), b, "rejected", "test")
 
     row = mention_row(catalogue_db, "x")

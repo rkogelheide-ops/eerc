@@ -30,11 +30,7 @@ def _load_slub(conn) -> None:
     """The SLUB fixtures with persons resolved, as a build leaves them (its credits link to persons)."""
     from catalogue.importers import slub
     from tests.rebuild_helpers import load_records
-    from catalogue.persons import create_persons_from_hints, resolve_credits
-    load_records(conn, {"slub": slub.read(FIXTURES)})
-    create_persons_from_hints(conn)
-    resolve_credits(conn)
-    conn.commit()
+    load_records(conn, {"slub": slub.read(FIXTURES)}, stages=("b1", "b2"))
 
 
 def _rows(conn, table: str) -> int:

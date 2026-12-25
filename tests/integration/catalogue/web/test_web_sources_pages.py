@@ -22,7 +22,8 @@ def _app(**config):
 
 def _finished_import(conn, code):
     """A finished import_run row for the source: a build writes none (stage A has no runs, #234),
-    so the date the page shows comes from a hand-made row."""
+    so the date the page shows comes from a hand-made row. Production lacks that date after a
+    rebuild: #342."""
     conn.execute("insert into import_run (source_id, finished_at, status)"
                  " select id, now(), 'done' from source where code = %s", (code,))
     conn.commit()

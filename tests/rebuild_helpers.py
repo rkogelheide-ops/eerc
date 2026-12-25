@@ -98,10 +98,18 @@ def write_persons_snapshot(folder: Path, *records: dict) -> Path:
 LOAD_STAGES = ("b1", "b2")
 
 
-def _inert_store(folder: Path) -> Path:
+_INERT_STORE: Path | None = None
+
+
+def _inert_store() -> Path:
     """An authority store that matches no credit: B2 refuses an empty store, and a made-up name
-    (make_fixture_store) would show in the data."""
+    (make_fixture_store) would show in the data. One folder per test session."""
+    global _INERT_STORE
+    if _INERT_STORE is not None:
+        return _INERT_STORE
+    import tempfile
     from datetime import date
+    folder = _INERT_STORE = Path(tempfile.mkdtemp(prefix="authorities-"))
     store = AuthorityStore(folder)
     store.put("wikidata-by-gnd", "0-unused", [], date(2026, 12, 25))
     store.save()
@@ -119,7 +127,6 @@ def load_records(conn, sources: dict, *, importers: dict | None = None, stages: 
     test added by hand: add hand-made link fields after loading, not before.
     """
     import os
-    import tempfile
     from rebuild.stage_a import create_deferred_indexes, run_stage_a
     from rebuild.stage_b_persons import run_persons
     from rebuild.stage_b_recordings import run_recordings
@@ -133,10 +140,15 @@ def load_records(conn, sources: dict, *, importers: dict | None = None, stages: 
     run_stage_a(url, "public", {code: list(records) for code, records in sources.items()}, workers=1,
                 importers=importers)
     runs = {"b1": run_recordings,
-            "b2": lambda c: run_persons(c, store or _inert_store(Path(tempfile.mkdtemp(prefix="authorities-"))))}
-    for name in LOAD_STAGES:
-        if name in stages:
-            runs[name](conn)
-            conn.commit()
-    create_deferred_indexes(conn)    # as a build after its B steps; a later load needs it gone
-    conn.commit()
+            "b2": lambda c: run_persons(c, store or _inert_store())}
+    try:
+        for name in LOAD_STAGES:
+            if name in stages:
+                runs[name](conn)
+                conn.commit()
+    finally:
+        # As a build after its B steps; also after a failed stage, so the search indexes and the
+        # next load of the session are not lost to one failure.
+        conn.rollback()
+        create_deferred_indexes(conn)
+        conn.commit()
