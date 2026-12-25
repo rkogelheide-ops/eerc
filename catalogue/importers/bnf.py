@@ -14,9 +14,9 @@ DIGITISED_ITEM = "Document numérisé"
 # "[1950 (DL)]", "[DL 1951]", "[1945 [D.L.]]": the year of the legal deposit (dépôt légal) of the
 # copy, often a reissue, not the recording year (#65).
 LEGAL_DEPOSIT = re.compile(r"(?<![^\W\d_])d\.?\s*l\.?(?![^\W\d_])", re.IGNORECASE)
-# 071 ind1=0 with such a $c is the number of a side, an album or a sleeve, not of the disc (#253).
-NOT_A_DISC_NUMBER = re.compile(r"fac|disque|album|pochette|pelure", re.IGNORECASE)
-# ... of which these do not number one more disc of the entry ("disque 2" does).
+# 071 ind1=0 with such a $c numbers a side ("n °de face", "n ° de fac", "Face"), not the disc (#253).
+FACE_NUMBER = re.compile(r"fac", re.IGNORECASE)
+# 071 ind1=0 with such a $c does not number one more disc of the entry ("disque 2" does).
 NOT_ONE_MORE_DISC = re.compile(r"fac|album|pochette|pelure", re.IGNORECASE)
 MONOFACE = "215 monoface"
 
@@ -93,13 +93,14 @@ def record_title(payload: dict) -> str | None:
 
 
 def issues(payload: dict) -> list[IssueData]:
-    """Every 071 ind1=0 field that numbers the disc ($b label, $a number); side, album and sleeve numbers
-    are not issue numbers (#253). "1109/1110" stays the disc's number."""
-    return [IssueData(_first(f, "b"), _first(f, "a")) for f in _disc_numbers(payload)]
+    """The 071 ind1=0 fields ($b label, $a number), without face numbers where the entry has another number
+    (#253): "1109/1110" stays, its faces 1109 and 1110 go. Face numbers that are the only numbers stay."""
+    fields = _disc_numbers(payload, FACE_NUMBER) or marc_fields(payload, "071", ind1="0")
+    return [IssueData(_first(f, "b"), _first(f, "a")) for f in fields]
 
 
-def _disc_numbers(payload: dict, not_a_disc: re.Pattern = NOT_A_DISC_NUMBER) -> list[list]:
-    """071 ind1=0 fields that number the disc: without a side, album or sleeve $c."""
+def _disc_numbers(payload: dict, not_a_disc: re.Pattern) -> list[list]:
+    """071 ind1=0 fields without a $c matching `not_a_disc`."""
     return [f for f in marc_fields(payload, "071", ind1="0")
             if not any(not_a_disc.search(c) for c in subfields(f, "c"))]
 

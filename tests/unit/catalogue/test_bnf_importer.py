@@ -202,7 +202,23 @@ def test_face_numbers_are_not_issue_numbers():
     assert numbers == ["1109/1110"]
 
 
-@pytest.mark.parametrize("c", ["n ° de fac", "n° de face", "Face", "n° de disque", "n° d'album", "Pochette", "pelure"])
-def test_issues_skip_side_album_and_sleeve_numbers(c):
+@pytest.mark.parametrize("c", ["n ° de fac", "n °de face", "n° de face", "Face", "NO DE FACE"])
+def test_issues_skip_face_numbers_next_to_a_disc_number(c):
     rec = {"df": [["071", "0", "1", [["b", "L"], ["a", "1"]]], ["071", "0", "1", [["b", "L"], ["a", "2"], ["c", c]]]]}
     assert bnf.issues(rec) == [IssueData("L", "1")]
+
+
+def test_face_numbers_stay_when_they_are_the_only_numbers():
+    # Early Zonophone: the face numbers are the entry's only numbers and its catalogue key.
+    numbers = [i.catalog_raw for i in bnf.issues(fixture("ark:/12148/cb380711086"))]
+    assert numbers == ["X 26752", "X 29253"]
+
+
+def test_disc_numbers_marked_disque_stay():
+    assert bnf.issues(fixture("ark:/12148/cb378962624")) == [IssueData("Gramophone", "K-6332")]
+
+
+@pytest.mark.parametrize("c", ["disque 2", "n° d'album", "Pochette", "pelure"])
+def test_issues_keep_disc_album_and_sleeve_numbers(c):
+    rec = {"df": [["071", "0", "1", [["b", "L"], ["a", "1"]]], ["071", "0", "1", [["b", "L"], ["a", "2"], ["c", c]]]]}
+    assert [i.catalog_raw for i in bnf.issues(rec)] == ["1", "2"]
