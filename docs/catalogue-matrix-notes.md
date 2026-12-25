@@ -258,7 +258,7 @@ Victor 93 % (416), columbia / lindstrom 57 % (898), columbia / decca 34 % (402),
 decca / Amiga 1 % (305); over all pairs 52 % similar title, 40 % shared person, 33 %
 shared work. A rule "these two labels share matrices" would therefore merge wrongly
 (columbia / lindstrom holds real shared recordings next to coincidences), so the job
-decides per pair (`catalogue/recording_evidence.py`, `catalogue/merge_recordings.py`).
+decides per pair (`catalogue/recording_evidence.py`, stage B4 in `rebuild/stage_b_merges.py`).
 
 Evidence comes only from source facts of the mentions of each key, never from the merged
 recording. Person links made by `recording_context` (derived from the other mentions of
@@ -288,13 +288,9 @@ evidence.
 ### Storage and runs
 
 `recording_link (from_id, into_id, origin, evidence)` says which recording is merged into
-which (`origin` `evidence` from the job, `decision` reserved for hand decisions, which
-the job never touches). The merged-away recording row stays, so undoing a merge gives
-the key its old id and URL back. `merge-recordings` computes the desired links from the
-current data and writes only the difference; a repeat run writes nothing.
-`renormalize` takes apart the links whose mentions it re-keys, so **run
-`merge-recordings` after every `renormalize`** (`docs/operations.md`). The job only
-counts weak pairs; the read-only report `python -m catalogue.merge_recordings_report --out DIR`
+which (`origin` `evidence`). Build stage B4 (`rebuild/stage_b_merges.py`) computes the links
+from the build's data once per build; the merged-away recording row stays, so its id and
+URL keep resolving. B4 only counts weak pairs; the read-only report `python -m catalogue.merge_recordings_report --out DIR`
 lists weak pairs, a seeded sample of strong ones and keys with conflicting mentions.
 
 ### Not in this version

@@ -3,14 +3,13 @@
 import json
 
 from catalogue.importers import bnf, discogs, dnb, slub
-from catalogue.importers.flow import write_issues
 from catalogue.importers.model import IssueData
 from catalogue.labels import default_registry, sync_labels
 from catalogue.labels import default_registry
 from catalogue.matrix_keys import matrix_normalizer_version
 
 NORMALIZER_VERSION = matrix_normalizer_version(default_registry())
-from tests.catalogue_helpers import FIXTURES
+from tests.catalogue_helpers import FIXTURES, write_issues
 
 
 def load_fixtures(conn) -> None:
@@ -162,7 +161,7 @@ def add_work(conn, title: str, *, origin: str = "gnd", gnd: str | None = None, c
 
 def link_work(conn, mention_id: int, work_id: int, *, method: str = "composer_exact", title_kind: str = "original",
               status: str = "candidate", side_uncertain: bool = False) -> None:
-    """Link a side (mention) to a work as build-works does."""
+    """Link a side (mention) to a work as stage B3 does."""
     conn.execute("insert into mention_work (mention_id, work_id, status, method, title_kind, side_uncertain,"
                  " build_version) values (%s, %s, %s, %s, %s, %s, 'test')",
                  (mention_id, work_id, status, method, title_kind, side_uncertain))

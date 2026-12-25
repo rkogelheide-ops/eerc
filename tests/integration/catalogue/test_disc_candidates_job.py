@@ -3,9 +3,9 @@
 import pytest
 
 from catalogue import disc_candidates as dc
-from catalogue.importers.flow import write_issues
 from catalogue.importers.model import IssueData
 from catalogue.labels import parse_registry, sync_labels
+from tests.catalogue_helpers import write_issues
 
 REGISTRY = parse_registry(
     b"id,name,family,parent_id,dnb_label_code,discogs_ids,wikidata,aliases\n"

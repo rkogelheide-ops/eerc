@@ -12,9 +12,9 @@ from catalogue.web.model import (
 from catalogue.web.queries.common import PUBLIC_SQL, credits_by_mention, resolve_id, shown_credits
 from catalogue.web.timing import timed
 
-# Anchor rule of catalogue.linking.choose_anchor: hand-confirmed first, then
-# holding sources, then the lowest source record id.
-ANCHOR_ORDER = "(m.link_method = 'manual') desc nulls last, (s.kind = 'holding') desc, r.id, m.id"
+# Anchor rule of catalogue.linking.choose_anchor: holding sources first, then the
+# lowest source record id.
+ANCHOR_ORDER = "(s.kind = 'holding') desc, r.id, m.id"
 
 
 def load_statements(conn, where_sql: str, params: tuple, derived: bool = False) -> list[Statement]:

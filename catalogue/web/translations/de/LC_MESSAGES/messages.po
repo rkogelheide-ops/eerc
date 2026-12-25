@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-24 14:28+0000\n"
+"POT-Creation-Date: 2026-12-25 10:49+0000\n"
 "PO-Revision-Date: 2026-11-30 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: de\n"
@@ -664,10 +664,6 @@ msgstr "passt zum Titel"
 #: catalogue/web/templates/recording.html:125
 msgid "different title"
 msgstr "abweichender Titel"
-
-#: catalogue/web/templates/recording.html:125
-msgid "linked by hand"
-msgstr "von Hand zugeordnet"
 
 #: catalogue/web/templates/recording.html:136
 msgid "Cite this recording"
@@ -1576,4 +1572,7 @@ msgstr ""
 
 #~ msgid "draft, legal review pending"
 #~ msgstr "Entwurf, rechtliche Prüfung ausstehend"
+
+#~ msgid "linked by hand"
+#~ msgstr "von Hand zugeordnet"
 

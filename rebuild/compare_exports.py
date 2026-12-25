@@ -1,6 +1,6 @@
 """Compare two exported groupings (e.g. a staging build with a local one): same members together?
 
-    python -m rebuild compare-exports A_DIR B_DIR      (uses REBUILD_DATABASE_URL)
+    python -m rebuild compare-exports A_DIR B_DIR      (uses CATALOGUE_DATABASE_URL)
 
 Each folder holds one gzip CSV (member, grp, method) per kind, as `rebuild-export` writes it or
 the local export of build 12 (snapshot-all-b12). Group ids differ between databases, so every

@@ -7,6 +7,6 @@ from tests.works_helpers import write_snapshot
 
 @pytest.fixture
 def gnd_loaded(catalogue_db, tmp_path):
-    from catalogue.works import anchors
-    anchors.run(catalogue_db, write_snapshot(tmp_path / "gnd"))
+    from catalogue.works import anchors, snapshot
+    anchors.load(catalogue_db, snapshot.read_gnd(write_snapshot(tmp_path / "gnd")))
     return catalogue_db

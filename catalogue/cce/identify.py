@@ -117,7 +117,7 @@ class Identification:
 def testlist_recall(conn, index: CceIndex, testlist: Path, only: set[str] | None = None) -> list[dict]:
     """Per test-list piece (#67): sides, sides on the majority EERC work today, and sides found when
     a clear match to the majority CCE piece also counts."""
-    from catalogue.works.build import PUBLIC, _credits
+    from catalogue.works.sides import PUBLIC, side_credits
     from catalogue.works.evaluate import _related, _sides
     from catalogue.works.titles import parse_title
 
@@ -135,7 +135,7 @@ def testlist_recall(conn, index: CceIndex, testlist: Path, only: set[str] | None
                 "select work_id from mention_work where mention_id = any(%s) and status <> 'rejected'", (ids,))}
             cce = None
             if ids:
-                credits = _credits(conn, ids)
+                credits = side_credits(conn, ids)
                 for m in conn.execute("select m.id, m.title, s.code " + PUBLIC + " and m.id = any(%s)", (ids,)):
                     keys = credits.get(m["id"], (set(), None, set()))[0]
                     found = index.match(parse_title(m["title"], m["code"]), keys).pieces

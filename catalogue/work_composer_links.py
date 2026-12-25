@@ -41,7 +41,7 @@ FUZZY = "composer_fuzzy"
 log = logging.getLogger(__name__)
 CHUNK = 20_000
 # A merged-away work counts with its survivor's composer, a merged-away person as its survivor
-# (as catalogue.works.build; not imported from there, which imports this module).
+# (as catalogue.works.index; not imported from there, to keep this module free of the works package).
 _WORK = "coalesce((select rd.new_id from work_redirect rd where rd.old_id = mw.work_id), mw.work_id)"
 _COMPOSER = ("coalesce((select pr.new_id from person_redirect pr where pr.old_id = w.composer_person_id),"
              " w.composer_person_id)")

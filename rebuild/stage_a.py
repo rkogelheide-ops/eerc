@@ -2,8 +2,8 @@
 
 Workers derive each record with today's code (mentions, credits, copies, issues); one
 writer assigns the internal IDs in source order and sends the rows with COPY. Sources run
-in today's import order and records keep their order in the harvest, so the natural keys
-and the tie-breaks match today's import. Links between mentions are left to stage B.
+in the old incremental import's order (removed in #195/#236) and records keep their order in
+the harvest, so the natural keys and the tie-breaks match the catalogue that chain built. Links between mentions are left to stage B.
 
 During the load the secondary indexes, unique constraints and foreign keys of the written
 tables are dropped (their definitions are read first and restored afterwards) and the disc
@@ -26,8 +26,8 @@ from pathlib import Path
 
 from catalogue.catalog import catalog_normalizer_version
 from catalogue.importers import bnf, discogs, dnb, sbn, slub
-from catalogue.importers.flow import (derive_pending, issue_rows, issues_of, matrix_field_issues, payload_hash,
-                                     person_rows)
+from catalogue.importers.derive import (derive_pending, issue_rows, issues_of, matrix_field_issues, payload_hash,
+                                       person_rows)
 from catalogue.importers.model import SourceRecord
 from catalogue.labels import default_registry, sync_labels
 from catalogue.matrix_keys import matrix_normalizer_version
@@ -183,7 +183,7 @@ def _items(sources: dict[str, Iterable[SourceRecord]]) -> Iterator[tuple[str, st
             continue
         seen = set()
         for rec in sources[code]:
-            if rec.external_id in seen:      # as today's import: a repeated record counts once
+            if rec.external_id in seen:      # as the old incremental import: a repeated record counts once
                 continue
             seen.add(rec.external_id)
             yield code, rec.external_id, rec.payload

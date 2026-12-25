@@ -81,7 +81,7 @@ def joined_titles(conn, disc_ids: list[int]) -> dict[int, str]:
         "         coalesce(nullif(r.title, ''), nullif(m.title, '')) title"
         "  from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
         "  where s.publishable and r.withdrawn_at is null and s.code = any(%s) and r.disc_id = any(%s)"
-        "  order by r.id, (m.link_method = 'manual') desc nulls last, m.id),"
+        "  order by r.id, m.id),"
         " multi as (select disc_id from first group by disc_id, code having count(*) > 1)"
         " select disc_id, title from first where disc_id in (select disc_id from multi)"
         # collate "C": code point order, as Python's sorted()

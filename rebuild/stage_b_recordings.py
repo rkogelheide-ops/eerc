@@ -1,7 +1,7 @@
 """Stage B1: the link status of every mention on a recording, in one pass.
 
 Stage A already gave every mention with a matrix value its recording, also values the rules
-cannot parse (their raw key, as today's import does since 2026-12-04), so there is nothing
+cannot parse (their raw key, as the old incremental import did since 2026-12-04), so there is nothing
 left for link_unparsed. One ordered read of the linked mentions runs today's
 evaluate_recording per recording; the results go to the mentions with one COPY into a
 temporary table and one update. No diff against stored links: a build starts empty.
@@ -37,7 +37,7 @@ def run_recordings(conn) -> dict[str, int]:
         read.execute(READ_SQL)
         for _, rows in groupby(read, key=lambda r: r["recording_id"]):
             inputs = [LinkInput(r["id"], r["source_record_id"], r["source_id"], r["holding"], r["title"],
-                                r["matrix_uncertain"], r["withdrawn"], False) for r in rows]
+                                r["matrix_uncertain"], r["withdrawn"]) for r in rows]
             results += [(mid, res.status, res.method, res.confidence)
                         for mid, res in evaluate_recording(inputs).items()]
             recordings += 1

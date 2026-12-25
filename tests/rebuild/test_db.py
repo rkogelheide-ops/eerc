@@ -13,14 +13,14 @@ def schemas(url):
 
 @pytest.mark.parametrize("name", ["eerc_rebuild", "eerc", "catalogue_dev"])
 def test_rebuild_url_refuses_other_databases(monkeypatch, name):
-    monkeypatch.setenv("REBUILD_DATABASE_URL", f"postgresql://u:p@db:5432/{name}")
+    monkeypatch.setenv("CATALOGUE_DATABASE_URL", f"postgresql://u:p@db:5432/{name}")
     with pytest.raises(RuntimeError):
         configured_url()
 
 
 @pytest.mark.parametrize("name", ["catalogue", "catalogue_test"])
 def test_rebuild_url_accepts_the_catalogue_and_test_databases(monkeypatch, name):
-    monkeypatch.setenv("REBUILD_DATABASE_URL", f"postgresql://u:p@db:5432/{name}")
+    monkeypatch.setenv("CATALOGUE_DATABASE_URL", f"postgresql://u:p@db:5432/{name}")
     assert configured_url().endswith(name)
 
 
@@ -96,3 +96,9 @@ def test_build_sessions_run_without_parallel_workers(rebuild_url):
     # the database container has a 64 MB /dev/shm: parallel hash joins fail on large samples
     with connect_build("public", rebuild_url) as conn:
         assert conn.execute("show max_parallel_workers_per_gather").fetchone()["max_parallel_workers_per_gather"] == "0"
+
+
+def test_rebuild_url_ignores_rebuild_database_url(monkeypatch):
+    monkeypatch.setenv("CATALOGUE_DATABASE_URL", "postgresql://u:p@db:5432/catalogue_test")
+    monkeypatch.setenv("REBUILD_DATABASE_URL", "postgresql://u:p@db:5432/eerc_rebuild")
+    assert configured_url().endswith("/catalogue_test")

@@ -1,6 +1,6 @@
 """Read-only measurement: what would the CCE snapshot add to the catalogue (#71)?
 
-Reads sides the way the work build does (catalogue.works.build: public mentions, title
+Reads sides the way the work build does (catalogue.works.sides: public mentions, title
 segments, composer keys from the authoring credits) and matches them against CCE pieces.
 Nothing is written: the CLI opens a read-only session, and run() only selects.
 """
@@ -21,7 +21,7 @@ from catalogue.cce.pieces import group
 from catalogue.cce.snapshot import QUALITY_FILE, SNAPSHOT_FILE, read
 from catalogue.progress import Progress
 from catalogue.roles import AUTHORING
-from catalogue.works.build import PUBLIC, _credits
+from catalogue.works.sides import PUBLIC, side_credits
 from catalogue.works.text import composer_key, normalize, trigram_similarity
 from catalogue.works.titles import parse_title
 
@@ -114,7 +114,7 @@ def run(conn, snapshot_path: Path, *, sample: int | None = None, seed: int = 1, 
         conn.execute("set local statement_timeout = '120s'")
         rows = conn.execute("select m.id, m.title, m.side, m.label, s.code " + PUBLIC + " and m.id = any(%s)",
                             (chunk,)).fetchall()
-        credits = _credits(conn, chunk)
+        credits = side_credits(conn, chunk)
         works = defaultdict(list)
         for w in conn.execute(
                 "select mw.mention_id, w.id, w.origin, w.title, w.composer_key, w.composer_text from mention_work mw"

@@ -2,8 +2,8 @@
 
 import csv
 
-from catalogue.works import build, evaluate
-from tests.works_helpers import gnd_work, import_sides, record
+from catalogue.works import evaluate
+from tests.works_helpers import gnd_work, import_sides, link_works, record
 
 PUCCINI = [("Puccini, Giacomo", "Komponist")]
 
@@ -21,11 +21,11 @@ def babbino_list(tmp_path, ids):
     return write_testlist(tmp_path, [("babbino", "O mio babbino caro (Puccini)", "discogs", i, "") for i in ids])
 
 
-def test_recall_counts_found_and_missed(gnd_loaded, tmp_path):
-    conn = gnd_loaded
+def test_recall_counts_found_and_missed(catalogue_db, tmp_path):
+    conn = catalogue_db
     import_sides(conn, record("a", "O mio babbino caro", PUCCINI), record("b", "O mein teures Väterchen", PUCCINI),
                  record("c", "Lauretta singt"))
-    build.build_works(conn)
+    link_works(conn, tmp_path / "gnd")
     report = evaluate.recall(conn, babbino_list(tmp_path, ["a", "b", "c"]))
     [piece] = report.pieces
     assert (piece.piece, piece.work_id, piece.expected, piece.found) == ("babbino", gnd_work(conn, "300122241"), 3, 2)
@@ -35,11 +35,11 @@ def test_recall_counts_found_and_missed(gnd_loaded, tmp_path):
     assert "67 %" in text and "Lauretta singt" in text and "90 %" in text
 
 
-def test_recall_counts_part_of_links_as_found(gnd_loaded, tmp_path):
-    conn = gnd_loaded
+def test_recall_counts_part_of_links_as_found(catalogue_db, tmp_path):
+    conn = catalogue_db
     import_sides(conn, record("a", "O mio babbino caro", PUCCINI), record("b", "O mio babbino caro", PUCCINI),
                  record("d", "Gianni Schicchi : Lauretta-Arie", PUCCINI))
-    build.build_works(conn)
+    link_works(conn, tmp_path / "gnd")
     report = evaluate.recall(conn, babbino_list(tmp_path, ["a", "b", "d"]))
     assert report.pieces[0].found == 3
 
@@ -50,10 +50,10 @@ def test_recall_reports_unknown_test_rows(gnd_loaded, tmp_path):
     assert report.pieces[0].found == 0 and report.pieces[0].missed[0]["title"] is None
 
 
-def test_sample_shows_context_rows(gnd_loaded):
-    conn = gnd_loaded
+def test_sample_shows_context_rows(catalogue_db, tmp_path):
+    conn = catalogue_db
     import_sides(conn, record("a", "O mio babbino caro", PUCCINI))
-    build.build_works(conn)
+    link_works(conn, tmp_path / "gnd")
     [case] = evaluate.sample(conn, "composer_exact")
     assert (case.source, case.external_id, case.side_title) == ("discogs", "a", "O mio babbino caro")
     assert case.credits == ["Puccini, Giacomo (Komponist)"]
@@ -62,10 +62,10 @@ def test_sample_shows_context_rows(gnd_loaded):
     assert "Il trittico" in evaluate.render_samples([case])
 
 
-def test_rematch_counts_a_side_moved_from_the_whole_work_to_its_part(gnd_loaded):
-    conn = gnd_loaded
+def test_rematch_counts_a_side_moved_from_the_whole_work_to_its_part(catalogue_db, tmp_path):
+    conn = catalogue_db
     import_sides(conn, record("a", "O mio babbino caro", PUCCINI), record("b", "O mio babbino caro", PUCCINI))
-    build.build_works(conn)
+    link_works(conn, tmp_path / "gnd")
     aria, opera = gnd_work(conn, "300122241"), conn.execute(
         "select id from work where title = 'Gianni Schicchi'").fetchone()["id"]
     # side a as an older rule left it: on the opera only
@@ -81,9 +81,9 @@ def test_rematch_counts_a_side_moved_from_the_whole_work_to_its_part(gnd_loaded)
     assert "O mio babbino caro" in evaluate.render_rematch(report)
 
 
-def test_rematch_leaves_unchanged_sides_out(gnd_loaded):
-    conn = gnd_loaded
+def test_rematch_leaves_unchanged_sides_out(catalogue_db, tmp_path):
+    conn = catalogue_db
     import_sides(conn, record("a", "O mio babbino caro", PUCCINI))
-    build.build_works(conn)
+    link_works(conn, tmp_path / "gnd")
     report = evaluate.rematch(conn, scope="all")
     assert report.sides == 1 and report.moved == {} and report.cases == []

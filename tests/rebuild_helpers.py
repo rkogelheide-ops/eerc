@@ -1,4 +1,4 @@
-"""Helpers for the rebuild prototype tests: the fixture sources, an authority store for them
+"""Helpers for the build tests: the fixture sources, an authority store for them
 and builds of the fixtures stage by stage."""
 
 from pathlib import Path

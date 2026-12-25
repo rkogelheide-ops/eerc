@@ -23,11 +23,10 @@ from pathlib import Path
 
 from catalogue.db import connect
 from catalogue.linking import TITLE_THRESHOLD, title_similarity
-from catalogue.merge_recordings import EVIDENCE_BATCH, _mention_counts
 from catalogue.progress import Progress
 from catalogue.recording_evidence import (
-    EVIDENCE_PERSON_METHODS, PERFORMER_ROLES, PairEvidence, candidate_pairs, classify, hold_reason, pair_evidence,
-    plan_groups,
+    EVIDENCE_BATCH, EVIDENCE_PERSON_METHODS, PERFORMER_ROLES, PairEvidence, candidate_pairs, classify, hold_reason,
+    pair_evidence, plan_groups,
 )
 
 log = logging.getLogger("catalogue.merge_recordings_report")
@@ -38,6 +37,15 @@ SEED = 104
 MAX_TITLES = 30
 SHOWN_TITLES = 3
 KEY_CHUNK = 500
+
+
+def _mention_counts(conn, keys: list[int]) -> dict[int, int]:
+    """Mentions per key: those whose own recording (coalesce(own_recording_id, recording_id)) it is."""
+    rows = conn.execute(
+        "select k.id, (select count(*) from mention m where m.recording_id = k.id and m.own_recording_id is null)"
+        " + (select count(*) from mention m where m.own_recording_id = k.id) n"
+        " from unnest(%s::bigint[]) k(id)", (keys,))
+    return {r["id"]: r["n"] for r in rows}
 
 
 def _write(path: Path, header: list[str], rows) -> None:

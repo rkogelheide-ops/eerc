@@ -6,16 +6,15 @@ build without changes. swap() makes a finished build the schema "live" (and read
 website's role) and keeps the one before as "previous" for a rollback.
 """
 
-import os
 import time
 from urllib.parse import urlparse
 
 import psycopg
 from psycopg.rows import dict_row
 
+from catalogue.db import database_url
 from catalogue.db.migrate import apply_migrations, ensure_database
 
-ENV_VAR = "REBUILD_DATABASE_URL"
 DATABASE = "catalogue"
 EXTENSIONS = ("pg_trgm", "unaccent")
 # The database container has a 64 MB /dev/shm: parallel hash joins over large samples fail
@@ -29,13 +28,10 @@ def _name(url: str) -> str:
 
 
 def rebuild_url(url: str | None = None) -> str:
-    """The URL of the database to build in: REBUILD_DATABASE_URL, else CATALOGUE_DATABASE_URL.
+    """The URL of the database to build in: url, else CATALOGUE_DATABASE_URL.
 
     Refuses any database but catalogue or a *_test one."""
-    url = url or os.environ.get(ENV_VAR) or os.environ.get("CATALOGUE_DATABASE_URL")
-    if not url:
-        raise RuntimeError(f"neither {ENV_VAR} nor CATALOGUE_DATABASE_URL is set,"
-                           f" e.g. postgresql://eerc:dev-password@db:5432/{DATABASE}")
+    url = database_url(url)
     name = _name(url)
     if name != DATABASE and not name.endswith("_test"):
         raise RuntimeError(f"refusing to build into database {name!r}: only {DATABASE!r} or a *_test database")

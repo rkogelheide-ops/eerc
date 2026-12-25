@@ -9,7 +9,7 @@ its signature is the set of member sets of its groups. Per kind:
     links             link methods counted on each side
 
 Every member whose signature differs, that is linked on one side only, or that exists on one
-side only, is a deviation; the report classifies them (prototype bug, fault of today's chain,
+side only, is a deviation; the report classifies them (build bug, fault of the old incremental chain (removed in #195/#236),
 deliberate improvement).
 """
 

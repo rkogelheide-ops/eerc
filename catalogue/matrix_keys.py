@@ -189,7 +189,7 @@ def derive_key(raw: str, *, label: str | None, catalog_no: str | None, match: La
             # two-digit ones appear in another record's catalogue field (86 % and 82 %
             # with the same title), and a run-out "32-1232 / Cc 18857" sets the number
             # next to the real matrix (review in #186). The import keeps them as
-            # catalogue numbers of kind "matrix_field" (catalogue.importers.flow).
+            # catalogue numbers of kind "matrix_field" (catalogue.importers.derive).
             continue
         v_family, v_scope, shaped = family, scope, False
         if shape_applies and family != "lindstrom" and LINDSTROM_SHAPE.match(unicodedata.normalize("NFC", value).strip()):

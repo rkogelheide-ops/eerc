@@ -1,4 +1,4 @@
-"""Commands of the rebuild prototype: python -m rebuild <command> (uses REBUILD_DATABASE_URL).
+"""Commands of the catalogue build: python -m rebuild <command> (uses CATALOGUE_DATABASE_URL).
 
 Each module that adds a command decorates its run function with @command("name"); an
 optional .arguments(parser) attribute adds its options.

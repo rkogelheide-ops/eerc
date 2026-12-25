@@ -167,14 +167,11 @@ class RecordingPage:
         return " ".join(p for p in parts[1:] if p)
 
     def grouping(self, s: Statement) -> str | None:
-        """Why s is shown with the anchor: 'manual' (linked by hand), 'same_title' or
-        'different_title' (title compared with the anchor's); None for the anchor itself
-        and where either title is missing."""
+        """Why s is shown with the anchor: 'same_title' or 'different_title' (title compared
+        with the anchor's); None for the anchor itself and where either title is missing."""
         anchor = self.anchor
         if anchor is None or s.mention_id == anchor.mention_id:
             return None
-        if s.link_method == "manual":
-            return "manual"
         if not s.title or not anchor.title:
             return None
         return "same_title" if title_similarity(s.title, anchor.title) >= TITLE_THRESHOLD else "different_title"

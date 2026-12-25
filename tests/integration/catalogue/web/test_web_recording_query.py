@@ -26,12 +26,10 @@ def test_fixture_recording_joins_slub_and_dnb(catalogue_db):
     assert tauber and tauber[0].category == "vocal"
 
 
-def test_anchor_prefers_manual_then_holding(catalogue_db):
+def test_anchor_prefers_holding(catalogue_db):
     add_statement(catalogue_db, source="discogs", external_id="1", link_status="candidate")
     rid, _ = add_statement(catalogue_db, source="dnb", external_id="2")
     assert get_recording(catalogue_db, rid).anchor.source_code == "dnb"
-    add_statement(catalogue_db, source="discogs", external_id="3", link_method="manual")
-    assert get_recording(catalogue_db, rid).anchor.external_id == "3"
 
 
 def test_page_properties(catalogue_db):
@@ -148,26 +146,17 @@ def test_page_navigation():
 
 
 def test_grouping_verdicts(catalogue_db):
-    rid, _ = add_statement(catalogue_db, external_id="a", title="Vier Worte", matrix_uncertain=True)
+    rid, _ = add_statement(catalogue_db, external_id="d", title="Ave Maria")
+    add_statement(catalogue_db, source="discogs", external_id="a", title="Vier Worte", matrix_uncertain=True)
     add_statement(catalogue_db, source="discogs", external_id="b", title="Vier Worte")
     add_statement(catalogue_db, source="discogs", external_id="c", title="Ave Maria")
-    add_statement(catalogue_db, source="discogs", external_id="d", title="Ave Maria", link_method="manual")
     add_statement(catalogue_db, source="discogs", external_id="e", title=None)
     page = get_recording(catalogue_db, rid)
     verdicts = {s.external_id: page.grouping(s) for s in page.statements}
-    assert page.anchor.external_id == "d"            # manual comes first in ANCHOR_ORDER
+    assert page.anchor.external_id == "d"            # the holding source with the lowest record id
     assert verdicts == {"d": None, "a": "different_title", "b": "different_title", "c": "same_title", "e": None}
     assert next(s for s in page.statements if s.external_id == "a").matrix_uncertain is True
     assert page.anchor.matrix_uncertain is False
-
-
-def test_grouping_marks_hand_links(catalogue_db):
-    rid, _ = add_statement(catalogue_db, external_id="a", title="Vier Worte")
-    add_statement(catalogue_db, source="discogs", external_id="m", title="Ave Maria", link_method="manual")
-    add_statement(catalogue_db, source="discogs", external_id="n", title="Ave Maria", link_method="manual")
-    page = get_recording(catalogue_db, rid)
-    assert [(s.external_id, page.grouping(s)) for s in page.statements] == [
-        ("m", None), ("n", "manual"), ("a", "different_title")]
 
 
 def test_discs_carry_group_key_with_raw_fallback(catalogue_db):

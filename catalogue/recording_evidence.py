@@ -41,6 +41,8 @@ from catalogue.linking import TITLE_THRESHOLD
 PERFORMER_ROLES = ("performer", "vocal", "instrumental", "ensemble", "conductor", "accompanist")
 EVIDENCE_PERSON_METHODS = ("authority", "unique_name")
 MAX_GROUP_SCOPES = 4
+# pair_evidence's cost grows with the square of its batch: keep batches small.
+EVIDENCE_BATCH = 1000
 
 
 @dataclass(frozen=True)
@@ -210,3 +212,18 @@ def hold_reason(group: Group) -> str | None:
 def _family(scope: str) -> str:
     """A scope's family: its part before "/" ("gramophone/zonophone" -> "gramophone")."""
     return scope.split("/", 1)[0]
+
+
+def _pair_json(p: PairEvidence) -> dict:
+    return {"a": p.a, "b": p.b, "title": round(p.title, 3), "performer": p.performer, "work": p.work}
+
+
+def desired_links(groups: list[Group]) -> dict[int, tuple[int, dict]]:
+    """{from_id: (into_id, evidence)} for every member other than its group's target."""
+    links = {}
+    for g in groups:
+        for m in g.members:
+            if m != g.target:
+                pairs = [_pair_json(p) for p in g.pairs if m in (p.a, p.b)]
+                links[m] = (g.target, {"pairs": pairs})
+    return links

@@ -122,7 +122,7 @@
         <td>{{ contributes[s.mention_id] | join(", ") }}</td>
         <td>{% if s.catalog_url %}{{ catalogue_link(s.catalog_url) }}{% endif %}</td>
         {%- set grouping = page.grouping(s) %}
-        <td>{% if grouping == "same_title" %}{{ _("matches the title") }}{% elif grouping == "different_title" %}{{ _("different title") }}{% elif grouping == "manual" %}{{ _("linked by hand") }}{% endif %}</td>
+        <td>{% if grouping == "same_title" %}{{ _("matches the title") }}{% elif grouping == "different_title" %}{{ _("different title") }}{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>
