@@ -117,6 +117,73 @@ def test_get_json_gives_up_with_the_http_error_when_a_500_follows_other_errors(m
         clients.get_json("https://lobid.org/gnd/1.json", "gnd 1")
 
 
+
+def lobid_500_then_dnb(monkeypatch, dnb):
+    """lobid answers 500 for the record; the DNB request gets dnb(url) (an exception or None for 200)."""
+    urls = []
+
+    class Response(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def urlopen(request, timeout):
+        urls.append(request.full_url)
+        if "lobid.org" in request.full_url:
+            raise urllib.error.HTTPError(request.full_url, 500, "error", {}, None)
+        error = dnb(request.full_url)
+        if error:
+            raise error
+        return Response(b"<turtle/>")
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    return urls
+
+
+def test_lobid_record_is_unknown_when_lobid_fails_with_500_and_the_dnb_answers_404(monkeypatch):
+    urls = lobid_500_then_dnb(monkeypatch, lambda url: urllib.error.HTTPError(url, 404, "not found", {}, None))
+    assert clients.lobid_record("158741645X") is None
+    assert urls[-1] == "https://d-nb.info/gnd/158741645X/about/lds"
+
+
+def test_lobid_record_is_unknown_when_the_dnb_answers_410(monkeypatch):
+    lobid_500_then_dnb(monkeypatch, lambda url: urllib.error.HTTPError(url, 410, "gone", {}, None))
+    assert clients.lobid_record("1") is None
+
+
+def test_lobid_record_stays_a_failure_when_the_dnb_has_the_record(monkeypatch):
+    lobid_500_then_dnb(monkeypatch, lambda url: None)
+    with pytest.raises(urllib.error.HTTPError) as error:
+        clients.lobid_record("118697641")
+    assert error.value.code == 500
+
+
+@pytest.mark.parametrize("dnb_error", [
+    urllib.error.HTTPError("https://d-nb.info", 503, "unavailable", {}, None),
+    urllib.error.URLError("connection refused"),
+    TimeoutError(),
+])
+def test_lobid_record_stays_a_failure_when_the_dnb_fails(monkeypatch, dnb_error):
+    lobid_500_then_dnb(monkeypatch, lambda url: dnb_error)
+    with pytest.raises(urllib.error.HTTPError) as error:
+        clients.lobid_record("1")
+    assert error.value.code == 500
+
+
+def test_lobid_record_404_is_unknown_without_asking_the_dnb(monkeypatch):
+    urls = []
+
+    def urlopen(request, timeout):
+        urls.append(request.full_url)
+        raise urllib.error.HTTPError(request.full_url, 404, "not found", {}, None)
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    assert clients.lobid_record("1") is None
+    assert urls == ["https://lobid.org/gnd/1.json"]
+
 # --- Wikidata labels -------------------------------------------------------------
 
 def label_binding(qid, **labels):
