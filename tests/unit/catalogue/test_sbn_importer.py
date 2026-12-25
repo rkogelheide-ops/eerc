@@ -301,3 +301,38 @@ def test_album_disc_with_unharvested_album_derives():
     ids = [r.external_id for r in sbn.read(FIXTURES)]
     assert ALBUM_UNITS in ids and "IT\\ICCU\\DDS\\1583551" not in ids      # the 461 target is not harvested
     assert sbn.derive(fixture(ALBUM_UNITS))
+
+
+def level2(own_title, album_title="Sinfonia no. 5", matrices=("M1", "M2"), level="2"):
+    fields = [["071", "0", "1", [["a", "X1"]]]]
+    fields += [["071", "1", "1", [["a", m]]] for m in matrices]
+    fields.append(["200", "0", " ", [["a", own_title]]])
+    if album_title:
+        fields.append(["461", " ", "1", [["1", "001IT\\ICCU\\X\\0"], ["1", "2001 "], ["a", album_title], ["v", "2"]]])
+    return {"leader": f"01238njm{level} 22002653i 4500", "cf": {"001": "IT\\ICCU\\X\\9"}, "df": fields}
+
+
+def test_fragment_title_gets_album_title():
+    assert {m.title for m in sbn.derive(fixture(ALBUM_DISC))} == {'2 (Sinfonia no. 5 in "Do minore")'}
+
+
+def test_real_own_title_is_kept():
+    # two 200 $a, no units: two titles taken as sides in order (#253); neither gets the album title
+    a, b = sbn.derive(fixture(ALBUM_REAL_TITLE))
+    assert (a.title, b.title) == ("[3] Sonata No. 9 in la magg., op. 47", "Variazione no. 4")
+    assert {m.title for m in sbn.derive(level2("Aria", "Sinfonia no. 5"))} == {"Aria"}
+
+
+def test_fragment_title_without_461_is_kept():
+    assert {m.title for m in sbn.derive(level2("2", album_title=None))} == {"2"}
+
+
+def test_two_matrix_album_disc_has_no_side():
+    ms = sbn.derive(fixture(ALBUM_TWO))
+    assert [m.matrix_raw for m in ms] == ["60728", "60729"]
+    assert all(m.side is None and not m.side_uncertain for m in ms)
+
+
+def test_level0_and_level1_titles_unchanged():
+    assert {m.title for m in sbn.derive(level2("2", level="1"))} == {"2"}
+    assert {m.title for m in sbn.derive(level2("2", level="0"))} == {"2"}

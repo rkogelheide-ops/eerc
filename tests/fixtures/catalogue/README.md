@@ -26,6 +26,9 @@ Subsets of the harvested data under the real file names, so every importer's
 - `sbn_records.jsonl`, `sbn_done.json`: the in-scope records of `sbn/records.mrc`
   (10; the LP and the CD drop out; plus 5 single lines from the harvest of 2026-12-13 for the
   sides by 464 $v, #253: `DDS0253896`, `DDS0252956`, `DDS0261842`, `DDS0564482`, `LO10867344`)
+  and 4 level-2 discs of album sets from live checks of 2026-12-25 (`title-unimarc?id=`, #352):
+  `PUV1436823` (2 matrices, no 464, own title "2"), `DDS0466581` (4 units, 2 matrices),
+  `REA0337627` (own title "N. 3-4: 2. mov."), `UM10312692` (two 200 $a)
   in the raw harvest form, and a done marker as the
   harvest writes it. Written with `parse_iso2709` and `in_scope` from
   `catalogue.harvest.sbn_marc`, one JSON line per record (`ensure_ascii=False`).

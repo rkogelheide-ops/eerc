@@ -11,6 +11,8 @@ raw matrix value (catalogue/importers/derive.py keeps one mention per raw value)
   - no sides and exactly two disc 200 $a: two mentions A/B, uncertain;
   - otherwise (more than two sides, counts that do not fit) one mention per matrix (or one with
     an empty matrix), with the side titles joined and the persons of all sides, side None.
+Album discs (level 2): when the own title has no word of three letters or more ("2"), the title of
+the 461 link follows in brackets (#352); no A/B by matrix order without 464 units.
 Label and catalogue number: 071 ind1 0 ($c label, $a number), else 210 $c. 071 ind1 1 $c
 is not used as label: it sometimes holds the side title.
 Design: docs/superpowers/specs/2026-12-13-sbn-import-design.md (issue #151).
@@ -137,6 +139,20 @@ def _title(fields: list[list]) -> str | None:
     return " / ".join(v for v in values if v) or None
 
 
+def _album_title(payload: dict) -> str | None:
+    """The album's title in the first 461 link (its embedded 200 $a), for the discs of album sets (#352)."""
+    for f in marc_fields(payload, "461"):
+        title = _title(_embedded(f))
+        if title:
+            return title
+    return None
+
+
+def _is_fragment(title: str | None) -> bool:
+    """A title without a word of three letters or more ("2", "N. 3-4: 2. mov." has "mov", so no)."""
+    return not re.search(r"[^\W\d_]{3,}", title or "")
+
+
 def record_title(payload: dict) -> str | None:
     """The disc's own title (200 $a, joined)."""
     return _title(marc_fields(payload, "200"))
@@ -228,7 +244,11 @@ def derive(payload: dict) -> list[MentionData]:
     sides = [_embedded(f) for f in marc_fields(payload, "464")]
     matrices = [v for f in marc_fields(payload, "071", ind1="1") for v in subfields(f, "a")]
 
+    album = _album_title(payload) if _level(payload) == "2" else None
+
     def mention(raw, title, persons, side=None, side_raw=None, uncertain=False):
+        if album and title and _is_fragment(title):
+            title = f"{title} ({album})"      # album disc whose own title is only a fragment (#352)
         return MentionData(matrix_raw=raw, label=label, catalog_no=catalog_no, title=title,
                            date_text=date_text, year_from=year_from, year_to=year_to, catalog_url=url,
                            side=side, side_uncertain=uncertain, side_raw=side_raw, persons=list(persons),
