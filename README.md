@@ -83,19 +83,22 @@ On macOS/Linux use `python3 -m venv .venv` and `.venv/bin/pip`.
 
 ## Tests
 
-All tests run in Docker, in the `test` service from `compose.yaml` (built from the `test` stage of the `Dockerfile`, with pytest and a Chromium browser):
+Locally, run only the tests a change touches; the full suite runs in CI on every push to a pull request (5-7 minutes there, about 2 hours on a laptop). Which tests to run at which step and for which area is listed in `AGENTS.md`, section "Which tests when".
+
+DB-free unit tests run with the venv's pytest, without Docker:
 
 ```
-docker compose run --rm test
+.venv/Scripts/pytest tests/unit/test_matrix_keys.py
 ```
 
-Run one kind only by passing a pytest command:
+Tests that need the database or a browser run in Docker, in the `test` service from `compose.yaml` (built from the `test` stage of the `Dockerfile`, with pytest and a Chromium browser), by passing a pytest command:
 
 ```
-docker compose run --rm test pytest tests/unit
-docker compose run --rm test pytest tests/integration
-docker compose run --rm test pytest tests/e2e
+docker compose run --rm test pytest tests/integration/catalogue/web/test_web_person_page.py
+docker compose run --rm test pytest tests/e2e/catalogue/test_web_browser.py -k search
 ```
+
+The full suite (`docker compose run --rm test` without arguments) is what CI runs; locally only with a reason, as it takes about 2 hours.
 
 | Folder | Kind | What it checks |
 |---|---|---|

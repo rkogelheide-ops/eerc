@@ -4,7 +4,7 @@ Instructions for AI coding assistants (GitHub Copilot, Claude Code, Codex, Curso
 
 ## Project
 
-EERC, a catalogue of early recordings (package `catalogue/`): importers for the harvested sources, PostgreSQL storage with SQL migrations (`catalogue/db/`), and a read-only Flask website (`catalogue/web/`). Locally everything runs in Docker via `compose.yaml` (Compose project `eerc`; `docker compose up -d --build`, website at http://localhost:5001). Run all tests with `docker compose run --rm test` (unit, integration and browser tests, see README "Tests"). See `README.md` for setup, import commands, configuration and URLs, and its section "Azure: staging" plus `docs/operations.md` for the Azure environment. Never start Azure workflows, Terraform applies or anything else that creates resources or costs money without the user's OK.
+EERC, a catalogue of early recordings (package `catalogue/`): importers for the harvested sources, PostgreSQL storage with SQL migrations (`catalogue/db/`), and a read-only Flask website (`catalogue/web/`). Locally everything runs in Docker via `compose.yaml` (Compose project `eerc`; `docker compose up -d --build`, website at http://localhost:5001). Tests: run only the targeted tests a change needs (see "Which tests when" below); the full suite runs in CI. See `README.md` for setup, import commands, configuration and URLs, and its section "Azure: staging" plus `docs/operations.md` for the Azure environment. Never start Azure workflows, Terraform applies or anything else that creates resources or costs money without the user's OK.
 
 - The local `catalogue` database holds a full build (several GB; a rebuild takes about 3 hours). Never run `docker compose down -v`, `docker volume prune` or anything else that removes the volume `eerc_db-data` without the user's explicit OK.
 
@@ -24,7 +24,38 @@ Lessons from the person normalisation (see `docs/retros/2026-12-03-person-normal
 - **External data is an input, not a live call.** Do not add per-run lookups against external services (lobid, Wikidata, ...) to a normalisation step. Fetch reference data in its own step into a cache or snapshot that every environment can read, and let normalisation read only that. Before redesigning around an assumption about the data (e.g. "the names are in the raw records"), count it with a query.
 - **One heavy database user at a time.** Before a long write or a heavy query on the local `catalogue` database, check `pg_stat_activity` for other long-running queries and ask the user if there are any. Exploratory queries from agents set `statement_timeout` (e.g. `set statement_timeout = '60s'`) and are cancelled when no longer needed.
 - **Tests in parallel sessions.** Several sessions share `db-test` under the Compose project `eerc` and break each other's runs. In a worktree or a parallel session, run the tests under an own project name: `docker compose -p eerc-<worktree> run --rm test` (the test service only needs `db-test`, so this never touches the `catalogue` database).
-- **The full suite runs in CI, not on the laptop.** Locally it takes about 2 hours, CI runs the same suite on every push in 5-7 minutes (#338). Run only targeted tests locally: DB-free unit tests with the venv's pytest, or the few touched DB test files. Before any local DB test, check `docker ps` for another session's test database and wait or ask if one is running.
+- **The full suite runs in CI, not on the laptop.** Locally it takes about 2 hours, CI runs the same suite on every push in 5-7 minutes (#338). Which tests to run locally: see "Which tests when".
+
+## Which tests when
+
+The full suite (`docker compose run --rm test` without arguments) takes about 2 hours locally and is **never** run locally without the user's OK. CI runs it on every push to a pull request in 5-7 minutes; that run is the "full suite" for every change (#348).
+
+| Step | What to run |
+|---|---|
+| While working (TDD red/green, after each edit) | The one test file you are changing, or one test with `-k`. |
+| Before a commit or "done" | The targeted test files of the touched area (table below), once. |
+| Before the PR is merged | Nothing locally: push and wait for green CI. |
+| Review fixes | Only the test files the fix touches. |
+
+This also covers the test runs the superpowers skills ask for (`test-driven-development`, `verification-before-completion`, `subagent-driven-development`, reviewer agents): "run the tests" there means the targeted tests above, never the full suite. A subagent gets the exact test command in its prompt.
+
+How to run them:
+
+- DB-free unit tests, without Docker: `.venv/Scripts/pytest tests/unit/catalogue/test_x.py` (macOS/Linux: `.venv/bin/pytest`).
+- DB and browser tests, in Docker: `docker compose run --rm test pytest tests/integration/catalogue/test_x.py`. First check `docker ps` for another session's `db-test` and wait or ask if one is running; in a worktree use `-p eerc-<worktree>`.
+
+Changed area to test files (start narrow; widen only if the change crosses areas):
+
+| Changed | Tests |
+|---|---|
+| Parsers, normalisers, linkers (`catalogue/*.py` logic) | Matching file in `tests/unit/catalogue/` (and `tests/unit/test_matrix*.py` for matrices); the DB test of the job that uses it, if any, in `tests/integration/catalogue/` |
+| Works logic | `tests/unit/catalogue/works/`, then the touched file in `tests/integration/catalogue/works/` |
+| Website routes, queries, templates (`catalogue/web/`) | `tests/unit/catalogue/web/`, then the page's file in `tests/integration/catalogue/web/` (e.g. `test_web_person_page.py`) |
+| Browser behaviour (JS, layout, keyboard) | The touched test in `tests/e2e/catalogue/test_web_browser.py` with `-k` |
+| Migrations (`catalogue/db/`) | `tests/integration/catalogue/test_migrations.py` plus the DB tests of the touched tables |
+| Build pipeline, rebuild stages | Matching file in `tests/rebuild/` and `tests/integration/catalogue/test_pipeline.py` |
+| Workflows, infra, config | `tests/unit/test_workflows.py`, `test_deploy_workflows.py`, `test_infra_*.py`, `test_gunicorn_config.py` |
+| Docs only | No tests. |
 
 ## Change size: small or normal
 
@@ -44,7 +75,7 @@ Everything else is **normal**.
 |---|---|---|
 | Design and plan | none; 2-3 sentences in an issue comment on what and why | counts if data is involved, design doc (`superpowers:brainstorming`, `docs/superpowers/specs/`), plan (`superpowers:writing-plans`, `docs/superpowers/plans/`), then **wait for the owner's OK** before code |
 | Review | none | fresh reviewer agent (`superpowers:requesting-code-review`) before the PR |
-| Tests | targeted tests only; CI runs the full suite | targeted tests while working; the full suite **once** before the PR, as the green CI run on the final commit |
+| Tests | targeted tests only ("Which tests when"); CI runs the full suite | targeted tests while working; the full suite **once** before the PR, as the green CI run on the final commit |
 
 The length of the design doc scales with the change: a few paragraphs are fine for a modest change. A detailed briefing from the owner is input for the design, not the approval.
 
