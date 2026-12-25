@@ -1085,7 +1085,7 @@ def _strip_role_phrase(text: str) -> str:
 # Tail of "Accompagnement d'orchestre ..." kept in front of an ensemble credit (#355).
 # Only lowercase "d'": "D'Grinzinger" and "L'Orchestre ..." are real names.
 _LEFTOVER_D = re.compile(
-    r"^d['’]\s*(?=(?:orch|chœur|choeur|chor|ensemble|harmonie|fanfare|orgue|quatuor|quintette|trio))", re.I)
+    r"^d['’]\s*(?=(?:orch\.|orch|orchest|chœur|choeur|chor|chöre|ensemble|harmonie|fanfare|orgue|quatuor|quintette|trio))", re.I)
 
 
 def parse_note(text: str) -> list[PersonCredit]:

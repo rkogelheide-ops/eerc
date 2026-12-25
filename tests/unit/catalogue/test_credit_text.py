@@ -504,3 +504,24 @@ def test_note_keeps_article_d_and_l(text):
 @pytest.mark.parametrize("text", ["d'Albert", "d'Annunzio"])
 def test_responsibility_keeps_lowercase_d_names(text):
     assert [c.name_as_credited for c in parse_responsibility(text)] == [text]
+
+
+@pytest.mark.parametrize("text, name", [
+    ("d’orchestre Raymond Legrand", "Orchestre Raymond Legrand"),
+    ("Accompagnement d'ensemble Dupont", "Ensemble Dupont"),
+    ("Accompagnement d'chœur de Paris", "Chœur de Paris"),
+])
+def test_note_drops_leftover_curly_and_other_stems(text, name):
+    assert [c.name_as_credited for c in parse_note(text)] == [name]
+
+
+@pytest.mark.parametrize("text", ["d'Orchamps", "d'Triolet", "Accompagnement d'Orchamps"])
+def test_note_keeps_d_before_surname_starting_with_a_stem(text):
+    assert [c.name_as_credited for c in parse_note(text)] == [text]
+
+
+def test_leftover_d_pattern_allows_space_and_whole_words_only():
+    pattern = credit_text._LEFTOVER_D
+    assert pattern.sub("", "d' orchestre X") == "orchestre X"
+    assert pattern.sub("", "d'Orchamps") == "d'Orchamps"
+    assert pattern.sub("", "d'Triolet") == "d'Triolet"
