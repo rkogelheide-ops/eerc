@@ -162,12 +162,12 @@ Changes:
 ### Task 4: Migration for the method value
 
 **Files:**
-- Create: `catalogue/db/migrations/033_ensemble_members_link_method.sql`, `catalogue/db/migrations/034_validate_ensemble_members_link_method.sql`
+- Create: `catalogue/db/migrations/034_ensemble_members_link_method.sql`, `catalogue/db/migrations/035_validate_ensemble_members_link_method.sql`
 - Test: `tests/integration/catalogue/test_migrations.py` (DB, Task 7)
 
-033 drops and re-adds `mention_person_link_method_check` with `('authority', 'recording_context', 'unique_name', 'work_composer', 'ensemble_members') not valid`; 034 validates it. Header comments as in 031/032 (schema only, #266). No update of rows.
+034 drops and re-adds `mention_person_link_method_check` with `('authority', 'recording_context', 'unique_name', 'work_composer', 'ensemble_members') not valid`; 035 validates it. Header comments as in 031/032 (schema only, #266). No update of rows.
 
-- [ ] **Step 1: Write the failing DB test** `test_migration_033_allows_ensemble_members`: inserting a `mention_person` row with `link_method = 'ensemble_members'` succeeds, `'other'` raises `CheckViolation`.
+- [ ] **Step 1: Write the failing DB test** `test_migration_034_allows_ensemble_members`: inserting a `mention_person` row with `link_method = 'ensemble_members'` succeeds, `'other'` raises `CheckViolation`.
 - [ ] **Step 2: Write** the two migration files.
 - [ ] **Step 3: Commit** `Allow the credit link method ensemble_members` (Refs #266).
 
