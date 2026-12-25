@@ -1,4 +1,4 @@
-"""The prototype's samples: sets of record keys ("<source code>:<external id>").
+"""The build's samples: sets of record keys ("<source code>:<external id>").
 
 S1 takes a random share of every source. S2 takes whole blocks: a record's block is the
 matrix family of its first issue, else its registry label, else its cleaned raw label.

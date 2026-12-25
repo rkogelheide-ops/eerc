@@ -1,7 +1,7 @@
 """Stage B1: the link status of every mention on a recording, in one pass.
 
 Stage A already gave every mention with a matrix value its recording, also values the rules
-cannot parse (their raw key, as today's import does since 2026-12-04), so there is nothing
+cannot parse (their raw key, as the old incremental import did since 2026-12-04), so there is nothing
 left for link_unparsed. One ordered read of the linked mentions runs today's
 evaluate_recording per recording; the results go to the mentions with one COPY into a
 temporary table and one update. No diff against stored links: a build starts empty.

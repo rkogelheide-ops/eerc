@@ -5,7 +5,7 @@
     credit   "<mention key>/<position>"   mention_person.position
 
 Internal ids differ between today's catalogue and a build; these keys do not, as long as a
-build inserts a record's mentions in derive order (as today's import does).
+build inserts a record's mentions in derive order (as the old incremental chain did, removed in #195/#236).
 """
 
 RECORD_KEY_SQL = "s.code || ':' || r.external_id"

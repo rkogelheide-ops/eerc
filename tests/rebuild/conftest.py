@@ -1,4 +1,4 @@
-"""Fixtures for the rebuild prototype tests (test database only)."""
+"""Fixtures for the build tests (test database only)."""
 
 import os
 
@@ -22,11 +22,10 @@ def _drop_rebuild_schemas(url: str) -> None:
 
 
 @pytest.fixture
-def rebuild_url(monkeypatch):
-    """URL of the test database, with every rebuild schema dropped; also set as REBUILD_DATABASE_URL."""
+def rebuild_url():
+    """URL of the test database, with every build schema dropped."""
     url = os.environ.get("CATALOGUE_DATABASE_URL")
     assert_test_database(url)
-    monkeypatch.setenv("REBUILD_DATABASE_URL", url)
     _drop_rebuild_schemas(url)
     return url
 

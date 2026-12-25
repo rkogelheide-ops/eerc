@@ -2,8 +2,8 @@
 
 Scripts that fetched the raw data for the catalogue. The data live in
 `D:\catalogue-data\` and stay outside Git. Do not run a harvest again unless a
-source has to be refreshed; the importers (`python -m catalogue.importers`) read
-the files below.
+source has to be refreshed; the build (`rebuild/`, `docs/pipeline.md`) reads the
+files below.
 
 | Script | Output file | When to run again |
 |---|---|---|
@@ -19,8 +19,7 @@ the files below.
 phase-0 export and has no script here.
 
 **DNB complete?** `dnb_parts_state.json` with `{"part": 24, ...}` means all 24
-query parts finished, so the DNB harvest is complete and an import may run with
-`--complete`. The person lookup that used to be the `wikidata` mode is now
+query parts finished, so the DNB harvest is complete. The person lookup that used to be the `wikidata` mode is now
 `python -m catalogue.wikidata`.
 
 ## Works sources

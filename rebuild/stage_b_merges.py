@@ -5,8 +5,8 @@ Candidate pairs and their evidence come from today's set-based queries
 plan_groups. A build starts without links, so there is nothing to undo or diff: every
 member other than its group's target moves its mentions to the target in one statement
 (own_recording_id keeps the original, as the website expects), and the link and redirect
-rows are written once. The merged recordings' links are evaluated again, as today's job
-does after each batch.
+rows are written once. The merged recordings' links are evaluated again, as the old incremental
+merge job (removed in #236) did after each batch.
 """
 
 import json
