@@ -9,5 +9,18 @@
   },
   "enabledPlugins": {
     "superpowers@claude-plugins-official": true
+  },
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/change-size-reminder.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
   }
 }
