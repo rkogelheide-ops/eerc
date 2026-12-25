@@ -69,6 +69,8 @@ class MentionData:
     discogs_label_id: int | None = None
     # The side was guessed (e.g. matrix values without a side assigned to sides in order).
     side_uncertain: bool = False
+    # What the source wrote for the side ($v "1", Discogs token, "200$c", "_02"), #253.
+    side_raw: str | None = None
     # Where the recording was made, as the source writes it (SBN 922 $s, #193); not part of date_text.
     recording_place: str | None = None
 

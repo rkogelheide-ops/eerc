@@ -52,7 +52,8 @@ COLUMNS = {
     "recording": ("id", "matrix_key", "family", "prefix", "number", "suffix"),
     "mention": ("id", "source_record_id", "matrix_raw", "matrix_variants", "side", "label", "catalog_no", "take",
                 "matrix_uncertain", "normalizer_version", "title", "date_text", "year_from", "year_to",
-                "catalog_url", "recording_id", "side_uncertain", "recording_place"),
+                "catalog_url", "recording_id", "side_uncertain", "recording_place",
+                "side_raw"),
     "mention_person": ("mention_id", "position", "name_as_credited", "role", "authority_hints", "role_category",
                        "role_term", "source_text"),
     "copy": ("mention_id", "institution", "rism_siglum", "shelfmark", "digitised", "listen_url", "access_note"),
@@ -153,7 +154,7 @@ class _Writer:
                 mid, rid, data.matrix_raw, list(data.matrix_variants) + variants, data.side, data.label,
                 data.catalog_no, key.take, key.uncertain, self.matrix_version, data.title, data.date_text,
                 data.year_from, data.year_to, data.catalog_url, recording, data.side_uncertain,
-                data.recording_place))
+                data.recording_place, data.side_raw))
             self.rows["mention_person"] += person_rows(SimpleNamespace(data=data), mid)
             self.rows["copy"] += [(mid, c.institution, c.rism_siglum, c.shelfmark, c.digitised, c.listen_url,
                                    c.access_note) for c in data.copies]

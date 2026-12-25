@@ -14,6 +14,7 @@ from catalogue.importers.credit_text import split_authors
 from catalogue.importers.model import IssueData, MentionData, PersonCredit, SourceRecord
 from catalogue.matrix import normalize_matrix
 from catalogue.roles import AUTHORING, role_category
+from catalogue.sides import normalise_side
 
 SOURCE_CODE = "discogs"
 RELEASE_URL = "https://www.discogs.com/release/"
@@ -39,6 +40,8 @@ RUNOUT = re.compile(r"(?i)runout|run-out|etched|etching|stamped|matrix")
 LABEL = re.compile(r"(?i)label")
 # Look-alike letters from other alphabets (Cyrillic, Greek) that stand for Latin side letters.
 LOOKALIKES = str.maketrans("АВСЕНΑΒΕΗ", "ABCEHABEH")
+# A value that belongs to both sides ("Runout both sides", "Sides A & B label"): no side.
+BOTH_SIDES = re.compile(r"(?i)\bboth\b|\bsides\b|\b[A-Z]\s*(?:&|\+|and)\s*[A-Z]\b")
 LEADING_TOKEN = re.compile(r"[A-Za-z]+|\d+")
 
 
@@ -46,6 +49,8 @@ def side_of(desc: str | None) -> tuple[str | None, str]:
     """(side, kind) from an identifier description such as 'Runout side A'."""
     desc = (desc or "").translate(LOOKALIKES)
     kind = "runout" if RUNOUT.search(desc) else "label" if LABEL.search(desc) else "other"
+    if BOTH_SIDES.search(desc):
+        return None, kind
     for pattern in SIDE_PATTERNS:
         m = pattern.search(desc)
         if m:
@@ -156,19 +161,42 @@ def derive(payload: dict) -> list[MentionData]:
     release_persons = _credits(payload.get("artists")) + _credits(payload.get("extraartists"))
     year_from, year_to = parse_year_range(payload.get("released"))
 
-    groups: dict[str, list[tuple[str, str]]] = {}
-    no_side: list[str] = []
+    album = _qty(payload) > 1
+    idents: list[tuple[str | None, str, str]] = []
     for ident in payload.get("identifiers") or []:
         value = (ident.get("value") or "").strip()
         if ident.get("type") != MATRIX_TYPE or not value:
             continue
         side, kind = side_of(ident.get("desc"))
+        idents.append((side, value, kind))
+    sides_raw = track_sides(payload)
+    present = {side for side, _, _ in idents if side} | set(sides_raw)
+
+    # Sides are canonical (A/B) for single records; albums and odd tokens keep the raw token.
+    # raws[side] lists the raw tokens that map to it, for the track lookup and side_raw.
+    raws: dict[str, list[str]] = {}
+
+    def canon(token: str) -> str:
+        side = token
+        if not album:
+            side = normalise_side(token) or ("B" if token == "AA" and "A" in present else token)
+        if token not in raws.setdefault(side, []):
+            raws[side].append(token)
+        return side
+
+    groups: dict[str, list[tuple[str, str]]] = {}
+    no_side: list[str] = []
+    for side, value, kind in idents:
         if side:
-            groups.setdefault(side, []).append((value, kind))
+            groups.setdefault(canon(side), []).append((value, kind))
         else:
             no_side.append(value)
 
-    sides = track_sides(payload)
+    sides = []
+    for token in sides_raw:
+        side = canon(token)
+        if side not in sides:
+            sides.append(side)
     split = len(sides) >= 2 and len(sides) <= 2 * max(1, _qty(payload))
     uncertain: set[str] = set()
     entries = [(side, *_choose(values, label)) for side, values in groups.items()]
@@ -179,11 +207,12 @@ def derive(payload: dict) -> list[MentionData]:
         uncertain = set(sides)
         no_side = []
     entries += [(None, value, []) for value in no_side]
-    # Side-less values alone stay as they are; identifier sides in another notation than the
-    # track positions ("Side A" vs tracks "1", "2") add nothing.
+    # Side-less values alone stay as they are; identifier sides that no track names add nothing.
     if split and (groups or not no_side) and set(groups) <= set(sides):
         have = {side for side, _, _ in entries}
         entries += [(side, "", []) for side in sides if side not in have]
+    if not entries and len(sides) == 1 and sides[0] in ("A", "B"):
+        entries = [(sides[0], "", [])]      # tracks on one side only
     if not entries:
         entries = [(None, "", [])]
 
@@ -194,7 +223,8 @@ def derive(payload: dict) -> list[MentionData]:
         if key in used:
             continue
         used.add(key)
-        tracks = _side_tracks(payload, side)
+        tracks = [t for token in raws.get(side, []) for t in _side_tracks(payload, token)] if side else []
+        tracks.sort(key=payload.get("tracks", []).index)
         persons = list(release_persons)
         for t in tracks:
             persons += _credits(t.get("artists")) + _credits(t.get("extraartists"))
@@ -202,7 +232,7 @@ def derive(payload: dict) -> list[MentionData]:
             matrix_raw=raw, label=label, catalog_no=catalog_no,
             title=tracks[0].get("title") if tracks else payload.get("title"),
             date_text=payload.get("released"), year_from=year_from, year_to=year_to,
-            catalog_url=url, side=side, matrix_variants=variants, persons=persons,
+            catalog_url=url, side=side, side_raw=raws[side][0] if side else None, matrix_variants=variants, persons=persons,
             discogs_label_id=discogs_label_id, side_uncertain=side in uncertain,
         ))
     return mentions
