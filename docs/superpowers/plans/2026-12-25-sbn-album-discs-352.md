@@ -16,7 +16,7 @@
 - Tests: each task runs only its own DB-free file with `.venv/Scripts/pytest <file>` from the repo root. DB tests once at the end (Task 6). Never the full suite locally.
 - The harvest itself (Task 7) is not run without the owner's OK. No requests to opac.sbn.it in any test (use `FakeRunner` in `tests/unit/catalogue/test_sbn_harvest.py`).
 - Side records (`nja2`) stay dropped. Level `2` and `leader[7] == "m"` is a disc.
-- Open questions 1 and 2 of the spec decide Tasks 4 and 5; skip a task the owner declines.
+- Owner decisions of 2026-12-25 (spec, "Decisions"): no A/B by matrix order for album discs; the 461 title is used for fragment titles; the fetch runs only after #253 is merged and after measuring 20 IDs.
 - No migration, no data-rule change outside SBN.
 
 ## Review Focus
@@ -93,20 +93,20 @@
 - [ ] **Step 4: Run the whole importer test file.** Expected: PASS.
 - [ ] **Step 5: Commit** `Import the discs of SBN album sets`, `Refs #352`.
 
-### Task 5: Sides and title for album discs (only if the owner agrees to open questions 1 and 2)
+### Task 5: Album title for fragment titles
 
 **Files:**
 - Modify: `catalogue/importers/sbn.py` (`derive()`)
 - Test: `tests/unit/catalogue/test_sbn_importer.py`
 
 **Interfaces:**
-- Produces: for a level-2 disc without 464 units and exactly two matrices: two mentions, sides `A`, `B` in matrix order, `side_uncertain=True`, `side_raw="071$a"`. Helper `_album_title(payload: dict) -> str | None` returning the first 461 `$a`. When the own 200 $a has no word of three or more letters, the mention title is `"<own> (<album title>)"` (own text kept first); otherwise unchanged.
+- Produces: helper `_album_title(payload: dict) -> str | None` returning the first 461 `$a` (embedded field). When the own 200 $a has no word of three or more letters, the mention title is `"<own> (<album title>)"` (own text first); otherwise unchanged. Sides stay as Task 4 leaves them (no A/B by matrix order).
 
-- [ ] **Step 1: Write failing tests** `test_two_matrix_album_disc_gets_sides_a_and_b_uncertain` (REA0337627: 60728 -> A, 60729 -> B); `test_album_disc_with_one_matrix_has_no_side`; `test_fragment_title_gets_album_title` (own title `"2"`, 461 `$a` `Sinfonia no. 5 in "Do minore"` -> `2 (Sinfonia no. 5 in "Do minore")`); `test_real_own_title_is_kept` (UM10312692 keeps its Sonata title); `test_level0_and_level1_discs_unchanged` (the existing expectations).
-- [ ] **Step 2: Run with `-k album`.** Expected: FAIL.
-- [ ] **Step 3: Implement** in `derive()`, applying the side rule only when `_level(payload) == "2"`.
+- [ ] **Step 1: Write failing tests** `test_fragment_title_gets_album_title` (own title `"2"`, 461 `$a` `Sinfonia no. 5 in "Do minore"` -> `2 (Sinfonia no. 5 in "Do minore")`); `test_real_own_title_is_kept` (UM10312692 keeps its Sonata title); `test_fragment_title_without_461_is_kept`; `test_two_matrix_album_disc_has_no_side` (REA0337627: two mentions, side None); `test_level0_and_level1_titles_unchanged`.
+- [ ] **Step 2: Run with `-k "fragment or album_disc"`.** Expected: FAIL.
+- [ ] **Step 3: Implement** `_album_title` and apply it in `derive()` only when `_level(payload) == "2"`.
 - [ ] **Step 4: Run the whole importer test file.** Expected: PASS.
-- [ ] **Step 5: Commit** `Give SBN album discs sides and a readable title`, `Refs #352`.
+- [ ] **Step 5: Commit** `Use the album title for SBN album discs with fragment titles`, `Refs #352`.
 
 ### Task 6: DB test and key check, once
 
@@ -117,5 +117,5 @@
 ### Task 7: Harvest and build (owner's OK first)
 
 - [ ] **Step 1:** Measure: run `--fetch-album-discs` with `--limit`-style test on 20 IDs into a throwaway folder; extrapolate to 1,562 and post the number on #352.
-- [ ] **Step 2:** After the owner's OK: check `df -h /d` (need about 150 MB) and run `docker compose --profile harvest run --rm harvest-sbn /data/<new-date> --fetch-album-discs /data/2026-12-13`.
+- [ ] **Step 2:** Approved 2026-12-25 for after #253 is merged. Then: check `df -h /d` (need about 150 MB) and run `docker compose --profile harvest run --rm harvest-sbn /data/<new-date> --fetch-album-discs /data/2026-12-13`.
 - [ ] **Step 3:** After the harvest, count added discs and matrices from the new file and post them on #352 ("Done when"). The local build with the new harvest follows the build rules in the memory notes (disk check on C:, owner's OK).

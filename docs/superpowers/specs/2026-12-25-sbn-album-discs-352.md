@@ -65,8 +65,8 @@ So: the album link of a disc is **461** (`parent_id()` already reads 461 and 463
 - `read()` yields level `0`, `1` and level `2` records that are discs (`is_disc_level2`). Side records can no longer be in the file, so no extra guard is needed.
 - `derive()`: an album disc is an ordinary disc; no own mention type. After #253 the rules apply as they are:
   - with its own 464 units (DDS0466581): sides by `$v`, as any disc;
-  - without units, one 200 $a, two 071 ind1 1: today and after #253 this gives one mention per matrix with side null. This is the common case (about 4 in 5 samples). Proposed addition, in the spirit of the rule decided on #253 ("where the source does not name the side, the order gives A/B, marked uncertain"): a **level-2 disc without units and with exactly two matrices** gets the two matrices as side A and B in order, `side_uncertain`, `side_raw` = `"071$a"`. This is a decision for the owner (open question 1). Without it, these discs show two matrix-only mentions and no sides, which the #253 page handles (blocks without a side keep today's layout).
-- **Title context.** The album record is not needed to read the disc: the 461 in the disc carries the album title. When the disc's own title is only a number or an "N. n: mov." fragment, the mention title becomes `<own fragment> (<461 $a>)`, so the page does not show a recording called "2". Rule (proposed, open question 2): use the 461 title as the title when the own 200 $a, stripped of punctuation, has no word of three letters or more. Credits: own 7xx, else the 461 credits as today's `unit_persons` fallback does for the disc credits.
+  - without units (the common case, about 4 in 5 samples): one mention per matrix with side null, as today. Decided 2026-12-25: no A/B by matrix order for these discs; the #253 page handles blocks without a side.
+- **Title context.** The album record is not needed to read the disc: the 461 in the disc carries the album title. When the disc's own title is only a number or an "N. n: mov." fragment, the mention title becomes `<own fragment> (<461 $a>)`, so the page does not show a recording called "2". Rule (decided 2026-12-25): use the 461 title as the title when the own 200 $a, stripped of punctuation, has no word of three letters or more. Credits: own 7xx, else the 461 credits as today's `unit_persons` fallback does for the disc credits.
 - Catalogue number and label: unchanged (`071 ind1 0`, then 210 $c).
 - The album record (level 1, harvested already) stays a disc entry of its own, as today. Where it lists all matrices itself (15 albums, 33 album records with 464), its discs repeat matrices; the disc merge (#254) is where that is judged. To measure after the build, not before: merged and unmerged counts of SBN discs before and after, and the number of SBN mentions per matrix key.
 
@@ -92,9 +92,9 @@ Both are far below the limits that matter: this is a local harvest, not a pipeli
 2. **Full re-harvest** with only the `keep()` change. Simplest code (no new mode), but 4 h, a full pass over a public server, and a risk that SBN changed the result sets since December so the folder differs in other ways; that would mix two changes in one build.
 3. **Parse the album records for the disc IDs.** Rejected: album records without 464 do not list their discs (the discs link up with 461, not the album down).
 
-## Open questions for the owner
+## Decisions (owner, 2026-12-25)
 
-1. Order-based A/B for a level-2 disc with two matrices and no units (uncertain)? Default if not decided: no, they keep side null.
-2. Use the 461 album title when the disc's own title is just a number or movement fragment?
-3. Albums whose discs no label query found (4 of the 311 level-1 records without 464 got none) are accepted as a gap; a count would need a search by 461 link, which Z39.50 UNIMARC may not index.
-4. Run the targeted fetch locally (about an hour, no database) after the code is merged, or let the next staging build do it? It is a harvest: not started without the owner's OK.
+1. No A/B by matrix order for two-matrix album discs without 464 units; they keep side null.
+2. The 461 album title is used when the disc's own title is only a fragment (rule above).
+3. The targeted fetch of the 1,562 IDs into a new folder on D: is approved, **after #253 is merged**, and only after measuring 20 IDs first.
+4. The about 4 albums without reachable discs (of 311 level-1 records without 464) stay a known gap; finding them would need a search by 461 link.
