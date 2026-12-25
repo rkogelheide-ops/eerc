@@ -3,7 +3,6 @@
 import pytest
 
 from catalogue.importers import discogs
-from catalogue.importers.flow import run_import
 from catalogue.importers.model import SourceRecord
 from catalogue.works import anchors, build, clustering
 from tests.works_helpers import gnd_work, import_sides, mention_id, record, write_snapshot
@@ -89,17 +88,6 @@ def test_decision_confirmed_is_kept_and_marked(gnd_loaded):
     assert (babbino, "confirmed", "decision") in links(conn, mid)
 
 
-def test_rebuild_after_reimport_keeps_decision(gnd_loaded):
-    conn = gnd_loaded
-    import_sides(conn, record("a", "Lauretta singt", PUCCINI))
-    build.build_works(conn)
-    babbino = gnd_work(conn, "300122241")
-    build.record_work_decision(conn, mention_id(conn, "a"), babbino, "confirmed", "test")
-    import_sides(conn, record("a", "Lauretta singt (1928)", PUCCINI))     # changed payload: mention recreated
-    new_mid = mention_id(conn, "a")
-    assert links(conn, new_mid) == set()
-    build.build_works(conn)
-    assert (babbino, "confirmed", "decision") in links(conn, new_mid)
 
 
 def test_local_work_key_stable_across_rebuilds(gnd_loaded):

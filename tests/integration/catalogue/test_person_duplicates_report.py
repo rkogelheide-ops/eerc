@@ -2,7 +2,7 @@
 
 import csv
 
-from catalogue.importers.flow import run_import
+from tests.rebuild_helpers import load_records
 from catalogue.person_duplicates import write_report
 from tests.integration.catalogue.test_recording_evidence_db import Holding, credit, rec
 
@@ -19,7 +19,7 @@ def person(conn, name, **ids):
 
 
 def test_report_files(catalogue_db, tmp_path):
-    run_import(catalogue_db, Holding, [rec("r1", "Victor", "B 100", "Deep River")], complete=True)
+    load_records(catalogue_db, {"dnb": [rec("r1", "Victor", "B 100", "Deep River")]}, importers={"dnb": Holding})
     keep = person(catalogue_db, "Rose, Fred", gnd="1", name_source="gnd", birth_text="1897-08-24")
     drop = person(catalogue_db, "Fred Rose", discogs="9")
     person(catalogue_db, "Hasse, Hans", gnd="2", name_source="gnd", discogs="1")

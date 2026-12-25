@@ -10,7 +10,7 @@ from catalogue.db import connect, pipeline_lock
 from catalogue.decisions import record_decision
 from catalogue.figures import compute_figures, refresh_figures, stored_figures
 from catalogue.importers import bnf, discogs, dnb, slub
-from catalogue.importers.flow import run_import
+from tests.rebuild_helpers import load_records
 from catalogue.linking import LinkInput, choose_anchor
 from catalogue.web.queries.recordings import ANCHOR_ORDER
 from tests.catalogue_helpers import FIXTURES
@@ -22,17 +22,17 @@ def unresolved_credits(conn) -> int:
 
 
 def test_stored_figures_replace_previous_snapshot(catalogue_db):
-    run_import(catalogue_db, dnb, dnb.read(FIXTURES), complete=False)
+    load_records(catalogue_db, {"dnb": dnb.read(FIXTURES)})
     first = refresh_figures(catalogue_db)
     assert first[None]["statements"] > 0
-    run_import(catalogue_db, bnf, bnf.read(FIXTURES), complete=False)
+    load_records(catalogue_db, {"bnf": bnf.read(FIXTURES)})
     second = refresh_figures(catalogue_db)
     assert second[None]["statements"] > first[None]["statements"]
     assert stored_figures(catalogue_db) == second
 
 
 def test_figures_count_discs_with_a_public_statement(catalogue_db):
-    run_import(catalogue_db, dnb, dnb.read(FIXTURES), complete=False)
+    load_records(catalogue_db, {"dnb": dnb.read(FIXTURES)})
     public = catalogue_db.execute(
         "select count(distinct r.disc_id) n from source_record r join mention m on m.source_record_id = r.id"
         " where r.withdrawn_at is null").fetchone()["n"]
@@ -83,8 +83,7 @@ def _anchors_sql(conn) -> dict[int, int]:
 
 
 def test_anchor_rule_is_the_same_in_python_and_sql(catalogue_db):
-    for importer in (slub, dnb, bnf, discogs):
-        run_import(catalogue_db, importer, importer.read(FIXTURES), complete=False)
+    load_records(catalogue_db, {i.SOURCE_CODE: i.read(FIXTURES) for i in (slub, dnb, bnf, discogs)})
     # A hand-confirmed link must win over the usual order: confirm the mention the rule
     # would otherwise pick last (highest source record id) in a recording with several.
     shared = catalogue_db.execute(

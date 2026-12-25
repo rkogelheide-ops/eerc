@@ -4,7 +4,7 @@
 import csv
 
 from catalogue.merge_recordings_report import write_report
-from catalogue.importers.flow import run_import
+from tests.rebuild_helpers import load_records
 from tests.integration.catalogue.test_recording_evidence_db import (
     Holding, credit, mention_of, rec, recording_of,
 )
@@ -17,11 +17,11 @@ def read(path):
 
 def fixture(conn):
     """A strong pair (A 8346), a weak pair (A 100) and a conflicting key (B 500)."""
-    run_import(conn, Holding, [
+    load_records(conn, {"dnb": [
         rec("sv", "Victor", "A 8346", "E lucevan le stelle"), rec("sh", "HMV", "A 8346", "Tosca: E lucevan le stelle"),
         rec("wv", "Victor", "A 100", "Ave Maria"), rec("wh", "HMV", "A 100", "Ave Maria"),
         rec("cv", "Victor", "B 500", "Zigeunerlieder"), rec("ch", "HMV", "B 500", "Mazurka in A minor"),
-    ], complete=True)
+    ]}, importers={"dnb": Holding})
     p = conn.execute("insert into person (name) values ('Caruso, Enrico') returning id").fetchone()["id"]
     credit(conn, "sv", p, "authority", role="vocal")
     credit(conn, "sh", p, "unique_name")

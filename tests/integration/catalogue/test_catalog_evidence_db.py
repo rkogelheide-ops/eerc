@@ -1,17 +1,16 @@
 # Evidence tool on the fixtures: ground truth from shared recordings, inventories, report.
 #
 # DNB and SLUB fixtures share recordings (Odeon xxB 7169/7170 and Parlophon xxB 8238), see
-# OVERLAPS in test_import_flow.py.
+# OVERLAPS in tests/rebuild/test_stage_a.py.
 
 from catalogue import catalog_evidence as ev
 from catalogue.importers import discogs, dnb, slub
-from catalogue.importers.flow import run_import
+from tests.rebuild_helpers import load_records
 from tests.catalogue_helpers import FIXTURES
 
 
 def _import(conn):
-    for importer in (discogs, dnb, slub):
-        run_import(conn, importer, importer.read(FIXTURES), complete=True)
+    load_records(conn, {i.SOURCE_CODE: i.read(FIXTURES) for i in (discogs, dnb, slub)})
 
 
 def _ids(conn, pairs):

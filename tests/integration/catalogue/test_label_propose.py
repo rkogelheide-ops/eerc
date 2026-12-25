@@ -4,7 +4,7 @@ import copy
 
 from catalogue import labels
 from catalogue.importers import discogs, dnb, slub
-from catalogue.importers.flow import run_import
+from tests.rebuild_helpers import load_records
 from catalogue.importers.model import SourceRecord
 from catalogue.labels import load_registry
 from tests.catalogue_helpers import FIXTURES, pick
@@ -19,13 +19,12 @@ def _registry(tmp_path):
 
 
 def _import(conn):
-    for importer in (discogs, dnb, slub):
-        run_import(conn, importer, importer.read(FIXTURES), complete=True)
+    load_records(conn, {i.SOURCE_CODE: i.read(FIXTURES) for i in (discogs, dnb, slub)})
     # A second release of the same Discogs label (ID 33633), spelled differently.
     payload = copy.deepcopy(pick(discogs, "372679"))
     payload["id"] = "999001"
     payload["labels"] = [{"id": "33633", "name": "Disques Vogue (2)", "catno": "V. 3138"}]
-    run_import(conn, discogs, [SourceRecord("999001", payload)], complete=False)
+    load_records(conn, {"discogs": [SourceRecord("999001", payload)]})
 
 
 def test_spellings_with_one_discogs_id_are_one_proposal(catalogue_db, tmp_path):

@@ -29,9 +29,9 @@ def fake_harvest(monkeypatch):
 def _load_slub(conn) -> None:
     """The SLUB fixtures with persons resolved, as a build leaves them (its credits link to persons)."""
     from catalogue.importers import slub
-    from catalogue.importers.flow import run_import
+    from tests.rebuild_helpers import load_records
     from catalogue.persons import create_persons_from_hints, resolve_credits
-    run_import(conn, slub, slub.read(FIXTURES), complete=False)
+    load_records(conn, {"slub": slub.read(FIXTURES)})
     create_persons_from_hints(conn)
     resolve_credits(conn)
     conn.commit()

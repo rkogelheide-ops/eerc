@@ -1,6 +1,6 @@
 # Quality sample (#261): the draw and the review rows of a sampled recording, against the database.
 
-from catalogue.importers.flow import run_import
+from tests.rebuild_helpers import load_records
 from catalogue.quality_sample.draw import draw, read_sample, write_sample
 from catalogue.quality_sample.rows import WHY, review
 from tests.integration.catalogue.test_recording_evidence_db import (
@@ -9,8 +9,8 @@ from tests.integration.catalogue.test_recording_evidence_db import (
 
 
 def fixture(conn):
-    run_import(conn, Holding, [rec("a", "Victor", "A 100", "Ave Maria"), rec("b", "Victor", "A 200", "Celeste Aida"),
-                               rec("c", "Odeon", "xB 300", "Mattinata")], complete=True)
+    load_records(conn, {"dnb": [rec("a", "Victor", "A 100", "Ave Maria"), rec("b", "Victor", "A 200", "Celeste Aida"),
+                               rec("c", "Odeon", "xB 300", "Mattinata")]}, importers={"dnb": Holding})
     p = conn.execute("insert into person (name, birth_text) values ('Caruso, Enrico', '1873')"
                      " returning id").fetchone()["id"]
     w = conn.execute("insert into work (title, origin, status) values ('Ave Maria', 'local', 'candidate')"
@@ -88,7 +88,7 @@ def test_title_with_subtitle_is_marked_by_its_main_title(catalogue_db):
                              "title": "Mattinata : Lied", "date_text": None, "year_from": None, "year_to": None,
                              "catalog_url": None}],
                "df": [["245", "1", "0", [["a", "Mattinata"], ["b", "Lied"]]]]}
-    run_import(catalogue_db, Holding, [SourceRecord("m", payload)], complete=True)
+    load_records(catalogue_db, {"dnb": [SourceRecord("m", payload)]}, importers={"dnb": Holding})
     r = review(catalogue_db, recording_of(catalogue_db, "m"))
     work = next(x for x in r.rows if x.kind == "work")
     assert work.where.endswith("· 245 $a")
