@@ -12,11 +12,11 @@ from catalogue.harvest.sbn_marc import bid
 YEARS = range(1930, 1932)
 
 
-def rec(n, *, scope=True, lvl="1", label="Odeon", parent=None, pole="DDS"):
+def rec(n, *, scope=True, lvl="1", label="Odeon", parent=None, pole="DDS", bib="m", link="463"):
     df = [["126", " ", " ", [["a", "ad||" if scope else "ab||"]]], ["210", " ", " ", [["c", label]]]]
     if parent:
-        df.append(["463", " ", "1", [["1", f"001IT\\ICCU\\DDS\\{parent}"]]])
-    return {"leader": "00000njm" + lvl + " 2200000   4500", "cf": {"001": f"IT\\ICCU\\{pole}\\{n:07d}"}, "df": df}
+        df.append([link, " ", "1", [["1", f"001IT\\ICCU\\DDS\\{parent}"]]])
+    return {"leader": "00000nj" + bib + lvl + " 2200000   4500", "cf": {"001": f"IT\\ICCU\\{pole}\\{n:07d}"}, "df": df}
 
 
 class FakeRunner:
@@ -121,7 +121,7 @@ def test_resume_continues_at_saved_page(tmp_path):
 
 
 def test_side_record_without_its_disc_fetches_the_disc(tmp_path):
-    side = rec(11, lvl="2", parent="0000010")
+    side = rec(11, lvl="2", bib="a", parent="0000010")
     disc = rec(10)
     runner = FakeRunner({year_query("Odeon", 1930): [side], "@attr 1=1032 DDS0000010": [disc]})
     run(runner, tmp_path)
@@ -129,8 +129,31 @@ def test_side_record_without_its_disc_fetches_the_disc(tmp_path):
     assert [r["cf"]["001"] for r in lines(tmp_path)] == ["IT\\ICCU\\DDS\\0000010"]
 
 
+def test_album_disc_is_kept_and_listed_as_child(tmp_path):
+    disc = rec(21, lvl="2", parent="0000020", link="461")
+    runner = FakeRunner({year_query("Odeon", 1930): [disc], "@attr 1=1032 DDS0000020": []})
+    run(runner, tmp_path)
+    assert [bid(r) for r in lines(tmp_path)] == ["DDS0000021"]
+    assert json.loads((tmp_path / "sbn_state.json").read_text())["sides"] == {"DDS0000021": "DDS0000020"}
+
+
+def test_side_record_is_still_dropped(tmp_path):
+    side = rec(22, lvl="2", bib="a", parent="0000020")
+    runner = FakeRunner({year_query("Odeon", 1930): [side], "@attr 1=1032 DDS0000020": []})
+    run(runner, tmp_path)
+    assert lines(tmp_path) == []
+    assert json.loads((tmp_path / "sbn_state.json").read_text())["sides"] == {"DDS0000022": "DDS0000020"}
+
+
+def test_album_disc_out_of_scope_is_dropped(tmp_path):
+    disc = rec(23, lvl="2", scope=False, parent="0000020", link="461")
+    runner = FakeRunner({year_query("Odeon", 1930): [disc]})
+    run(runner, tmp_path)
+    assert lines(tmp_path) == []
+
+
 def test_side_record_whose_disc_arrived_is_not_refetched(tmp_path):
-    runner = FakeRunner({year_query("Odeon", 1930): [rec(10), rec(11, lvl="2", parent="0000010")]})
+    runner = FakeRunner({year_query("Odeon", 1930): [rec(10), rec(11, lvl="2", bib="a", parent="0000010")]})
     run(runner, tmp_path)
     assert not [q for q, _ in runner.fetches if q.startswith("@attr 1=1032")]
     assert len(lines(tmp_path)) == 1

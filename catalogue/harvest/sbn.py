@@ -11,8 +11,10 @@ sbn_labels.txt is paged directly, a big one year by year (publisher @attr 1=1018
 year @attr 1=31) plus its undated rest (@not over the years 1800-2030). A year still too
 big (Columbia 1900: 4,368) is split further by truncated BID prefix (@attr 1=1032
 @attr 5=1 "DDS0"...), until every part is small; the parts must add up to the whole. Every
-record is filtered locally (catalogue.harvest.sbn_marc.in_scope). Side records are
-not kept; a side whose disc did not turn up gets its disc fetched by ID.
+record is filtered locally (catalogue.harvest.sbn_marc.in_scope). Side records (level 2,
+bibliographic level "a") are not kept; a side whose disc did not turn up gets its disc
+fetched by ID. The discs of album sets (level 2, bibliographic level "m") are kept like
+any disc (#352).
 
 Outputs in <outdir>:
   sbn_records.jsonl     in-scope disc records, raw form {"leader", "cf", "df"}, one per SBN ID
@@ -43,7 +45,7 @@ from datetime import date
 from pathlib import Path
 from typing import Protocol
 
-from catalogue.harvest.sbn_marc import bid, in_scope, labels_of, level, parent_id, parse_iso2709
+from catalogue.harvest.sbn_marc import bid, in_scope, is_disc_level2, labels_of, level, parent_id, parse_iso2709
 from catalogue.progress import Progress
 
 log = logging.getLogger("catalogue.harvest.sbn")
@@ -191,7 +193,8 @@ class _Harvest:
             parent = parent_id(record)
             if parent:
                 self.state["sides"][bid(record)] = parent
-            return
+            if not is_disc_level2(record):
+                return
         key = bid(record)
         if key in self.seen:
             return
