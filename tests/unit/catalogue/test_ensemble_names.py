@@ -1,4 +1,5 @@
-from catalogue.ensemble_names import build_index, candidates, decide, is_generic, keys, members_rest
+from catalogue.ensemble_names import (
+    ambiguous_links, build_index, candidates, decide, is_generic, keys, members_rest, summarise)
 
 
 def test_exact_key_ignores_case_accents_and_punctuation():
@@ -80,3 +81,28 @@ def test_members_credit_links_to_the_ensemble():
 def test_exact_key_wins_over_normalised():
     index = build_index([(1, "Orchester Hans Bund"), (2, "Hans Bund Orchester")])
     assert decide("Orchester Hans Bund", [], index) == (1, "unique_name")
+
+
+def test_summarise_counts_by_source_and_outcome():
+    rows = [
+        {"source": "dnb", "name": "Kapelle Eugen Jahn", "recording_id": 1},
+        {"source": "dnb", "name": "Orchester Michailow", "recording_id": 1},
+        {"source": "dnb", "name": "Kapelle Eugen Jahn", "recording_id": 2},
+        {"source": "slub", "name": "Mitglieder des Orchesters der Staatsoper Berlin", "recording_id": 3},
+        {"source": "slub", "name": "Orchester, Berlin", "recording_id": 3},
+        {"source": "slub", "name": "Unknown Ensemble X", "recording_id": None},
+    ]
+    present = {2: [2, 9]}
+    assert summarise(rows, INDEX, present) == {
+        ("dnb", "ambiguous"): 1, ("dnb", "unique_name"): 1, ("dnb", "recording_context"): 1,
+        ("slub", "ensemble_members"): 1, ("slub", "none"): 2}
+
+
+def test_ambiguous_links_finds_a_unique_name_link_with_two_entries():
+    rows = [
+        {"source": "dnb", "name": "Kapelle Eugen Jahn", "person_id": 1, "link_method": "unique_name"},
+        {"source": "dnb", "name": "Kapelle Eugen Jahn", "person_id": 2, "link_method": "recording_context"},
+        {"source": "dnb", "name": "Orchester Michailow", "person_id": 3, "link_method": "unique_name"},
+        {"source": "dnb", "name": "Kapelle Eugen Jahn", "person_id": None, "link_method": None},
+    ]
+    assert ambiguous_links(rows, INDEX) == [rows[0]]

@@ -358,6 +358,9 @@ def run_persons(conn, store_dir: Path, gnd_persons: Path | None = None) -> dict[
     counts["names"] = _timed("names", lambda: refresh_person_names(conn, store))
     counts |= _timed("duplicates", lambda: merge_duplicates(conn, store))
     _timed("analyze", lambda: _analyze(conn))
+    # The name links read the ensemble entries, so the kinds are set first (#266); the second run
+    # sets them for the persons created or merged since and its counts are the ones reported.
+    _timed("kinds before name links", lambda: set_kinds(conn, store=store))
     by_name = _timed("name links", lambda: link_by_name(conn))
     counts |= {f"by_name_{k}": v for k, v in by_name.items()}
     counts |= _timed("kinds", lambda: set_kinds(conn, store=store))

@@ -15,11 +15,15 @@ A leading "d'" / "l'" is dropped in every key, so "D'Oyly Carte Opera Company"
 and "d'Oyly Carte Opera Company" give the same keys on both sides.
 """
 
+import argparse
+import csv
 import re
+import time
 import unicodedata
-from collections import defaultdict
-from collections.abc import Collection, Iterable
+from collections import Counter, defaultdict
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
+from pathlib import Path
 
 ENSEMBLE_WORDS: dict[str, str] = {
     **dict.fromkeys(
@@ -158,3 +162,107 @@ def decide(name: str, present: Collection[int], index: EnsembleIndex) -> tuple[i
     if len(found_ids) > 1 and len(on_recording) == 1:
         return next(iter(on_recording)), "recording_context"
     return None
+
+
+# ------------------------------------------------------------------ report (read-only)
+
+def _looked_up(name: str) -> str:
+    """The name the index is asked for: the rest of a members credit, else the name."""
+    rest = members_rest(name)
+    return rest if rest is not None else name
+
+
+def summarise(rows: Iterable[dict], index: EnsembleIndex, present: Mapping[int, Collection[int]]) -> Counter:
+    """Count credits per (source, outcome); rows hold source, name, recording_id.
+
+    Outcome is the link method `decide` would give, `ambiguous` when several entries
+    fit and none is chosen, else `none`. present: entries on the recording by recording ID.
+    """
+    counts: Counter = Counter()
+    for row in rows:
+        decision = decide(row["name"], present.get(row["recording_id"], ()), index)
+        if decision:
+            outcome = decision[1]
+        elif len(candidates(_looked_up(row["name"]), index)) > 1:
+            outcome = "ambiguous"
+        else:
+            outcome = "none"
+        counts[(row["source"], outcome)] += 1
+    return counts
+
+
+def ambiguous_links(rows: Iterable[dict], index: EnsembleIndex) -> list[dict]:
+    """Credits linked by `unique_name` or `ensemble_members` although several entries fit the name."""
+    return [row for row in rows
+            if row["person_id"] is not None and row["link_method"] in ("unique_name", "ensemble_members")
+            and len(candidates(_looked_up(row["name"]), index)) > 1]
+
+
+def report(conn, out_dir: Path, percent: float) -> None:
+    """Write counts.csv and ambiguous_links.csv for a sample of the ensemble credits; print timings."""
+    from catalogue.name_linking import CONTEXT_STATUSES, NAME_METHODS, _load_index, _present
+
+    conn.execute("set statement_timeout = '60s'")
+    conn.execute("set transaction read only")
+    started = time.monotonic()
+    index = _load_index(conn).ensembles
+    t_index = time.monotonic() - started
+    rows = conn.execute(
+        "select mp.mention_id, mp.position, mp.name_as_credited name, mp.person_id, mp.link_method,"
+        "  coalesce(m.own_recording_id, m.recording_id) recording_id, s.code source,"
+        "  coalesce(m.link_status = any(%(context)s), false) own_ok"
+        f" from mention_person mp tablesample system ({float(percent)!r}) repeatable (266)"
+        " join mention m on m.id = mp.mention_id"
+        " left join source_record sr on sr.id = m.source_record_id"
+        " left join source s on s.id = sr.source_id"
+        " where mp.role_category = 'ensemble' and cardinality(mp.authority_hints) = 0"
+        "   and (mp.person_id is null or mp.link_method = any(%(methods)s))",
+        {"context": list(CONTEXT_STATUSES), "methods": list(NAME_METHODS)}).fetchall()
+    recordings = sorted({r["recording_id"] for r in rows if r["recording_id"] and r["own_ok"]})
+    present = {rec: list(persons) for rec, persons in _present(conn, recordings).items()}
+    started = time.monotonic()
+    counts = summarise(rows, index, present)
+    ambiguous = ambiguous_links(rows, index)
+    t_decide = time.monotonic() - started
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with open(out_dir / "counts.csv", "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["source", "outcome", "credits"])
+        for (source, outcome), n in sorted(counts.items(), key=lambda kv: (str(kv[0][0]), kv[0][1])):
+            writer.writerow([source, outcome, n])
+    with open(out_dir / "ambiguous_links.csv", "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["source", "name", "person_id", "link_method"])
+        for row in ambiguous:
+            writer.writerow([row["source"], row["name"], row["person_id"], row["link_method"]])
+
+    total = len(rows)
+    by_outcome: Counter = Counter()
+    for (_, outcome), n in counts.items():
+        by_outcome[outcome] += n
+    print(f"credits in sample: {total} ({percent} %)")
+    for outcome, n in sorted(by_outcome.items()):
+        print(f"  {outcome}: {n} ({n / total:.1%})" if total else f"  {outcome}: {n}")
+    print(f"ambiguous name links: {len(ambiguous)}")
+    print(f"index: {t_index:.1f} s, decisions: {t_decide:.2f} s")
+    if total:
+        all_credits = conn.execute("select count(*) n from mention_person where role_category = 'ensemble'"
+                                   " and cardinality(authority_hints) = 0").fetchone()["n"]
+        print(f"all ensemble credits: {all_credits}; decisions extrapolated: {t_decide * all_credits / total:.1f} s")
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="python -m catalogue.ensemble_names")
+    sub = parser.add_subparsers(dest="command", required=True)
+    one = sub.add_parser("report", help="read-only report on a sample of ensemble credits")
+    one.add_argument("out_dir", type=Path)
+    one.add_argument("--percent", type=float, default=10)
+    args = parser.parse_args(argv)
+    from catalogue.db import connect
+    with connect(options="-c search_path=live,public") as conn:
+        report(conn, args.out_dir, args.percent)
+
+
+if __name__ == "__main__":
+    main()

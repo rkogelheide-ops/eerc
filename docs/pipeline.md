@@ -25,7 +25,7 @@ Runtimes of the first staging build (2026-12-19, server D2ds_v5); a full local b
 | `read` | reads the harvests into extract files | 43 s |
 | `A` | records, mentions, recordings, credits, issue rows (parallel per record) | 8.5 min |
 | `B1` | recordings across records | 2 min |
-| `B2` | persons, Wikidata, names, name links, kinds, GND IDs by name (#136, needs the persons snapshot: a full build does not start without it, a sample skips the match), profiles (`person_profile`, #116) | 7.7 min |
+| `B2` | persons, Wikidata, names, kinds (so the name links see the ensemble entries, #266), name links, kinds again, GND IDs by name (#136, needs the persons snapshot: a full build does not start without it, a sample skips the match), profiles (`person_profile`, #116) | 7.7 min |
 | `B3` | works: GND anchors, links of every side, local works | 14 min |
 | `B3b` | surname-only library credits in an authoring role linked to the composer of the side's work link (rule W, `link_method = 'work_composer'`, #299) | about 1.5 min (local dry run on build 19 data: 92 s over 276,820 credits in scope, without the writes) plus the update of about 34,500 rows |
 | `B4` | recording merges across label scopes | 1 min |
