@@ -46,7 +46,7 @@ So: the album link of a disc is **461** (`parent_id()` already reads 461 and 463
 
 - No change to how sides inside one disc are found (that is #253).
 - No album page or album grouping on the website. The album link is kept as context in the raw record only (461 stays in the payload).
-- No new search to find album discs that no label query reached (see open questions).
+- No new search to find album discs that no label query reached (known gap, see Decisions).
 
 ## Design
 
