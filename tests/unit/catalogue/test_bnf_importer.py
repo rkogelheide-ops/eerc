@@ -169,6 +169,15 @@ def test_two_matrices_on_several_discs_are_not_sided():
     assert [(m.side, m.matrix_raw) for m in ms] == [(None, "M1"), (None, "M2")]
 
 
+def test_numbers_marked_disque_count_as_discs():
+    # "disque 1", "disque 2": a set of two discs, even where 215 says "1 disque".
+    rec = _sides_record(("a", "X"))
+    rec["df"] += [["071", "0", "1", [["b", "L"], ["a", "DB 1"], ["c", "disque 1"]]],
+                  ["071", "0", "1", [["b", "L"], ["a", "DB 2"], ["c", "disque 2"]]]]
+    [m] = bnf.derive(rec)
+    assert m.side is None
+
+
 def test_c_without_a_is_not_split():
     [m] = bnf.derive(_sides_record(("c", "X"), ("c", "Y")))
     assert m.side is None

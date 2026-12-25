@@ -16,6 +16,8 @@ DIGITISED_ITEM = "Document numérisé"
 LEGAL_DEPOSIT = re.compile(r"(?<![^\W\d_])d\.?\s*l\.?(?![^\W\d_])", re.IGNORECASE)
 # 071 ind1=0 with such a $c is the number of a side, an album or a sleeve, not of the disc (#253).
 NOT_A_DISC_NUMBER = re.compile(r"fac|disque|album|pochette|pelure", re.IGNORECASE)
+# ... of which these do not number one more disc of the entry ("disque 2" does).
+NOT_ONE_MORE_DISC = re.compile(r"fac|album|pochette|pelure", re.IGNORECASE)
 MONOFACE = "215 monoface"
 
 
@@ -96,10 +98,10 @@ def issues(payload: dict) -> list[IssueData]:
     return [IssueData(_first(f, "b"), _first(f, "a")) for f in _disc_numbers(payload)]
 
 
-def _disc_numbers(payload: dict) -> list[list]:
+def _disc_numbers(payload: dict, not_a_disc: re.Pattern = NOT_A_DISC_NUMBER) -> list[list]:
     """071 ind1=0 fields that number the disc: without a side, album or sleeve $c."""
     return [f for f in marc_fields(payload, "071", ind1="0")
-            if not any(NOT_A_DISC_NUMBER.search(c) for c in subfields(f, "c"))]
+            if not any(not_a_disc.search(c) for c in subfields(f, "c"))]
 
 
 def _side_titles(payload: dict) -> list[tuple[str, str]]:
@@ -127,7 +129,7 @@ def _monoface(payload: dict) -> bool:
 def _with_sides(mentions: list[MentionData], payload: dict,
                 matrices: list[tuple[str, str | None]]) -> list[MentionData]:
     """One mention per side where the entry names the sides (spec #253, BnF row); else `mentions` as they are."""
-    if (_disc_count(payload) or 1) > 1 or len(_disc_numbers(payload)) > 1:
+    if (_disc_count(payload) or 1) > 1 or len(_disc_numbers(payload, NOT_ONE_MORE_DISC)) > 1:
         return mentions                                    # several discs
     titles = _side_titles(payload)
     if titles and titles[0][1] != "200$a":
