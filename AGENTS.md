@@ -25,6 +25,28 @@ Lessons from the person normalisation (see `docs/retros/2026-12-03-person-normal
 - **One heavy database user at a time.** Before a long write or a heavy query on the local `catalogue` database, check `pg_stat_activity` for other long-running queries and ask the user if there are any. Exploratory queries from agents set `statement_timeout` (e.g. `set statement_timeout = '60s'`) and are cancelled when no longer needed.
 - **Tests in parallel sessions.** Several sessions share `db-test` under the Compose project `eerc` and break each other's runs. In a worktree or a parallel session, run the tests under an own project name: `docker compose -p eerc-<worktree> run --rm test` (the test service only needs `db-test`, so this never touches the `catalogue` database).
 
+## Change size: small or normal
+
+Every change is classified before any code is touched. The first reply on an issue starts with one line, e.g. `Classification #123: small, because it is a one-line template fix with an obvious cause.` (in the user's language). The user corrects it with one word if needed. When in doubt, classify as normal and say why.
+
+**Small** means all of these hold:
+
+- The cause is clear and there is one obvious way to fix it, with no decision for the owner.
+- At most about 50 lines of production code in at most 3 files (tests do not count).
+- No migration, no new dependency, no new page or route.
+- No change to data rules (parsers, normalisers, linkers, merging) that shifts build results. Those need counts first and are always normal.
+- Easy to revert.
+
+Everything else is **normal**.
+
+| | small | normal |
+|---|---|---|
+| Design and plan | none; 2-3 sentences in an issue comment on what and why | counts if data is involved, design doc (`superpowers:brainstorming`, `docs/superpowers/specs/`), plan (`superpowers:writing-plans`, `docs/superpowers/plans/`), then **wait for the owner's OK** before code |
+| Review | none | fresh reviewer agent (`superpowers:requesting-code-review`) before the PR |
+| Tests | targeted tests only; CI runs the full suite | targeted tests while working, the full suite **once** before the PR |
+
+The length of the design doc scales with the change: a few paragraphs are fine for a modest change. A detailed briefing from the owner is input for the design, not the approval.
+
 ## Backlog and ticket references
 
 The backlog lives in GitHub issues of `rkogelheide-ops/eerc`, not in the repository. Every issue has an area label (`area: matrix`, `area: persons`, `area: works`, `area: discs`, `area: sources` for the importers and source-specific parsing, `area: web`, `area: infra`, `area: observability`) and a type label (`bug` for wrong data or behaviour, `enhancement` for something new or better, `question` for a decision or an open question to investigate); `owner decision` marks issues that wait for the owner. Every issue also has exactly one track label for the direction it serves: `track: sources` (new catalogues and fuller harvests of existing sources), `track: features` (what users see and can do: website, search, API, AI), `track: quality` (normalisation, linking, merging) or `track: ops` (infrastructure, build, performance, operations, docs).
