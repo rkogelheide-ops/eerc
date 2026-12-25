@@ -4,6 +4,16 @@ What the catalogue database holds and how the tables connect. The diagrams are M
 
 Terms: a **record** (German *Tonträger*) is a physical carrier, a disc or a cylinder, called `disc` in code. A **recording** (*Aufnahme*) is one matrix. A **catalogue entry** is what one source says about one record (`source_record`).
 
+## A record has two sides
+
+This is the guideline for the model. A shellac record is a physical object with exactly two sides, side A and side B. Each side normally carries one piece, since a side holds under three minutes. Libraries and Discogs both describe records this way, and the model follows them. A side exists whether or not its matrix is known. An unrecorded side is the rare exception.
+
+The matrix is the strongest evidence about a side. It also links sides across records, for reissues and other couplings (`recording`). But a side does not need a matrix to exist. A side is identified by its record and its letter: `disc` plus A or B.
+
+A long piece spread over several sides is a question for works (part 1, part 2), not for sides. Albums of several records and LPs with several pieces per side are edge cases. They must not shape the core model.
+
+Where today's tables fall short of this, the work is tracked in #251: one mention per side for entries without matrix numbers (#253), comparing records side by side without matrices (#254), and attaching a matrix to a side from evidence (#258).
+
 ## The core in one picture
 
 ```mermaid
@@ -84,7 +94,7 @@ How to read it, from left to right:
 - **source**: one row per harvested source (SLUB, DNB, BnF, Discogs, SBN), with its licence and whether it may be shown publicly.
 - **source_record**: one catalogue entry as the source delivered it (`payload`). It is never deleted; `withdrawn_at` is set when a source stops delivering it. `disc_id` says which record it describes. An entry always describes a record or one side of it, never a recording: Discogs, BnF and SBN catalogue the whole record in one entry, DNB and SLUB mostly one entry per side.
 - **disc**: a record. It joins the entries that describe the same record: the side entries of one DNB or SLUB record, and the entries of different sources for the same record (see "Why records are merged" below).
-- **mention**: what one catalogue entry says about one side or matrix: matrix as written, side, take, date, title. It is the unit the normalisation works on. An entry without matrix numbers (most of BnF, about half of SBN) currently gets a single mention for the whole record, without a side (#253).
+- **mention**: what one catalogue entry says about one side or matrix: matrix as written, side, take, date, title. It is the unit the normalisation works on. An entry without matrix numbers (most of BnF, about half of SBN) currently gets a single mention for the whole record, without a side. Following "A record has two sides", it should get one mention for side A and one for side B (#253).
 - **recording**: a recording, i.e. one normalised matrix key. All mentions with the same key point to the same recording, across sources and records. Takes are an attribute of the mention, not a recording of their own (#79).
 - **person** and **mention_person**: who is credited on a side. `mention_person` keeps the name as credited and the role; `person_id` is the normalised person, linked to GND, Wikidata, VIAF and others.
 - **work** and **mention_work**: which musical work is on a side, with how it was found (`method`) and how sure the match is (`confidence`).
@@ -183,6 +193,8 @@ Within one source, which entries belong to one record is stated in the data: DNB
 Across sources there is no such link. The same record is often catalogued by DNB, BnF and Discogs, and none of them refers to the others; they share only label, catalogue number, matrices, titles and persons. Stage 2 joins entries of different sources into one record when they share a catalogue key **and all their sides agree**, comparing sides by recording, i.e. by matrix. A shared side with a different second side means two records that share a recording, so they stay apart.
 
 Recordings do not depend on this: all mentions of one matrix meet on one recording whether or not their records are merged. Entries without matrices cannot be compared side by side yet and stay alone on their record (#251).
+
+The rule to aim for follows from "A record has two sides". Two entries describe the same record when they share a catalogue key and side A matches side A and side B matches side B. A source that numbers the sides the other way round matches crosswise. The matrix is the strongest evidence that two sides match, but not a condition. Without one, title and persons decide, with a control group measuring how often that is right (#254).
 
 ## Helper tables
 
