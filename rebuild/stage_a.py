@@ -121,7 +121,9 @@ class _Writer:
         # public ID (#199); records and mentions start at 1 in a fresh build schema and continue
         # after the rows a schema already holds (a second load, e.g. in the tests).
         self.next = {t: _start(conn, t) for t in ("source_record", "mention", "disc", "recording")}
-        self.recordings: dict[str, int] = {}
+        # A fresh build schema has none; a second load reuses the recordings of the first.
+        self.recordings: dict[str, int] = {r["matrix_key"]: r["id"]
+                                           for r in conn.execute("select id, matrix_key from recording")}
         self.counts = dict.fromkeys(TABLES, 0)
         self.rows = {t: [] for t in TABLES}
 

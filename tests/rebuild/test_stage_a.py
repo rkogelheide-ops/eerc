@@ -103,3 +103,15 @@ def test_an_importer_override_needs_one_worker(rebuild_url):
     schema = create_build_schema(rebuild_url, 1)
     with pytest.raises(ValueError):
         run_stage_a(rebuild_url, schema, {"discogs": []}, workers=2, importers={"discogs": Sides})
+
+
+def test_a_second_load_reuses_the_recordings_of_the_first(rebuild_url):
+    schema = create_build_schema(rebuild_url, 1)
+    run_stage_a(rebuild_url, schema, {"slub": fixture_sources()["slub"]}, workers=1)
+    with connect_build(schema, rebuild_url) as conn:
+        create_deferred_indexes(conn)
+        conn.commit()
+    run_stage_a(rebuild_url, schema, {"dnb": fixture_sources()["dnb"]}, workers=1)
+    with connect_build(schema, rebuild_url) as conn:
+        r = conn.execute("select count(*) n, count(distinct matrix_key) d from recording").fetchone()
+    assert r["n"] == r["d"] > 0
