@@ -33,9 +33,11 @@ from dataclasses import dataclass
 
 from psycopg.types.json import Jsonb
 
+from catalogue.recording_evidence import ENSEMBLE_NAME_LINK_EXCLUDED
 from catalogue.catalog import catalog_normalizer_version
 from catalogue.labels import default_registry
 from catalogue.linking import TITLE_THRESHOLD, title_similarity
+from catalogue.recording_evidence import ENSEMBLE_NAME_LINK_EXCLUDED
 
 log = logging.getLogger("catalogue.disc_candidates")
 
@@ -152,7 +154,7 @@ _PERSON_SQL = (
     " join mention_person mp on mp.mention_id = m.id"
     " where m.source_record_id = any(%s) and mp.person_id is not null"
     " and mp.link_method is distinct from 'work_composer'"
-    " and not (mp.role_category = 'ensemble' and mp.link_method is distinct from 'authority')")
+    " and " + ENSEMBLE_NAME_LINK_EXCLUDED)
 
 
 def _sides(conn, record_ids: list[int]) -> dict[int, dict]:
