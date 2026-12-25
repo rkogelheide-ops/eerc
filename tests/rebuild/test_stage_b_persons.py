@@ -169,6 +169,34 @@ def test_set_kinds_writes_only_changes(rebuild_url):
         assert set_kinds(conn, set())["kind_changed"] == 0
 
 
+def _types_store(folder, **types):
+    from datetime import date
+    store = _store(folder)
+    for gnd, gnd_types in types.items():
+        store.put("gnd-profiles", gnd, {"name": "X", "types": gnd_types, "gender": None, "birth": "1922",
+                                        "death": "2010", "birth_place": None, "death_place": None,
+                                        "occupations": [], "variants": []}, date(2026, 12, 25))
+    return store
+
+
+def test_set_kinds_makes_a_gnd_corporate_body_an_ensemble(rebuild_url, tmp_path):
+    schema = create_build_schema(rebuild_url, 1)
+    with connect_build(schema, rebuild_url) as conn:
+        sisters = _person(conn, "De Castro Sisters", gnd="g1", birth_text="1922", death_text="2010")
+        grimm = _person(conn, "Grimm, Brüder", gnd="g2")
+        caruso = _person(conn, "Caruso, Enrico", gnd="g3")
+        store = _types_store(tmp_path, g1=["CorporateBody", "MusicalCorporateBody"], g2=["Family"], g3=["Person"])
+        counts = set_kinds(conn, set(), store)
+        kinds = {r["id"]: r["kind"] for r in conn.execute("select id, kind from person")}
+        assert set_kinds(conn, set(), store)["kind_changed"] == 0
+        write_profiles(conn, store)
+        profile = conn.execute("select birth, death, gnd_types from person_profile where person_id = %s",
+                               (sisters,)).fetchone()
+    assert kinds == {sisters: "ensemble", grimm: "person", caruso: "person"}
+    assert counts["kind_ensemble"] == 1 and counts["kind_changed"] == 1
+    assert profile == {"birth": None, "death": None, "gnd_types": ["CorporateBody", "MusicalCorporateBody"]}
+
+
 def test_run_persons_reports_kind_counts(rebuild_url, fixture_store):
     import rebuild.stage_b_persons as b2
     schema = build_through(rebuild_url, "b1")

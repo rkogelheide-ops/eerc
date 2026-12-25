@@ -30,7 +30,8 @@ Kinds: 189,150 person, 20,769 ensemble, 8 placeholder. `person_profile` has 26,3
 
 The numbers equal the issue's count on build 17. No ensemble has GND type `Person`.
 
-The 297 rows the rule changes (295 corporate bodies, 2 families) carry 47,174 credits
+The 297 rows with `CorporateBody` or `Family` (295 corporate bodies, 2 families; the rule
+as decided changes the 295) carry 47,174 credits
 (37,470 performer, 4,531 ensemble, 2,511 vocal, 1,144 composer, the rest other roles), are
 the composer of 30 works and the target of 23 redirects. All 297 have a Wikidata ID. The
 largest: Berliner Philharmoniker (4,450 credits), Wiener Philharmoniker (3,048), The Andrews
@@ -63,7 +64,7 @@ stays outside the rule.
 ## Approach
 
 The rule, in this order: (1) placeholder; (2) **new:** `ensemble` when the row's GND types
-include `CorporateBody` (and `Family`, if the owner says so, see below); (3) person by life
+include `CorporateBody` (`Family` does not count, see the decisions below); (3) person by life
 dates; (4) ensemble by name or roles; (5) person. The GND step comes before life dates
 because the dates of the four groups above are founding and dissolution dates.
 
@@ -76,15 +77,15 @@ and no service is asked:
 
 - `catalogue/person_kinds.py`: `decide_kind(person, credits, ensemble_credits, placeholders,
   gnd_types=())` gets the new step with reason `gnd_type`; a constant
-  `ENSEMBLE_GND_TYPES = {"CorporateBody"}` (plus `"Family"` if decided). `write_report`
-  takes an optional store so the owner's report shows the same kinds as the build. About 10
-  lines.
-- `rebuild/stage_b_persons.py`: `set_kinds(conn, store, placeholders=None)` looks up
+  `ENSEMBLE_GND_TYPES = {"CorporateBody"}`; `gnd_types(store, person)` reads the types.
+  `write_report` takes an optional store (`report --store DIR`) so the owner's report shows
+  the same kinds as the build. About 10 lines.
+- `rebuild/stage_b_persons.py`: `set_kinds(conn, placeholders=None, store=None)` looks up
   `store.get("gnd-profiles", p["gnd"])` for rows with a GND ID and passes the types;
   `run_persons` passes its open store. About 6 lines. The step reads one dict per row; its
   runtime stays in seconds.
 - `catalogue/person_profiles.py`: `write_report` passes the types to `decide_kind`, so
-  `types.csv` afterwards lists only the odd cases. `type_problem` stays as it is.
+  `types.csv` afterwards lists only the odd cases and the two families. `type_problem` stays as it is.
 
 Rows that `link_gnd_by_name` gives a GND ID after the kinds step come from the GND persons
 snapshot, i.e. persons, so they need no second pass.
@@ -96,22 +97,24 @@ snapshot, i.e. persons, so they need no second pass.
   pointing at the same rows.
 - **Web:** the page kicker says "Ensemble", search shows the "Ensemble" tag, JSON-LD says
   `MusicGroup`. Cached pages are keyed by data version, so the next build's data shows.
-- **Profiles:** the 297 rows keep their GND types, occupations and variants in
+- **Profiles:** the 295 rows keep their GND types, occupations and variants in
   `person_profile` but lose profile birth/death (4 rows have them; none has gender or
   places). `person.birth_text`/`death_text` stay as they are and still show on the page.
 - **Duplicates (#62) and name links:** both run before the kinds step and do not read the
-  kind, so nothing changes there. `link_gnd_by_name` skips the 297 already (they have a GND
+  kind, so nothing changes there. `link_gnd_by_name` skips the 295 already (they have a GND
   ID).
-- **Counts and gate:** kind counts move by 297 (ensemble about 21,066, person about 188,853).
+- **Counts and gate:** kind counts move by 295 (ensemble about 21,064, person about 188,855).
   `figures.py` excludes placeholders only; the check questions in `catalogue/gate` match by
   name pattern, not by kind.
 
 ## Tests
 
 - Unit (`tests/unit/catalogue/test_person_kinds.py`): CorporateBody makes an ensemble even
-  with a person-like name and with life dates; MusicalWork, PlaceOrGeographicName and
-  ConferenceOrEvent do not change the kind; a placeholder stays a placeholder; Family as
-  decided.
+  with a person-like name and with life dates; Family, Person, MusicalWork,
+  PlaceOrGeographicName and ConferenceOrEvent do not change the kind; a placeholder stays a
+  placeholder; `gnd_types` reads the store.
+- Integration (`tests/integration/catalogue/test_person_kinds_report.py`,
+  `test_person_profiles_report.py`): the reports read the types from the store.
 - Integration (`tests/rebuild/test_stage_b_persons.py`): `set_kinds` with a fixture store
   holding a `gnd-profiles` entry with `CorporateBody` marks the row `ensemble`, writes only
   changes on a second run; `write_profiles` then gives that row no birth or death.
@@ -120,20 +123,17 @@ snapshot, i.e. persons, so they need no second pass.
 
 Code lands on `main`; the next build sets the kinds (staging pipeline, or a local build with
 the owner's OK, about 3 hours). Check after the build: `python -m catalogue.person_profiles
-report` gives a `types.csv` with only the odd cases, and the B2 log shows `kind_changed`
-near 297 more ensembles than build 19. No migration and no backfill.
+report` gives a `types.csv` with only the odd cases and the two families, and the B2 log
+shows about 295 more ensembles than build 19. No migration and no backfill.
 
-## Owner decisions
+## Decided (owner, 2026-12-25)
 
-1. **Family:** the issue says `Family` counts as ensemble. The two rows (Brüder Grimm, Metz
-   family) are authors and composers, not performing groups, so "Ensemble" does not fit
-   well. Options: (a) ensemble as the issue says, (b) leave Family as person. Recommendation:
-   (b), since two rows do not justify a label that reads wrong.
-2. **Non-musical corporate bodies** (British Council, a ministry, MGM, a university): they
-   become "Ensemble" as well. The kinds are person, ensemble and placeholder; an
-   organisation kind would be a new decision outside #287. Recommendation: accept, since
-   ensemble is closer than person.
-3. **Odd cases** (Asti, The Skye boat song, Bachwoche Ansbach) stay as they are. They are
-   linking errors more than kind errors.
+1. **Family:** not an ensemble. Brüder Grimm and "Metz, Familie" are authors and composers,
+   not performing groups; they stay persons. Only `CorporateBody` counts.
+2. **Non-musical corporate bodies** (British Council, a ministry, MGM, a university) become
+   "Ensemble" as well. No organisation kind.
+3. **Odd cases** (Asti, The Skye boat song, Bachwoche Ansbach) stay as they are and are only
+   listed here; they are linking errors more than kind errors.
 4. **Bare surnames with corporate-body GND IDs** (Bernstein, McCoy, McCarthy, Milton,
-   Lorenzo, Pillar): the rule makes them ensembles; the wrong link is #267's subject.
+   Lorenzo, Pillar) become ensembles by the rule, without a special case; the wrong links are
+   listed on #267, whose subject they are.
