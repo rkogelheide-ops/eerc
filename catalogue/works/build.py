@@ -31,6 +31,7 @@ from typing import Sequence
 from catalogue.figures import refresh_figures
 from catalogue.progress import Progress
 from catalogue.roles import AUTHORING
+from catalogue.work_composer_links import METHOD as WORK_COMPOSER
 from catalogue.works import clustering
 from catalogue.works.clustering import (UnmatchedSide, is_non_musical, local_work_key, plan_local_works,
                                         split_key)
@@ -107,8 +108,10 @@ def _persons(conn, ids: list[int]) -> dict[int, tuple[frozenset[int], frozenset[
     """mention -> (persons it credits in any role, those credited as accompanist), merged persons
     resolved, for the person match."""
     found: dict[int, tuple[set[int], set[int]]] = defaultdict(lambda: (set(), set()))
+    # A work_composer link was made from a work link: never feed it back (#299, as recording_composer).
     for r in conn.execute(f"select mention_id, {PERSON.format('person_id')} person_id, role_category"
-                          " from mention_person where mention_id = any(%s) and person_id is not null", (ids,)):
+                          " from mention_person where mention_id = any(%s) and person_id is not null"
+                          " and link_method is distinct from %s", (ids, WORK_COMPOSER)):
         every, accompanists = found[r["mention_id"]]
         every.add(r["person_id"])
         if r["role_category"] == "accompanist":
@@ -121,13 +124,21 @@ def formed_local_keys(conn, keys: Sequence[str]) -> set[str]:
     return {r["work_key"] for r in conn.execute("select work_key from work where work_key = any(%s)", (list(keys),))}
 
 
+# A work_composer link was made from a work link (#299): the works build sees the credit as it was
+# before the link, without the person's name and with the category B3b had (an `author` credit it
+# showed as `composer` is `author` again, as catalogue.name_linking._AUTHORED restores it).
+_BEFORE_WORK_COMPOSER = (f"(case when mp.link_method = '{WORK_COMPOSER}' and mp.role is null and mp.role_term is null"
+                         " and mp.role_category in ('composer', 'lyricist') then 'author' else mp.role_category end)")
+
+
 def _credits(conn, ids: list[int]) -> dict[int, tuple[set[str], str | None, set[str]]]:
     """mention -> (all composer keys, primary key, role categories) from its authoring credits."""
     found: dict[int, tuple[set, set, set]] = defaultdict(lambda: (set(), set(), set()))
     for r in conn.execute(
-            "select mp.mention_id, mp.name_as_credited, mp.role_category, p.name person_name"
-            " from mention_person mp left join person p on p.id = mp.person_id"
-            " where mp.mention_id = any(%s) and mp.role_category = any(%s)", (ids, sorted(AUTHORING))):
+            f"select mp.mention_id, mp.name_as_credited, {_BEFORE_WORK_COMPOSER} role_category, p.name person_name"
+            " from mention_person mp left join person p on p.id = mp.person_id and mp.link_method is distinct from %s"
+            f" where mp.mention_id = any(%s) and {_BEFORE_WORK_COMPOSER} = any(%s)",
+            (WORK_COMPOSER, ids, sorted(AUTHORING))):
         keys, composer_keys, categories = found[r["mention_id"]]
         categories.add(r["role_category"])
         for name in (r["person_name"], r["name_as_credited"]):
