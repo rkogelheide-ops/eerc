@@ -5,7 +5,7 @@ to persons the catalogue already knows, never to new ones:
 
 1. Recording context: the persons linked by authority to a non-rejected mention of
    the same own recording (coalesce(own_recording_id, recording_id): a merge by
-   merge-recordings adds no context); exactly one compatible candidate -> `recording_context`.
+   the recording merges of B4 add no context); exactly one compatible candidate -> `recording_context`.
 2. Unique name in the whole catalogue -> `unique_name`. A credit with a given name
    or initial needs exactly one person whose given name agrees (persons known only
    by a surname do not compete, owner's decision V1). A surname alone links only
@@ -353,7 +353,7 @@ _AUTHORED = ("case when mp.link_method in ('recording_context', 'unique_name', '
 
 
 # A credit's recording context is its mention's own recording (coalesce(own_recording_id,
-# recording_id)), not the recording it was merged into by merge-recordings: a link made from
+# recording_id)), not the recording it was merged into by B4: a link made from
 # the merged recording's persons would be derived from the merge and could not count as its
 # evidence (issue #104 part a; carrying facts over is #129).
 _OWN_RECORDING = "coalesce(m.own_recording_id, m.recording_id)"

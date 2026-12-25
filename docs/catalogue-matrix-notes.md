@@ -288,13 +288,9 @@ evidence.
 ### Storage and runs
 
 `recording_link (from_id, into_id, origin, evidence)` says which recording is merged into
-which (`origin` `evidence` from the job, `decision` reserved for hand decisions, which
-the job never touches). The merged-away recording row stays, so undoing a merge gives
-the key its old id and URL back. `merge-recordings` computes the desired links from the
-current data and writes only the difference; a repeat run writes nothing.
-`renormalize` takes apart the links whose mentions it re-keys, so **run
-`merge-recordings` after every `renormalize`** (`docs/operations.md`). The job only
-counts weak pairs; the read-only report `python -m catalogue.merge_recordings_report --out DIR`
+which (`origin` `evidence`). Build stage B4 (`rebuild/stage_b_merges.py`) computes the links
+from the build's data once per build; the merged-away recording row stays, so its id and
+URL keep resolving. B4 only counts weak pairs; the read-only report `python -m catalogue.merge_recordings_report --out DIR`
 lists weak pairs, a seeded sample of strong ones and keys with conflicting mentions.
 
 ### Not in this version

@@ -3,7 +3,7 @@
 External data is an input (AGENTS.md): fetch_gnd() is the only code of the work level that
 talks to lobid. The job `fetch-gnd-works` runs it and uploads the result to Blob Storage
 (container WIKIDATA_CACHE_CONTAINER, default "wikidata-cache", next to the authority
-store), under works/. the build (stage B3) downloads it and reads it; no other step asks lobid.
+store), under works/. The build (stage B3) downloads it and reads it; no other step asks lobid.
 
 Streaming, markers and Blob Storage: catalogue.gnd_snapshots (shared with the persons
 snapshot of #136).
