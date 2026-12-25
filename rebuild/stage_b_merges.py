@@ -13,14 +13,14 @@ import json
 import logging
 
 from catalogue.importers.flow import relink_recordings
-from catalogue.merge_recordings import EVIDENCE_BATCH, _desired_links
-from catalogue.recording_evidence import candidate_pairs, classify, pair_evidence, plan_groups
+from catalogue.recording_evidence import (EVIDENCE_BATCH, candidate_pairs, classify, desired_links, pair_evidence,
+                                          plan_groups)
 
 log = logging.getLogger(__name__)
 
 
 def _links(groups) -> list[tuple[int, int, dict]]:
-    return sorted(((f, into, ev) for f, (into, ev) in _desired_links(groups).items()), key=lambda x: x[:2])
+    return sorted(((f, into, ev) for f, (into, ev) in desired_links(groups).items()), key=lambda x: x[:2])
 
 
 def merge_links(strong, mention_counts: dict[int, int]) -> list[tuple[int, int, dict]]:

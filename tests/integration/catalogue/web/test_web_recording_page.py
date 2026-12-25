@@ -532,11 +532,12 @@ def test_rejected_and_closed_links_not_shown(catalogue_db):
 
 
 def test_old_url_redirects_after_merge_recordings(web, catalogue_db):
-    from catalogue.merge_recordings import merge_recordings
-    from tests.integration.catalogue.test_merge_recordings import strong_tosca
+    from rebuild.stage_b_merges import run_recording_merges
+    from tests.integration.catalogue.test_recording_merges import strong_tosca
 
     a, b = strong_tosca(catalogue_db)
-    merge_recordings(catalogue_db)
+    run_recording_merges(catalogue_db)
+    catalogue_db.commit()
     r = web.get(f"/en/recording/{b}")
     assert r.status_code == 301 and r.headers["Location"].endswith(f"/en/recording/{a}")
     assert web.get(f"/en/recording/{a}").status_code == 200

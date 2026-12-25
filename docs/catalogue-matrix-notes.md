@@ -258,7 +258,7 @@ Victor 93 % (416), columbia / lindstrom 57 % (898), columbia / decca 34 % (402),
 decca / Amiga 1 % (305); over all pairs 52 % similar title, 40 % shared person, 33 %
 shared work. A rule "these two labels share matrices" would therefore merge wrongly
 (columbia / lindstrom holds real shared recordings next to coincidences), so the job
-decides per pair (`catalogue/recording_evidence.py`, `catalogue/merge_recordings.py`).
+decides per pair (`catalogue/recording_evidence.py`, stage B4 in `rebuild/stage_b_merges.py`).
 
 Evidence comes only from source facts of the mentions of each key, never from the merged
 recording. Person links made by `recording_context` (derived from the other mentions of
