@@ -169,7 +169,7 @@ def _date(payload: dict) -> str | None:
         return d.strip()
     coded = next((v for f in marc_fields(payload, "100") for v in subfields(f, "a")), "")
     kind, date1, date2 = coded[8:9], coded[9:13], coded[13:17]
-    if kind == "f" and date1.isdigit() and len(date1) == 4 and date2.isdigit() and len(date2) == 4:
+    if kind == "f" and date1.isdigit() and len(date1) == 4 and date2.isdigit() and len(date2) == 4 and date2 > date1:
         return f"{date1}-{date2}"    # type f: published sometime between date 1 and date 2 (#281)
     if len(date1) == 4 and date1[:2].isdigit():
         return date1.replace(".", "x").replace(" ", "x")

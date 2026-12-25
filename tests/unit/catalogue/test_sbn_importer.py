@@ -128,6 +128,13 @@ def test_coded_type_f_is_a_range_between_date1_and_date2():
     assert dated(coded("f19331934")) == ("1933-1934", 1933, 1934)
 
 
+def test_coded_type_f_without_a_later_date2_keeps_date1():
+    # Same year, reversed or open date 2: no range, date 1 as before #281.
+    assert dated(coded("f19251925")) == ("1925", 1925, 1925)
+    assert dated(coded("f19501930")) == ("1950", 1950, 1950)
+    assert dated(coded("f1925uuuu")) == ("1925", 1925, 1925)
+
+
 def test_coded_other_types_keep_date1():
     assert dated(coded("d1925    ")) == ("1925", 1925, 1925)
     assert dated(coded("g19251930")) == ("1925", 1925, 1925)
