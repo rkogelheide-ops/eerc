@@ -164,3 +164,13 @@ def test_ensemble_name_link_is_no_shared_person(db, method, expected):
                    " link_method) values (%s, 1, 'Chor X', %s, 'ensemble', %s)", (mid, pid, method))
     sides = dc._sides(db, [a, b])
     assert (pid in sides[a]["persons"]) is expected and (pid in sides[b]["persons"]) is expected
+
+
+def test_credit_without_role_category_still_counts_as_shared_person(db):
+    # #266: role_category is nullable; the ensemble condition must not drop NULL-role name links.
+    pid = db.execute("insert into person (name) values ('Caruso') returning id").fetchone()["id"]
+    a = record(db, "dnb", "a1", "Odeon", "100")
+    mid = db.execute("select id from mention where source_record_id = %s", (a,)).fetchone()["id"]
+    db.execute("insert into mention_person (mention_id, position, name_as_credited, person_id, link_method)"
+               " values (%s, 1, 'Caruso', %s, 'unique_name')", (mid, pid))
+    assert dc._sides(db, [a])[a]["persons"] == {pid}

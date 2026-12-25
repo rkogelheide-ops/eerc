@@ -41,7 +41,8 @@ from catalogue.linking import TITLE_THRESHOLD
 PERFORMER_ROLES = ("performer", "vocal", "instrumental", "ensemble", "conductor", "accompanist")
 EVIDENCE_PERSON_METHODS = ("authority", "unique_name")
 # #266: an ensemble linked by name is no evidence; only its authority link is (alias mp).
-ENSEMBLE_NAME_LINK_EXCLUDED = "not (mp.role_category = 'ensemble' and mp.link_method is distinct from 'authority')"
+ENSEMBLE_NAME_LINK_EXCLUDED = (
+    "(mp.role_category is distinct from 'ensemble' or mp.link_method is not distinct from 'authority')")
 MAX_GROUP_SCOPES = 4
 # pair_evidence's cost grows with the square of its batch: keep batches small.
 EVIDENCE_BATCH = 1000

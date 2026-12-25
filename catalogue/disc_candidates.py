@@ -37,7 +37,6 @@ from catalogue.recording_evidence import ENSEMBLE_NAME_LINK_EXCLUDED
 from catalogue.catalog import catalog_normalizer_version
 from catalogue.labels import default_registry
 from catalogue.linking import TITLE_THRESHOLD, title_similarity
-from catalogue.recording_evidence import ENSEMBLE_NAME_LINK_EXCLUDED
 
 log = logging.getLogger("catalogue.disc_candidates")
 

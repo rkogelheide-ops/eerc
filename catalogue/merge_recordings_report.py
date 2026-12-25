@@ -25,8 +25,8 @@ from catalogue.db import connect
 from catalogue.linking import TITLE_THRESHOLD, title_similarity
 from catalogue.progress import Progress
 from catalogue.recording_evidence import (
-    ENSEMBLE_NAME_LINK_EXCLUDED, EVIDENCE_BATCH, EVIDENCE_PERSON_METHODS, PERFORMER_ROLES, PairEvidence, candidate_pairs, classify, hold_reason,
-    pair_evidence, plan_groups,
+    ENSEMBLE_NAME_LINK_EXCLUDED, EVIDENCE_BATCH, EVIDENCE_PERSON_METHODS, PERFORMER_ROLES, PairEvidence,
+    candidate_pairs, classify, hold_reason, pair_evidence, plan_groups,
 )
 
 log = logging.getLogger("catalogue.merge_recordings_report")
