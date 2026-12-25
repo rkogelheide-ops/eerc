@@ -22,9 +22,14 @@ the ones in scope and removes those that no longer hold. Only rows whose link ch
 written.
 """
 
+import argparse
+import sys
 import time
+from pathlib import Path
 from typing import NamedTuple
 
+from catalogue.check_credit_sample import ROWS, check_sample
+from catalogue.db import connect
 from catalogue.name_linking import _AUTHORED, _Index, _load_index, linkable, name_key
 from catalogue.progress import Progress
 from catalogue.roles import AUTHORING
@@ -87,7 +92,8 @@ def _work_links(conn, mention_ids: list[int]) -> dict[int, list[WorkLink]]:
     return out
 
 
-def link_by_work(conn, mention_ids: set[int] | None = None, commit: bool = True) -> dict[str, int | float]:
+def link_by_work(conn, mention_ids: set[int] | None = None, commit: bool = True,
+                 write: bool = True) -> dict[str, int | float]:
     """Re-evaluate rule W for the credits of these mentions (None: all credits).
 
     In scope are credits on mentions of a holding source, without authority hints, unlinked or
@@ -97,7 +103,9 @@ def link_by_work(conn, mention_ids: set[int] | None = None, commit: bool = True)
     Returns "work_composer": links held after the run, "changed": credits written with a new or
     different link, "cleared": work_composer links removed, "credits": credits decided, and the
     seconds spent loading the person index ("index_s") and deciding and writing ("decide_s").
-    Runs in the caller's transaction; commits at the end unless commit is False.
+    Runs in the caller's transaction; commits at the end unless commit is False. With write
+    False nothing in mention_person changes: "changed" and "cleared" count what a run would
+    write, and the decisions stay in the temp table _wc_link until the transaction ends.
     """
     scope = ""
     if mention_ids is not None:
@@ -137,19 +145,114 @@ def link_by_work(conn, mention_ids: set[int] | None = None, commit: bool = True)
                     copy.write_row((row["mention_id"], row["position"], *decision))
         progress.advance(len(rows))
 
-    changed = conn.execute(
-        "update mention_person mp set person_id = l.person_id, link_method = %s, role_category = l.role_category"
-        " from _wc_link l where mp.mention_id = l.mention_id and mp.position = l.position"
-        " and (mp.person_id, mp.link_method, mp.role_category)"
-        "   is distinct from (l.person_id, %s, l.role_category)", (METHOD, METHOD)).rowcount
-    cleared = conn.execute(
-        f"update mention_person mp set person_id = null, link_method = null, role_category = {_AUTHORED}"
-        " where mp.link_method = %s"
-        " and not exists (select 1 from _wc_link l where l.mention_id = mp.mention_id and l.position = mp.position)"
-        f"{scope}", (METHOD,)).rowcount
+    differ = (" from _wc_link l where mp.mention_id = l.mention_id and mp.position = l.position"
+              " and (mp.person_id, mp.link_method, mp.role_category)"
+              "   is distinct from (l.person_id, %s, l.role_category)")
+    gone = (" where mp.link_method = %s"
+            " and not exists (select 1 from _wc_link l where l.mention_id = mp.mention_id and l.position = mp.position)"
+            f"{scope}")
+    if write:
+        changed = conn.execute("update mention_person mp set person_id = l.person_id, link_method = %s,"
+                               " role_category = l.role_category" + differ, (METHOD, METHOD)).rowcount
+        cleared = conn.execute("update mention_person mp set person_id = null, link_method = null,"
+                               f" role_category = {_AUTHORED}" + gone, (METHOD,)).rowcount
+    else:
+        changed = conn.execute("select count(*) n from mention_person mp, _wc_link l"
+                               + differ.replace(" from _wc_link l where", " where"), (METHOD,)).fetchone()["n"]
+        cleared = conn.execute("select count(*) n from mention_person mp" + gone, (METHOD,)).fetchone()["n"]
     held = conn.execute("select count(*) n from _wc_link").fetchone()["n"]
     counts = {METHOD: held, "changed": changed, "cleared": cleared, "credits": total,
               "index_s": round(loaded - started, 1), "decide_s": round(time.monotonic() - loaded, 1)}
     if commit:
         conn.commit()
     return counts
+
+
+# ------------------------------------------------------------------ dry run
+
+# The credit rows as they would be after the run: the decisions of _wc_link over mention_person.
+# check_credit_sample reads mention_person; with this overlay it checks the new links without
+# writing them (the live schema may not allow work_composer yet).
+_OVERLAY = ("from (select mp0.mention_id, mp0.position, mp0.name_as_credited, mp0.source_text,"
+            "   case when l.person_id is not null then l.person_id"
+            "        when mp0.link_method = 'work_composer' then null else mp0.person_id end person_id,"
+            "   case when l.person_id is not null then 'work_composer'"
+            "        when mp0.link_method = 'work_composer' then null else mp0.link_method end link_method"
+            " from mention_person mp0 left join _wc_link l"
+            "   on l.mention_id = mp0.mention_id and l.position = mp0.position) mp")
+
+
+class _Overlaid:
+    """A connection whose credit-sample query sees the decisions of the dry run."""
+
+    def __init__(self, conn):
+        self.conn = conn
+
+    def execute(self, query, params=None):
+        if query == ROWS:
+            query = query.replace("from mention_person mp", _OVERLAY)
+        return self.conn.execute(query, params)
+
+
+def _sample_mentions(conn, n: int, seed: int) -> set[int]:
+    """n mentions picked at random (fixed by the seed) among holding mentions with an unlinked,
+    hint-less authoring credit."""
+    return {r["mention_id"] for r in conn.execute(
+        "select mention_id from (select distinct mp.mention_id from mention_person mp"
+        " join mention m on m.id = mp.mention_id join source_record r on r.id = m.source_record_id"
+        " join source s on s.id = r.source_id"
+        " where s.kind = 'holding' and mp.person_id is null and cardinality(mp.authority_hints) = 0"
+        f"   and {_AUTHORED} = any(%s)) c order by md5(mention_id::text || %s::text) limit %s",
+        (sorted(AUTHORING), seed, n))}
+
+
+def _sample_file_mentions(conn, lines: list[str]) -> set[int]:
+    import json
+    idns = sorted({json.loads(line)["idn"] for line in lines if line.strip()})
+    return {r["id"] for r in conn.execute(
+        "select m.id from mention m join source_record sr on sr.id = m.source_record_id"
+        " join source s on s.id = sr.source_id and s.code = 'dnb' where sr.external_id = any(%s)", (idns,))}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m catalogue.work_composer_links",
+                                     description="Dry run of rule W (#299): decide, count, roll back.")
+    parser.add_argument("--dry-run", action="store_true", help="required: nothing is written")
+    parser.add_argument("--sample", type=int, help="limit the scope to N random mentions")
+    parser.add_argument("--seed", type=int, default=299)
+    parser.add_argument("--check-sample", type=Path, help="hand-labelled DNB credit sample (JSON lines)")
+    args = parser.parse_args(argv)
+    if not args.dry_run:
+        print("Only --dry-run is supported; the links are written by the rebuild step B3b"
+              " (rebuild/stage_b_work_persons.py).", file=sys.stderr)
+        return 2
+    lines = args.check_sample.read_text(encoding="utf-8").splitlines() if args.check_sample else None
+    started = time.monotonic()
+    with connect() as conn:
+        try:
+            if lines is not None:
+                scope = _sample_file_mentions(conn, lines)
+            elif args.sample:
+                scope = _sample_mentions(conn, args.sample, args.seed)
+            else:
+                scope = None
+            picked = time.monotonic()
+            counts = link_by_work(conn, scope, commit=False, write=False)
+            print(f"mentions in scope {'all' if scope is None else len(scope)} (picked in {picked - started:.1f} s)")
+            print(" ".join(f"{k} {v}" for k, v in counts.items()))
+            print(f"wall time {time.monotonic() - started:.1f} s")
+            wrong = False
+            if lines is not None:
+                result = check_sample(_Overlaid(conn), lines)
+                wrong = bool(result["wrong"])
+                print(f"credit sample: wrong {len(result['wrong'])} missed {len(result['missed'])}"
+                      f" not_found {len(result['not_found'])} checked {result['checked']}")
+                for message in result["wrong"]:
+                    print("  WRONG", message)
+        finally:
+            conn.rollback()
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

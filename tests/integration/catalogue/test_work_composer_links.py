@@ -134,3 +134,60 @@ def test_without_commit_the_caller_can_roll_back(world):
     assert link_by_work(world.conn, commit=False)["changed"] == 1
     world.conn.rollback()
     assert world.link(c) == (None, None, "author")
+
+
+def test_dry_run_leaves_the_database_unchanged(world, catalogue_db_url, monkeypatch, capsys):
+    from catalogue.work_composer_links import main
+    monkeypatch.setenv("CATALOGUE_DATABASE_URL", catalogue_db_url)
+    wagner, m, c = _wagner_side(world)
+    world.work_link(m, world.work(wagner))
+    world.conn.commit()
+    assert main(["--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "changed 1" in out and "work_composer 1" in out
+    assert world.link(c) == (None, None, "author")
+
+
+def test_without_dry_run_the_command_refuses(capsys):
+    from catalogue.work_composer_links import main
+    assert main([]) == 2
+    assert "B3b" in capsys.readouterr().err
+
+
+def test_dry_run_sample_limits_the_scope(world, catalogue_db_url, monkeypatch, capsys):
+    from catalogue.work_composer_links import main
+    monkeypatch.setenv("CATALOGUE_DATABASE_URL", catalogue_db_url)
+    wagner = world.person("Wagner, Richard", gnd="118594117")
+    for _ in range(3):
+        m = world.mention(world.recording())
+        world.credit(m, "Wagner", "author")
+        world.work_link(m, world.work(wagner))
+    world.conn.commit()
+    assert main(["--dry-run", "--sample", "2"]) == 0
+    assert "work_composer 2" in capsys.readouterr().out
+
+
+def test_dry_run_checks_the_credit_sample_with_the_new_links(world, catalogue_db_url, monkeypatch, capsys, tmp_path):
+    import json
+    from catalogue.work_composer_links import main
+    monkeypatch.setenv("CATALOGUE_DATABASE_URL", catalogue_db_url)
+    wagner = world.person("Wagner, Richard", gnd="118594117")
+    ravel = world.person("Ravel, Maurice", gnd="118598279")
+    record = world.conn.execute("insert into source_record (source_id, external_id, payload, payload_hash)"
+                                " select id, 'idn1', '{}', '' from source where code = 'dnb' returning id"
+                                ).fetchone()["id"]
+    m = world.conn.execute("insert into mention (source_record_id, normalizer_version) values (%s, 'test')"
+                           " returning id", (record,)).fetchone()["id"]
+    for position, name in ((1, "Wagner"), (2, "Ravel")):
+        world.conn.execute("insert into mention_person (mention_id, position, name_as_credited, role_category,"
+                           " source_text) values (%s, %s, %s, 'author', 'Wagner - Ravel')", (m, position, name))
+    world.work_link(m, world.work(wagner))
+    world.work_link(m, world.work(ravel, "Other"))
+    world.conn.commit()
+    sample = tmp_path / "sample.jsonl"
+    sample.write_text(json.dumps({"idn": "idn1", "field": "245c", "text": "Wagner - Ravel", "credits": [
+        {"name": "Wagner", "gnd": "118594117"}, {"name": "Ravel", "gnd": None}]}) + "\n", encoding="utf-8")
+    assert main(["--dry-run", "--check-sample", str(sample)]) == 1
+    out = capsys.readouterr().out
+    assert "wrong 1" in out and "Ravel" in out and "missed 0" in out
+    assert world.link((m, 1)) == (None, None, "author")
