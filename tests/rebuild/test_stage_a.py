@@ -381,7 +381,7 @@ def test_stage_a_loads_sbn(rebuild_url):
             " join source s on s.id = r.source_id left join copy c on c.mention_id = m.id"
             " where s.code = 'sbn' and r.external_id = %s order by m.matrix_raw",
             ("IT\\ICCU\\DDS\\1855683",)).fetchall()
-    assert n == 14      # 9, plus the 5 side fixtures of #253
+    assert n == 18      # 9, plus the 5 side fixtures of #253 and the 4 album discs of #352
     assert [(r["matrix_raw"], r["institution"]) for r in rows] == [
         ("E 362..", "Istituto Centrale per i Beni Sonori ed Audiovisivi"),
         ("E 36253", "Istituto Centrale per i Beni Sonori ed Audiovisivi")]
