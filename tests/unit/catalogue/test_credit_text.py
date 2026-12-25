@@ -525,3 +525,9 @@ def test_leftover_d_pattern_allows_space_and_whole_words_only():
     assert pattern.sub("", "d' orchestre X") == "orchestre X"
     assert pattern.sub("", "d'Orchamps") == "d'Orchamps"
     assert pattern.sub("", "d'Triolet") == "d'Triolet"
+    assert pattern.sub("", "d'Chorley") == "d'Chorley"
+    # Short stems still match as whole words.
+    assert pattern.sub("", "d'Trio Pasdeloup") == "Trio Pasdeloup"
+    assert pattern.sub("", "d'Chor der Staatsoper") == "Chor der Staatsoper"
+    assert pattern.sub("", "d'Orch. Raymond Legrand") == "Orch. Raymond Legrand"
+    assert "\x08" not in pattern.pattern
