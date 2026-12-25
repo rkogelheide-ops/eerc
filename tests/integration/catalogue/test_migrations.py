@@ -306,3 +306,22 @@ def test_work_composer_check_is_validated_in_its_own_migration(catalogue_db):
     assert row["convalidated"]
     assert "validate constraint" not in open("catalogue/db/migrations/031_work_composer_link_method.sql",
                                              encoding="utf-8").read()
+
+
+def test_migration_034_allows_ensemble_members(catalogue_db):
+    rec = catalogue_db.execute("insert into source_record (source_id, external_id, payload, payload_hash)"
+                               " select id, 'm034', '{}', '' from source where code = 'dnb' returning id").fetchone()["id"]
+    mid = catalogue_db.execute("insert into mention (source_record_id, normalizer_version) values (%s, 'test')"
+                               " returning id", (rec,)).fetchone()["id"]
+    pid = catalogue_db.execute("insert into person (name) values ('Berliner Philharmoniker') returning id").fetchone()["id"]
+    catalogue_db.execute("insert into mention_person (mention_id, position, name_as_credited, person_id, link_method)"
+                         " values (%s, 1, 'Berliner Philharmoniker', %s, 'ensemble_members')", (mid, pid))
+    with pytest.raises(psycopg.errors.CheckViolation):
+        catalogue_db.execute("insert into mention_person (mention_id, position, name_as_credited, link_method)"
+                             " values (%s, 2, 'X', 'other')", (mid,))
+    catalogue_db.rollback()
+    row = catalogue_db.execute("select convalidated from pg_constraint"
+                               " where conname = 'mention_person_link_method_check'").fetchone()
+    assert row["convalidated"]
+    assert "validate constraint" not in open("catalogue/db/migrations/034_ensemble_members_link_method.sql",
+                                             encoding="utf-8").read()
