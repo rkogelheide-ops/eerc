@@ -35,6 +35,12 @@ def rebuild_url():
 # tests/rebuild/data/today.json.gz holds what the incremental pipeline (removed with #195)
 # gave on the fixtures: its snapshot, the matrix key of every mention and the number of disc
 # candidates. Every rebuild stage is compared with it.
+#
+# #253 (sides A/B) added fixture records and split SBN/BnF entries into one mention per side, so the
+# file was regenerated from the rebuild itself (the old pipeline is gone). Every member and matrix key
+# of the old file kept its groups; the only changes to old members are intended: SBN DDS0554632 has its
+# six credits split over two side mentions, and the two sides of BnF cb99000001q (no composer, own
+# title each) no longer share a local work.
 
 import gzip  # noqa: E402
 import json  # noqa: E402
