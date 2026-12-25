@@ -2,6 +2,7 @@
 
 import pytest
 
+from catalogue.works.clustering import local_work_key
 from catalogue.works.model import TitleSegment
 from catalogue.works.titles import parse_title
 
@@ -96,3 +97,68 @@ def test_sbn_joined_side_titles_are_split():
     # The SBN importer joins the side titles of a matrix-less disc with " / ".
     segments = parse_title("The Waltz in swing time / No regrets", "sbn")
     assert [s.title for s in segments] == ["The Waltz in swing time", "No regrets"]
+
+
+# Quotation marks stay balanced (#290): a pair is dropped only when it encloses the whole text,
+# a lone mark only at the start or end, where its partner was cut off.
+QUOTED_TITLES = [
+    # the four examples from #290
+    ("Kriegsmarsch aus \"Rienzi\"", "dnb", "Kriegsmarsch aus \"Rienzi\""),
+    ("Ouvertüre zu \"Ritter Blaubart\"", "dnb", "Ouvertüre zu \"Ritter Blaubart\""),
+    ("It's anybody's spring. From \"Road to Utopia\"", "dnb", "It's anybody's spring. From \"Road to Utopia\""),
+    ("Von der Puszta will ich träumen: Tango aus dem Tonfilm \"Der Blaufuchs\"", "dnb",
+     "Von der Puszta will ich träumen: Tango aus dem Tonfilm \"Der Blaufuchs\""),
+    # a leading quoted name, the subtitle cut off
+    ("\"Les Sylphides\" ballet : part 4", "dnb", "\"Les Sylphides\" ballet"),
+    ("Potpourri \"Die Fledermaus\" : 1. Teil", "dnb", "Potpourri \"Die Fledermaus\""),
+    ("Brautchor aus der Oper \"Lohengrin\" / (R. Wagner)", "slub", "Brautchor aus der Oper \"Lohengrin\""),
+    ("Den Lycka Jag Drömt Ur \"South Pacific\"", "discogs", "Den Lycka Jag Drömt Ur \"South Pacific\""),
+    ("\"Hollywood hotel\": selection : part 1: intro.: Lady Luck", "dnb", "\"Hollywood hotel\": selection"),
+    # cut inside a quoted span: the mark whose partner was cut off goes
+    ("Medley : \"Hollywood hotel", "discogs", "Hollywood hotel"),
+    ("Medley : Hollywood hotel\"", "discogs", "Hollywood hotel"),
+    # a fully quoted text is still unquoted
+    ("\"Rigoletto\"", "dnb", "Rigoletto"),
+    ("„Rigoletto“.", "dnb", "Rigoletto"),
+    # two quoted names
+    ("GUILLAUME TELL : \"Barcarolle\" - \"Accours dans ma nacelle\"", "bnf",
+     "\"Barcarolle\" - \"Accours dans ma nacelle\""),
+    # typographic quotes, one family
+    ("„Ein Abend Bei Paul Lincke“ Potpourri I. Teil", "discogs", "„Ein Abend Bei Paul Lincke“ Potpourri"),
+    ("Große Fantasie Aus Der Oper „Rigoletto\"", "discogs", "Große Fantasie Aus Der Oper „Rigoletto\""),
+    ("Answer To «Swiss Moonlight Lullaby»", "discogs", "Answer To «Swiss Moonlight Lullaby»"),
+    # unpaired in the source, inside the text: left as the source wrote it
+    ("Johnnie's Comin\" Home", "discogs", "Johnnie's Comin\" Home"),
+    ("1\" Mouvement", "bnf", "1\" Mouvement"),
+    # inch sign at the end
+    ("Demonstration record 12\"", "discogs", "Demonstration record 12\""),
+    # an inch sign does not count as a quotation mark
+    ("10\" record of \"Rigoletto\"", "discogs", "10\" record of \"Rigoletto\""),
+    ("\"Rienzi\" Ouvertüre 12\"", "discogs", "\"Rienzi\" Ouvertüre 12\""),
+    # German guillemets, fully quoted
+    ("»Rigoletto«", "dnb", "Rigoletto"),
+]
+
+
+def test_an_empty_pair_is_no_title():
+    from catalogue.works.titles import _clean
+    assert _clean('""') == ""
+    assert _clean("„ “") == ""
+
+
+@pytest.mark.parametrize("title,source,expected", QUOTED_TITLES, ids=[c[0][:30] for c in QUOTED_TITLES])
+def test_quotes_stay_balanced(title, source, expected):
+    [seg] = parse_title(title, source)
+    assert seg.title == expected
+
+
+def test_parent_and_title_of_quoted_pair():
+    [seg] = parse_title("Duett aus \"Carmen\" : \"Ich seh' die Mutter dort\"", "dnb")
+    assert (seg.title, seg.parent) == ("Duett aus \"Carmen\"", "Ich seh' die Mutter dort")
+
+
+@pytest.mark.parametrize("title", ["\"Les Sylphides\" ballet", "Kriegsmarsch aus \"Rienzi\"",
+                                   "„Ein Abend Bei Paul Lincke“ Potpourri"])
+def test_quotes_do_not_change_the_local_work_key(title):
+    bare = title.translate(str.maketrans("", "", "\"„“”«»"))
+    assert local_work_key("verdi", title) == local_work_key("verdi", bare)

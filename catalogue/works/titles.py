@@ -36,8 +36,33 @@ _LEADING_QUOTED = re.compile(r"^[\"“„«]\s*([^\"“”„«»]+?)\s*[\"“�
 _UNOPENED = re.compile(r"^\s*([^\"“”„«»]+?)\s*[\"“”«»]\s*$")
 
 
+# All double quote marks count as one family, so '„X"' is a pair (#290).
+_DOUBLE_QUOTES = "\"„“”‟«»"
+_INCH = re.compile(r'(?<=\d)"')    # 10", 12": an inch sign, not a quotation mark
+
+
 def _clean(s: str) -> str:
-    return s.strip().strip("\"“”„«»").strip(" ,;:.").strip()
+    """Trim a segment, keeping its quotation marks balanced (#290).
+
+    A pair that encloses the whole text is dropped. With an odd number of marks, the mark at
+    the start (else at the end) lost its partner where the title was cut, and is dropped; a
+    '"' after a digit is an inch sign: it is not counted and stays. Other marks stay as the source wrote them.
+    """
+    s = s.strip().strip(" ,;:.").strip()
+    if not s.strip(_DOUBLE_QUOTES + " "):
+        return ""
+    m = _FULLY_QUOTED.match(s)
+    if m:
+        return m.group(1).strip(" ,;:.").strip()
+    inner = s[1:-1]
+    if len(s) > 2 and s[0] in _DOUBLE_QUOTES and s[-1] in _DOUBLE_QUOTES and not any(q in inner for q in _DOUBLE_QUOTES):
+        return inner.strip(" ,;:.").strip()    # '»X«' and other fully quoted forms
+    if sum(_INCH.sub("", s).count(q) for q in _DOUBLE_QUOTES) % 2:
+        if s[:1] in _DOUBLE_QUOTES:
+            s = s[1:]
+        elif s[-1:] in _DOUBLE_QUOTES and not _INCH.search(s[-2:]):
+            s = s[:-1]
+    return s.strip().strip(" ,;:.").strip()
 
 
 def parse_title(title: str | None, source: str) -> list[TitleSegment]:
