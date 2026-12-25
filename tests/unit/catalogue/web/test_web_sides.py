@@ -146,3 +146,42 @@ def test_side_key_chains_recordings():
         statement(recording_id=11, side_key=None),
     ])
     assert len(layout.sides) == 1
+
+
+def test_matrixless_mention_joins_block_of_same_letter():
+    s1 = replace(_BASE, mention_id=1, side="A", recording_id=7, matrix_raw="M1")
+    s2 = replace(_BASE, mention_id=2, source_code="bnf", side="A", recording_id=None, matrix_raw="")
+    assert len(record_layout([s1, s2]).sides) == 1
+
+
+def test_certain_letter_wins_over_uncertain():
+    s1 = replace(_BASE, mention_id=1, side="B", side_uncertain=True, recording_id=7)
+    s2 = replace(_BASE, mention_id=2, side="A", recording_id=7)
+    assert record_layout([s1, s2]).sides[0].side == "A"
+
+
+def test_missing_side_named():
+    assert record_layout([replace(_BASE, side="A")]).missing_side == "B"
+
+
+def test_old_raw_values_are_normalised():
+    lay = record_layout([replace(_BASE, mention_id=1, side="1", recording_id=7),
+                         replace(_BASE, mention_id=2, side="2", recording_id=8)])
+    assert [b.side for b in lay.sides] == ["A", "B"] and lay.missing_side is None
+
+
+def test_single_sided_disc_names_no_missing_side():
+    lay = record_layout([replace(_BASE, side="A", side_raw="215 monoface")])
+    assert lay.single_sided and lay.missing_side is None
+
+
+def test_no_frame_when_a_block_has_no_letter():
+    lay = record_layout([replace(_BASE, side="A", recording_id=7),
+                         replace(_BASE, mention_id=2, side=None, recording_id=8)])
+    assert lay.missing_side is None
+
+
+def test_blocks_sorted_a_before_b():
+    lay = record_layout([replace(_BASE, mention_id=1, side="B", recording_id=8),
+                         replace(_BASE, mention_id=2, side="A", recording_id=7)])
+    assert [b.side for b in lay.sides] == ["A", "B"]

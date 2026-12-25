@@ -63,6 +63,8 @@ class Statement:
     record_title: str | None = None      # the record's own title (Discogs: release title)
     side_key: str | None = None          # the recording's matrix key without its scope (None: raw key)
     recording_place: str | None = None   # where it was recorded, as the source writes it (#193)
+    side_uncertain: bool = False         # the side comes from the order of the values, not from the source (#253)
+    side_raw: str | None = None          # the source's own side designation (None before the rebuild)
 
 
 @dataclass(frozen=True)

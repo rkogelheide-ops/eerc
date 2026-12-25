@@ -359,6 +359,15 @@ msgstr "Matrize nicht angegeben (keine Quelle nennt sie)"
 msgid "The sources name no other side."
 msgstr "Die Quellen nennen keine weitere Seite."
 
+#: catalogue/web/templates/disc.html:59
+msgid "Single-sided record."
+msgstr "Einseitig bespielte Platte."
+
+#: catalogue/web/templates/disc.html:60
+#, python-format
+msgid "Side %(side)s: not listed in any catalogue."
+msgstr "Seite %(side)s: in keinem Katalog verzeichnet."
+
 #: catalogue/web/templates/disc.html:64
 #: catalogue/web/templates/recording.html:87
 msgid "People"
