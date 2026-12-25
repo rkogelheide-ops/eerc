@@ -1,6 +1,6 @@
 # Balanced quotes in local work titles (#290)
 
-Status: design, waiting for the owner's OK. Change size: normal (a parser rule that changes build output).
+Status: approved by the owner 2026-12-25. Change size: normal (a parser rule that changes build output).
 
 ## Goal
 
@@ -69,7 +69,7 @@ Unit tests in `tests/unit/catalogue/works/test_work_titles.py`, one per pattern:
 
 The build creates every local work afresh in `build_<N>` (`rebuild/stage_b_works.py`), so the fix takes effect with the next build, staging or local, and costs no extra runtime (parsing all 126,049 quoted titles twice took 82 s on the laptop, a fraction of stage B). No migration, no backfill. The incremental path (`python -m catalogue.works build`) does not rewrite titles of existing local works (`insert ... on conflict do nothing`) and skips sides whose digest is unchanged; it is not used for this fix. After the next build, a count query (the one above) goes into #290.
 
-## Owner decisions
+## Owner decisions (2026-12-25)
 
-1. Keep both quotes (proposed) or drop both from local work titles.
-2. The 93 titles whose source is already unbalanced: leave as the source wrote them (proposed), or also drop a lone mark inside the text (leaves about 16, mostly `1" Mouvement`-style inch or ordinal signs, but also removes marks like `Johnnie's Comin" Home` that are typos for an apostrophe). With "leave", the "Done when" of #290 becomes "no title the parser made unbalanced".
+1. Keep both quotes, as proposed in "Approach": a pair is dropped only when it encloses the whole text; all double quote marks count as one family; with an odd count the mark at the start is dropped, else the one at the end; a trailing `"` after a digit stays.
+2. The titles whose source is already unbalanced (about 93) stay as the source wrote them. The "Done when" of #290 is now: no work title without GND ID is unbalanced where its source title was balanced, on the next build, with the counts in a comment on the issue.

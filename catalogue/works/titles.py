@@ -36,8 +36,27 @@ _LEADING_QUOTED = re.compile(r"^[\"“„«]\s*([^\"“”„«»]+?)\s*[\"“�
 _UNOPENED = re.compile(r"^\s*([^\"“”„«»]+?)\s*[\"“”«»]\s*$")
 
 
+# All double quote marks count as one family, so '„X"' is a pair (#290).
+_DOUBLE_QUOTES = "\"„“”‟«»"
+
+
 def _clean(s: str) -> str:
-    return s.strip().strip("\"“”„«»").strip(" ,;:.").strip()
+    """Trim a segment, keeping its quotation marks balanced (#290).
+
+    A pair that encloses the whole text is dropped. With an odd number of marks, the mark at
+    the start (else at the end) lost its partner where the title was cut, and is dropped; a
+    '"' after a digit at the end is an inch sign and stays. Other marks stay as the source wrote them.
+    """
+    s = s.strip().strip(" ,;:.").strip()
+    m = _FULLY_QUOTED.match(s)
+    if m:
+        return m.group(1).strip(" ,;:.").strip()
+    if sum(s.count(q) for q in _DOUBLE_QUOTES) % 2:
+        if s[:1] in _DOUBLE_QUOTES:
+            s = s[1:]
+        elif s[-1:] in _DOUBLE_QUOTES and not (s.endswith('"') and s[-2:-1].isdigit()):
+            s = s[:-1]
+    return s.strip().strip(" ,;:.").strip()
 
 
 def parse_title(title: str | None, source: str) -> list[TitleSegment]:
