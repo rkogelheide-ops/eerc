@@ -20,6 +20,15 @@ def _app(**config):
     return create_app({"DATABASE_URL": os.environ["CATALOGUE_DATABASE_URL"], **config})
 
 
+def _finished_import(conn, code):
+    """A finished import_run row for the source: a build writes none (stage A has no runs, #234),
+    so the date the page shows comes from a hand-made row. Production lacks that date after a
+    rebuild: #342."""
+    conn.execute("insert into import_run (source_id, finished_at, status)"
+                 " select id, now(), 'done' from source where code = %s", (code,))
+    conn.commit()
+
+
 def _import_date(conn, code):
     return conn.execute(
         "select max(r.finished_at::date) d from import_run r join source s on s.id = r.source_id"
@@ -96,6 +105,7 @@ def test_start_page_without_data_still_renders(web, catalogue_db):
 
 def test_sources_page_attribution_with_date_and_licence(web, catalogue_db):
     load_fixtures(catalogue_db)
+    _finished_import(catalogue_db, "bnf")
     today = _import_date(catalogue_db, "bnf")
     html = web.get("/en/sources").get_data(as_text=True)
     assert f"Source : Bibliothèque nationale de France, {format_date(today, locale='en')}" in html
@@ -114,6 +124,7 @@ def test_sources_page_names_platform_for_attribution(catalogue_db):
 
 def test_list_sources_publishable_only_with_counts(catalogue_db):
     load_fixtures(catalogue_db)
+    _finished_import(catalogue_db, "bnf")
     add_statement(catalogue_db, source=closed_source(catalogue_db), external_id="c1")
     infos = list_sources(catalogue_db)
     assert {i.code for i in infos} == {"slub", "dnb", "bnf", "discogs", "sbn"}

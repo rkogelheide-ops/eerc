@@ -1,7 +1,7 @@
 # Evidence for recordings with the same matrix in different label scopes (issue #104 part a):
 # candidate pairs and per-pair evidence read from the stored mentions of each key.
 
-from catalogue.importers.flow import run_import
+from tests.rebuild_helpers import load_records
 from catalogue.importers.model import MentionData, SourceRecord
 from catalogue.recording_evidence import candidate_pairs, pair_evidence
 
@@ -37,8 +37,8 @@ def scope_of(conn, recording_id):
 
 def tosca(conn, *extra):
     """Victor and HMV 'A 8346', plus further records; returns the recording ids of v and h."""
-    run_import(conn, Holding, [rec("v", "Victor", "A 8346", "E lucevan le stelle"),
-                               rec("h", "HMV", "A 8346", "Tosca: E lucevan le stelle"), *extra], complete=True)
+    load_records(conn, {"dnb": [rec("v", "Victor", "A 8346", "E lucevan le stelle"),
+                               rec("h", "HMV", "A 8346", "Tosca: E lucevan le stelle"), *extra]}, importers={"dnb": Holding})
     return recording_of(conn, "v"), recording_of(conn, "h")
 
 
@@ -93,16 +93,16 @@ def test_label_scopes_of_different_labels_pair(catalogue_db):
 
 
 def test_raw_keys_never_pair(catalogue_db):
-    run_import(catalogue_db, Holding, [rec("v", "Victor", "T. M 52462", "E lucevan le stelle"),
-                                       rec("h", "HMV", "T. M 52462", "E lucevan le stelle")], complete=True)
+    load_records(catalogue_db, {"dnb": [rec("v", "Victor", "T. M 52462", "E lucevan le stelle"),
+                                       rec("h", "HMV", "T. M 52462", "E lucevan le stelle")]}, importers={"dnb": Holding})
     keys = [r["matrix_key"] for r in catalogue_db.execute("select matrix_key from recording")]
     assert len(keys) == 2 and all("|raw:" in k for k in keys)
     assert candidate_pairs(catalogue_db) == []
 
 
 def test_empty_prefix_never_pairs(catalogue_db):
-    run_import(catalogue_db, Holding, [rec("v", "Victor", "8346", "E lucevan le stelle"),
-                                       rec("h", "HMV", "8346", "E lucevan le stelle")], complete=True)
+    load_records(catalogue_db, {"dnb": [rec("v", "Victor", "8346", "E lucevan le stelle"),
+                                       rec("h", "HMV", "8346", "E lucevan le stelle")]}, importers={"dnb": Holding})
     assert recording_of(catalogue_db, "v") != recording_of(catalogue_db, "h")
     assert candidate_pairs(catalogue_db) == []
 
@@ -180,7 +180,7 @@ def test_evidence_uses_own_recording(catalogue_db):
 
 def test_title_compares_release_title_parts_without_accents(catalogue_db):
     # Like catalogue.linking.title_similarity: "A-side / B-side" part by part, accents ignored.
-    run_import(catalogue_db, Holding, [rec("v", "Victor", "A 8346", "Recondita armonia / E lucevan le stelle"),
-                                       rec("h", "HMV", "A 8346", "E lucévan le stelle")], complete=True)
+    load_records(catalogue_db, {"dnb": [rec("v", "Victor", "A 8346", "Recondita armonia / E lucevan le stelle"),
+                                       rec("h", "HMV", "A 8346", "E lucévan le stelle")]}, importers={"dnb": Holding})
     [e] = pair_evidence(catalogue_db, candidate_pairs(catalogue_db))
     assert e.title == 1.0

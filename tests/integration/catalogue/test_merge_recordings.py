@@ -3,7 +3,7 @@
 
 import pytest
 
-from catalogue.importers.flow import run_import
+from tests.rebuild_helpers import load_records
 from catalogue.merge_recordings import merge_recordings
 from tests.integration.catalogue.test_recording_evidence_db import (
     Holding, credit, mention_of, rec, recording_of, tosca,
@@ -169,8 +169,8 @@ def test_group_goes_to_recording_with_most_mentions(catalogue_db):
 def test_merge_in_several_commit_batches(catalogue_db):
     # Two independent strong groups, one group per commit batch.
     strong_tosca(catalogue_db)
-    run_import(catalogue_db, Holding, [rec("v2", "Victor", "A 9000", "Vesti la giubba"),
-                                          rec("h2", "HMV", "A 9000", "Vesti la giubba")], complete=False)
+    load_records(catalogue_db, {"dnb": [rec("v2", "Victor", "A 9000", "Vesti la giubba"),
+                                          rec("h2", "HMV", "A 9000", "Vesti la giubba")]}, importers={"dnb": Holding})
     p = catalogue_db.execute("select id from person").fetchone()["id"]
     credit(catalogue_db, "v2", p, "authority")
     credit(catalogue_db, "h2", p, "authority")
@@ -209,6 +209,15 @@ def h_method(conn):
                         ).fetchone()["link_method"]
 
 
+def follow_merges(conn, *external_ids):
+    """Put the records' mentions on the target of their merged-away recording (own = the merged one),
+    as they stand after a build's B4; stage A alone writes them on their own key's recording."""
+    conn.execute("update mention m set own_recording_id = m.recording_id, recording_id = d.new_id"
+                 " from source_record r, recording_redirect d where r.id = m.source_record_id"
+                 " and r.external_id = any(%s) and d.old_id = m.recording_id", (list(external_ids),))
+    conn.commit()
+
+
 def test_target_change_moves_group_without_redirect_cycle(catalogue_db):
     # After the merge b's key gains two mentions: b becomes the target, a is merged into b.
     a, b = strong_tosca(catalogue_db)
@@ -217,9 +226,9 @@ def test_target_change_moves_group_without_redirect_cycle(catalogue_db):
     other = "v" if hmv == b else "h"
     label = catalogue_db.execute("select label from mention where id = %s",
                                  (mention_of(catalogue_db, "h" if hmv == b else "v"),)).fetchone()["label"]
-    run_import(catalogue_db, Holding, [rec("x1", label, "A 8346", "E lucevan le stelle"),
-                                       rec("x2", label, "A 8346", "E lucevan le stelle")], complete=False)
-    catalogue_db.commit()
+    load_records(catalogue_db, {"dnb": [rec("x1", label, "A 8346", "E lucevan le stelle"),
+                                       rec("x2", label, "A 8346", "E lucevan le stelle")]}, importers={"dnb": Holding})
+    follow_merges(catalogue_db, "x1", "x2")
     result = merge_recordings(catalogue_db)
 
     assert (result["merged"], result["undone"]) == (1, 1)
@@ -244,48 +253,8 @@ def mention_row(conn, external_id):
                         (external_id,)).fetchone()
 
 
-def test_import_after_merge_lands_on_target(catalogue_db):
-    a, b = strong_tosca(catalogue_db)
-    merge_recordings(catalogue_db)
-    _, label = merged_side(catalogue_db, b)
-    run_import(catalogue_db, Holding, [rec("x", label, "A 8346", "E lucevan le stelle")], complete=False)
-    catalogue_db.commit()
-
-    row = mention_row(catalogue_db, "x")
-    assert (row["recording_id"], row["own_recording_id"]) == (a, b)
-    assert row["link_status"] is not None
 
 
-def test_hand_confirmed_mention_follows_merge_and_undo(catalogue_db):
-    from catalogue.decisions import record_decision
-    from catalogue.importers.model import SourceRecord
-
-    a, b = strong_tosca(catalogue_db)
-    ext, label = merged_side(catalogue_db, b)
-    record_decision(catalogue_db, mention_of(catalogue_db, ext), b, "confirmed", "test")
-    merge_recordings(catalogue_db)
-    row = mention_row(catalogue_db, ext)
-    assert (row["recording_id"], row["own_recording_id"]) == (a, b)
-    assert (row["link_status"], row["link_method"]) == ("confirmed", "manual")
-
-    # A changed record is derived again: the decision puts it on the target, as b's.
-    title = catalogue_db.execute("select title from mention where id = %s",
-                                 (mention_of(catalogue_db, ext),)).fetchone()["title"]
-    changed = SourceRecord(ext, {"mentions": [{
-        "matrix_raw": "A 8346", "label": label, "catalog_no": None, "title": title, "date_text": "1910",
-        "year_from": 1910, "year_to": 1910, "catalog_url": None}]})
-    run_import(catalogue_db, Holding, [changed], complete=False)
-    catalogue_db.commit()
-    row = mention_row(catalogue_db, ext)
-    assert (row["recording_id"], row["own_recording_id"]) == (a, b)
-    assert (row["link_status"], row["link_method"]) == ("confirmed", "manual")
-
-    # The re-derived mention lost its credit: the pair is weak, the merge is undone.
-    result = merge_recordings(catalogue_db)
-    assert result["undone"] == 1
-    row = mention_row(catalogue_db, ext)
-    assert (row["recording_id"], row["own_recording_id"]) == (b, None)
-    assert (row["link_status"], row["link_method"]) == ("confirmed", "manual")
 
 
 def test_hand_rejected_link_holds_after_merge(catalogue_db):
@@ -294,7 +263,8 @@ def test_hand_rejected_link_holds_after_merge(catalogue_db):
     a, b = strong_tosca(catalogue_db)
     ext, label = merged_side(catalogue_db, b)
     merge_recordings(catalogue_db)
-    run_import(catalogue_db, Holding, [rec("x", label, "A 8346", "E lucevan le stelle")], complete=False)
+    load_records(catalogue_db, {"dnb": [rec("x", label, "A 8346", "E lucevan le stelle")]}, importers={"dnb": Holding})
+    follow_merges(catalogue_db, "x")
     record_decision(catalogue_db, mention_of(catalogue_db, "x"), b, "rejected", "test")
 
     row = mention_row(catalogue_db, "x")

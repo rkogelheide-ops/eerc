@@ -91,3 +91,64 @@ def write_persons_snapshot(folder: Path, *records: dict) -> Path:
                     + "\n")
     (folder / PERSONS.marker).write_text(json.dumps({"records": len(records)}))
     return folder / PERSONS.file
+
+
+# --- test data through the stages, in the test database's public schema (#234) ------------
+
+LOAD_STAGES = ("b1", "b2")
+
+
+_INERT_STORE: Path | None = None
+
+
+def _inert_store() -> Path:
+    """An authority store that matches no credit: B2 refuses an empty store, and a made-up name
+    (make_fixture_store) would show in the data. One folder per test session."""
+    global _INERT_STORE
+    if _INERT_STORE is not None:
+        return _INERT_STORE
+    import tempfile
+    from datetime import date
+    folder = _INERT_STORE = Path(tempfile.mkdtemp(prefix="authorities-"))
+    store = AuthorityStore(folder)
+    store.put("wikidata-by-gnd", "0-unused", [], date(2026, 12, 25))
+    store.save()
+    return folder
+
+
+def load_records(conn, sources: dict, *, importers: dict | None = None, stages: tuple[str, ...] = ("b1",),
+                 store: Path | None = None) -> None:
+    """Load sources ({code: [SourceRecord]}) into the test database's public schema as a build does:
+    stage A, then the given B stages ("b1" recordings and links, "b2" persons) in build order.
+
+    conn is committed first (stage A writes with its own connection). importers: an importer per
+    source code instead of the real one. store: the authority store B2 reads (default: an empty one,
+    so no made-up names enter the data). The B stages re-evaluate every row in public, also rows a
+    test added by hand: add hand-made link fields after loading, not before.
+    """
+    import os
+    from rebuild.stage_a import create_deferred_indexes, run_stage_a
+    from rebuild.stage_b_persons import run_persons
+    from rebuild.stage_b_recordings import run_recordings
+    from tests.helpers import assert_test_database
+    unknown = set(stages) - set(LOAD_STAGES)
+    if unknown:
+        raise ValueError(f"unknown stages: {sorted(unknown)}")
+    url = os.environ.get("CATALOGUE_DATABASE_URL")
+    assert_test_database(url)
+    conn.commit()
+    run_stage_a(url, "public", {code: list(records) for code, records in sources.items()}, workers=1,
+                importers=importers)
+    runs = {"b1": run_recordings,
+            "b2": lambda c: run_persons(c, store or _inert_store())}
+    try:
+        for name in LOAD_STAGES:
+            if name in stages:
+                runs[name](conn)
+                conn.commit()
+    finally:
+        # As a build after its B steps; also after a failed stage, so the search indexes and the
+        # next load of the session are not lost to one failure.
+        conn.rollback()
+        create_deferred_indexes(conn)
+        conn.commit()

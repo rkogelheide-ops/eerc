@@ -1,7 +1,7 @@
 # Persons from authority IDs: creation, credit resolution, conflict-safe merging.
 
 from catalogue.importers import bnf, discogs, dnb, sbn, slub
-from catalogue.importers.flow import run_import
+from tests.rebuild_helpers import load_records
 from catalogue.persons import (apply_authority_rows, backfill_roles, bnf_check_char,
                                create_persons_from_hints, merge_persons, resolve_credits)
 from catalogue.wikidata import rows_from_items
@@ -22,7 +22,7 @@ def count(conn, table):
 
 
 def test_persons_created_once_per_id(catalogue_db):
-    run_import(catalogue_db, slub, slub.read(FIXTURES), complete=True)
+    load_records(catalogue_db, {"slub": slub.read(FIXTURES)})
     created = create_persons_from_hints(catalogue_db)
     assert created > 0
     assert person(catalogue_db, gnd=KIENZL)["name"] == "Kienzl, Wilhelm"
@@ -30,7 +30,7 @@ def test_persons_created_once_per_id(catalogue_db):
 
 
 def test_credits_resolved(catalogue_db):
-    run_import(catalogue_db, slub, slub.read(FIXTURES), complete=True)
+    load_records(catalogue_db, {"slub": slub.read(FIXTURES)})
     create_persons_from_hints(catalogue_db)
     assert resolve_credits(catalogue_db) > 0
     row = catalogue_db.execute("select person_id from mention_person where name_as_credited = 'Kienzl, Wilhelm'"
@@ -39,15 +39,15 @@ def test_credits_resolved(catalogue_db):
 
 
 def test_bnf_person_gets_check_char_and_isni(catalogue_db):
-    run_import(catalogue_db, bnf, bnf.read(FIXTURES), complete=True)
+    load_records(catalogue_db, {"bnf": bnf.read(FIXTURES)})
     create_persons_from_hints(catalogue_db)
     p = person(catalogue_db, bnf="99000101" + bnf_check_char("99000101"))
     assert p["name"] == "Exemple, Jeanne" and p["isni"] == ["0000000099990001"]
 
 
 def test_shared_wikidata_merges_slub_and_discogs_person(catalogue_db):
-    run_import(catalogue_db, slub, slub.read(FIXTURES), complete=True)
-    run_import(catalogue_db, discogs, discogs.read(FIXTURES), complete=True)
+    load_records(catalogue_db, {"slub": slub.read(FIXTURES)})
+    load_records(catalogue_db, {"discogs": discogs.read(FIXTURES)})
     create_persons_from_hints(catalogue_db)
     resolve_credits(catalogue_db)
     p_gnd, p_dc = person(catalogue_db, gnd=KIENZL), person(catalogue_db, discogs=BOSTIC)
@@ -107,7 +107,7 @@ def test_isni_only_match_fills_ids(catalogue_db):
 
 
 def test_dnb_free_text_credits_stay_unresolved(catalogue_db):
-    run_import(catalogue_db, dnb, dnb.read(FIXTURES), complete=True)
+    load_records(catalogue_db, {"dnb": dnb.read(FIXTURES)})
     assert create_persons_from_hints(catalogue_db) == 0
     resolve_credits(catalogue_db)
     assert count(catalogue_db, "mention_person where person_id is not null") == 0
@@ -115,7 +115,7 @@ def test_dnb_free_text_credits_stay_unresolved(catalogue_db):
 
 
 def test_resolve_sets_link_method(catalogue_db):
-    run_import(catalogue_db, slub, slub.read(FIXTURES), complete=True)
+    load_records(catalogue_db, {"slub": slub.read(FIXTURES)})
     create_persons_from_hints(catalogue_db)
     assert resolve_credits(catalogue_db) > 0
     methods = {r["link_method"] for r in catalogue_db.execute(
@@ -124,7 +124,7 @@ def test_resolve_sets_link_method(catalogue_db):
 
 
 def test_backfill_roles(catalogue_db):
-    run_import(catalogue_db, slub, slub.read(FIXTURES), complete=True)
+    load_records(catalogue_db, {"slub": slub.read(FIXTURES)})
     before = catalogue_db.execute("select mention_id, position, role_category, role_term from mention_person"
                                   " order by 1, 2").fetchall()
     assert any(r["role_category"] for r in before)
@@ -141,7 +141,7 @@ FORMISANO = "DDSV025927"
 
 
 def test_sbn_person_created_and_linked(catalogue_db):
-    run_import(catalogue_db, sbn, sbn.read(FIXTURES), complete=True)
+    load_records(catalogue_db, {"sbn": sbn.read(FIXTURES)})
     create_persons_from_hints(catalogue_db)
     resolve_credits(catalogue_db)
     p = person(catalogue_db, sbn=FORMISANO)
@@ -175,7 +175,7 @@ def test_wikidata_item_with_two_sbn_ids_merges_both_sbn_persons(catalogue_db):
 
 
 def test_resolve_prefers_gnd_then_bnf_discogs_sbn_isni(catalogue_db):
-    run_import(catalogue_db, slub, slub.read(FIXTURES), complete=True)
+    load_records(catalogue_db, {"slub": slub.read(FIXTURES)})
     first, second = catalogue_db.execute("select mention_id, position from mention_person order by 1, 2 limit 2"
                                          ).fetchall()
     ids = {col: catalogue_db.execute(f"insert into person (name, {col}) values (%s, %s) returning id",

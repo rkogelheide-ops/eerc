@@ -3,7 +3,6 @@
 import gzip
 import json
 
-from catalogue.importers.flow import run_import
 from catalogue.importers.model import MentionData, PersonCredit, SourceRecord
 from catalogue.works import snapshot
 from tests.catalogue_helpers import FIXTURES
@@ -39,7 +38,8 @@ def record(external_id, title, credits=(), side=None, matrix="", label="Odeon"):
 
 
 def import_sides(conn, *records):
-    run_import(conn, Sides, list(records), complete=False)
+    from tests.rebuild_helpers import load_records
+    load_records(conn, {"discogs": list(records)}, importers={"discogs": Sides})
 
 
 def mention_id(conn, external_id):

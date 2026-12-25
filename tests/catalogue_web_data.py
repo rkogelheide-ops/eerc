@@ -3,24 +3,21 @@
 import json
 
 from catalogue.importers import bnf, discogs, dnb, slub
-from catalogue.importers.flow import run_import, write_issues
+from catalogue.importers.flow import write_issues
 from catalogue.importers.model import IssueData
 from catalogue.labels import default_registry, sync_labels
 from catalogue.labels import default_registry
 from catalogue.matrix_keys import matrix_normalizer_version
 
 NORMALIZER_VERSION = matrix_normalizer_version(default_registry())
-from catalogue.persons import create_persons_from_hints, resolve_credits
 from tests.catalogue_helpers import FIXTURES
 
 
 def load_fixtures(conn) -> None:
-    """Import the fixture records of all four sources and resolve their persons."""
-    for importer in (slub, dnb, bnf, discogs):
-        run_import(conn, importer, importer.read(FIXTURES), complete=False)
-    create_persons_from_hints(conn)
-    resolve_credits(conn)
-    conn.commit()
+    """Load the fixture records of all four sources as a build does: stage A, B1 (links) and B2
+    (persons, with an authority store that adds no names)."""
+    from tests.rebuild_helpers import load_records
+    load_records(conn, {i.SOURCE_CODE: i.read(FIXTURES) for i in (slub, dnb, bnf, discogs)}, stages=("b1", "b2"))
 
 
 def add_person(conn, name: str, **ids) -> int:

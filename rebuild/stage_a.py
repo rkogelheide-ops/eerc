@@ -15,6 +15,7 @@ thirds of an update's time on the full data). Their definitions wait in _deferre
 create_deferred_indexes, after the B steps.
 """
 
+import functools
 import json
 import logging
 import multiprocessing
@@ -63,13 +64,13 @@ COLUMNS = {
 _registry = None
 
 
-def _derive(item: tuple[str, str, dict]):
+def _derive(item: tuple[str, str, dict], importers: dict = IMPORTERS):
     """In a worker: one record -> (hash, title, mentions, issues). Record IDs are set by the writer."""
     global _registry
     if _registry is None:
         _registry = default_registry()
     code, external_id, payload = item
-    importer = IMPORTERS[code]
+    importer = importers[code]
     title = getattr(importer, "record_title", lambda p: None)(payload)
     pending = derive_pending(importer, 0, external_id, payload, _registry)
     mentions = [(p.data, p.key, p.variants) for p in pending]
@@ -116,10 +117,13 @@ class _Writer:
         self.matrix_version = matrix_normalizer_version(registry)
         self.issues_version = catalog_normalizer_version(registry)
         self.sources = {r["code"]: r["id"] for r in conn.execute("select id, code from source")}
-        # Discs and recordings start where the build's sequences start (above every registered
-        # public ID, #199); records and mentions are internal and start at 1.
-        self.next = {"source_record": 1, "mention": 1, "disc": _start(conn, "disc"), "recording": _start(conn, "recording")}
-        self.recordings: dict[str, int] = {}
+        # Every table continues its sequence: discs and recordings start above every registered
+        # public ID (#199); records and mentions start at 1 in a fresh build schema and continue
+        # after the rows a schema already holds (a second load, e.g. in the tests).
+        self.next = {t: _start(conn, t) for t in ("source_record", "mention", "disc", "recording")}
+        # A fresh build schema has none; a second load reuses the recordings of the first.
+        self.recordings: dict[str, int] = {r["matrix_key"]: r["id"]
+                                           for r in conn.execute("select id, matrix_key from recording")}
         self.counts = dict.fromkeys(TABLES, 0)
         self.rows = {t: [] for t in TABLES}
 
@@ -186,11 +190,17 @@ def _items(sources: dict[str, Iterable[SourceRecord]]) -> Iterator[tuple[str, st
 
 
 def run_stage_a(url: str, schema: str, sources: dict[str, Iterable[SourceRecord]],
-                workers: int = 2, total: int = 0) -> dict[str, int]:
-    """Load the records of sources into the build schema; returns the row counts per table."""
+                workers: int = 2, total: int = 0, importers: dict | None = None) -> dict[str, int]:
+    """Load the records of sources into the build schema; returns the row counts per table.
+
+    importers: an importer per source code that replaces IMPORTERS[code] (tests); only with
+    workers=1, as the pool's workers derive with IMPORTERS."""
     unknown = set(sources) - set(ORDER)
     if unknown:
         raise ValueError(f"unknown sources: {sorted(unknown)}")
+    if importers and workers > 1:
+        raise ValueError("an importer override needs workers=1")
+    derive = functools.partial(_derive, importers=IMPORTERS | importers) if importers else _derive
     registry = default_registry()
     with connect_build(schema, url) as conn:
         sync_labels(conn, registry)
@@ -201,7 +211,7 @@ def run_stage_a(url: str, schema: str, sources: dict[str, Iterable[SourceRecord]
         try:
             progress = Progress("A records", total, logger=log)
             for batch in _batches(_items(sources), BATCH):
-                results = pool.map(_derive, batch, CHUNK) if pool else map(_derive, batch)
+                results = pool.map(_derive, batch, CHUNK) if pool else map(derive, batch)
                 for item, result in zip(batch, results):
                     writer.add(*item, result)
                 writer.flush()
