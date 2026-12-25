@@ -3,6 +3,11 @@
 import itertools
 from pathlib import Path
 
+from catalogue.catalog import catalog_normalizer_version
+from catalogue.importers.derive import issue_rows
+from catalogue.importers.model import IssueData
+from catalogue.labels import Registry
+
 FIXTURES = Path(__file__).parent / "fixtures" / "catalogue"
 
 
@@ -79,3 +84,21 @@ class World:
                   status: str = "candidate") -> None:
         self.conn.execute("insert into mention_work (mention_id, work_id, status, method, build_version)"
                           " values (%s, %s, %s, %s, 'test')", (mention_id, work_id, status, method))
+
+
+def write_issues(conn, registry: Registry, rows: list[tuple[int, list[IssueData]]]) -> None:
+    """Replace the record_issue rows of these records and mark them with the current version.
+    The label rows must exist (sync_labels). Does not commit."""
+    if not rows:
+        return
+    ids = [rid for rid, _ in rows]
+    conn.execute("delete from record_issue where source_record_id = any(%s)", (ids,))
+    params = [row for rid, issues in rows for row in issue_rows(registry, rid, issues)]
+    if params:
+        with conn.cursor() as cur:
+            cur.executemany(
+                "insert into record_issue (source_record_id, position, label_raw, catalog_raw, label_id,"
+                " parent_label_id, family, catalog_key, catalog_body, kind, qualifier, uncertain,"
+                " normalizer_version) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)", params)
+    conn.execute("update source_record set issues_version = %s where id = any(%s)",
+                 (catalog_normalizer_version(registry), ids))

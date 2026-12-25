@@ -3,7 +3,7 @@
 One source record per disc (leader level 0 or 1); side records are not imported on
 their own, because the disc embeds its sides in 464 ($1 embedded fields: 001, 200,
 70x/71x). Mentions follow the convention of the other importers: one per record and
-raw matrix value (catalogue/importers/flow.py keeps one mention per raw value), so
+raw matrix value (catalogue/importers/derive.py keeps one mention per raw value), so
   - as many 071 ind1 1 (matrix) fields as sides: side n <-> matrix n, each mention with
     its side's title and persons;
   - otherwise one mention per matrix (or one with an empty matrix), with the side titles

@@ -30,7 +30,7 @@ from itertools import combinations, islice
 from pathlib import Path
 
 from catalogue.gate.rows import words
-from catalogue.importers.flow import issue_rows
+from catalogue.importers.derive import issue_rows
 from catalogue.labels import Registry, default_registry
 from catalogue.progress import Progress
 from rebuild.cli import command

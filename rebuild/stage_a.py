@@ -26,8 +26,8 @@ from pathlib import Path
 
 from catalogue.catalog import catalog_normalizer_version
 from catalogue.importers import bnf, discogs, dnb, sbn, slub
-from catalogue.importers.flow import (derive_pending, issue_rows, issues_of, matrix_field_issues, payload_hash,
-                                     person_rows)
+from catalogue.importers.derive import (derive_pending, issue_rows, issues_of, matrix_field_issues, payload_hash,
+                                       person_rows)
 from catalogue.importers.model import SourceRecord
 from catalogue.labels import default_registry, sync_labels
 from catalogue.matrix_keys import matrix_normalizer_version

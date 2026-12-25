@@ -1,27 +1,22 @@
-"""Derivation helpers of the former import flow (stage A, the keys report, stage B4).
-
-Moved to catalogue/importers/derive.py and rebuild/stage_b_merges.py next (#236).
-"""
+"""How one source record becomes mentions, credits and issue rows: the importer's derive(), the
+matrix key of every mention, the record's label/catalogue-number pairs. Used by stage A and the
+keys report (rebuild/)."""
 
 import hashlib
 import json
-from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from catalogue.catalog import catalog_normalizer_version, is_gramophone_catalog_shape, normalize_catalog
 from catalogue.importers.model import IssueData, MentionData
 from catalogue.labels import Registry, default_registry
-from catalogue.linking import LinkInput, evaluate_recording
 from catalogue.matrix import MatrixKey
 from catalogue.matrix_keys import derive_key, is_catalog_number, matrix_scope
 from catalogue.roles import role_category, role_term
 
-RELINK_CHUNK = 5000
-
 
 @dataclass
-class _Pending:
+class Pending:
     """A mention ready to insert, with its normalised key."""
     source_record_id: int
     external_id: str
@@ -34,7 +29,7 @@ def payload_hash(payload: dict) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-def _merge_equal_keys(pending: list[_Pending]) -> list[_Pending]:
+def merge_equal_keys(pending: list[Pending]) -> list[Pending]:
     """Within one record, mentions with the same parsed key become one (later raws -> variants).
 
     A raw value repeated in one record (e.g. twice in DNB 028) is kept once.
@@ -64,10 +59,10 @@ def mention_key(registry: Registry, d: MentionData) -> MatrixKey:
 
 
 def derive_pending(importer, record_id: int, external_id: str, payload: dict,
-                   registry: Registry | None = None) -> list[_Pending]:
+                   registry: Registry | None = None) -> list[Pending]:
     """The mentions of one record as the import would insert them."""
     registry = registry or default_registry()
-    return _merge_equal_keys([_Pending(record_id, external_id, d, mention_key(registry, d))
+    return merge_equal_keys([Pending(record_id, external_id, d, mention_key(registry, d))
                               for d in importer.derive(payload)])
 
 
@@ -124,69 +119,9 @@ def issue_rows(registry: Registry, record_id: int, issues: list[IssueData]) -> l
     return rows
 
 
-def write_issues(conn, registry: Registry, rows: list[tuple[int, list[IssueData]]]) -> None:
-    """Replace the record_issue rows of these records and mark them with the current version.
-    The label rows must exist (sync_labels). Does not commit."""
-    if not rows:
-        return
-    ids = [rid for rid, _ in rows]
-    conn.execute("delete from record_issue where source_record_id = any(%s)", (ids,))
-    params = [row for rid, issues in rows for row in issue_rows(registry, rid, issues)]
-    if params:
-        with conn.cursor() as cur:
-            cur.executemany(
-                "insert into record_issue (source_record_id, position, label_raw, catalog_raw, label_id,"
-                " parent_label_id, family, catalog_key, catalog_body, kind, qualifier, uncertain,"
-                " normalizer_version) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)", params)
-    conn.execute("update source_record set issues_version = %s where id = any(%s)",
-                 (catalog_normalizer_version(registry), ids))
-
-
-def person_rows(p: _Pending, mention_id: int) -> list[tuple]:
+def person_rows(p: Pending, mention_id: int) -> list[tuple]:
     """The mention_person rows of one mention as derived: (mention_id, position, name_as_credited,
     role, authority_hints, role_category, role_term, source_text)."""
     return [(mention_id, pos, pc.name_as_credited, pc.role, list(pc.authority_hints),
              pc.role_category or role_category(pc.role), pc.role_term or role_term(pc.role), pc.source_text)
             for pos, pc in enumerate(p.data.persons)]
-
-
-def _same_link(stored: tuple, res) -> bool:
-    """Whether a stored (status, method, confidence) equals an evaluation result
-    (confidence is numeric(3,2) in the database)."""
-    status, method, confidence = stored
-    if (status, method) != (res.status, res.method):
-        return False
-    if confidence is None or res.confidence is None:
-        return confidence is None and res.confidence is None
-    return round(float(confidence), 2) == round(float(res.confidence), 2)
-
-
-def relink_recordings(conn, recording_ids: set[int]) -> None:
-    """Evaluate all mentions of these recordings again and store their link status."""
-    ids = sorted(recording_ids)
-    for start in range(0, len(ids), RELINK_CHUNK):
-        chunk = ids[start:start + RELINK_CHUNK]
-        rows = conn.execute(
-            "select m.id, m.recording_id, m.source_record_id, r.source_id, s.kind = 'holding' holding, m.title,"
-            " m.matrix_uncertain, r.withdrawn_at is not null withdrawn,"
-            " m.link_status, m.link_method, m.link_confidence"
-            " from mention m join source_record r on r.id = m.source_record_id"
-            " join source s on s.id = r.source_id where m.recording_id = any(%s)", (chunk,)).fetchall()
-        groups = defaultdict(list)
-        stored = {r["id"]: (r["link_status"], r["link_method"], r["link_confidence"]) for r in rows}
-        for r in rows:
-            groups[r["recording_id"]].append(LinkInput(
-                r["id"], r["source_record_id"], r["source_id"], r["holding"], r["title"], r["matrix_uncertain"],
-                r["withdrawn"]))
-        updates = []
-        for mentions in groups.values():
-            for mid, res in evaluate_recording(mentions).items():
-                if not _same_link(stored[mid], res):
-                    updates.append((mid, res.status, res.method, res.confidence))
-        if updates:
-            # Only changed rows, in one set-based statement (re-keying touches ~1 M mentions).
-            conn.execute("update mention m set link_status = u.status, link_method = u.method,"
-                         " link_confidence = u.confidence"
-                         " from unnest(%s::bigint[], %s::text[], %s::text[], %s::numeric[])"
-                         " u(id, status, method, confidence) where m.id = u.id",
-                         tuple(list(col) for col in zip(*updates)))
