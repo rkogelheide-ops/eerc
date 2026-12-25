@@ -3,6 +3,7 @@
 Usage (in the harvest container, see compose.yaml service "harvest-sbn"):
   python -m catalogue.harvest.sbn <outdir> [--labels FILE] [--years 1890-1970]
                                   [--pause 1.0] [--limit N] [--report-labels]
+  python -m catalogue.harvest.sbn <newdir> --fetch-album-discs <olddir> [--pause 1.0] [--limit N]
 
 Access: Z39.50, opac.sbn.it:2100, database nopac, UNIMARC, through yaz-client.
 The server cannot filter by carrier (215 is not indexed), and paging deep into a
@@ -11,8 +12,10 @@ sbn_labels.txt is paged directly, a big one year by year (publisher @attr 1=1018
 year @attr 1=31) plus its undated rest (@not over the years 1800-2030). A year still too
 big (Columbia 1900: 4,368) is split further by truncated BID prefix (@attr 1=1032
 @attr 5=1 "DDS0"...), until every part is small; the parts must add up to the whole. Every
-record is filtered locally (catalogue.harvest.sbn_marc.in_scope). Side records are
-not kept; a side whose disc did not turn up gets its disc fetched by ID.
+record is filtered locally (catalogue.harvest.sbn_marc.in_scope). Side records (level 2,
+bibliographic level "a") are not kept; a side whose disc did not turn up gets its disc
+fetched by ID. The discs of album sets (level 2, bibliographic level "m") are kept like
+any disc (#352).
 
 Outputs in <outdir>:
   sbn_records.jsonl     in-scope disc records, raw form {"leader", "cf", "df"}, one per SBN ID
@@ -25,6 +28,8 @@ from the count the paging started with, SBN changed the result set, and the quer
 again from the start with the new count (de-duplication makes that cheap). A page that stays
 empty or short after one retry stops the run (HarvestGap).
 A run first removes sbn_done.json, so a records file that is still growing never looks complete.
+--fetch-album-discs fetches only the IDs of <olddir>/sbn_state.json "sides" by ID and writes a new folder
+(old records + the album discs among them, sbn_done.json with "supplement_of"); the old folder stays as is.
 Licence of the data: CC BY 3.0 IT, attribution "OPAC SBN (ICCU)".
 Design: docs/superpowers/specs/2026-12-13-sbn-import-design.md (issue #151).
 """
@@ -34,6 +39,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -43,7 +49,7 @@ from datetime import date
 from pathlib import Path
 from typing import Protocol
 
-from catalogue.harvest.sbn_marc import bid, in_scope, labels_of, level, parent_id, parse_iso2709
+from catalogue.harvest.sbn_marc import bid, in_scope, is_disc_level2, labels_of, level, parent_id, parse_iso2709
 from catalogue.progress import Progress
 
 log = logging.getLogger("catalogue.harvest.sbn")
@@ -191,7 +197,8 @@ class _Harvest:
             parent = parent_id(record)
             if parent:
                 self.state["sides"][bid(record)] = parent
-            return
+            if not is_disc_level2(record):
+                return
         key = bid(record)
         if key in self.seen:
             return
@@ -301,6 +308,76 @@ def harvest(runner: Runner, out: Path, labels: list[str], years: range, pause: f
         h.file.close()
 
 
+def fetch_listed(runner: Runner, old: Path, out: Path, pause: float = 1.0, limit: int | None = None,
+                 sleep=time.sleep) -> int:
+    """Fetch by ID the level-2 records an earlier harvest listed in its state ("sides") and write
+    a new, self-contained harvest folder: a copy of the old records plus the discs among them.
+
+    Returns the number of records added. The old folder is not changed. Resumable: the IDs
+    done are in out/sbn_state.json, and a started out/sbn_records.jsonl is not copied again.
+    limit stops after that many requests (to measure the time), without a done marker (#352).
+    """
+    old, out = Path(old), Path(out)
+    if old.resolve() == out.resolve():
+        raise ValueError(f"the new folder must differ from the old one: {out}")
+    old_done_path = old / "sbn_done.json"
+    if not old_done_path.exists():
+        raise ValueError(f"{old} has no sbn_done.json: the old harvest is unfinished, finish it first")
+    old_done = json.loads(old_done_path.read_text(encoding="utf-8"))
+    records_path, state_path = out / "sbn_records.jsonl", out / "sbn_state.json"
+    state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else None
+    if (state is not None and "supplement_of_dir" not in state) or (state is None and records_path.exists()):
+        raise ValueError(f"{out} holds a harvest that is not a supplement started by this mode")
+    if state is not None and state["supplement_of_dir"] != str(old.resolve()):
+        raise ValueError(f"{out} is a supplement of {state['supplement_of_dir']}, not of {old}")
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "sbn_done.json").unlink(missing_ok=True)
+    old_state = json.loads((old / "sbn_state.json").read_text(encoding="utf-8"))
+    if state is None:
+        # A copy of the old state, so a later label run on this folder resumes instead of paging again.
+        # Written before the records: a folder with records always has the marker.
+        tmp = state_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({**old_state, "current": None, "supplement_of_dir": str(old.resolve()), "album_ids_done": []}),
+                       encoding="utf-8")
+        os.replace(tmp, state_path)
+    if not records_path.exists():
+        tmp = out / "sbn_records.tmp"
+        shutil.copyfile(old / "sbn_records.jsonl", tmp)
+        os.replace(tmp, records_path)
+    listed = sorted(old_state["sides"])
+    h = _Harvest(runner, out, pause, None, sleep)
+    try:
+        todo = [b for b in listed if b not in h.seen and b not in h.state["album_ids_done"]]
+        progress = Progress("sbn album discs", len(todo))
+        requests = 0
+        for listed_bid in todo:
+            if limit is not None and requests >= limit:
+                return h.written
+            hits, found = h.call(h.runner.fetch, id_query(listed_bid), 1, 1)
+            if hits >= 1 and not found:
+                h.sleep(h.pause)
+                hits, found = h.call(h.runner.fetch, id_query(listed_bid), 1, 1)
+                if hits >= 1 and not found:
+                    raise HarvestGap(f"{listed_bid}: {hits} hit(s) but no record returned")
+            for record in found:
+                h.keep(record, None)
+            h.file.flush()
+            h.state["album_ids_done"].append(listed_bid)
+            h.save()
+            requests += 1
+            progress.advance()
+            h.sleep(h.pause)
+        records = sum(1 for _ in open(records_path, encoding="utf-8"))
+        done = {"records": records, "date": date.today().isoformat(), "supplement_of": old_done.get("date"),
+                "labels": old_done.get("labels"), "years": old_done.get("years"), "report": old_done.get("report")}
+        tmp = out / "sbn_done.tmp"
+        tmp.write_text(json.dumps(done, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, out / "sbn_done.json")
+        return h.written
+    finally:
+        h.file.close()
+
+
 def _report(h: _Harvest, labels: list[str], years: range, direct_limit: int) -> dict:
     """Per label: total hits, the sum over the years and the undated rest (None if paged
     directly), and the records kept under it."""
@@ -346,13 +423,26 @@ def read_labels(path: Path) -> list[str]:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="python -m catalogue.harvest.sbn")
     parser.add_argument("outdir", type=Path)
-    parser.add_argument("--labels", type=Path, default=LABELS_FILE)
-    parser.add_argument("--years", default="1890-1970")
+    parser.add_argument("--labels", type=Path)
+    parser.add_argument("--years")
     parser.add_argument("--pause", type=float, default=1.0)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--report-labels", action="store_true")
+    parser.add_argument("--fetch-album-discs", type=Path, metavar="OLD_DIR",
+                        help="fetch the level-2 records listed in OLD_DIR's sbn_state.json by ID and write "
+                             "OLD_DIR's records plus the album discs among them to outdir (#352); --limit "
+                             "then counts requests")
     args = parser.parse_args(argv)
+    if args.fetch_album_discs and (args.labels or args.years or args.report_labels):
+        parser.error("--fetch-album-discs cannot be combined with --labels, --years or --report-labels")
+    args.labels = args.labels or LABELS_FILE
+    args.years = args.years or "1890-1970"
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    if args.fetch_album_discs:
+        started = time.monotonic()
+        added = fetch_listed(YazRunner(), args.fetch_album_discs, args.outdir, args.pause, args.limit)
+        log.info("done in %.0f s: %d records added", time.monotonic() - started, added)
+        return 0
     first, last = (int(y) for y in args.years.split("-"))
     labels = read_labels(args.labels)
     started = time.monotonic()

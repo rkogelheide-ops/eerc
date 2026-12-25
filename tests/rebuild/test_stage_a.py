@@ -131,7 +131,8 @@ def test_a_second_load_reuses_the_recordings_of_the_first(rebuild_url):
 
 # --- derivation rules, checked through stage A (moved from the old import tests, #234) ---------
 
-DNB_FIXTURE_IDS = ["382109805", "382109791", "380620553", "1123240140", "380831171", "38074970X", "380749696"]
+DNB_FIXTURE_IDS = ["382109805", "382109791", "380620553", "1123240140", "380831171", "38074970X", "380749696",
+                    "1031267832", "382175085"]     # the last two: side fixtures of #253
 OVERLAPS = [("380831171", "EJW2JRJ6S4CGJJDYTW7DPKC6CEID6LD4"),
             ("38074970X", "73KZPYGGECVZKI2V7NRQNPVHD6DPXB6H"),
             ("380749696", "6KJQHIBCZZ32RN5J6QKXH7A55TXLLAC7")]
@@ -380,7 +381,7 @@ def test_stage_a_loads_sbn(rebuild_url):
             " join source s on s.id = r.source_id left join copy c on c.mention_id = m.id"
             " where s.code = 'sbn' and r.external_id = %s order by m.matrix_raw",
             ("IT\\ICCU\\DDS\\1855683",)).fetchall()
-    assert n == 9
+    assert n == 14      # 9, plus the 5 side fixtures of #253
     assert [(r["matrix_raw"], r["institution"]) for r in rows] == [
         ("E 362..", "Istituto Centrale per i Beni Sonori ed Audiovisivi"),
         ("E 36253", "Istituto Centrale per i Beni Sonori ed Audiovisivi")]

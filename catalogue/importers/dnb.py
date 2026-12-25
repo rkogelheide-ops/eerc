@@ -102,6 +102,25 @@ def issues(payload: dict) -> list[IssueData]:
             for f in marc_fields(payload, "028", ind1="3")]
 
 
+def _idn_number(idn: str) -> int | None:
+    """An IDN as an integer without its last character (the check digit)."""
+    body = idn[:-1]
+    return int(body) if body.isdigit() else None
+
+
+def _side(payload: dict) -> tuple[str | None, str | None]:
+    """(side, side_raw): the record with the lower IDN than its single 777 partner is A, the
+    other B. No side without exactly one partner or with an IDN that does not parse."""
+    partners = [w for f in marc_fields(payload, "777") for w in subfields(f, "w")]
+    own = _idn(payload)
+    if len(partners) != 1 or not partners[0].startswith("(DE-101)") or not own:
+        return None, None
+    own_n, other_n = _idn_number(own), _idn_number(partners[0][len("(DE-101)"):])
+    if own_n is None or other_n is None or own_n == other_n:
+        return None, None
+    return ("A" if own_n < other_n else "B"), "777"
+
+
 def derive(payload: dict) -> list[MentionData]:
     if is_reproduction(payload):
         return []
@@ -118,11 +137,13 @@ def derive(payload: dict) -> list[MentionData]:
                     digitised=bool(reproductions), listen_url=listen,
                     access_note=DNB_ACCESS_NOTE if reproductions else None)
     persons = _persons(payload)
+    side, side_raw = _side(payload)
     return [
         MentionData(
             matrix_raw=raw, label=label, catalog_no=catalog_no, title=_title(payload),
             date_text=date_text, year_from=year_from, year_to=year_to,
             catalog_url=RECORD_URL + idn, persons=list(persons), copies=[copy],
+            side=side, side_raw=side_raw, side_uncertain=side is not None,
         )
         for raw in (values or [""])
     ]

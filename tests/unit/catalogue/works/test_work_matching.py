@@ -2,7 +2,7 @@
 
 import pytest
 
-from catalogue.works.matching import WorkIndex, match
+from catalogue.works.matching import WorkIndex, match, select_segments, side_for_matching
 from catalogue.works.model import WorkMatch
 from catalogue.works.signals import text_signals
 from catalogue.works.text import normalize
@@ -58,7 +58,7 @@ def test_both_sides_title_links_both_works_uncertain(index):
     assert {(m.work_id, m.side_uncertain) for m in found} == {(4, True), (1, True)}
 
 
-@pytest.mark.parametrize("side", ["B", "2", "Side 2"])
+@pytest.mark.parametrize("side", ["B", "2", "Side 2", "Face 2"])
 def test_known_side_picks_one_segment(index, side):
     found = run(index, "Vissi D'arte (Love And Music) / O Mio Babbino Caro (O My Beloved Daddy)", "discogs",
                 keys={"puccini"}, side=side)
@@ -482,3 +482,19 @@ def test_mixed_drop_does_not_return_the_set(more):
 
 def test_extra_signals_narrow_a_fuzzy_match(more):
     assert linked(more, "Humoreske", keys={"dvorak"}, extra=text_signals("op. 101, no. 7")) == {57}
+
+
+def test_select_segments_reads_normalised_sides():
+    segs = parse_title("Celeste Aida / O soave fanciulla", "discogs")
+    assert len(segs) == 2
+    assert [s.title for s in select_segments(segs, "Face 2")[0]] == ["O soave fanciulla"]
+
+
+def test_uncertain_side_is_treated_as_no_side():
+    segs = parse_title("Celeste Aida / O soave fanciulla", "discogs")
+    side = side_for_matching("B", True)
+    assert side is None
+    assert select_segments(segs, side) == select_segments(segs, None)
+    assert select_segments(segs, side)[1] is True
+    assert side_for_matching("B", False) == "B"
+    assert side_for_matching(None, False) is None

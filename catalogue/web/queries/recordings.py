@@ -24,7 +24,7 @@ def load_statements(conn, where_sql: str, params: tuple, derived: bool = False) 
         "select m.id, s.code, s.name source_name, s.kind, r.external_id, m.label, m.matrix_raw,"
         " m.matrix_variants, m.side, m.catalog_no, m.take, m.title, m.date_text, m.year_from,"
         " m.year_to, m.catalog_url, m.recording_id, m.link_status, m.link_method, m.matrix_uncertain,"
-        " m.recording_place, r.disc_id, r.title record_title, rec.matrix_key"
+        " m.recording_place, m.side_uncertain, m.side_raw, r.disc_id, r.title record_title, rec.matrix_key"
         " from mention m join source_record r on r.id = m.source_record_id"
         " join source s on s.id = r.source_id"
         " left join recording rec on rec.id = m.recording_id"
@@ -65,7 +65,8 @@ def _statement(row, credits, copies) -> Statement:
         recording_id=row["recording_id"], link_status=row["link_status"], link_method=row["link_method"],
         matrix_uncertain=row["matrix_uncertain"], credits=tuple(credits.get(row["id"], ())), copies=tuple(copies[row["id"]]),
         disc_id=row["disc_id"], record_title=row["record_title"],
-        side_key=scope_free_key(row["matrix_key"]), recording_place=row["recording_place"])
+        side_key=scope_free_key(row["matrix_key"]), recording_place=row["recording_place"],
+        side_uncertain=row["side_uncertain"], side_raw=row["side_raw"])
 
 
 @timed("recordings.get_recording")

@@ -11,10 +11,12 @@ from pathlib import Path
 
 from catalogue.importers.common import parse_year_range, read_jsonl
 from catalogue.importers.model import CopyData, IssueData, MentionData, PersonCredit, SourceRecord
+from catalogue.sides import normalise_side
 
 SOURCE_CODE = "slub"
 ITEM_URL = "https://www.deutsche-digitale-bibliothek.de/item/"
 RECORDED = re.compile(r"\[Aufnahme:\s*(.*?)\]")
+FILE_SIDE = re.compile(r"(_\d{2})\.mp3$")
 CREDIT = re.compile(r"^(.*?)\s*\((.*)\)$")
 
 
@@ -64,6 +66,14 @@ def issues(payload: dict) -> list[IssueData]:
     return [IssueData(label, number) for label, number in zip_longest(labels, numbers)]
 
 
+def _side(payload: dict) -> tuple[str | None, str | None]:
+    """(side, side_raw) from the mp3 suffix: _01 is the first side record, _02 the second."""
+    m = FILE_SIDE.search(payload.get("file") or "")
+    if not m:
+        return None, None
+    return normalise_side(m.group(1)[1:]), m.group(1)
+
+
 def derive(payload: dict) -> list[MentionData]:
     view = payload["view"]
     url = ITEM_URL + payload["id"]
@@ -74,6 +84,7 @@ def derive(payload: dict) -> list[MentionData]:
     shelfmark = next((v for v in view if v.startswith("Fon-SNP-")), None)
     persons = [_person(p) for p in payload["persons"]]
     persons += [PersonCredit(name, "Ensemble", []) for name in _suffixed(view, "Ensemble")]
+    side, side_raw = _side(payload)
     copy = CopyData("SLUB Dresden", "D-Dl", shelfmark, digitised=True, listen_url=url)
     return [
         MentionData(
@@ -82,6 +93,7 @@ def derive(payload: dict) -> list[MentionData]:
             title=record_title(payload),
             date_text=date_text, year_from=year_from, year_to=year_to, catalog_url=url,
             persons=list(persons), copies=[copy],
+            side=side, side_raw=side_raw, side_uncertain=side is not None,
         )
         for raw in (_suffixed(view, "Matrizennummer") or [""])
     ]

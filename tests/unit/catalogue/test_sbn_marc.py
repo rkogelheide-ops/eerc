@@ -3,8 +3,8 @@
 
 import pytest
 
-from catalogue.harvest.sbn_marc import (bid, in_scope, label_part, labels_of, level, parent_id, parse_iso2709,
-                                        side_ids)
+from catalogue.harvest.sbn_marc import (bid, in_scope, is_disc_level2, label_part, labels_of, level, parent_id,
+                                        parse_iso2709, side_ids)
 from tests.catalogue_helpers import FIXTURES
 
 RECORDS = {bid(r): r for r in parse_iso2709((FIXTURES / "sbn" / "records.mrc").read_bytes())}
@@ -89,3 +89,15 @@ def test_labels_of_leaves_out_side_numbering():
                                              ["071", "0", "1", [["a", "1"], ["c", "Disco 1 - lato A"]]],
                                              ["071", "0", "1", [["a", "2"], ["c", "Cetra, disco 2"]]]]}
     assert labels_of(record) == ["Cetra"]
+
+
+@pytest.mark.parametrize("leader, expected", [
+    ("01238njm2 22002653i 4500", True),     # disc of an album set
+    ("01598nim2 2200349 i 4500", True),
+    ("01704nja2 22002411i 4500", False),    # side record
+    ("01238njm1 22002653i 4500", False),    # level 1 and 0 are discs, but not "level-2 discs"
+    ("01238njm0 22002653i 4500", False),
+    ("", False),
+])
+def test_level2_disc_is_njm2_not_nja2(leader, expected):
+    assert is_disc_level2({"leader": leader, "cf": {}, "df": []}) is expected

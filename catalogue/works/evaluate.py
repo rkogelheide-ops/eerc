@@ -228,7 +228,7 @@ def rematch(conn, *, scope: str, n: int = 30, seed: int = 1, learned=()) -> Rema
     from catalogue.works.index import load_index
     from catalogue.works.sides import BATCH, PUBLIC, side_credits, side_persons
     from catalogue.works.clustering import is_non_musical
-    from catalogue.works.matching import match
+    from catalogue.works.matching import match, side_for_matching
     from catalogue.works.titles import parse_title
 
     conn.execute("set statement_timeout = '600s'")
@@ -240,7 +240,7 @@ def rematch(conn, *, scope: str, n: int = 30, seed: int = 1, learned=()) -> Rema
     picked: list[tuple[str, int, list[int], list[int], str, str]] = []
     last = 0
     while True:
-        batch = conn.execute(f"select m.id, m.title, m.side, s.code {where} and m.id > %s order by m.id limit %s",
+        batch = conn.execute(f"select m.id, m.title, m.side, m.side_uncertain, s.code {where} and m.id > %s order by m.id limit %s",
                              (last, BATCH)).fetchall()
         if not batch:
             break
@@ -256,7 +256,8 @@ def rematch(conn, *, scope: str, n: int = 30, seed: int = 1, learned=()) -> Rema
             person_ids, accompanist_ids = persons.get(m["id"], (frozenset(), frozenset()))
             new: dict[int, str] = {}
             if not is_non_musical(m["title"], categories):
-                for x in match(parse_title(m["title"], m["code"]), keys, index, m["side"], person_ids,
+                for x in match(parse_title(m["title"], m["code"]), keys, index,
+                               side_for_matching(m["side"], m["side_uncertain"]), person_ids,
                                accompanist_ids):
                     new[x.work_id] = x.method
             old = stored.get(m["id"], {})

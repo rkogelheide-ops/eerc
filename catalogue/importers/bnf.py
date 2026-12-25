@@ -1,7 +1,9 @@
 """BnF importer: UNIMARC records of the BnF audiovisual department (bnf_records.jsonl)."""
 
 import re
+import unicodedata
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 from catalogue.importers.common import marc_fields, parse_year_range, read_jsonl, subfields
@@ -13,6 +15,11 @@ DIGITISED_ITEM = "Document numérisé"
 # "[1950 (DL)]", "[DL 1951]", "[1945 [D.L.]]": the year of the legal deposit (dépôt légal) of the
 # copy, often a reissue, not the recording year (#65).
 LEGAL_DEPOSIT = re.compile(r"(?<![^\W\d_])d\.?\s*l\.?(?![^\W\d_])", re.IGNORECASE)
+# 071 ind1=0 with such a $c numbers a side ("n °de face", "n ° de fac", "Face"), not the disc (#253).
+FACE_NUMBER = re.compile(r"fac", re.IGNORECASE)
+# 071 ind1=0 with such a $c does not number one more disc of the entry ("disque 2" does).
+NOT_ONE_MORE_DISC = re.compile(r"fac|album|pochette|pelure", re.IGNORECASE)
+MONOFACE = "215 monoface"
 
 
 def _ark(record: dict) -> str | None:
@@ -87,8 +94,69 @@ def record_title(payload: dict) -> str | None:
 
 
 def issues(payload: dict) -> list[IssueData]:
-    """Every 071 ind1=0 field (issue number: $b label, $a number)."""
-    return [IssueData(_first(f, "b"), _first(f, "a")) for f in marc_fields(payload, "071", ind1="0")]
+    """The 071 ind1=0 fields ($b label, $a number), without face numbers where the entry has another number
+    (#253): "1109/1110" stays, its faces 1109 and 1110 go. Face numbers that are the only numbers stay."""
+    fields = _disc_numbers(payload, FACE_NUMBER) or marc_fields(payload, "071", ind1="0")
+    return [IssueData(_first(f, "b"), _first(f, "a")) for f in fields]
+
+
+def _disc_numbers(payload: dict, not_a_disc: re.Pattern) -> list[list]:
+    """071 ind1=0 fields without a $c matching `not_a_disc`."""
+    return [f for f in marc_fields(payload, "071", ind1="0")
+            if not any(not_a_disc.search(c) for c in subfields(f, "c"))]
+
+
+def _side_titles(payload: dict) -> list[tuple[str, str]]:
+    """(title, field) per 200 $a and $c in field order, e.g. [("MINE", "200$a"), ("SLAM BLUES", "200$c")].
+
+    The $f/$g after a title are its statement of responsibility; they are not part of the title."""
+    return [(unicodedata.normalize("NFC", value), f"200${code}") for f in marc_fields(payload, "200")
+            for code, value in f[3] if code in ("a", "c") and value]
+
+
+def _physical(payload: dict) -> list[str]:
+    return [v for f in marc_fields(payload, "215") for v in subfields(f, "a")]
+
+
+def _disc_count(payload: dict) -> int | None:
+    """Number of discs from 215 $a ("2 disques" -> 2); None when it gives none ("Disque(s)")."""
+    counts = [int(m.group()) for v in _physical(payload) if (m := re.match(r"\s*\d+", v))]
+    return sum(counts) if counts else None
+
+
+def _monoface(payload: dict) -> bool:
+    return any("monoface" in unicodedata.normalize("NFC", v).casefold()
+               for f in marc_fields(payload, "215") for _, v in f[3] if v)
+
+
+def _with_sides(mentions: list[MentionData], payload: dict,
+                matrices: list[tuple[str, str | None]]) -> list[MentionData]:
+    """One mention per side where the entry names the sides (spec #253, BnF row); else `mentions` as they are."""
+    if (_disc_count(payload) or 1) > 1 or len(_disc_numbers(payload, NOT_ONE_MORE_DISC)) > 1:
+        return mentions                                    # several discs
+    titles = _side_titles(payload)
+    if titles and titles[0][1] != "200$a":
+        return mentions                                    # a $c without an $a before it: not a side title
+    if len(matrices) > 2 or len(titles) > 2:
+        return mentions
+    if _monoface(payload):
+        if len(mentions) != 1:
+            return mentions
+        return [replace(mentions[0], side="A", side_raw=MONOFACE)]
+    if len(matrices) == 2:
+        if len(titles) == 1:
+            titles = titles * 2
+        return [replace(m, side=side, side_uncertain=True, side_raw="071",
+                        title=titles[i][0] if titles else m.title)
+                for i, (m, side) in enumerate(zip(mentions, "AB"))]
+    if len(titles) == 2 and not matrices:
+        base = mentions[0]
+        return [replace(base, side=side, side_uncertain=True, side_raw=field, title=title,
+                        persons=list(base.persons), copies=list(base.copies))
+                for (title, field), side in zip(titles, "AB")]
+    if len(titles) == 1:
+        return [replace(mentions[0], side="A", side_uncertain=True, side_raw=titles[0][1], title=titles[0][0])]
+    return mentions                                        # two titles and one matrix, or no title
 
 
 def derive(payload: dict) -> list[MentionData]:
@@ -99,7 +167,7 @@ def derive(payload: dict) -> list[MentionData]:
     url = (payload.get("cf", {}).get("003") or "").replace("http://", "https://", 1) or None
     persons, copies = _persons(payload), _copies(payload)
     matrices = [(v, _first(f, "b")) for f in marc_fields(payload, "071", ind1="1") for v in subfields(f, "a")]
-    return [
+    mentions = [
         MentionData(
             matrix_raw=raw, label=label or _first(issue, "b"), catalog_no=_first(issue, "a"),
             title=title, date_text=date_text, year_from=year_from, year_to=year_to,
@@ -107,3 +175,4 @@ def derive(payload: dict) -> list[MentionData]:
         )
         for raw, label in (matrices or [("", None)])
     ]
+    return _with_sides(mentions, payload, matrices)

@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from catalogue.importers import dnb
 from tests.catalogue_helpers import FIXTURES, pick
 
@@ -83,3 +85,45 @@ def test_issues_are_every_028_ind1_3():
 
 def test_reproduction_states_no_issue():
     assert dnb.issues(fixture("1123240140")) == []
+
+
+# Sides from the partner IDN in 777 (#253)
+
+def _with_partners(own, *partners):
+    base = fixture("382109805")
+    df = [f for f in base["df"] if f[0] != "777"]
+    df += [["777", "0", "8", [["i", "Erscheint mit"], ["w", p]]] for p in partners]
+    return {**base, "cf": {**base["cf"], "001": own}, "df": df}
+
+
+def test_side_from_partner_idn():
+    # 382109805 links 382109791 in 777, so it is the higher IDN -> B
+    ms = dnb.derive(fixture("382109805"))
+    assert {(m.side, m.side_uncertain, m.side_raw) for m in ms} == {("B", True, "777")}
+
+
+def test_lower_idn_is_side_a():
+    ms = dnb.derive(fixture("382109791"))
+    assert {(m.side, m.side_uncertain, m.side_raw) for m in ms} == {("A", True, "777")}
+
+
+def test_no_partner_no_side():
+    ms = dnb.derive(fixture("1031267832"))
+    assert all((m.side, m.side_uncertain, m.side_raw) == (None, False, None) for m in ms)
+
+
+def test_chain_record_with_one_partner_gets_a_side():
+    # 382175085 -> 382175077 -> 382175093: each record names one partner only
+    assert {m.side for m in dnb.derive(fixture("382175085"))} == {"B"}
+
+
+def test_two_partners_no_side():
+    ms = dnb.derive(_with_partners("382109805", "(DE-101)382109791", "(DE-101)382109799"))
+    assert all(m.side is None and not m.side_uncertain for m in ms)
+
+
+@pytest.mark.parametrize("own,other", [("3821098X5", "(DE-101)382109791"), ("382109805", "(DE-588)123"),
+                                       ("382109805", "(DE-101)X")])
+def test_odd_idns_give_no_side(own, other):
+    ms = dnb.derive(_with_partners(own, other))
+    assert ms and all(m.side is None and not m.side_uncertain for m in ms)

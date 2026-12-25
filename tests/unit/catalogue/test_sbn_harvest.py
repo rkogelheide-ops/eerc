@@ -5,18 +5,18 @@ import json
 
 import pytest
 
-from catalogue.harvest.sbn import (HarvestGap, harvest, label_query, prefix_query, report_labels, rest_query,
+from catalogue.harvest.sbn import (HarvestGap, fetch_listed, harvest, main, label_query, prefix_query, report_labels, rest_query,
                                    year_query)
 from catalogue.harvest.sbn_marc import bid
 
 YEARS = range(1930, 1932)
 
 
-def rec(n, *, scope=True, lvl="1", label="Odeon", parent=None, pole="DDS"):
+def rec(n, *, scope=True, lvl="1", label="Odeon", parent=None, pole="DDS", bib="m", link="463"):
     df = [["126", " ", " ", [["a", "ad||" if scope else "ab||"]]], ["210", " ", " ", [["c", label]]]]
     if parent:
-        df.append(["463", " ", "1", [["1", f"001IT\\ICCU\\DDS\\{parent}"]]])
-    return {"leader": "00000njm" + lvl + " 2200000   4500", "cf": {"001": f"IT\\ICCU\\{pole}\\{n:07d}"}, "df": df}
+        df.append([link, " ", "1", [["1", f"001IT\\ICCU\\DDS\\{parent}"]]])
+    return {"leader": "00000nj" + bib + lvl + " 2200000   4500", "cf": {"001": f"IT\\ICCU\\{pole}\\{n:07d}"}, "df": df}
 
 
 class FakeRunner:
@@ -121,7 +121,7 @@ def test_resume_continues_at_saved_page(tmp_path):
 
 
 def test_side_record_without_its_disc_fetches_the_disc(tmp_path):
-    side = rec(11, lvl="2", parent="0000010")
+    side = rec(11, lvl="2", bib="a", parent="0000010")
     disc = rec(10)
     runner = FakeRunner({year_query("Odeon", 1930): [side], "@attr 1=1032 DDS0000010": [disc]})
     run(runner, tmp_path)
@@ -129,8 +129,31 @@ def test_side_record_without_its_disc_fetches_the_disc(tmp_path):
     assert [r["cf"]["001"] for r in lines(tmp_path)] == ["IT\\ICCU\\DDS\\0000010"]
 
 
+def test_album_disc_is_kept_and_listed_as_child(tmp_path):
+    disc = rec(21, lvl="2", parent="0000020", link="461")
+    runner = FakeRunner({year_query("Odeon", 1930): [disc], "@attr 1=1032 DDS0000020": []})
+    run(runner, tmp_path)
+    assert [bid(r) for r in lines(tmp_path)] == ["DDS0000021"]
+    assert json.loads((tmp_path / "sbn_state.json").read_text())["sides"] == {"DDS0000021": "DDS0000020"}
+
+
+def test_side_record_is_still_dropped(tmp_path):
+    side = rec(22, lvl="2", bib="a", parent="0000020")
+    runner = FakeRunner({year_query("Odeon", 1930): [side], "@attr 1=1032 DDS0000020": []})
+    run(runner, tmp_path)
+    assert lines(tmp_path) == []
+    assert json.loads((tmp_path / "sbn_state.json").read_text())["sides"] == {"DDS0000022": "DDS0000020"}
+
+
+def test_album_disc_out_of_scope_is_dropped(tmp_path):
+    disc = rec(23, lvl="2", scope=False, parent="0000020", link="461")
+    runner = FakeRunner({year_query("Odeon", 1930): [disc]})
+    run(runner, tmp_path)
+    assert lines(tmp_path) == []
+
+
 def test_side_record_whose_disc_arrived_is_not_refetched(tmp_path):
-    runner = FakeRunner({year_query("Odeon", 1930): [rec(10), rec(11, lvl="2", parent="0000010")]})
+    runner = FakeRunner({year_query("Odeon", 1930): [rec(10), rec(11, lvl="2", bib="a", parent="0000010")]})
     run(runner, tmp_path)
     assert not [q for q, _ in runner.fetches if q.startswith("@attr 1=1032")]
     assert len(lines(tmp_path)) == 1
@@ -269,3 +292,166 @@ def test_bid_split_that_misses_records_stops(tmp_path):
     records = [rec(i) for i in range(12)] + [rec(1, pole="dds")]
     with pytest.raises(HarvestGap, match=r"BID"):
         run(FakeRunner({q: records}), tmp_path, bucket_limit=10)
+
+
+def _old_harvest(tmp_path, listed, kept):
+    """An old harvest folder: the kept records, a state listing the level-2 IDs, a done marker."""
+    old = tmp_path / "old"
+    old.mkdir()
+    (old / "sbn_records.jsonl").write_text("".join(json.dumps(r) + "\n" for r in kept), encoding="utf-8")
+    (old / "sbn_state.json").write_text(json.dumps({"done": [], "sides": {b: "DDS0000001" for b in listed}}),
+                                        encoding="utf-8")
+    (old / "sbn_done.json").write_text(json.dumps({"records": len(kept), "date": "2026-12-13", "labels": ["Odeon"],
+                                                   "years": [1930, 1931], "report": {"Odeon": {"kept": 1}}}),
+                                       encoding="utf-8")
+    return old
+
+
+def _listed_runner():
+    disc = rec(31, lvl="2", parent="0000001", link="461")
+    side = rec(32, lvl="2", bib="a", parent="0000001")
+    return FakeRunner({"@attr 1=1032 DDS0000031": [disc], "@attr 1=1032 DDS0000032": [side],
+                       "@attr 1=1032 DDS0000033": [rec(33, lvl="2", parent="0000001", link="461")]})
+
+
+def test_fetch_listed_adds_only_the_discs(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031", "DDS0000032", "DDS0000033"], [rec(1), rec(33, lvl="2")])
+    runner = _listed_runner()
+    added = fetch_listed(runner, old, tmp_path / "new", pause=0, sleep=lambda s: None)
+    assert added == 1
+    assert [bid(r) for r in lines(tmp_path / "new")] == ["DDS0000001", "DDS0000033", "DDS0000031"]
+    assert [q for q, _ in runner.fetches] == ["@attr 1=1032 DDS0000031", "@attr 1=1032 DDS0000032"]
+
+
+def test_fetch_listed_leaves_old_folder_untouched(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031"], [rec(1)])
+    before = {p.name: p.read_bytes() for p in old.iterdir()}
+    fetch_listed(_listed_runner(), old, tmp_path / "new", pause=0, sleep=lambda s: None)
+    assert {p.name: p.read_bytes() for p in old.iterdir()} == before
+
+
+class _Stop(Exception):
+    pass
+
+
+def test_fetch_listed_resumes_without_refetching(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031", "DDS0000032", "DDS0000033"], [rec(1)])
+    first = _listed_runner()
+    real = first.fetch
+
+    def failing(query, start, count):
+        if len(first.fetches) == 1:
+            raise _Stop
+        return real(query, start, count)
+
+    first.fetch = failing
+    with pytest.raises(_Stop):
+        fetch_listed(first, old, tmp_path / "new", pause=0, sleep=lambda s: None)
+    assert not (tmp_path / "new" / "sbn_done.json").exists()
+    second = _listed_runner()
+    fetch_listed(second, old, tmp_path / "new", pause=0, sleep=lambda s: None)
+    requested = [q for q, _ in first.fetches + second.fetches]
+    assert requested.count("@attr 1=1032 DDS0000031") == 1
+    assert sorted(bid(r) for r in lines(tmp_path / "new")) == ["DDS0000001", "DDS0000031", "DDS0000033"]
+
+
+def test_fetch_listed_writes_done_marker_with_supplement_date(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031"], [rec(1)])
+    fetch_listed(_listed_runner(), old, tmp_path / "new", pause=0, sleep=lambda s: None)
+    done = json.loads((tmp_path / "new" / "sbn_done.json").read_text())
+    assert done["records"] == 2
+    assert done["supplement_of"] == "2026-12-13"
+    assert done["labels"] == ["Odeon"] and done["years"] == [1930, 1931] and "Odeon" in done["report"]
+
+
+def test_fetch_listed_limit_stops_without_done_marker(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031", "DDS0000032"], [rec(1)])
+    runner = _listed_runner()
+    fetch_listed(runner, old, tmp_path / "new", pause=0, limit=1, sleep=lambda s: None)
+    assert len(runner.fetches) == 1
+    assert not (tmp_path / "new" / "sbn_done.json").exists()
+
+
+def test_fetch_listed_refuses_the_old_folder_as_output(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031"], [rec(1)])
+    with pytest.raises(ValueError, match="differ"):
+        fetch_listed(_listed_runner(), old, old, pause=0, sleep=lambda s: None)
+    with pytest.raises(ValueError, match="differ"):
+        fetch_listed(_listed_runner(), old, old / ".." / "old", pause=0, sleep=lambda s: None)
+
+
+def test_fetch_listed_refuses_a_foreign_harvest_in_the_output(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031"], [rec(1)])
+    new = tmp_path / "new"
+    new.mkdir()
+    (new / "sbn_records.jsonl").write_text(json.dumps(rec(5)) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="not a supplement"):
+        fetch_listed(_listed_runner(), old, new, pause=0, sleep=lambda s: None)
+    (new / "sbn_state.json").write_text(json.dumps({"done": [], "sides": {}}), encoding="utf-8")
+    with pytest.raises(ValueError, match="not a supplement"):
+        fetch_listed(_listed_runner(), old, new, pause=0, sleep=lambda s: None)
+    assert len(lines(new)) == 1
+
+
+def test_fetch_listed_refuses_an_unfinished_old_harvest(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031"], [rec(1)])
+    (old / "sbn_done.json").unlink()
+    with pytest.raises(ValueError, match="unfinished"):
+        fetch_listed(_listed_runner(), old, tmp_path / "new", pause=0, sleep=lambda s: None)
+    assert not (tmp_path / "new").exists()
+
+
+def test_fetch_listed_hit_without_record_is_retried_then_stops(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031", "DDS0000032"], [rec(1)])
+    runner = _listed_runner()
+    runner.empty_at[("@attr 1=1032 DDS0000031", 1)] = 1
+    fetch_listed(runner, old, tmp_path / "new", pause=0, sleep=lambda s: None)
+    assert [q for q, _ in runner.fetches].count("@attr 1=1032 DDS0000031") == 2
+    assert "DDS0000031" in [bid(r) for r in lines(tmp_path / "new")]
+    (tmp_path / "x").mkdir()
+    old2 = _old_harvest(tmp_path / "x", ["DDS0000031"], [rec(1)])
+    stuck = _listed_runner()
+    stuck.empty_at[("@attr 1=1032 DDS0000031", 1)] = 5
+    with pytest.raises(HarvestGap, match="DDS0000031"):
+        fetch_listed(stuck, old2, tmp_path / "x" / "new", pause=0, sleep=lambda s: None)
+    state = json.loads((tmp_path / "x" / "new" / "sbn_state.json").read_text())
+    assert "DDS0000031" not in state["album_ids_done"]
+    assert not (tmp_path / "x" / "new" / "sbn_done.json").exists()
+
+
+def test_fetch_listed_starts_from_the_old_state(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031"], [rec(1)])
+    state = json.loads((old / "sbn_state.json").read_text())
+    state.update({"done": ["some query"], "hits": {"some query": 3}, "kept": {"Odeon": 1}})
+    (old / "sbn_state.json").write_text(json.dumps(state), encoding="utf-8")
+    fetch_listed(_listed_runner(), old, tmp_path / "new", pause=0, sleep=lambda s: None)
+    new = json.loads((tmp_path / "new" / "sbn_state.json").read_text())
+    assert "some query" in new["done"] and new["hits"] == {"some query": 3} and new["kept"] == {"Odeon": 1}
+    assert "supplement_of_dir" in new
+
+
+@pytest.mark.parametrize("extra", [["--labels", "x.txt"], ["--years", "1900-1910"], ["--report-labels"]])
+def test_fetch_album_discs_cannot_be_combined_with_label_options(tmp_path, extra):
+    with pytest.raises(SystemExit) as e:
+        main([str(tmp_path / "new"), "--fetch-album-discs", str(tmp_path / "old"), *extra])
+    assert e.value.code == 2
+
+
+def test_fetch_listed_fetches_ids_the_old_harvest_fetched_and_dropped(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031"], [rec(1)])
+    state = json.loads((old / "sbn_state.json").read_text())
+    state["done"] = ["@attr 1=1032 DDS0000031"]
+    (old / "sbn_state.json").write_text(json.dumps(state), encoding="utf-8")
+    runner = _listed_runner()
+    assert fetch_listed(runner, old, tmp_path / "new", pause=0, sleep=lambda s: None) == 1
+    assert [q for q, _ in runner.fetches] == ["@attr 1=1032 DDS0000031"]
+
+
+def test_fetch_listed_resume_refuses_another_old_folder(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031"], [rec(1)])
+    fetch_listed(_listed_runner(), old, tmp_path / "new", pause=0, limit=0, sleep=lambda s: None)
+    other = tmp_path / "other"
+    other.mkdir()
+    old2 = _old_harvest(other, ["DDS0000031"], [rec(1)])
+    with pytest.raises(ValueError, match="supplement of"):
+        fetch_listed(_listed_runner(), old2, tmp_path / "new", pause=0, sleep=lambda s: None)

@@ -20,7 +20,7 @@ from catalogue.works import anchors, duplicates, snapshot
 from catalogue.works.index import load_index
 from catalogue.works.sides import BATCH, PUBLIC, side_credits, side_persons
 from catalogue.works.clustering import UnmatchedSide, is_non_musical, local_work_key, plan_local_works
-from catalogue.works.matching import match, select_segments
+from catalogue.works.matching import match, select_segments, side_for_matching
 from catalogue.works.text import normalize
 from catalogue.works.titles import parse_title
 
@@ -70,7 +70,7 @@ def run_works(conn, snapshot_path: Path) -> dict[str, int]:
     last = 0
     progress = Progress("B3 sides", conn.execute(f"select count(*) n {PUBLIC}").fetchone()["n"], logger=log)
     while True:
-        batch = conn.execute(f"select m.id, m.title, m.side, s.code {PUBLIC} and m.id > %s order by m.id limit %s",
+        batch = conn.execute(f"select m.id, m.title, m.side, m.side_uncertain, s.code {PUBLIC} and m.id > %s order by m.id limit %s",
                              (last, BATCH)).fetchall()
         if not batch:
             break
@@ -86,7 +86,8 @@ def run_works(conn, snapshot_path: Path) -> dict[str, int]:
                 no_work.append((m["id"], "non_musical", BUILD_VERSION))
                 continue
             segments = parse_title(m["title"], m["code"])
-            found = match(segments, keys, index, m["side"], person_ids, accompanist_ids)
+            side = side_for_matching(m["side"], m["side_uncertain"])
+            found = match(segments, keys, index, side, person_ids, accompanist_ids)
             for x in found:
                 links.append((m["id"], x.work_id, "candidate", x.method, x.confidence, x.segment, x.title_kind,
                               x.side_uncertain, BUILD_VERSION))
@@ -94,7 +95,7 @@ def run_works(conn, snapshot_path: Path) -> dict[str, int]:
                 linked += 1
                 continue
             # the side's selected segments, one per local-work key
-            selected, uncertain[m["id"]] = select_segments(segments, m["side"])
+            selected, uncertain[m["id"]] = select_segments(segments, side)
             done: set[str] = set()
             for seg in selected:
                 if not normalize(seg.title):
