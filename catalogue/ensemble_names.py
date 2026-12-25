@@ -17,6 +17,9 @@ and "d'Oyly Carte Opera Company" give the same keys on both sides.
 
 import re
 import unicodedata
+from collections import defaultdict
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass, field
 
 ENSEMBLE_WORDS: dict[str, str] = {
     **dict.fromkeys(
@@ -102,3 +105,56 @@ def members_rest(name: str) -> str | None:
     """The rest after "Mitglieder des/der", "Members of (the)", "Membri del/della/dell'", else None."""
     match = _MEMBERS.match(name)
     return match.group("rest") if match else None
+
+
+@dataclass
+class EnsembleIndex:
+    """Entry IDs per key, one dict per key level (k0, k1, k2)."""
+
+    exact: dict[str, frozenset[int]] = field(default_factory=dict)
+    normalised: dict[str, frozenset[int]] = field(default_factory=dict)
+    place_free: dict[str, frozenset[int]] = field(default_factory=dict)
+
+
+def _linkable(key_tuple: tuple[str, str, str]) -> bool:
+    """False when the normalised or the place-free key is generic (or empty)."""
+    return not is_generic(key_tuple[1]) and not is_generic(key_tuple[2])
+
+
+def build_index(names: Iterable[tuple[int, str]]) -> EnsembleIndex:
+    """Index (entry ID, name) pairs by the three keys; generic names are skipped."""
+    levels: tuple[dict[str, set[int]], ...] = (defaultdict(set), defaultdict(set), defaultdict(set))
+    for entry_id, name in names:
+        key_tuple = keys(name)
+        if not _linkable(key_tuple):
+            continue
+        for level, key in zip(levels, key_tuple):
+            level[key].add(entry_id)
+    return EnsembleIndex(*({key: frozenset(ids) for key, ids in level.items()} for level in levels))
+
+
+def candidates(name: str, index: EnsembleIndex) -> frozenset[int]:
+    """The entries of the first key level that finds any; empty for a generic name."""
+    key_tuple = keys(name)
+    if not _linkable(key_tuple):
+        return frozenset()
+    for table, key in zip((index.exact, index.normalised, index.place_free), key_tuple):
+        found = table.get(key)
+        if found:
+            return found
+    return frozenset()
+
+
+def decide(name: str, present: Collection[int], index: EnsembleIndex) -> tuple[int, str] | None:
+    """Return (entry ID, method) or None. A members credit is decided on the rest of the name."""
+    rest = members_rest(name)
+    if rest is not None:
+        found = decide(rest, present, index)
+        return (found[0], "ensemble_members") if found else None
+    found_ids = candidates(name, index)
+    if len(found_ids) == 1:
+        return next(iter(found_ids)), "unique_name"
+    on_recording = found_ids & set(present)
+    if len(found_ids) > 1 and len(on_recording) == 1:
+        return next(iter(on_recording)), "recording_context"
+    return None

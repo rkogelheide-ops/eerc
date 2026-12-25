@@ -1,4 +1,4 @@
-from catalogue.ensemble_names import is_generic, keys, members_rest
+from catalogue.ensemble_names import build_index, candidates, decide, is_generic, keys, members_rest
 
 
 def test_exact_key_ignores_case_accents_and_punctuation():
@@ -51,3 +51,32 @@ def test_members_rest_respects_word_boundaries():
     assert members_rest("Membri del Teatro alla Scala") == "Teatro alla Scala"
     assert members_rest("Members of Theatre X") == "Theatre X"
     assert members_rest("Mitglieder desX") is None
+
+
+INDEX = build_index([(1, "Kapelle Eugen Jahn"), (2, "Eugen Jahn Mit Seinem Orchester"), (2, "Kapelle Eugen Jahn"),
+                     (3, "Michailow-Orchester"), (4, "Orchester Berlin"), (5, "Orchester der Staatsoper Berlin")])
+
+
+def test_one_entry_links_by_unique_name():
+    assert decide("Orchester Michailow", [], INDEX) == (3, "unique_name")
+
+
+def test_two_entries_stay_unlinked_unless_one_is_on_the_recording():
+    assert candidates("Kapelle Eugen Jahn", INDEX) == {1, 2}
+    assert decide("Kapelle Eugen Jahn", [], INDEX) is None
+    assert decide("Kapelle Eugen Jahn", [2, 9], INDEX) == (2, "recording_context")
+    assert decide("Kapelle Eugen Jahn", [1, 2], INDEX) is None
+
+
+def test_generic_names_never_link():
+    assert decide("Orchester, Berlin", [], INDEX) is None
+    assert decide("Orchester", [4], INDEX) is None
+
+
+def test_members_credit_links_to_the_ensemble():
+    assert decide("Mitglieder des Orchesters der Staatsoper Berlin", [], INDEX) == (5, "ensemble_members")
+
+
+def test_exact_key_wins_over_normalised():
+    index = build_index([(1, "Orchester Hans Bund"), (2, "Hans Bund Orchester")])
+    assert decide("Orchester Hans Bund", [], index) == (1, "unique_name")
