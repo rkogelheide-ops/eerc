@@ -1,3 +1,5 @@
+import pytest
+
 from tests.rebuild_helpers import IMPORTERS, fixture_sources
 
 from rebuild.db import connect_build, create_build_schema
@@ -64,3 +66,40 @@ def test_a_record_without_mentions_gets_a_record_and_a_disc(rebuild_url):
     with connect_build(schema, rebuild_url) as conn:
         row = conn.execute("select r.disc_id, (select count(*) from mention) n from source_record r").fetchone()
     assert row["disc_id"] is not None and row["n"] == 0
+
+
+def test_a_second_load_continues_the_ids(rebuild_url):
+    schema = create_build_schema(rebuild_url, 1)
+    run_stage_a(rebuild_url, schema, {"dnb": list(fixture_sources()["dnb"])[:2]}, workers=1)
+    with connect_build(schema, rebuild_url) as conn:
+        create_deferred_indexes(conn)
+        conn.commit()
+    run_stage_a(rebuild_url, schema, {"slub": list(fixture_sources()["slub"])[:2]}, workers=1)
+    with connect_build(schema, rebuild_url) as conn:
+        n = conn.execute("select count(*) n, count(distinct id) d from source_record").fetchone()
+        m = conn.execute("select count(*) n, count(distinct id) d from mention").fetchone()
+    assert n["n"] == n["d"] == 4 and m["n"] == m["d"]
+
+
+def test_a_fresh_schema_starts_records_and_mentions_at_one(rebuild_url):
+    schema = create_build_schema(rebuild_url, 1)
+    run_stage_a(rebuild_url, schema, {"dnb": list(fixture_sources()["dnb"])[:1]}, workers=1)
+    with connect_build(schema, rebuild_url) as conn:
+        assert conn.execute("select min(id) i from source_record").fetchone()["i"] == 1
+        assert conn.execute("select min(id) i from mention").fetchone()["i"] == 1
+
+
+def test_an_importer_override_derives_the_records(rebuild_url):
+    from tests.works_helpers import Sides, record
+    schema = create_build_schema(rebuild_url, 1)
+    run_stage_a(rebuild_url, schema, {"discogs": [record("s1", "Ave Maria")]}, workers=1,
+                importers={"discogs": Sides})
+    with connect_build(schema, rebuild_url) as conn:
+        assert [r["title"] for r in conn.execute("select title from mention")] == ["Ave Maria"]
+
+
+def test_an_importer_override_needs_one_worker(rebuild_url):
+    from tests.works_helpers import Sides
+    schema = create_build_schema(rebuild_url, 1)
+    with pytest.raises(ValueError):
+        run_stage_a(rebuild_url, schema, {"discogs": []}, workers=2, importers={"discogs": Sides})
