@@ -158,7 +158,8 @@ def test_set_kinds_marks_ensembles_and_placeholders(rebuild_url):
         counts = set_kinds(conn, {"wikidata:Q56678558"})
         kinds = {r["id"]: r["kind"] for r in conn.execute("select id, kind from person")}
     assert kinds == {orchestra: "ensemble", group: "ensemble", unknown: "placeholder", caruso: "person"}
-    assert counts == {"kind_person": 1, "kind_ensemble": 2, "kind_placeholder": 1, "kind_changed": 3}
+    assert counts == {"kind_person": 1, "kind_ensemble": 2, "kind_placeholder": 1, "kind_changed": 3,
+                      "kind_by_gnd_type": 0}
 
 
 def test_set_kinds_writes_only_changes(rebuild_url):
@@ -193,7 +194,7 @@ def test_set_kinds_makes_a_gnd_corporate_body_an_ensemble(rebuild_url, tmp_path)
         profile = conn.execute("select birth, death, gnd_types from person_profile where person_id = %s",
                                (sisters,)).fetchone()
     assert kinds == {sisters: "ensemble", grimm: "person", caruso: "person"}
-    assert counts["kind_ensemble"] == 1 and counts["kind_changed"] == 1
+    assert counts["kind_ensemble"] == 1 and counts["kind_changed"] == 1 and counts["kind_by_gnd_type"] == 1
     assert profile == {"birth": None, "death": None, "gnd_types": ["CorporateBody", "MusicalCorporateBody"]}
 
 
@@ -203,6 +204,18 @@ def test_run_persons_reports_kind_counts(rebuild_url, fixture_store):
     with connect_build(schema, rebuild_url) as conn:
         counts = b2.run_persons(conn, fixture_store)
     assert "kind_ensemble" in counts
+
+
+def test_run_persons_gives_the_kinds_step_its_store(rebuild_url, fixture_store, monkeypatch):
+    # Without the store the GND type rule (#287) is silently off: the fixture store has no gnd-profiles.
+    import rebuild.stage_b_persons as b2
+    seen, real = [], b2.set_kinds
+    monkeypatch.setattr(b2, "set_kinds", lambda conn, placeholders=None, store=None:
+                        seen.append(store) or real(conn, placeholders, store))
+    schema = build_through(rebuild_url, "b1")
+    with connect_build(schema, rebuild_url) as conn:
+        b2.run_persons(conn, fixture_store)
+    assert len(seen) == 1 and seen[0] is not None
 
 
 ROY = {"name": "Rogers, Roy", "types": ["Person"], "gender": "female", "birth": "1911-11-05", "death": None,

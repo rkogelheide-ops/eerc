@@ -205,14 +205,16 @@ def merge_duplicates(conn, store, exceptions: set[tuple[str, str]] | None = None
 def set_kinds(conn, placeholders: set[str] | None = None, store=None) -> dict[str, int]:
     """person.kind for every row (catalogue.person_kinds, #64): person, ensemble or placeholder.
     store: the authority store, whose gnd-profiles give the GND types (#287); None decides without
-    them. Writes only rows whose kind changes; returns counts per kind and the number changed."""
+    them. Writes only rows whose kind changes; returns counts per kind, the number changed and the
+    number of ensembles decided by the GND type (kind_by_gnd_type)."""
     placeholders = load_placeholders() if placeholders is None else placeholders
     roles = {r["person_id"]: (r["n"], r["e"]) for r in conn.execute(ROLE_COUNTS_SQL)}
-    counts = dict.fromkeys((f"kind_{k}" for k in KINDS), 0)
+    counts = dict.fromkeys((f"kind_{k}" for k in KINDS), 0) | {"kind_by_gnd_type": 0}
     changes = []
     for p in conn.execute(f"select {', '.join(KIND_COLUMNS)}, kind from person").fetchall():
-        kind, _reason = decide_kind(p, *roles.get(p["id"], (0, 0)), placeholders, gnd_types(store, p))
+        kind, reason = decide_kind(p, *roles.get(p["id"], (0, 0)), placeholders, gnd_types(store, p))
         counts[f"kind_{kind}"] += 1
+        counts["kind_by_gnd_type"] += reason == "gnd_type"
         if kind != p["kind"]:
             changes.append((kind, p["id"]))
     with conn.cursor() as cur:

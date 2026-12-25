@@ -44,7 +44,8 @@ def test_report_files(catalogue_db, tmp_path):
     types = {int(r["person_id"]): r for r in read(tmp_path / "out" / "types.csv")}
     assert body not in types and set(types) == {orchestra, family}
     assert (types[orchestra]["kind"], types[orchestra]["problem"]) == ("ensemble", "person GND")
-    assert (types[family]["kind"], types[family]["problem"], types[family]["gnd_types"])         == ("person", "other GND type", "Family")
+    assert (types[family]["kind"], types[family]["problem"], types[family]["gnd_types"]) \
+        == ("person", "other GND type", "Family")
     assert counts["conflicts"] == 1 and counts["types"] == 2 and counts["profile_conflict_gender"] == 1
 
 
