@@ -112,3 +112,35 @@ def test_index_from_uses_variants_seen_twice_only():
     index = index_from({1: "Kapelle Eugen Jahn"}, [(1, "Eugen Jahn Mit Seinem Orchester", 2), (1, "Jahn Band", 1)])
     assert decide("Eugen Jahn Orchester", [], index) == (1, "unique_name")
     assert candidates("Jahn Band", index) == frozenset()
+
+
+PLACE_INDEX = build_index([(1, "Orchester der Staatsoper <Berlin>"), (2, "Städtisches Orchester, Bochum"),
+                           (3, "Polizeikapelle <Hamburg>")])
+
+
+def test_place_free_key_never_links_to_an_entry_of_another_place():
+    assert decide("Orchester der Staatsoper, Dresden", [], PLACE_INDEX) is None
+    assert decide("Städtisches Orchester, Dortmund", [], PLACE_INDEX) is None
+    assert decide("Polizeikapelle, Berlin", [], PLACE_INDEX) is None
+    assert decide("Members of the Orchester der Staatsoper, Wien", [], PLACE_INDEX) is None
+
+
+def test_same_place_still_links_and_placeless_entry_is_found_from_a_credit_with_place():
+    assert decide("Orchester der Staatsoper, Berlin", [], PLACE_INDEX) == (1, "unique_name")
+    assert decide("Städtisches Orchester <Bochum>", [], PLACE_INDEX) == (2, "unique_name")
+    index = build_index([(7, "Nebe-Quartett")])
+    assert decide("Nebe-Quartett, Berlin", [], index) == (7, "unique_name")
+
+
+def test_initials_stay_in_the_key():
+    assert keys("Kapelle A. Schmidt")[1] != keys("Kapelle E. Schmidt")[1]
+    assert keys("Kapelle A. Schmidt")[0] != keys("Kapelle E. Schmidt")[0]
+    assert keys("Kapelle Schmidt und Sohn")[1] == keys("Kapelle Schmidt Sohn")[1]  # a connector without a dot goes
+
+
+def test_curly_apostrophe_and_place_length_limits():
+    assert keys("Harry Jackson’s Tanzorchester")[1] == keys("Harry Jackson's Tanzorchester")[1]
+    assert keys("L’Orchestre de la Suisse Romande")[1] == keys("Orchestre de la Suisse Romande")[1]
+    assert keys("Nebe-Quartett, Be")[2] == keys("Nebe-Quartett")[2]
+    long_place = "x" * 26
+    assert keys(f"Nebe-Quartett, {long_place}")[2] == keys(f"Nebe-Quartett, {long_place}")[1]

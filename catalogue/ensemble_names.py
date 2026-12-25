@@ -54,6 +54,7 @@ _POSSESSIVE = re.compile(r"['’]s\b")
 _ANGLE = re.compile(r"<[^>]*>")
 _TRAILING_PLACE = re.compile(r",\s*[^,]{2,25}$")
 _NON_WORD = re.compile(r"[^\w]+")
+_INITIAL = re.compile(r"(?<!\w)(\w)\.")
 _MEMBERS = re.compile(
     r"^\s*(?:(?:mitglieder|mitgl\.?)\s+(?:des|der)\b\s*|members\s+of\b(?:\s+the\b)?\s*|membri\s+(?:della|del)\b\s*"
     r"|membri\s+dell['\u2019]\s*)(?P<rest>\S.*?)\s*$", re.IGNORECASE)
@@ -66,10 +67,13 @@ def _fold(text: str) -> str:
     return text.replace("ß", "ss")
 
 
-def _words(text: str, drop_possessive: bool = False) -> list[str]:
+def _words(text: str, drop_possessive: bool = False, mark_initials: bool = False) -> list[str]:
+    """Words of a name; with mark_initials a one-letter word before a full stop becomes "x_initial_"."""
     text = _LEADING_ELISION.sub("", _fold(text).strip())
     if drop_possessive:
         text = _POSSESSIVE.sub("", text)
+    if mark_initials:
+        text = _INITIAL.sub(r"\1_initial_", text)
     return [w for w in _NON_WORD.sub(" ", text.replace("'", " ").replace("’", " ")).split() if w]
 
 
@@ -84,7 +88,10 @@ def _split_compound(word: str) -> list[str]:
 
 def _k1(name: str) -> str:
     result = set()
-    for word in _words(name, drop_possessive=True):
+    for word in _words(name, drop_possessive=True, mark_initials=True):
+        if word.endswith("_initial_"):  # an initial ("A. Schmidt") is never a connector
+            result.add(word)
+            continue
         for part in _split_compound(word):
             if part in CONNECTOR_WORDS:
                 continue
@@ -132,8 +139,11 @@ def build_index(names: Iterable[tuple[int, str]]) -> EnsembleIndex:
         key_tuple = keys(name)
         if not _linkable(key_tuple):
             continue
-        for level, key in zip(levels, key_tuple):
-            level[key].add(entry_id)
+        k0, k1, k2 = key_tuple
+        levels[0][k0].add(entry_id)
+        levels[1][k1].add(entry_id)
+        if k2 == k1:  # only names without a place: "X, Berlin" may find "X", never "X <Hamburg>"
+            levels[2][k2].add(entry_id)
     return EnsembleIndex(*({key: frozenset(ids) for key, ids in level.items()} for level in levels))
 
 
