@@ -35,10 +35,12 @@ CONNECTOR_WORDS = frozenset(
 
 GENERIC_WORDS = frozenset(
     set(ENSEMBLE_WORDS.values())
-    | set("""symphony symphonie sinfonie philharmonic philharmonisches grosses great grand kleines tanz dance salon
-    streich string kammer chamber blas brass militar military jazz opera oper studio rundfunk radio concert konzert
-    unterhaltungs harmonie mixed gemischter male manner damen frauen kinder instrumental vocal original theater
-    teatro begleit""".split()))
+    | set("""symphony symphonie symphonique sinfonie sinfonia sinfonico sinfonica symphonic
+    philharmonic philharmonisches philharmonie philharmonique filarmonica grosses grosse grossen gross great grand
+    grande kleines kleine small tanz dance danse salon streich string kammer chamber blas brass militar military
+    militaire jazz opera oper opern studio rundfunk radio concert concerts konzert unterhaltungs harmonie mixed
+    gemischter male manner damen frauen kinder knaben boys girls ladies mens instrumental vocal hawaiian original
+    novelty dixieland swing schrammel bauern volks folk theater theatre theatro teatro accompanying begleit""".split()))
 
 _LEADING_ELISION = re.compile(r"^(?:d|l)['’]")
 _POSSESSIVE = re.compile(r"['’]s\b")
@@ -46,8 +48,8 @@ _ANGLE = re.compile(r"<[^>]*>")
 _TRAILING_PLACE = re.compile(r",\s*[^,]{2,25}$")
 _NON_WORD = re.compile(r"[^\w]+")
 _MEMBERS = re.compile(
-    r"^\s*(?:mitglieder\s+(?:des|der)|mitgl\.?\s+(?:des|der)|members\s+of(?:\s+the)?|membri\s+(?:del|della|dell['’]))"
-    r"\s*(?P<rest>.+?)\s*$", re.IGNORECASE)
+    r"^\s*(?:(?:mitglieder|mitgl\.?)\s+(?:des|der)\b\s*|members\s+of\b(?:\s+the\b)?\s*|membri\s+(?:della|del)\b\s*"
+    r"|membri\s+dell['\u2019]\s*)(?P<rest>\S.*?)\s*$", re.IGNORECASE)
 _MIN_COMPOUND_PREFIX = 3
 
 

@@ -43,3 +43,11 @@ def test_members_rest():
     assert members_rest("Mitgl. der Kapelle der Staatsoper Berlin") == "Kapelle der Staatsoper Berlin"
     assert members_rest("Members of the London Symphony Orchestra") == "London Symphony Orchestra"
     assert members_rest("Kapelle Eugen Jahn") is None
+
+
+def test_members_rest_respects_word_boundaries():
+    assert members_rest("Membri della Scala") == "Scala"
+    assert members_rest("Membri dell'Orchestra della Scala") == "Orchestra della Scala"
+    assert members_rest("Membri del Teatro alla Scala") == "Teatro alla Scala"
+    assert members_rest("Members of Theatre X") == "Theatre X"
+    assert members_rest("Mitglieder desX") is None
