@@ -51,7 +51,7 @@ def test_recording_3094_shape(world):
     assert world.link(c_benjamino) == (gigli, "recording_context", "performer")
     assert world.link(c_caniglia) == (caniglia, "recording_context", "vocal")
     assert world.link(c_goehr) == (goehr, "recording_context", "conductor")
-    assert counts == {"recording_context": 5, "unique_name": 2, "changed": 7, "cleared": 0}
+    assert counts == {"recording_context": 5, "unique_name": 2, "ensemble_members": 0, "changed": 7, "cleared": 0}
 
 
 def test_contradicting_initial_unlinked(world):
@@ -171,13 +171,13 @@ def test_link_cleared_when_ambiguous(world):
     rec = world.recording()
     world.credit(world.mention(rec, source="discogs"), "Giacomo Puccini", "composer", puccini)
     credit = world.credit(world.mention(rec), "Puccini", "author")
-    assert link_by_name(world.conn, {rec}) == {"recording_context": 1, "unique_name": 0, "changed": 1,
+    assert link_by_name(world.conn, {rec}) == {"recording_context": 1, "unique_name": 0, "ensemble_members": 0, "changed": 1,
                                              "cleared": 0}
     assert world.link(credit) == (puccini, "recording_context", "composer")
 
     world.credit(world.mention(rec, source="discogs"), "Domenico Puccini", "composer",
                  world.person("Puccini, Domenico", gnd="2"))
-    assert link_by_name(world.conn, {rec}) == {"recording_context": 0, "unique_name": 0, "changed": 0,
+    assert link_by_name(world.conn, {rec}) == {"recording_context": 0, "unique_name": 0, "ensemble_members": 0, "changed": 0,
                                              "cleared": 1}
     assert world.link(credit) == (None, None, "author")
 
@@ -317,10 +317,12 @@ def test_second_run_writes_nothing(world):
     world.credit(dnb, "Puccini", "author")
     world.credit(dnb, "Walter Goehr", "conductor")
     world.credit(dnb, "Nobody Known", "vocal")
-    assert link_by_name(world.conn) == {"recording_context": 1, "unique_name": 1, "changed": 2, "cleared": 0}
+    assert link_by_name(world.conn) == {"recording_context": 1, "unique_name": 1, "ensemble_members": 0, "changed": 2,
+                                               "cleared": 0}
     versions = world.conn.execute("select mention_id, position, xmin::text from mention_person order by 1, 2").fetchall()
     # The links still hold: counted, but no row is written again.
-    assert link_by_name(world.conn) == {"recording_context": 1, "unique_name": 1, "changed": 0, "cleared": 0}
+    assert link_by_name(world.conn) == {"recording_context": 1, "unique_name": 1, "ensemble_members": 0, "changed": 0,
+                                               "cleared": 0}
     assert world.conn.execute("select mention_id, position, xmin::text from mention_person"
                               " order by 1, 2").fetchall() == versions
 
@@ -334,3 +336,84 @@ def test_changed_link_is_rewritten(world):
                        " where (mention_id, position) = (%s, %s)", (world.person("Goehr, Other"), *credit))
     assert link_by_name(world.conn)["changed"] == 1
     assert world.link(credit) == (goehr, "unique_name", "conductor")
+
+
+def _ensemble(world, name, discogs):
+    entry = world.person(name, discogs=discogs)
+    world.conn.execute("update person set kind = 'ensemble' where id = %s", (entry,))
+    return entry
+
+
+def test_ensemble_credit_links_to_the_one_entry(world):
+    entry = _ensemble(world, "Kapelle Eugen Jahn", "e1")
+    credit = world.credit(world.mention(world.recording()), "Kapelle Eugen Jahn", "ensemble")
+    link_by_name(world.conn)
+    assert world.link(credit) == (entry, "unique_name", "ensemble")
+
+
+def test_ensemble_credit_with_two_entries_stays_unlinked(world):
+    _ensemble(world, "Kapelle Eugen Jahn", "e1")
+    _ensemble(world, "Kapelle Eugen Jahn", "e2")
+    credit = world.credit(world.mention(world.recording()), "Kapelle Eugen Jahn", "ensemble")
+    link_by_name(world.conn)
+    assert world.link(credit) == (None, None, "ensemble")
+
+
+def test_ensemble_credit_with_two_entries_linked_by_the_recording(world):
+    _ensemble(world, "Kapelle Eugen Jahn", "e1")
+    second = _ensemble(world, "Kapelle Eugen Jahn", "e2")
+    rec = world.recording()
+    world.credit(world.mention(rec, source="discogs"), "Kapelle Eugen Jahn", "ensemble", second)
+    credit = world.credit(world.mention(rec), "Kapelle Eugen Jahn", "ensemble")
+    link_by_name(world.conn)
+    assert world.link(credit) == (second, "recording_context", "ensemble")
+
+
+def test_ensemble_link_cleared_when_a_second_entry_appears(world):
+    entry = _ensemble(world, "Kapelle Eugen Jahn", "e1")
+    credit = world.credit(world.mention(world.recording()), "Kapelle Eugen Jahn", "ensemble")
+    link_by_name(world.conn)
+    assert world.link(credit) == (entry, "unique_name", "ensemble")
+    _ensemble(world, "Kapelle Eugen Jahn", "e2")
+    assert link_by_name(world.conn)["cleared"] == 1
+    assert world.link(credit) == (None, None, "ensemble")
+
+
+def test_members_credit_links_with_its_own_method(world):
+    entry = _ensemble(world, "Kapelle Eugen Jahn", "e1")
+    credit = world.credit(world.mention(world.recording()), "Mitglieder der Kapelle Eugen Jahn", "ensemble")
+    link_by_name(world.conn)
+    assert world.link(credit) == (entry, "ensemble_members", "ensemble")
+
+
+def test_ensemble_credit_never_links_to_a_person(world):
+    world.person("Michailow", gnd="1")
+    credit = world.credit(world.mention(world.recording()), "Orchester Michailow", "ensemble")
+    link_by_name(world.conn)
+    assert world.link(credit) == (None, None, "ensemble")
+
+
+def test_person_credit_with_ensemble_name_stays_out(world):
+    _ensemble(world, "Paul Weston And His Orchestra", "e1")
+    credit = world.credit(world.mention(world.recording()), "Paul Weston And His Orchestra", "performer")
+    link_by_name(world.conn)
+    assert world.link(credit) == (None, None, "performer")
+
+
+def test_ensemble_authority_link_untouched(world):
+    entry = _ensemble(world, "Kapelle Eugen Jahn", "e1")
+    credit = world.credit(world.mention(world.recording(), source="discogs"), "Kapelle Eugen Jahn", "ensemble", entry)
+    link_by_name(world.conn)
+    assert world.link(credit) == (entry, "authority", "ensemble")
+
+
+def test_second_run_writes_nothing_with_ensembles(world):
+    _ensemble(world, "Kapelle Eugen Jahn", "e1")
+    rec = world.recording()
+    dnb = world.mention(rec)
+    world.credit(dnb, "Kapelle Eugen Jahn", "ensemble")
+    world.credit(dnb, "Mitglieder der Kapelle Eugen Jahn", "ensemble")
+    first = link_by_name(world.conn)
+    assert first["changed"] == 2
+    second = link_by_name(world.conn)
+    assert (second["changed"], second["cleared"]) == (0, 0)
