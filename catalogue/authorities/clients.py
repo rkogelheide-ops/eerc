@@ -22,6 +22,7 @@ USER_AGENT = "eerc/0.1"
 SPARQL_ENDPOINT = "https://query.wikidata.org/sparql"
 LOBID_RECORD = "https://lobid.org/gnd/{}.json"
 LOBID_SEARCH = "https://lobid.org/gnd/search"
+DNB_RECORD = "https://d-nb.info/gnd/{}/about/lds"
 LOBID_BATCH = 100    # lobid answers HTTP 500 for size > 100 (checked 2026-12-02)
 SPARQL_BATCH = 200
 MAX_RETRIES = 5
@@ -239,9 +240,31 @@ def get_json(url: str, what: str) -> dict | None:
     raise RuntimeError("unreachable")
 
 
+def dnb_unknown(gnd: str) -> bool:
+    """True only if the DNB answers 404/410 for the GND ID; any other answer or failure is False."""
+    request = urllib.request.Request(DNB_RECORD.format(urllib.parse.quote(gnd)), headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(request, timeout=60):
+            return False
+    except urllib.error.HTTPError as e:
+        return e.code in (404, 410)
+    except NETWORK_ERRORS:
+        return False
+
+
 def lobid_record(gnd: str) -> dict | None:
-    """The lobid record of one GND ID (also follows redirects); None if lobid does not know it."""
-    return get_json(LOBID_RECORD.format(urllib.parse.quote(gnd)), f"gnd {gnd}")
+    """The lobid record of one GND ID (also follows redirects); None if lobid does not know it.
+
+    lobid answers HTTP 500 for unknown IDs (checked 2026-12-22) but also fails on some real
+    records, so after a 500 the DNB decides: None only if the DNB does not know the ID either.
+    """
+    try:
+        return get_json(LOBID_RECORD.format(urllib.parse.quote(gnd)), f"gnd {gnd}")
+    except urllib.error.HTTPError as e:
+        if e.code == 500 and dnb_unknown(gnd):
+            log.info("gnd %s: lobid HTTP 500, unknown to the DNB", gnd)
+            return None
+        raise
 
 
 def lobid_search(ids: list[str]) -> dict:
