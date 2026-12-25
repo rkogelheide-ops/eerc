@@ -1,0 +1,45 @@
+from catalogue.ensemble_names import is_generic, keys, members_rest
+
+
+def test_exact_key_ignores_case_accents_and_punctuation():
+    assert keys("Orchester Arpád Varosz")[0] == keys("ORCHESTER ARPAD VAROSZ.")[0] == "orchester arpad varosz"
+
+
+def test_normalised_key_ignores_order_connectors_and_possessive():
+    assert keys("Orchester Michailow")[1] == keys("Michailow-Orchester")[1]
+    assert keys("Grand Orchestre Philharmonique of Paris")[1] == keys("Grand Orchestre Philharmonique de Paris")[1]
+    assert keys("Harry Jackson's Tanz-Orchester")[1] == keys("Harry Jackson Tanzorchester")[1] != ""
+    assert keys("Eugen Jahn und sein Orchester")[1] == keys("Eugen Jahn Orchester")[1]
+
+
+def test_leading_d_and_l_dropped_on_both_sides():
+    assert keys("d'orchestre Géza Komor")[1] == keys("Orchestre Géza Komor")[1]
+    assert keys("L'Orchestre de la Suisse Romande")[0] == keys("Orchestre de la Suisse Romande")[0]
+    assert keys("D'Oyly Carte Opera Company")[0] == keys("d'Oyly Carte Opera Company")[0] != ""
+    assert keys("D'Oyly Carte Opera Company")[1] == keys("d'Oyly Carte Opera Company")[1] != ""
+    assert keys("L'Orchestre de la Suisse Romande")[1] == keys("Orchestre de la Suisse Romande")[1] != ""
+
+
+def test_place_key_drops_trailing_place():
+    assert keys("Nebe-Quartett, Berlin")[2] == keys("Nebe-Quartett")[2]
+    assert keys("Basilica-Chor <Berlin>")[2] == keys("Basilica-Chor")[2]
+
+
+def test_generic_names():
+    assert is_generic("Orchester") and is_generic("Symphony Orchestra") and is_generic("Tanz-Orchester")
+    assert not is_generic("Odeon-Orchester") and not is_generic("Kapelle Eugen Jahn")
+
+
+def test_generic_name_with_place_has_generic_only_k2():
+    k2 = keys("Orchester, Berlin")[2]
+    assert k2 == keys("Orchester")[1] == "orch"
+    assert is_generic(k2)
+    assert not is_generic("Orchester, Berlin")  # k1 still holds the place
+    assert not is_generic(keys("Odeon-Orchester, Berlin")[2])
+
+
+def test_members_rest():
+    assert members_rest("Mitglieder des Orchesters der Staatsoper, Berlin") == "Orchesters der Staatsoper, Berlin"
+    assert members_rest("Mitgl. der Kapelle der Staatsoper Berlin") == "Kapelle der Staatsoper Berlin"
+    assert members_rest("Members of the London Symphony Orchestra") == "London Symphony Orchestra"
+    assert members_rest("Kapelle Eugen Jahn") is None

@@ -1,0 +1,102 @@
+"""Name keys for linking credited ensemble names to ensemble entries (#266).
+
+Pure functions, no database and no import of `catalogue.name_linking` (which
+imports this module). The rules are those of the spec section "Name keys"
+(docs/superpowers/specs/2026-12-25-ensemble-linking-266.md):
+
+- k0: casefolded, accents stripped, punctuation dropped (exact key).
+- k1: k0 without connector words and possessive "'s", ensemble words mapped to
+  one canonical form, compounds split ("Tanzorchester" -> "tanz orch"), words
+  sorted and distinct (normalised key).
+- k2: k1 of the name without "<...>" and without a trailing ", <place>"
+  (place-free key).
+
+A leading "d'" / "l'" is dropped in every key, so "D'Oyly Carte Opera Company"
+and "d'Oyly Carte Opera Company" give the same keys on both sides.
+"""
+
+import re
+import unicodedata
+
+ENSEMBLE_WORDS: dict[str, str] = {
+    **dict.fromkeys(
+        ("orchestra", "orchestre", "orchester", "orchesters", "orkester", "orkest", "orquesta", "orch"), "orch"),
+    **dict.fromkeys(("kapelle",), "kapelle"),
+    **dict.fromkeys(("quartett", "quartet", "quatuor", "quartetto"), "quartet"),
+    **dict.fromkeys(("chor", "chorus", "choir", "choeur", "coro"), "chor"),
+    "band": "band",
+    "trio": "trio",
+    "ensemble": "ensemble",
+}
+
+CONNECTOR_WORDS = frozenset(
+    "the das die der den dem le la les l d il lo gli i a de des du di del della dell of von vom and und et e y "
+    "his her sein seine seinem seiner son sa ses mit with s".split())
+
+GENERIC_WORDS = frozenset(
+    set(ENSEMBLE_WORDS.values())
+    | set("""symphony symphonie sinfonie philharmonic philharmonisches grosses great grand kleines tanz dance salon
+    streich string kammer chamber blas brass militar military jazz opera oper studio rundfunk radio concert konzert
+    unterhaltungs harmonie mixed gemischter male manner damen frauen kinder instrumental vocal original theater
+    teatro begleit""".split()))
+
+_LEADING_ELISION = re.compile(r"^(?:d|l)['’]")
+_POSSESSIVE = re.compile(r"['’]s\b")
+_ANGLE = re.compile(r"<[^>]*>")
+_TRAILING_PLACE = re.compile(r",\s*[^,]{2,25}$")
+_NON_WORD = re.compile(r"[^\w]+")
+_MEMBERS = re.compile(
+    r"^\s*(?:mitglieder\s+(?:des|der)|mitgl\.?\s+(?:des|der)|members\s+of(?:\s+the)?|membri\s+(?:del|della|dell['’]))"
+    r"\s*(?P<rest>.+?)\s*$", re.IGNORECASE)
+_MIN_COMPOUND_PREFIX = 3
+
+
+def _fold(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text.casefold())
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    return text.replace("ß", "ss")
+
+
+def _words(text: str, drop_possessive: bool = False) -> list[str]:
+    text = _LEADING_ELISION.sub("", _fold(text).strip())
+    if drop_possessive:
+        text = _POSSESSIVE.sub("", text)
+    return [w for w in _NON_WORD.sub(" ", text.replace("'", " ").replace("’", " ")).split() if w]
+
+
+def _split_compound(word: str) -> list[str]:
+    if word in ENSEMBLE_WORDS:
+        return [word]
+    for ending in sorted(ENSEMBLE_WORDS, key=len, reverse=True):
+        if word.endswith(ending) and len(word) - len(ending) >= _MIN_COMPOUND_PREFIX:
+            return [word[:-len(ending)], ending]
+    return [word]
+
+
+def _k1(name: str) -> str:
+    result = set()
+    for word in _words(name, drop_possessive=True):
+        for part in _split_compound(word):
+            if part in CONNECTOR_WORDS:
+                continue
+            result.add(ENSEMBLE_WORDS.get(part, part))
+    return " ".join(sorted(result))
+
+
+def keys(name: str) -> tuple[str, str, str]:
+    """Return (k0, k1, k2) of a name; an empty string where a key has no words."""
+    k0 = " ".join(_words(name))
+    stripped = _ANGLE.sub(" ", name).strip()
+    k2 = _k1(_TRAILING_PLACE.sub("", stripped))
+    return k0, _k1(name), k2
+
+
+def is_generic(name: str) -> bool:
+    """True when the normalised key holds no word outside GENERIC_WORDS."""
+    return all(word in GENERIC_WORDS for word in _k1(name).split())
+
+
+def members_rest(name: str) -> str | None:
+    """The rest after "Mitglieder des/der", "Members of (the)", "Membri del/della/dell'", else None."""
+    match = _MEMBERS.match(name)
+    return match.group("rest") if match else None
