@@ -4,10 +4,13 @@ One source record per disc (leader level 0 or 1); side records are not imported 
 their own, because the disc embeds its sides in 464 ($1 embedded fields: 001, 200,
 70x/71x). Mentions follow the convention of the other importers: one per record and
 raw matrix value (catalogue/importers/derive.py keeps one mention per raw value), so
-  - as many 071 ind1 1 (matrix) fields as sides: side n <-> matrix n, each mention with
-    its side's title and persons;
-  - otherwise one mention per matrix (or one with an empty matrix), with the side titles
-    joined and the persons of all sides.
+  - two sides and zero or two 071 ind1 1 (matrix) fields: one mention per side, A/B by 464 $v
+    (1 -> A, 2 -> B; unit order and side_uncertain when $v does not decide), matrix n on the
+    unit whose $v is n, each with its side's title and persons;
+  - one side: its $v gives the side (else A, uncertain);
+  - no sides and exactly two disc 200 $a: two mentions A/B, uncertain;
+  - otherwise (more than two sides, counts that do not fit) one mention per matrix (or one with
+    an empty matrix), with the side titles joined and the persons of all sides, side None.
 Label and catalogue number: 071 ind1 0 ($c label, $a number), else 210 $c. 071 ind1 1 $c
 is not used as label: it sometimes holds the side title.
 Design: docs/superpowers/specs/2026-12-13-sbn-import-design.md (issue #151).
@@ -22,6 +25,7 @@ from pathlib import Path
 from catalogue.harvest.sbn_marc import label_part
 from catalogue.importers.common import marc_fields, parse_year_range, read_jsonl, subfields
 from catalogue.importers.model import CopyData, IssueData, MentionData, PersonCredit, SourceRecord
+from catalogue.sides import normalise_side
 
 SOURCE_CODE = "sbn"
 PERSON_TAGS = ("700", "701", "702", "710", "711", "712")
@@ -123,6 +127,11 @@ def _unique(credits: list[PersonCredit]) -> list[PersonCredit]:
     return out
 
 
+def _unit_v(fields: list[list]) -> str | None:
+    """464 $v of a unit (the $v of its embedded 200), as written."""
+    return next((v for f in fields if f[0] == "200" for v in subfields(f, "v")), None)
+
+
 def _title(fields: list[list]) -> str | None:
     values = [strip_nonsort(v).strip() for f in fields if f[0] == "200" for v in subfields(f, "a")]
     return " / ".join(v for v in values if v) or None
@@ -219,20 +228,44 @@ def derive(payload: dict) -> list[MentionData]:
     sides = [_embedded(f) for f in marc_fields(payload, "464")]
     matrices = [v for f in marc_fields(payload, "071", ind1="1") for v in subfields(f, "a")]
 
-    def mention(raw, title, persons, side=None):
+    def mention(raw, title, persons, side=None, side_raw=None, uncertain=False):
         return MentionData(matrix_raw=raw, label=label, catalog_no=catalog_no, title=title,
                            date_text=date_text, year_from=year_from, year_to=year_to, catalog_url=url,
-                           side=side, persons=list(persons), copies=list(copies), recording_place=place)
+                           side=side, side_uncertain=uncertain, side_raw=side_raw, persons=list(persons),
+                           copies=list(copies), recording_place=place)
 
-    if sides and len(sides) == len(matrices):
+    def unit_persons(fields):
+        return _unique(_credits(fields)) or disc_persons
+
+    v_raw = [_unit_v(fields) for fields in sides]
+
+    if len(sides) == 2 and len(matrices) in (0, 2):
+        # One mention per side. 464 $v names the side; without a usable 1/2 pair the unit order does.
+        by_v = [normalise_side(v) for v in v_raw]
+        named = by_v in (["A", "B"], ["B", "A"])
+        letters = by_v if named else ["A", "B"]
         out = []
-        for raw, fields in zip(matrices, sides):
-            side = next((v for f in fields if f[0] == "200" for v in subfields(f, "v")), None)
-            out.append(mention(raw, _title(fields), _unique(_credits(fields)) or disc_persons, side))
+        for n, (fields, letter) in enumerate(zip(sides, letters)):
+            # matrix n goes to the unit whose $v is n (listing order of 071 when $v does not decide)
+            raw = matrices[0 if letter == "A" else 1] if matrices else ""
+            out.append(mention(raw, _title(fields), unit_persons(fields), letter, v_raw[n], not named))
         return out
+    if len(sides) == 1 and len(matrices) <= 1:
+        side = normalise_side(v_raw[0])
+        return [mention(matrices[0] if matrices else "", _title(sides[0]), unit_persons(sides[0]),
+                        side or "A", v_raw[0], side is None)]
+    if sides and len(sides) == len(matrices):
+        return [mention(raw, _title(fields), unit_persons(fields), None, v)
+                for raw, fields, v in zip(matrices, sides, v_raw)]
     if sides:
         title = " / ".join(t for t in (_title(fields) for fields in sides) if t) or record_title(payload)
         persons = _unique([c for fields in sides for c in _credits(fields)]) or disc_persons
     else:
+        titles = [strip_nonsort(v).strip() for f in marc_fields(payload, "200") for v in subfields(f, "a")]
+        titles = [t for t in titles if t]
+        if len(titles) == 2 and len(matrices) in (0, 2):
+            # No units: the two titles of the disc are taken as side A and B, in order
+            return [mention(matrices[n] if matrices else "", titles[n], disc_persons, "AB"[n], "200$a", True)
+                    for n in range(2)]
         title, persons = record_title(payload), disc_persons
     return [mention(raw, title, persons) for raw in (matrices or [""])]

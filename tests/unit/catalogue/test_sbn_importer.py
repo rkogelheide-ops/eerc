@@ -1,5 +1,7 @@
 # SBN importer (OPAC SBN, mainly ICBSA). Fixture: real records, tests/fixtures/catalogue/README.md.
 
+import pytest
+
 from catalogue.importers import sbn
 from catalogue.importers.model import IssueData
 from tests.catalogue_helpers import FIXTURES, pick
@@ -9,6 +11,11 @@ NO_MATRIX = "IT\\ICCU\\DDS\\0554632"      # 2 sides, no matrix
 DIFFER = "IT\\ICCU\\DDS\\0515474"         # 2 sides, 1 matrix
 LEVEL0 = "IT\\ICCU\\DDS\\0574564"         # no side records, 6 matrices
 CYLINDER = "IT\\ICCU\\DDS\\0832434"
+TWO_UNITS = "IT\\ICCU\\DDS\\0253896"      # 2 units ($v 1, 2), no matrix
+ONE_UNIT = "IT\\ICCU\\DDS\\0252956"       # 1 unit ($v 1)
+SIX_UNITS = "IT\\ICCU\\DDS\\0564482"      # 6 units, 2 matrices
+REVERSED = "IT\\ICCU\\DDS\\0261842"       # 2 units ($v 2, 1), 2 matrices
+TWO_TITLES = "IT\\ICCU\\LO1\\0867344"     # no units, no matrix, two 200 $a
 
 
 def fixture(external_id):
@@ -23,13 +30,13 @@ def test_read_yields_discs_only():
     ids = [r.external_id for r in sbn.read(FIXTURES)]
     assert BRUNSWICK in ids and CYLINDER in ids
     assert "IT\\ICCU\\DDS\\2072129" not in ids      # the side record
-    assert len(ids) == 9
+    assert len(ids) == 14
 
 
 def test_equal_counts_pair_sides_and_matrices():
     ms = sbn.derive(fixture(BRUNSWICK))
     assert [(m.matrix_raw, m.side, m.title) for m in ms] == [
-        ("E 362..", "1", "Oh, Donna Clara!"), ("E 36253", "2", "Esule")]
+        ("E 362..", "A", "Oh, Donna Clara!"), ("E 36253", "B", "Esule")]
     assert {(m.label, m.catalog_no) for m in ms} == {("Brunswick", "58268")}
 
 
@@ -51,8 +58,7 @@ def test_recording_date_from_922():
 
 
 def test_place_without_922_is_none():
-    [m] = sbn.derive(fixture(NO_MATRIX))
-    assert m.recording_place is None
+    assert all(m.recording_place is None for m in sbn.derive(fixture(NO_MATRIX)))
 
 
 def test_922_s_without_letters_is_no_place():
@@ -61,13 +67,13 @@ def test_922_s_without_letters_is_no_place():
     assert (sbn._date(rec), sbn._place(rec)) == ("3, 1917-1919", None)
 
 
-def test_no_matrix_gives_one_mention_with_all_side_persons():
-    [m] = sbn.derive(fixture(NO_MATRIX))
-    assert m.matrix_raw == ""
-    assert m.title == "The Waltz in swing time / No regrets"
-    assert names(m) == ["Kern", "Fields", "Johnny Green Orchestra", "Ingraham", "Artie Shaw Orchestra",
-                        "Tobias, Charles"]
-    assert (m.label, m.catalog_no) == ("Brunswwick", "5058")
+def test_no_matrix_gives_one_mention_per_side_with_its_own_persons():
+    a, b = sbn.derive(fixture(NO_MATRIX))
+    assert (a.matrix_raw, b.matrix_raw) == ("", "")
+    assert (a.title, b.title) == ("The Waltz in swing time", "No regrets")
+    assert names(a) == ["Kern", "Fields", "Johnny Green Orchestra"]
+    assert "Tobias, Charles" in names(b) and "Kern" not in names(b)
+    assert (a.label, a.catalog_no) == ("Brunswwick", "5058")
 
 
 def test_publisher_credits_are_left_out():
@@ -78,13 +84,14 @@ def test_publisher_credits_are_left_out():
 
 def test_counts_differ_one_mention_per_matrix_with_all_persons():
     [m] = sbn.derive(fixture(DIFFER))
-    assert m.matrix_raw == "4974"
+    assert m.matrix_raw == "4974" and m.side is None
     assert m.title == "Sing song girl / Can't you see I'm lonely"
     assert "Colonial Club Orchestra" in names(m) and "Orchestra Ben Bernie" in names(m)
 
 
 def test_level0_disc_uses_disc_persons():
     ms = sbn.derive(fixture(LEVEL0))
+    assert all(m.side is None for m in ms)
     assert [m.matrix_raw for m in ms] == ["16002", "16003", "16004", "16005", "16006", "16007"]
     assert names(ms[0]) == ["Rahmaninov, Sergej Vasilʹevič", "Sokoloff, Nikolai", "The Cleveland Orchestra"]
     assert ms[0].persons[1].role == "250"
@@ -206,3 +213,56 @@ def test_library_names_for_the_harvested_codes():
         ["899", " ", " ", [["1", "MI1342"]]], ["899", " ", " ", [["1", "BA0557"]]]]}
     assert [c.institution for c in sbn.derive(payload)[0].copies] == [
         "Biblioteca della Casa di riposo per musicisti Fondazione Giuseppe Verdi", "SBN library BA0557"]
+
+
+def test_matrixless_two_units_give_a_and_b():
+    a, b = sbn.derive(fixture(TWO_UNITS))
+    assert (a.side, b.side, a.side_raw, b.side_raw) == ("A", "B", "1", "2")
+    assert not a.side_uncertain and not b.side_uncertain and a.matrix_raw == "" and a.title != b.title
+
+
+def test_reversed_v_order_pairs_matrix_with_its_side():
+    # 464 $v runs 2, 1; 071 lists OBA2621 first. Matrix 1 belongs to the unit with $v 1 (side A).
+    ms = sbn.derive(fixture(REVERSED))
+    by_side = {m.side: m for m in ms}
+    assert by_side["A"].matrix_raw == "OBA2621" and by_side["B"].matrix_raw == "OBA2626"
+    assert (by_side["A"].side_raw, by_side["B"].side_raw) == ("1", "2")
+    assert not any(m.side_uncertain for m in ms)
+
+
+def test_one_unit_takes_its_v():
+    [m] = sbn.derive(fixture(ONE_UNIT))
+    assert (m.side, m.side_raw, m.side_uncertain) == ("A", "1", False)
+
+
+def test_no_units_two_titles_give_uncertain_sides():
+    a, b = sbn.derive(fixture(TWO_TITLES))
+    assert (a.side, b.side, a.side_uncertain, b.side_uncertain) == ("A", "B", True, True)
+    assert (a.side_raw, b.side_raw) == ("200$a", "200$a")
+    assert (a.title, b.title) == ("La forza del destino", "Le minacce, i fieri accenti")
+
+
+def test_more_than_two_units_stay_unsplit():
+    ms = sbn.derive(fixture(SIX_UNITS))
+    assert len(ms) == 2 and all(m.side is None and not m.side_uncertain for m in ms)
+
+
+def units(*vs):
+    fields = [["200", "1", " ", [["a", "Disc"]]]]
+    for n, v in enumerate(vs):
+        sub = [["1", f"001X{n}"], ["1", "2001 "], ["a", f"Title {n}"]] + ([["v", v]] if v else [])
+        fields.append(["464", " ", "0", sub])
+    return {"leader": "00000njm0", "cf": {"001": "X9"}, "df": fields}
+
+
+@pytest.mark.parametrize("v", [("I", "II"), ("1", "1"), (None, None)])
+def test_unusable_v_falls_back_to_unit_order(v):
+    a, b = sbn.derive(units(*v))
+    assert (a.side, b.side, a.side_uncertain, b.side_uncertain) == ("A", "B", True, True)
+    assert (a.side_raw, b.side_raw) == v
+    assert (a.title, b.title) == ("Title 0", "Title 1")
+
+
+def test_one_unit_without_usable_v_is_side_a_uncertain():
+    [m] = sbn.derive(units(None))
+    assert (m.side, m.side_uncertain, m.side_raw) == ("A", True, None)
