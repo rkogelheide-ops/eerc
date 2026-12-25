@@ -31,6 +31,7 @@ from typing import Sequence
 from catalogue.figures import refresh_figures
 from catalogue.progress import Progress
 from catalogue.roles import AUTHORING
+from catalogue.work_composer_links import METHOD as WORK_COMPOSER
 from catalogue.works import clustering
 from catalogue.works.clustering import (UnmatchedSide, is_non_musical, local_work_key, plan_local_works,
                                         split_key)
@@ -107,8 +108,10 @@ def _persons(conn, ids: list[int]) -> dict[int, tuple[frozenset[int], frozenset[
     """mention -> (persons it credits in any role, those credited as accompanist), merged persons
     resolved, for the person match."""
     found: dict[int, tuple[set[int], set[int]]] = defaultdict(lambda: (set(), set()))
+    # A work_composer link was made from a work link: never feed it back (#299, as recording_composer).
     for r in conn.execute(f"select mention_id, {PERSON.format('person_id')} person_id, role_category"
-                          " from mention_person where mention_id = any(%s) and person_id is not null", (ids,)):
+                          " from mention_person where mention_id = any(%s) and person_id is not null"
+                          " and link_method is distinct from %s", (ids, WORK_COMPOSER)):
         every, accompanists = found[r["mention_id"]]
         every.add(r["person_id"])
         if r["role_category"] == "accompanist":
@@ -126,8 +129,9 @@ def _credits(conn, ids: list[int]) -> dict[int, tuple[set[str], str | None, set[
     found: dict[int, tuple[set, set, set]] = defaultdict(lambda: (set(), set(), set()))
     for r in conn.execute(
             "select mp.mention_id, mp.name_as_credited, mp.role_category, p.name person_name"
-            " from mention_person mp left join person p on p.id = mp.person_id"
-            " where mp.mention_id = any(%s) and mp.role_category = any(%s)", (ids, sorted(AUTHORING))):
+            # A work_composer link was made from a work link: only the credited name counts (#299).
+            " from mention_person mp left join person p on p.id = mp.person_id and mp.link_method is distinct from %s"
+            " where mp.mention_id = any(%s) and mp.role_category = any(%s)", (WORK_COMPOSER, ids, sorted(AUTHORING))):
         keys, composer_keys, categories = found[r["mention_id"]]
         categories.add(r["role_category"])
         for name in (r["person_name"], r["name_as_credited"]):

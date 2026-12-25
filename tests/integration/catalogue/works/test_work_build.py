@@ -5,6 +5,7 @@ import pytest
 from catalogue.importers import discogs
 from catalogue.importers.model import SourceRecord
 from catalogue.works import anchors, build, clustering
+from tests.catalogue_helpers import World
 from tests.works_helpers import gnd_work, import_sides, mention_id, record, write_snapshot
 
 PUCCINI = [("Puccini, Giacomo", "Komponist")]
@@ -328,3 +329,22 @@ def test_load_index_prefers_the_survivors_own_row_for_a_merged_work(gnd_loaded):
     build.merge_works(conn, keep, drop)
     index, _ = build.load_index(conn)
     assert index.signals(keep).catalogue >= {("d", "845")} and ("d", "100") not in index.signals(keep).catalogue
+
+
+def test_work_composer_links_do_not_feed_the_works_build(catalogue_db):
+    # #299: a work_composer link is made from a work link; fed back into the works build it would
+    # let a work link confirm the person link it produced itself.
+    world = World(catalogue_db)
+    wagner = world.person("Wagner, Richard", gnd="118594117")
+    ravel = world.person("Ravel, Maurice", gnd="118598279")
+    mid = world.mention(world.recording())
+    for name, person in (("Wagner", wagner), ("Wagner", ravel)):
+        world.credit(mid, name, "composer")
+        catalogue_db.execute("update mention_person set person_id = %s, link_method = 'work_composer'"
+                             " where mention_id = %s and person_id is null", (person, mid))
+    assert build._persons(catalogue_db, [mid]) == {}
+    assert build._credits(catalogue_db, [mid])[mid][0] == {"wagner"}
+
+    control = world.mention(world.recording())
+    world.credit(control, "Ravel", "composer", ravel)
+    assert ravel in build._persons(catalogue_db, [control])[control][0]
