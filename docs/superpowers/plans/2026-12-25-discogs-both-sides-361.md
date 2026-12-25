@@ -1,0 +1,21 @@
+# Discogs Both-Sides Identifiers Implementation Plan
+
+**Goal:** Discogs values marked for both sides no longer become side-less mentions on single records, so the disc page shows its A/B frame (#361).
+
+**Spec:** `docs/superpowers/specs/2026-12-25-discogs-both-sides-361.md`
+
+**Change size:** normal (a source rule that changes build output). Only `catalogue/importers/discogs.py` changes; no migration, no backfill, no new dependency. The rollout is the next full build (stage A re-derives all mentions).
+
+**Tests:** `C:/Users/Ralph/Projekte/mein-projekt/.venv/Scripts/pytest tests/unit/catalogue/test_discogs_importer.py -q -p no:cacheprovider` (DB-free). Before "done" also `tests/unit/catalogue/test_sides.py`. No DB tests in this change; the owner's session runs `tests/integration/catalogue/test_pipeline.py` and the Discogs rebuild fixture tests once before the PR, CI runs the full suite.
+
+## Steps
+
+- [ ] **Fixtures.** Add the real releases named in the spec to the Discogs fixture file (`tests/fixtures/catalogue/discogs_shellac_v2.jsonl`), copied from `D:/catalogue-data/discogs_shellac_v2.jsonl`: one per case of the spec's table (both-sides mark, pressing note, "both label and runout A", "Side A & AA", "A / B" pair value, matrix-like both-sides value as the only key, album with "Side C & D"). If a rebuild test counts the fixture records, update its expected counts in the same commit.
+- [ ] **Red: `side_of`.** New tests for the both-sides reading: `"Side A & B [ Runout, Framed]"`, `"Runout both sides"`, `"Stamped in both runouts"`, `"Side A & AA"`, `"Side A/B runout"`, `"A / B on labels"` are both sides; `"Both Label and Runout A"` is A, `"on both Label and Runout AA"` is AA, `"Side A runout (number both etched and typeset)"` is A, `"B side stamped [except C and A-1748]"` is B, `"Sides A label"` is A, `"Handwr. under Label side B"` stays B, `"Side B, in parentheses"` stays B. Run the test file; the new cases fail, the old pass.
+- [ ] **Green: `side_of`.** Replace `BOTH_SIDES` by the spec's three patterns (places exclusion, both/all words, side-token pair with `& + / and`, `AA` allowed), applied after asides (`[...]`, `(...)`, `exc./except ...`) are removed for the pair test; read `sides X` like `side X`. `side_of` returns the both flag as a third value or a separate `both_sides(desc)` is added (builder's choice; keep the `(side, kind)` callers working). Run the test file, all pass.
+- [ ] **Red: `derive`.** Tests per spec rule, on the fixtures: a both-sides mark (`£`, `Made in Germany`) gives no mention of its own and appears in `matrix_variants` of the A and B mentions; the release has exactly the A and B mentions; a both-sides "A / B" value `11554 / 11553` gives `11554` on A and `11553` on B, both `side_uncertain`; a matrix-like both-sides value (`UB9-1152R.`) stays one side-less mention as today; albums (qty > 1) keep today's mentions. Run, see them fail.
+- [ ] **Green: `derive`.** Implement the spec rule in `derive()`: classify both-sides values (`value_kind`), route marks to the variants of every sided mention (or of the single mention when there is no sided one), split "X / Y" pairs into the side groups as uncertain values, keep matrix-like values side-less. Run the test file, all pass; run `tests/unit/catalogue/test_sides.py`.
+- [ ] **Backspace check.** `grep -c $'\x08' catalogue/importers/discogs.py tests/unit/catalogue/test_discogs_importer.py` prints 0 for both.
+- [ ] **Measured count.** Run the count script of the spec (`scratchpad/361/sim.py`, moved to `scripts/` only if the owner wants it kept) over the harvest against the new `derive()`, with no simulation code: frame releases before/after, keys dropped, dropped keys that linked another release, A/B merges (must be 0). Post the numbers on #361 and compare with the spec; a difference of more than 5 % in any count is explained before the commit goes to review.
+- [ ] **Commit** with `Refs #361` and the trailer; fresh reviewer agent (normal change) before the PR; PR says `Closes #361` only after the build numbers are posted.
+- [ ] **After the next build** (owner's session): on the live schema, count Discogs records with both-sides values whose disc page is lettered, and the recordings that lost their last mention; post on #361.
