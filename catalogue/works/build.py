@@ -124,14 +124,21 @@ def formed_local_keys(conn, keys: Sequence[str]) -> set[str]:
     return {r["work_key"] for r in conn.execute("select work_key from work where work_key = any(%s)", (list(keys),))}
 
 
+# A work_composer link was made from a work link (#299): the works build sees the credit as it was
+# before the link, without the person's name and with the category B3b had (an `author` credit it
+# showed as `composer` is `author` again, as catalogue.name_linking._AUTHORED restores it).
+_BEFORE_WORK_COMPOSER = (f"(case when mp.link_method = '{WORK_COMPOSER}' and mp.role is null and mp.role_term is null"
+                         " and mp.role_category in ('composer', 'lyricist') then 'author' else mp.role_category end)")
+
+
 def _credits(conn, ids: list[int]) -> dict[int, tuple[set[str], str | None, set[str]]]:
     """mention -> (all composer keys, primary key, role categories) from its authoring credits."""
     found: dict[int, tuple[set, set, set]] = defaultdict(lambda: (set(), set(), set()))
     for r in conn.execute(
-            "select mp.mention_id, mp.name_as_credited, mp.role_category, p.name person_name"
-            # A work_composer link was made from a work link: only the credited name counts (#299).
+            f"select mp.mention_id, mp.name_as_credited, {_BEFORE_WORK_COMPOSER} role_category, p.name person_name"
             " from mention_person mp left join person p on p.id = mp.person_id and mp.link_method is distinct from %s"
-            " where mp.mention_id = any(%s) and mp.role_category = any(%s)", (WORK_COMPOSER, ids, sorted(AUTHORING))):
+            f" where mp.mention_id = any(%s) and {_BEFORE_WORK_COMPOSER} = any(%s)",
+            (WORK_COMPOSER, ids, sorted(AUTHORING))):
         keys, composer_keys, categories = found[r["mention_id"]]
         categories.add(r["role_category"])
         for name in (r["person_name"], r["name_as_credited"]):

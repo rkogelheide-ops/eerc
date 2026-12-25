@@ -23,6 +23,7 @@ written.
 """
 
 import argparse
+import logging
 import sys
 import time
 from pathlib import Path
@@ -37,6 +38,7 @@ from catalogue.roles import AUTHORING
 METHOD = "work_composer"
 ALLOWED_METHODS = ("composer_exact", "parent_part", "composer_variant", "composer_person", "composer_fuzzy")
 FUZZY = "composer_fuzzy"
+log = logging.getLogger(__name__)
 CHUNK = 20_000
 # A merged-away work counts with its survivor's composer, a merged-away person as its survivor
 # (as catalogue.works.build; not imported from there, which imports this module).
@@ -133,7 +135,7 @@ def link_by_work(conn, mention_ids: set[int] | None = None, commit: bool = True,
     index = _load_index(conn)
     loaded = time.monotonic()
     total = conn.execute("select count(*) n from _wc_credit").fetchone()["n"]
-    progress = Progress("B3b work composer links: credits decided", total)
+    progress = Progress("B3b work composer links: credits decided", total, logger=log)
     for start in range(1, total + 1, CHUNK):
         rows = conn.execute("select * from _wc_credit where n between %s and %s",
                             (start, start + CHUNK - 1)).fetchall()
@@ -232,7 +234,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             if lines is not None:
                 scope = _sample_file_mentions(conn, lines)
-            elif args.sample:
+            elif args.sample is not None:
                 scope = _sample_mentions(conn, args.sample, args.seed)
             else:
                 scope = None

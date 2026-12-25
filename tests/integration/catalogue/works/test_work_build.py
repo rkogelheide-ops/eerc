@@ -333,18 +333,23 @@ def test_load_index_prefers_the_survivors_own_row_for_a_merged_work(gnd_loaded):
 
 def test_work_composer_links_do_not_feed_the_works_build(catalogue_db):
     # #299: a work_composer link is made from a work link; fed back into the works build it would
-    # let a work link confirm the person link it produced itself.
+    # let a work link confirm the person link it produced itself. B3b shows an `author` credit as
+    # `composer`: the works build must still see the author credit it had before ("Verdi ; Text:
+    # Ghislanzoni" keeps the primary key ghislanzoni, not verdi).
     world = World(catalogue_db)
-    wagner = world.person("Wagner, Richard", gnd="118594117")
-    ravel = world.person("Ravel, Maurice", gnd="118598279")
+    verdi = world.person("Verdi, Giuseppe", gnd="118626523")
     mid = world.mention(world.recording())
-    for name, person in (("Wagner", wagner), ("Wagner", ravel)):
-        world.credit(mid, name, "composer")
-        catalogue_db.execute("update mention_person set person_id = %s, link_method = 'work_composer'"
-                             " where mention_id = %s and person_id is null", (person, mid))
+    credit = world.credit(mid, "Verdi", "author")
+    world.credit(mid, "Ghislanzoni", "author")
+    before = build._credits(catalogue_db, [mid])
+    catalogue_db.execute("update mention_person set person_id = %s, link_method = 'work_composer',"
+                         " role_category = 'composer' where (mention_id, position) = (%s, %s)", (verdi, *credit))
+    after = build._credits(catalogue_db, [mid])
+    assert after == before
+    assert after[mid][1] == "ghislanzoni" and after[mid][2] == {"author"}
     assert build._persons(catalogue_db, [mid]) == {}
-    assert build._credits(catalogue_db, [mid])[mid][0] == {"wagner"}
 
     control = world.mention(world.recording())
-    world.credit(control, "Ravel", "composer", ravel)
-    assert ravel in build._persons(catalogue_db, [control])[control][0]
+    world.credit(control, "Verdi", "composer", verdi)
+    assert verdi in build._persons(catalogue_db, [control])[control][0]
+    assert build._credits(catalogue_db, [control])[control][1] == "verdi"

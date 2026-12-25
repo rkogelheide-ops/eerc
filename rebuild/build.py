@@ -99,7 +99,7 @@ def analyze(conn) -> None:
 
 def _rows(result) -> int:
     if isinstance(result, dict):
-        for key in ("source_record", "indexes", "records", "mentions", "created", "sides", "pairs", "records", "statements", "groups"):
+        for key in ("source_record", "indexes", "records", "mentions", "created", "sides", "pairs", "records", "statements", "groups", "links"):
             if isinstance(result.get(key), int):
                 return result[key]
     return 0

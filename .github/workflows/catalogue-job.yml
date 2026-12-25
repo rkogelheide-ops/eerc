@@ -153,7 +153,7 @@ jobs:
           fi
           if [ "$COMMAND" = "rebuild" ]; then
             day="[0-9]{4}-[0-9]{2}-[0-9]{2}"
-            step="(read|A|B[1-8]|ids|indexes|figures)"
+            step="(read|A|B[1-8]|B3b|ids|indexes|figures)"
             if ! [[ "$REBUILD_ARGS" =~ ^--build\ [1-9][0-9]*\ --harvest\ ${day}(\ --sbn-harvest\ ${day})?(\ --until\ ${step})?(\ --resume)?$ ]]; then
               echo "::error::rebuild_args must be \"--build N --harvest YYYY-MM-DD [--sbn-harvest YYYY-MM-DD] [--until STEP] [--resume]\", got '${REBUILD_ARGS}'"
               exit 1

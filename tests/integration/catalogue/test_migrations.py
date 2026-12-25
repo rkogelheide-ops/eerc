@@ -296,3 +296,13 @@ def test_work_composer_is_an_allowed_link_method(catalogue_db):
         catalogue_db.execute("insert into mention_person (mention_id, position, name_as_credited, link_method)"
                              " values (%s, 2, 'X', 'bogus')", (mid,))
     catalogue_db.rollback()
+
+
+def test_work_composer_check_is_validated_in_its_own_migration(catalogue_db):
+    # 031 adds the check "not valid"; 032 validates it in a transaction of its own, so the scan of
+    # the existing rows does not run under 031's access exclusive lock.
+    row = catalogue_db.execute("select convalidated from pg_constraint"
+                               " where conname = 'mention_person_link_method_check'").fetchone()
+    assert row["convalidated"]
+    assert "validate constraint" not in open("catalogue/db/migrations/031_work_composer_link_method.sql",
+                                             encoding="utf-8").read()
