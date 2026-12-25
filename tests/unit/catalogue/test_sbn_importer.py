@@ -108,6 +108,51 @@ def test_bare_record_falls_back_to_100():
     assert m.label is None and m.persons == []
 
 
+def dated(*fields):
+    """A bare record with these extra data fields; returns (date_text, year_from, year_to)."""
+    payload = {"leader": "00000njm0 2200000   4500", "cf": {"001": "IT\\ICCU\\XXX\\0000002"},
+               "df": [*fields, ["200", "1", " ", [["a", "Dated"]]]]}
+    [m] = sbn.derive(payload)
+    return m.date_text, m.year_from, m.year_to
+
+
+def coded(value):
+    """A 100 $a with date type and dates 1 and 2 (positions 8-16)."""
+    return ["100", " ", " ", [["a", f"20151215{value}||||0itac50      ba"]]]
+
+
+def test_coded_type_f_is_a_range_between_date1_and_date2():
+    # Type f: "date of publication uncertain, between date 1 and date 2" (#281).
+    assert dated(coded("f19001950")) == ("1900-1950", None, None)
+    assert dated(coded("f19401955")) == ("1940-1955", None, None)
+    assert dated(coded("f19331934")) == ("1933-1934", 1933, 1934)
+
+
+def test_coded_type_f_without_a_later_date2_keeps_date1():
+    # Same year, reversed or open date 2: no range, date 1 as before #281.
+    assert dated(coded("f19251925")) == ("1925", 1925, 1925)
+    assert dated(coded("f19501930")) == ("1950", 1950, 1950)
+    assert dated(coded("f1925uuuu")) == ("1925", 1925, 1925)
+
+
+def test_coded_other_types_keep_date1():
+    assert dated(coded("d1925    ")) == ("1925", 1925, 1925)
+    assert dated(coded("g19251930")) == ("1925", 1925, 1925)
+
+
+def test_bare_1900_gives_no_year():
+    # SBN uses a bare 1900 as a placeholder (#281); the date text stays as written.
+    assert dated(coded("d1900    ")) == ("1900", None, None)
+    assert dated(["922", " ", " ", [["p", "1900"]]]) == ("1900", None, None)
+    assert dated(["210", " ", " ", [["d", "1900"]]]) == ("1900", None, None)
+
+
+def test_1900_with_more_than_the_bare_year_keeps_it():
+    assert dated(["210", " ", " ", [["d", "[1900]"]]]) == ("[1900]", 1900, 1900)
+    assert dated(["210", " ", " ", [["d", "1900?"]]]) == ("1900?", 1900, 1900)
+    assert dated(["922", " ", " ", [["p", "1900"], ["q", "28/6"]]]) == ("1900-06-28", 1900, 1900)
+
+
 def test_copies_per_holding_library():
     [c] = sbn.derive(fixture(BRUNSWICK))[0].copies
     assert (c.institution, c.rism_siglum, c.shelfmark) == (

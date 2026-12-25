@@ -34,6 +34,10 @@ NONSORT = re.compile("[\x88\x89\x98\x9c]")
 # payloads are not derived again.
 LIBRARIES = Path(__file__).resolve().parent.parent / "data" / "sbn_libraries.csv"
 DAY_MONTH = re.compile(r"^\s*(\d{1,2})\s*/\s*(\d{1,2})\s*$")
+# A date written as just "1900" is a placeholder in SBN, not a year (#281): almost all of them
+# were 100 $a type f "1900-19xx" ranges, the few others mostly album sets that cannot be from
+# 1900. The date text stays; "[1900]", "1900?" or a full date keep their year.
+PLACEHOLDER_YEAR = "1900"
 
 
 def strip_nonsort(text: str) -> str:
@@ -163,9 +167,12 @@ def _date(payload: dict) -> str | None:
     d = next((v for f in marc_fields(payload, "210") for v in subfields(f, "d")), None)
     if d and d.strip().lower() not in ("[s.d.]", "s.d."):
         return d.strip()
-    coded = next((v for f in marc_fields(payload, "100") for v in subfields(f, "a")), "")[9:13]
-    if len(coded) == 4 and coded[:2].isdigit():
-        return coded.replace(".", "x").replace(" ", "x")
+    coded = next((v for f in marc_fields(payload, "100") for v in subfields(f, "a")), "")
+    kind, date1, date2 = coded[8:9], coded[9:13], coded[13:17]
+    if kind == "f" and date1.isdigit() and len(date1) == 4 and date2.isdigit() and len(date2) == 4 and date2 > date1:
+        return f"{date1}-{date2}"    # type f: published sometime between date 1 and date 2 (#281)
+    if len(date1) == 4 and date1[:2].isdigit():
+        return date1.replace(".", "x").replace(" ", "x")
     return None
 
 
@@ -200,7 +207,10 @@ def _copies(payload: dict) -> list[CopyData]:
 def derive(payload: dict) -> list[MentionData]:
     label, catalog_no = _label_and_number(payload)
     date_text = _date(payload)
-    year_from, year_to = parse_year_range(date_text)
+    if (date_text or "").strip() == PLACEHOLDER_YEAR:
+        year_from, year_to = None, None
+    else:
+        year_from, year_to = parse_year_range(date_text)
     place = _place(payload)
     bid ="".join((payload.get("cf", {}).get("001") or "").split("\\")[2:])
     url = f"https://id.sbn.it/bid/{bid}" if bid else None
