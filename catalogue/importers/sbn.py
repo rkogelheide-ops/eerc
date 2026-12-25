@@ -1,8 +1,8 @@
 """SBN importer: UNIMARC disc records of the Italian union catalogue (sbn_records.jsonl).
 
-One source record per disc (leader level 0 or 1); side records are not imported on
-their own, because the disc embeds its sides in 464 ($1 embedded fields: 001, 200,
-70x/71x). Mentions follow the convention of the other importers: one per record and
+One source record per disc (leader level 0 or 1, or level 2 with bibliographic level m: a disc
+of an album set, #352); side records (level 2, nja2) are not imported on their own, because
+the disc embeds its sides in 464 ($1 embedded fields: 001, 200, 70x/71x). Mentions follow the convention of the other importers: one per record and
 raw matrix value (catalogue/importers/derive.py keeps one mention per raw value), so
   - two sides and zero or two 071 ind1 1 (matrix) fields: one mention per side, A/B by 464 $v
     (1 -> A, 2 -> B; unit order and side_uncertain when $v does not decide), matrix n on the
@@ -22,7 +22,7 @@ from collections.abc import Iterator
 from functools import lru_cache
 from pathlib import Path
 
-from catalogue.harvest.sbn_marc import label_part
+from catalogue.harvest.sbn_marc import is_disc_level2, label_part
 from catalogue.importers.common import marc_fields, parse_year_range, read_jsonl, subfields
 from catalogue.importers.model import CopyData, IssueData, MentionData, PersonCredit, SourceRecord
 from catalogue.sides import normalise_side
@@ -65,7 +65,7 @@ def _level(record: dict) -> str:
 def read(data_dir: Path) -> Iterator[SourceRecord]:
     for record in read_jsonl(Path(data_dir) / "sbn_records.jsonl"):
         record_id = record.get("cf", {}).get("001")
-        if record_id and _level(record) in ("0", "1"):
+        if record_id and (_level(record) in ("0", "1") or is_disc_level2(record)):
             yield SourceRecord(record_id, record)
 
 

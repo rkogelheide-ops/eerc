@@ -1,5 +1,7 @@
 # SBN importer (OPAC SBN, mainly ICBSA). Fixture: real records, tests/fixtures/catalogue/README.md.
 
+import json
+
 import pytest
 
 from catalogue.importers import sbn
@@ -16,6 +18,10 @@ ONE_UNIT = "IT\\ICCU\\DDS\\0252956"       # 1 unit ($v 1)
 SIX_UNITS = "IT\\ICCU\\DDS\\0564482"      # 6 units, 2 matrices
 REVERSED = "IT\\ICCU\\DDS\\0261842"       # 2 units ($v 2, 1), 2 matrices
 TWO_TITLES = "IT\\ICCU\\LO1\\0867344"     # no units, no matrix, two 200 $a
+ALBUM_DISC = "IT\\ICCU\\PUV\\1436823"     # level 2 (njm2), 2 matrices, no 464, own title "2", 461 to PUV1436819
+ALBUM_UNITS = "IT\\ICCU\\DDS\\0466581"    # level 2, 4 units, 2 matrices, 461 to DDS1583551 (not harvested)
+ALBUM_TWO = "IT\\ICCU\\REA\\0337627"      # level 2, 2 matrices, own title "N. 3-4: 2. mov."
+ALBUM_REAL_TITLE = "IT\\ICCU\\UM1\\0312692"    # level 2, own title is a real work title
 
 
 def fixture(external_id):
@@ -30,7 +36,7 @@ def test_read_yields_discs_only():
     ids = [r.external_id for r in sbn.read(FIXTURES)]
     assert BRUNSWICK in ids and CYLINDER in ids
     assert "IT\\ICCU\\DDS\\2072129" not in ids      # the side record
-    assert len(ids) == 14
+    assert len(ids) == 18      # 14 + the 4 level-2 discs of album sets
 
 
 def test_equal_counts_pair_sides_and_matrices():
@@ -266,3 +272,32 @@ def test_unusable_v_falls_back_to_unit_order(v):
 def test_one_unit_without_usable_v_is_side_a_uncertain():
     [m] = sbn.derive(units(None))
     assert (m.side, m.side_uncertain, m.side_raw) == ("A", True, None)
+
+
+def test_read_yields_level2_discs_not_side_records(tmp_path):
+    disc = {"leader": "01238njm2 22002653i 4500", "cf": {"001": "IT\\ICCU\\X\\1"}, "df": []}
+    side = {"leader": "01704nja2 22002411i 4500", "cf": {"001": "IT\\ICCU\\X\\2"}, "df": []}
+    (tmp_path / "sbn_records.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in (disc, side)) + "\n", encoding="utf-8")
+    assert [r.external_id for r in sbn.read(tmp_path)] == ["IT\\ICCU\\X\\1"]
+
+
+def test_album_disc_without_units_gives_one_mention_per_matrix():
+    ms = sbn.derive(fixture(ALBUM_DISC))
+    assert [m.matrix_raw for m in ms] == ["2A032809", "2A03808"]
+    assert all(m.catalog_no == "DB3823" and m.label == "La Voce del Padrone" for m in ms)
+    assert all(m.side is None and not m.side_uncertain for m in ms)
+
+
+def test_album_disc_with_units_uses_the_unit_rule():
+    # 4 units and 2 matrices do not fit a pair of sides: unsplit, one mention per matrix, titles joined
+    ms = sbn.derive(fixture(ALBUM_UNITS))
+    assert [m.matrix_raw for m in ms] == ["321684", "321685"]
+    assert all(m.catalog_no == "AW253" and m.side is None for m in ms)
+    assert ms[0].title == "Ad te, Domine levavi / Meditabor / Montes Gelbae / Custodi me"
+
+
+def test_album_disc_with_unharvested_album_derives():
+    ids = [r.external_id for r in sbn.read(FIXTURES)]
+    assert ALBUM_UNITS in ids and "IT\\ICCU\\DDS\\1583551" not in ids      # the 461 target is not harvested
+    assert sbn.derive(fixture(ALBUM_UNITS))
