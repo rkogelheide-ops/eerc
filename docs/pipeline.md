@@ -25,7 +25,7 @@ Runtimes of the first staging build (2026-12-19, server D2ds_v5); a full local b
 | `read` | reads the harvests into extract files | 43 s |
 | `A` | records, mentions, recordings, credits, issue rows (parallel per record) | 8.5 min |
 | `B1` | recordings across records | 2 min |
-| `B2` | persons, Wikidata, names, name links, kinds, GND IDs by name (#136, needs the persons snapshot, else skipped), profiles (`person_profile`, #116) | 7.7 min |
+| `B2` | persons, Wikidata, names, name links, kinds, GND IDs by name (#136, needs the persons snapshot: a full build does not start without it, a sample skips the match), profiles (`person_profile`, #116) | 7.7 min |
 | `B3` | works: GND anchors, links of every side, local works | 14 min |
 | `B4` | recording merges across label scopes | 1 min |
 | `B5` | discs: candidates and merges | 3.5 min |
@@ -64,11 +64,12 @@ After a build no `prerender` is run (owner decision, 2026-12-24, #284): the heav
 In Git Bash (paths as on the owner's laptop; the build number is used once):
 
 ```
+docker compose up -d db
 MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps -v D:/catalogue-data:/data \
   -v "$(pwd -W)/.cache/authorities":/store:ro \
-  catalogue python -m rebuild build --all --build 13 \
-  --sbn /data/sbn/2026-12-13 --store /store --works /data/works/gnd-musical-works.jsonl.gz \
-  --gnd-persons /data/persons/gnd-music-persons.jsonl.gz
+  catalogue python -m rebuild build --all --build <N> --sbn /data/sbn/2026-12-13 --store /store
 ```
 
-A full local build takes about 1 h 45 min; check `pg_stat_activity` for other heavy queries first (AGENTS.md). `--until STEP` stops after a step, `--resume` continues; `python -m rebuild swap --build N` makes a finished build live by hand.
+The build reads the GND works snapshot from `<data>/works/gnd-musical-works.jsonl.gz` and the GND persons snapshot from `<data>/persons/gnd-music-persons.jsonl.gz` (`--works` and `--gnd-persons` name other files). A full build refuses to start when one of them is missing or has no `.done.json` marker next to it (#322); the staging job downloads both from Blob Storage before the harvests and fails the same way.
+
+A full local build takes about 3 hours; check `pg_stat_activity` for other heavy queries first (AGENTS.md). `--until STEP` stops after a step, `--resume` continues; `python -m rebuild swap --build N` makes a finished build live by hand.

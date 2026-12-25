@@ -14,7 +14,7 @@ from rebuild.snapshot import snapshot
 from rebuild.stage_c import carry_over, run_figures
 from rebuild.state import done_steps
 from tests.rebuild.known_deviations import KNOWN_DEVIATIONS
-from tests.rebuild_helpers import fixture_dirs
+from tests.rebuild_helpers import fixture_dirs, write_persons_snapshot
 from tests.works_helpers import GND_LINES, write_snapshot
 
 
@@ -107,12 +107,42 @@ def test_build_without_a_sample_takes_every_record_of_the_harvests(rebuild_url, 
     build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works)
     with connect_build("live", rebuild_url) as conn:
         sampled = snapshot(conn)
-    result = build(rebuild_url, None, 2, fixture_dirs(), fixture_store, works, extract_dir=tmp_path / "all")
+    result = build(rebuild_url, None, 2, fixture_dirs(), fixture_store, works, extract_dir=tmp_path / "all",
+                   gnd_persons=write_persons_snapshot(tmp_path / "persons"))
     with connect_build("live", rebuild_url) as conn:
         everything = snapshot(conn)
     assert result["steps"]["A"]["rows"] == result["steps"]["read"]["rows"] > 0
     assert (tmp_path / "all" / "all@2.dnb.jsonl").exists()
     assert compare(sampled, everything).deviations == []
+
+
+def test_a_full_build_without_a_reference_snapshot_stops_before_any_step(rebuild_url, fixture_store, tmp_path):
+    # #322: build 18 ran without the persons snapshot, skipped B2's name match and went live
+    from catalogue.gnd_snapshots import SnapshotMissing
+    _sample, works = _inputs(tmp_path)
+    persons = write_persons_snapshot(tmp_path / "persons")
+    for works_file, persons_file in ((works, None), (works, tmp_path / "nowhere.jsonl.gz"),
+                                     (tmp_path / "nowhere.jsonl.gz", persons)):
+        with pytest.raises(SnapshotMissing):
+            build(rebuild_url, None, 7, fixture_dirs(), fixture_store, works_file, extract_dir=tmp_path / "all",
+                  gnd_persons=persons_file)
+    assert "build_7" not in _schemas(rebuild_url)
+    assert not (tmp_path / "all").exists()
+
+
+def test_the_cli_takes_the_reference_snapshots_from_the_data_folder(monkeypatch, tmp_path):
+    from rebuild.cli import main
+    seen = {}
+    monkeypatch.setattr(build_module, "build", lambda *a, **k: seen.update(works=a[5], persons=k["gnd_persons"]) or
+                        {"steps": {}, "swap_s": None})
+    monkeypatch.setattr(build_module, "save_result", lambda *a: None)
+    monkeypatch.setattr(build_module, "rebuild_url", lambda: "postgresql://unused")
+    main(["build", "--all", "--build", "9", "--data", str(tmp_path), "--store", str(tmp_path / "store")])
+    assert seen == {"works": tmp_path / "works" / "gnd-musical-works.jsonl.gz",
+                    "persons": tmp_path / "persons" / "gnd-music-persons.jsonl.gz"}
+    sample = tmp_path / "s.txt"
+    main(["build", "--sample", str(sample), "--build", "9", "--data", str(tmp_path), "--store", str(tmp_path)])
+    assert seen["persons"] is None   # a sample without the snapshot skips the name match
 
 
 def test_build_creates_a_missing_rebuild_database(rebuild_url, fixture_store, tmp_path):

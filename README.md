@@ -120,12 +120,16 @@ The `runtime` stage of the `Dockerfile` starts the website with gunicorn (`gunic
 
 ## Build the catalogue
 
-The catalogue is built as a whole from the raw harvests and the reference data (#195): `docs/pipeline.md` explains the steps, the inputs and when to build. Locally the harvests live in `D:/catalogue-data`, the authority store in `.cache/authorities` and the GND works snapshot in `D:/catalogue-data/works`. A full local build takes about 1 h 45 min and writes a schema `build_<N>` of the database `catalogue`, which becomes the schema `live` the website reads:
+The catalogue is built as a whole from the raw harvests and the reference data (#195): `docs/pipeline.md` explains the steps, the inputs and when to build. Locally the harvests live in `D:/catalogue-data`, the authority store in `.cache/authorities` and the GND snapshots in `D:/catalogue-data/works` and `D:/catalogue-data/persons`. A full local build takes about 3 hours and writes a schema `build_<N>` of the database `catalogue`, which becomes the schema `live` the website reads. This is the one command for a local build, the same as in `docs/pipeline.md` ("Local build"):
 
 ```
 docker compose up -d db
-MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps -v D:/catalogue-data:/data   -v "$(pwd -W)/.cache/authorities":/store:ro   catalogue python -m rebuild build --all --build <N>   --sbn /data/sbn/2026-12-13 --store /store --works /data/works/gnd-musical-works.jsonl.gz
+MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps -v D:/catalogue-data:/data \
+  -v "$(pwd -W)/.cache/authorities":/store:ro \
+  catalogue python -m rebuild build --all --build <N> --sbn /data/sbn/2026-12-13 --store /store
 ```
+
+The build reads the GND works snapshot from `<data>/works/gnd-musical-works.jsonl.gz` and the GND persons snapshot from `<data>/persons/gnd-music-persons.jsonl.gz` (`--works` and `--gnd-persons` name other files). A full build refuses to start when one of them is missing or has no `.done.json` marker next to it (#322).
 
 - The SBN data (Italian union catalogue, mainly ICBSA) is harvested over Z39.50 in its own container into `D:/catalogue-data/sbn`: `docker compose --profile harvest run --rm harvest-sbn /data` (selection, queries and the label list: `catalogue/harvest/README.md`).
 - `catalogue.db.migrate` creates the database if it is missing and applies the SQL files in `catalogue/db/migrations/` (only those not applied yet) to the live schema; a build creates its own schema with all of them.

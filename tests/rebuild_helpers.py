@@ -77,3 +77,17 @@ def build_through(url: str, last: str, n: int = 1, store: Path | None = None,
             if name == last:
                 return schema
     raise ValueError(f"unknown stage {last!r}")
+
+
+def write_persons_snapshot(folder: Path, *records: dict) -> Path:
+    """A complete GND persons snapshot (file and marker) in folder; returns the file."""
+    import gzip
+    import json
+    from catalogue.gnd_snapshots import PERSONS
+    folder.mkdir(parents=True, exist_ok=True)
+    with gzip.open(folder / PERSONS.file, "wt", encoding="utf-8") as f:
+        for r in records:
+            f.write(json.dumps({"variants": [], "death": None, "types": ["Person"], "occupations": ["Musiker"]} | r)
+                    + "\n")
+    (folder / PERSONS.marker).write_text(json.dumps({"records": len(records)}))
+    return folder / PERSONS.file

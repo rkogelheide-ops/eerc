@@ -56,10 +56,10 @@ def download_harvests(client, dates: dict[str, str], folder: Path) -> dict[str, 
     return dirs
 
 
-def download_references(store_client, folder: Path) -> tuple[Path, Path, Path | None]:
+def download_references(store_client, folder: Path) -> tuple[Path, Path, Path]:
     """The authority store, the GND works snapshot and the GND persons snapshot; returns (store
-    folder, works file, persons file). Without a persons snapshot (before the first
-    fetch-gnd-persons) the persons file is None and B2 skips its name match."""
+    folder, works file, persons file). SnapshotMissing without either snapshot: a full build
+    does not skip a step for a missing input (#322)."""
     from catalogue import gnd_snapshots
     from catalogue.authorities import remote
     from catalogue.works import snapshot
@@ -67,11 +67,7 @@ def download_references(store_client, folder: Path) -> tuple[Path, Path, Path | 
     store = folder / "store"
     remote.download(store_client, store)
     works = snapshot.download(store_client, folder / "works")
-    try:
-        persons = gnd_snapshots.download(gnd_snapshots.PERSONS, store_client, folder / "persons")
-    except gnd_snapshots.SnapshotMissing as e:
-        log.warning("%s: the name match of B2 is skipped", e)
-        persons = None
+    persons = gnd_snapshots.download(gnd_snapshots.PERSONS, store_client, folder / "persons")
     return store, works, persons
 
 
@@ -86,11 +82,11 @@ def run_build(n: int, dates: dict[str, str], harvest_client, store_client, folde
               resume: bool = False, until: str | None = None, url: str | None = None) -> dict:
     """Download the inputs into folder and build every record into build_<n> (see build())."""
     url = url or job_url()
+    store, works, persons = download_references(store_client, folder)   # first: a missing one stops the job at once
     if resume and _stage_a_done(url, n):
         dirs = {code: folder / code for code in ORDER}   # not read again: stage A is done
     else:
         dirs = download_harvests(harvest_client, dates, folder / "harvest")
-    store, works, persons = download_references(store_client, folder)
     return build(url, None, n, dirs, store, works, resume=resume, extract_dir=folder / "extract", until=until,
                  gnd_persons=persons)
 

@@ -8,6 +8,9 @@ on where it stopped.
 Usage: python -m rebuild build --sample /data/rebuild/samples/<file> --build <n> [--resume]
        python -m rebuild build --all --build <n> [--resume]     (every record of the harvests)
        python -m rebuild swap --build <n>
+
+The reference inputs come from fixed places under --data (works/, persons/) unless --works or
+--gnd-persons name others. A full build refuses to start when one is missing (#322).
 """
 
 import json
@@ -16,8 +19,10 @@ import time
 from collections.abc import Iterator
 from pathlib import Path
 
+from catalogue import gnd_snapshots
 from catalogue.db.migrate import ensure_database
 from catalogue.importers.model import SourceRecord
+from catalogue.works.snapshot import WORKS
 
 from rebuild.cli import command
 from rebuild.db import connect_build, create_build_schema, rebuild_url, swap
@@ -100,6 +105,17 @@ def _rows(result) -> int:
 
 
 ALL = "all"
+WORKS_FILE = Path(WORKS.prefix) / WORKS.file                       # under --data, as in Blob Storage
+PERSONS_FILE = Path(gnd_snapshots.PERSONS.prefix) / gnd_snapshots.PERSONS.file
+
+
+def require_references(works_snapshot: Path, gnd_persons: Path | None) -> None:
+    """SnapshotMissing unless both reference snapshots are complete: a full build must not skip a
+    step for a missing input and go live with a different catalogue (#322)."""
+    gnd_snapshots.require_complete(WORKS, works_snapshot)
+    if gnd_persons is None:
+        raise gnd_snapshots.SnapshotMissing("a full build needs the GND persons snapshot; run fetch-gnd-persons")
+    gnd_snapshots.require_complete(gnd_snapshots.PERSONS, gnd_persons)
 
 
 def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_dir: Path, works_snapshot: Path,
@@ -111,9 +127,12 @@ def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_di
     until stops after that step, so a build can run as several job executions (each resumes the
     one before). The swap follows only once every step is done; until then swap_s is None. A
     resumed build whose extract files are gone (a new container) reads the harvests again
-    before stage A, if stage A is still to run."""
+    before stage A, if stage A is still to run. A build of every record checks its reference
+    inputs before anything else (require_references)."""
     if until is not None and until not in STEPS:
         raise ValueError(f"unknown step {until!r}: one of {', '.join(STEPS)}")
+    if sample is None:
+        require_references(works_snapshot, gnd_persons)
     schema = f"build_{n}"
     stem = Path(sample).stem if sample else ALL
     name = f"{stem}@{n}"
@@ -202,9 +221,12 @@ def save_result(url: str, sample: Path | None, n: int, result: dict, results_dir
 
 def run_build(args) -> None:
     url = rebuild_url()
-    result = build(url, args.sample, args.build, data_dirs(args.data, args.sbn), args.store, args.works,
-                   resume=args.resume,
-                   extract_dir=args.data / "rebuild" / ALL, until=args.until, gnd_persons=args.gnd_persons)
+    works = args.works or args.data / WORKS_FILE
+    persons = args.gnd_persons
+    if persons is None and (args.all or (args.data / PERSONS_FILE).exists()):
+        persons = args.data / PERSONS_FILE
+    result = build(url, args.sample, args.build, data_dirs(args.data, args.sbn), args.store, works,
+                   resume=args.resume, extract_dir=args.data / "rebuild" / ALL, until=args.until, gnd_persons=persons)
     save_result(url, args.sample, args.build, result, args.results)
     for step, values in result["steps"].items():
         print(step, values)
@@ -220,9 +242,10 @@ def _build_arguments(parser) -> None:
     parser.add_argument("--data", type=Path, default=Path("/data"))
     parser.add_argument("--sbn", type=Path, help="SBN harvest folder (default <data>/sbn)")
     parser.add_argument("--store", type=Path, required=True, help="authority store folder")
-    parser.add_argument("--works", type=Path, required=True, help="GND works snapshot file")
-    parser.add_argument("--gnd-persons", type=Path, help="GND music persons snapshot file (#136); without it"
-                                                         " the name match of B2 is skipped")
+    parser.add_argument("--works", type=Path, help=f"GND works snapshot file (default <data>/{WORKS_FILE.as_posix()})")
+    parser.add_argument("--gnd-persons", type=Path,
+                        help=f"GND music persons snapshot file (#136; default <data>/{PERSONS_FILE.as_posix()});"
+                             " a sample without one skips the name match of B2, a full build refuses to start")
     parser.add_argument("--until", choices=STEPS, help="stop after this step (resume later with --resume)")
     parser.add_argument("--results", type=Path, default=Path("/data/rebuild/results"))
 
