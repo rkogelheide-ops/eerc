@@ -110,7 +110,7 @@ docker compose run --rm test pytest tests/e2e
 
 ## CI pipeline
 
-On every push and pull request, GitHub Actions runs all tests (`.github/workflows/ci.yml`), with the same Compose command as above. GitHub shows the result as a green check or a red cross next to the commit and in the "Actions" tab.
+For every push to a pull request and every push to `main`, GitHub Actions runs all tests once (a branch without a pull request is not tested; #340) (`.github/workflows/ci.yml`), with the same Compose command as above. GitHub shows the result as a green check or a red cross next to the commit and in the "Actions" tab.
 
 The pipeline runs on GitHub-hosted runners (`ubuntu-latest`): GitHub starts a fresh Ubuntu machine with Docker for every run and throws it away afterwards. Private repositories get 2000 free minutes per month.
 

@@ -21,13 +21,16 @@
 # Name shown on GitHub, in the "Actions" tab.
 name: CI
 
-# When to run: on every push to any branch, and for every pull request.
+# When to run: on every push to main, and for every pull request (each push
+# to its branch). A push to a feature branch alone starts nothing: with an
+# open pull request it would otherwise run the same tests twice (#340).
 # workflow_dispatch also allows a run by hand (Actions tab or
 # "gh workflow run ci.yml --ref main"), for when GitHub misses a push
 # event: "Start staging" deploys only a commit with a green test job. A run
 # by hand only tests; the deploy job runs on pushes alone.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
