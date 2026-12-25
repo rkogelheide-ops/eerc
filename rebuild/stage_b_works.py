@@ -17,7 +17,6 @@ from pathlib import Path
 
 from catalogue.progress import Progress
 from catalogue.works import anchors, duplicates
-from catalogue.works import rules as works_rules
 from catalogue.works.build import (BUILD_VERSION, BATCH, PUBLIC, _credits, _persons, load_index)
 from catalogue.works.clustering import UnmatchedSide, is_non_musical, local_work_key, plan_local_works
 from catalogue.works.matching import match, select_segments
@@ -48,10 +47,8 @@ def run_works(conn, snapshot_path: Path) -> dict[str, int]:
     counts["anchors_s"] = round(time.monotonic() - started)
 
     started = time.monotonic()
-    counts["duplicates_merged"] = 0
-    if "duplicates" in works_rules.ENABLED:
-        # Redirect rows only; load_index resolves titles, relations and composers to the keeper (#172).
-        counts["duplicates_merged"] = duplicates.write_redirects(conn, duplicates.plan_merges(duplicates.load_anchors(conn)))
+    # Redirect rows only; load_index resolves titles, relations and composers to the keeper (#172).
+    counts["duplicates_merged"] = duplicates.write_redirects(conn, duplicates.plan_merges(duplicates.load_anchors(conn)))
     counts["duplicates_s"] = round(time.monotonic() - started)
 
     started = time.monotonic()
