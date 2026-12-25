@@ -1,7 +1,9 @@
 # Ensemble credits linked by name (#266): counts and design
 
-Status: draft for the owner's decision. Classification: normal (it changes a linking rule and
-shifts build results). Counts are from the local build 19 (`live` schema, 2026-12-25),
+Status: approach 2 decided by the owner on 2026-12-25 (see "Decided"); one question is open
+(merge evidence, see "Open decision"). Implementation plan:
+`docs/superpowers/plans/2026-12-25-ensemble-linking-266.md`. Classification: normal (it changes
+a linking rule and shifts build results). Counts are from the local build 19 (`live` schema, 2026-12-25),
 read-only, on a sample; nothing was written to the database.
 
 ## Why
@@ -23,12 +25,13 @@ on a DNB record stays plain text although the catalogue has an entry of that nam
 ## Non-goals
 
 - Merging duplicate ensemble entries. It is the largest blocker (see counts), but it is a
-  rule of its own; see "Open decisions".
+  rule of its own: #354.
 - New ensemble entries for credits that match nothing.
 - Credits that are not in the category `ensemble` but carry an ensemble name (a `performer`
   credit "X Orchestra"): they stay out, as today.
-- Members, conductors or leaders of ensembles (#102 for the role split).
-- The parser leftover "d'orchestre Géza Komor": a parser fix (see "Parser leftover").
+- Conductors or leaders of ensembles (#102 for the role split); "Orchester X" never links to
+  the person X.
+- The parser leftover "d'orchestre Géza Komor": a parser fix, #355.
 
 ## Anti-goals
 
@@ -44,16 +47,10 @@ on a DNB record stays plain text although the catalogue has an entry of that nam
 ## Constraints
 
 - AGENTS.md data rules: rules are developed against samples, the full run happens in the
-  pipeline (staging); runtime is estimated before a full run; only changed rows are written;
-  no migration is needed (the links use the existing `mention_person.person_id` and
-  `link_method`).
+  pipeline (staging); runtime is estimated before a full run; only changed rows are written.
+  The one migration is schema-only: the new method value `ensemble_members` in the check of
+  `mention_person.link_method`, added `not valid` and validated in a second file, as 031/032.
 - C: has about 11 GB free: no local build for this issue. Measures run on staging.
-- Order in stage B2: `link_by_name` runs before `set_kinds`, and `person.kind` defaults to
-  `person`. In a fresh build no row is an ensemble yet when the name links run. The ensemble
-  path needs the kinds first: run `set_kinds` before the name links as well as after them
-  (the second run sees the new ensemble credits, as now). The kind rule uses role shares, but
-  links only go to rows that are already ensembles, so the second run cannot turn a person
-  into an ensemble through these links.
 
 ## Counts
 
@@ -122,7 +119,9 @@ Other forms, counted on what C leaves unlinked or ambiguous:
   339 credits, 181 of them share no word with that entry. Too loose.
 - "Mitglieder des/der ..." and "Members of ...": 249 credits (2 %). They match only entries
   that carry the same "members of" name.
-- Leading "d'" or "l'": 32 credits (0.25 %, about 330 in all); credits starting lowercase: 149.
+- Leading "d'" or "l'": 32 credits. Only 10 are parser leftovers (lowercase "d'orch...",
+  about 100 in all, DNB, #355); the rest are articles ("L'Orchestre ...", Bavarian
+  "D'Dachauer Bauernkapelle"). Credits starting lowercase: 149.
 
 ### Precision check
 
@@ -193,38 +192,86 @@ Credits like "Orchester X" with no ensemble entry are linked to the person X.
 
 ### Recommendation
 
-Approach 2. Ensemble duplicates are the next lever (about 28,000 credits stay ambiguous),
-best as a separate issue so that this one ships the safe part first.
+Approach 2 (decided). Ensemble duplicates are the next lever (about 28,000 credits stay ambiguous):
+#354, so that this issue ships the safe part first.
 
-## Parser leftover "d'"
+## Design (approach 2)
 
-Recommendation: its own issue (`area: sources`, DNB parser in
-`catalogue/importers/credit_text.py`). The key of approach 2 drops a leading "d'" or "l'"
-anyway, so linking does not wait for the fix; the fix only cleans the shown credit text. It
-is a parser change with its own counts (about 330 credits) and its own tests, which a reviewer
-should not have to read next to a linking rule.
+### Rule
+
+For a credit of category `ensemble` without authority hints (`catalogue/ensemble_names.py`
+holds the keys, `catalogue/name_linking.py` the decision):
+
+1. **Members form.** A name that starts with "Mitglieder des/der", "Mitgl. des/der",
+   "Members of (the)", "Membri del/della/dell'" is a members credit: the prefix is dropped
+   and the rest is decided by steps 2-4. A link found this way gets the method
+   `ensemble_members` (owner, 2026-12-25), whichever step found it.
+2. **Keys** k0, then k1, then k2 (section "Name keys"); the first key that finds an entry
+   decides. A leading "d'" or "l'" is dropped on both sides, so "d'orchestre Géza Komor"
+   is keyed as "orchestre Géza Komor" before #355 is fixed. A name whose k1 has only
+   ensemble and generic words is never linked.
+3. **One entry**: link with `unique_name`.
+4. **Several entries**: if exactly one of them is linked by authority on a mention of the
+   credit's own recording (status confirmed or candidate, the `_present` rule), link it with
+   `recording_context`; else leave the credit unlinked.
+
+The index holds the rows of kind `ensemble`, by their name and by every credited name of an
+authority link that occurs on two or more credits (the threshold of the person index). The
+person index and `linkable` stay as they are: person credits still never link to an ensemble,
+and ensemble credits never to a person.
+
+Links are re-evaluated on every run like the person name links: `NAME_METHODS` gets
+`ensemble_members`, so a link whose name has become ambiguous is cleared, and only changed
+rows are written.
+
+### Build order
+
+`link_by_name` runs before `set_kinds` in stage B2, and `person.kind` defaults to `person`. In
+a fresh build no row is an ensemble yet when the name links run. Stage B2 therefore runs
+`set_kinds` before the name links as well as after them (the second run sees the new ensemble
+credits, as now). The kind rule uses role shares, but these links only go to rows that are
+already ensembles, so the second run cannot turn a person into an ensemble through them.
+
+### Merge evidence
+
+Recording merges (`catalogue/recording_evidence.py`, methods `authority` and `unique_name`,
+performer roles including `ensemble`) and disc candidates (`catalogue/disc_candidates.py`,
+every link but `work_composer`) take person links as evidence. Ensemble name links would add
+evidence there and shift merges. The plan keeps them out (role category `ensemble` with a
+method other than `authority` is no evidence), so the staging diff shows the linking change
+alone; see "Open decision".
 
 ## Measures ("Done when")
 
 1. The eight cases: linked, or the reason stated (table above, re-checked after the run).
-2. No ambiguous link, automatically: a check that counts ensemble credits linked by
-   `unique_name` whose key fits more than one ensemble entry must give 0. It runs as a DB test
-   of `link_by_name` (an ambiguous name stays unlinked and an existing link is cleared when a
-   second entry appears) and as a query in the post-build report.
+2. No ambiguous link, automatically: a check that counts ensemble credits linked by name
+   whose key fits more than one ensemble entry, and not settled by the recording, must give 0.
+   It runs as a DB test of `link_by_name` (an ambiguous name stays unlinked and an existing
+   link is cleared when a second entry appears) and in the read-only report
+   (`python -m catalogue.ensemble_names report`).
 3. On staging: the number of ensemble credits gaining a link, by source and method, and the
    new person-missed rate of the #261 sample, posted on #266.
 
-## Open decisions for the owner
+## Decided
 
-1. **Duplicates**: leave names that fit two entries of the same ensemble unlinked (safe;
-   Eugen Jahn and Harry Jackson stay unlinked, the "Done when" names the reason), or first
-   merge ensemble duplicates in a new issue? Merging would change entry pages and IDs and
-   needs its own rule, because Discogs holds the duplicates under different IDs.
-2. **Approach**: 2 (normalised key and recording context, recommended) or 1 (exact only)?
-3. **Another entry of the same ensemble**: do "Grand Orchestre Philharmonique of Paris" to
-   69928 and "Orchester Michailow" to the ensemble entry 124746 count as correct for the
-   #261 cases, although the verdicts named 3721 and the person 70194?
-4. **Leader form**: should "Orchester X" ever link to the person X (approach 3)? Recommended:
-   no, for now.
-5. **"Members of X"**: link "Mitglieder des Orchesters der Staatsoper" to the orchestra, or
-   only to an entry of the same "members of" name (as now)? About 2 % of the credits.
+Owner, 2026-12-25:
+
+1. Names that fit two entries stay unlinked; merging ensemble duplicates is its own issue,
+   #354.
+2. Approach 2, variant C: normalised forms, ties settled by the recording, with the existing
+   methods `unique_name` and `recording_context`.
+3. A link to another entry of the same ensemble counts as correct ("Grand Orchestre
+   Philharmonique of Paris" to 69928, "Orchester Michailow" to 124746).
+4. "Orchester X" never links to the person X (approach 3 rejected).
+5. "Mitglieder des X" links to the ensemble X, with its own method value `ensemble_members`.
+   That needs a schema-only migration of the method check (as 031/032), no backfill.
+
+The parser leftover "d'" is its own issue, #355.
+
+## Open decision
+
+- **Merge evidence**: should ensemble name links count as evidence for recording merges and
+  disc candidates, as person name links do? The plan says no for now: house-orchestra names
+  ("Odeon-Orchester", "Beka-Orchester") sit on thousands of records and are weak evidence,
+  and keeping them out leaves merges unchanged. If the owner says yes, task 5 of the plan
+  is dropped and the staging diff must show the merge changes too.
