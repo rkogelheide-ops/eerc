@@ -24,6 +24,7 @@ Lessons from the person normalisation (see `docs/retros/2026-12-03-person-normal
 - **External data is an input, not a live call.** Do not add per-run lookups against external services (lobid, Wikidata, ...) to a normalisation step. Fetch reference data in its own step into a cache or snapshot that every environment can read, and let normalisation read only that. Before redesigning around an assumption about the data (e.g. "the names are in the raw records"), count it with a query.
 - **One heavy database user at a time.** Before a long write or a heavy query on the local `catalogue` database, check `pg_stat_activity` for other long-running queries and ask the user if there are any. Exploratory queries from agents set `statement_timeout` (e.g. `set statement_timeout = '60s'`) and are cancelled when no longer needed.
 - **Tests in parallel sessions.** Several sessions share `db-test` under the Compose project `eerc` and break each other's runs. In a worktree or a parallel session, run the tests under an own project name: `docker compose -p eerc-<worktree> run --rm test` (the test service only needs `db-test`, so this never touches the `catalogue` database).
+- **The full suite runs in CI, not on the laptop.** Locally it takes about 2 hours, CI runs the same suite on every push in 5-7 minutes (#338). Run only targeted tests locally: DB-free unit tests with the venv's pytest, or the few touched DB test files. Before any local DB test, check `docker ps` for another session's test database and wait or ask if one is running.
 
 ## Change size: small or normal
 
@@ -43,7 +44,7 @@ Everything else is **normal**.
 |---|---|---|
 | Design and plan | none; 2-3 sentences in an issue comment on what and why | counts if data is involved, design doc (`superpowers:brainstorming`, `docs/superpowers/specs/`), plan (`superpowers:writing-plans`, `docs/superpowers/plans/`), then **wait for the owner's OK** before code |
 | Review | none | fresh reviewer agent (`superpowers:requesting-code-review`) before the PR |
-| Tests | targeted tests only; CI runs the full suite | targeted tests while working, the full suite **once** before the PR |
+| Tests | targeted tests only; CI runs the full suite | targeted tests while working; the full suite **once** before the PR, as the green CI run on the final commit |
 
 The length of the design doc scales with the change: a few paragraphs are fine for a modest change. A detailed briefing from the owner is input for the design, not the approval.
 
