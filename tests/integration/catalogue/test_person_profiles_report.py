@@ -24,11 +24,13 @@ def test_report_files(catalogue_db, tmp_path):
     conn = catalogue_db
     roy = add_person(conn, "Rogers, Roy", gnd="1", wikidata="Q1")
     orchestra = add_person(conn, "Odeon-Orchester", gnd="2", wikidata="Q2")   # kind still 'person' on live
-    body = add_person(conn, "Odeon", gnd="3")
+    body = add_person(conn, "Odeon", gnd="3")                                # an ensemble by its GND type (#287)
+    family = add_person(conn, "Grimm, Brüder", gnd="4")                      # a Family stays a person
     store = AuthorityStore(tmp_path / "store")
     store.put("gnd-profiles", "1", profile(gender="female"), DAY)
     store.put("gnd-profiles", "2", profile(gender="male"), DAY)
     store.put("gnd-profiles", "3", profile(types=["CorporateBody"]), DAY)
+    store.put("gnd-profiles", "4", profile(types=["Family"]), DAY)
     store.put("wikidata-genders", "Q1", ["male"], DAY)
     store.put("wikidata-genders", "Q2", ["female"], DAY)
     before = conn.execute("select * from person order by id").fetchall()
@@ -40,9 +42,10 @@ def test_report_files(catalogue_db, tmp_path):
     assert [(int(r["person_id"]), r["field"], r["gnd_value"], r["wikidata_value"], r["chosen"]) for r in conflicts] \
         == [(roy, "gender", "female", "male", "male")]
     types = {int(r["person_id"]): r for r in read(tmp_path / "out" / "types.csv")}
-    assert set(types) == {orchestra, body}
+    assert body not in types and set(types) == {orchestra, family}
     assert (types[orchestra]["kind"], types[orchestra]["problem"]) == ("ensemble", "person GND")
-    assert (types[body]["problem"], types[body]["gnd_types"]) == ("corporate body GND", "CorporateBody")
+    assert (types[family]["kind"], types[family]["problem"], types[family]["gnd_types"]) \
+        == ("person", "other GND type", "Family")
     assert counts["conflicts"] == 1 and counts["types"] == 2 and counts["profile_conflict_gender"] == 1
 
 

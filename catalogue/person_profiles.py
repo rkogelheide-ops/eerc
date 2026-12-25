@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
 
-from catalogue.person_kinds import KIND_COLUMNS, ROLE_COUNTS_SQL, decide_kind, load_placeholders
+from catalogue.person_kinds import KIND_COLUMNS, ROLE_COUNTS_SQL, decide_kind, gnd_types, load_placeholders
 from catalogue.wikidata import DEFAULT_STORE, ITEM_KINDS, open_store, rows_from_items
 
 PROFILE_COLUMNS = ("person_id", "gnd_types", "gender", "gender_source", "birth", "birth_source", "death",
@@ -163,7 +163,7 @@ def write_report(conn, store, out: Path) -> dict[str, int]:
     roles = {r["person_id"]: (r["n"], r["e"]) for r in conn.execute(ROLE_COUNTS_SQL)}
     persons = []
     for p in conn.execute(f"select {', '.join(KIND_COLUMNS)} from person order by id"):
-        kind, _reason = decide_kind(p, *roles.get(p["id"], (0, 0)), placeholders)
+        kind, _reason = decide_kind(p, *roles.get(p["id"], (0, 0)), placeholders, gnd_types(store, p))
         persons.append({"id": p["id"], "name": p["name"], "gnd": p["gnd"], "wikidata": p["wikidata"], "kind": kind})
     got = collect(persons, store)
     out.mkdir(parents=True, exist_ok=True)

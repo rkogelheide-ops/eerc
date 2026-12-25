@@ -2,6 +2,9 @@
 
 import csv
 
+from datetime import date
+
+from catalogue.authorities.store import AuthorityStore
 from catalogue.person_kinds import write_report
 from tests.catalogue_web_data import add_person, add_statement
 
@@ -43,3 +46,15 @@ def test_report_files(catalogue_db, tmp_path):
     assert int(top[0]["id"]) == by_roles           # most credits first
     assert list(top[0]) == ["id", "name", "ids", "credits", "ensemble_share", "reason"]
     assert counts == {"ensembles": 2, "kept_persons": 1, "placeholders": 1, "sample": 2, "top": 2}
+
+
+def test_report_reads_the_gnd_type_from_the_store(catalogue_db, tmp_path):
+    body = add_person(catalogue_db, "Berliner Philharmoniker", gnd="2173862-2", birth_text="1882")
+    store = AuthorityStore(tmp_path / "store")
+    store.put("gnd-profiles", "2173862-2", {"types": ["CorporateBody", "MusicalCorporateBody"]}, date(2026, 12, 25))
+
+    write_report(catalogue_db, tmp_path / "with", store=store)
+    write_report(catalogue_db, tmp_path / "without")
+
+    assert [(int(r["id"]), r["reason"]) for r in read(tmp_path / "with" / "ensembles.csv")] == [(body, "gnd_type")]
+    assert read(tmp_path / "without" / "ensembles.csv") == []
