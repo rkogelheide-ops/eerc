@@ -132,7 +132,18 @@ QUOTED_TITLES = [
     ("1\" Mouvement", "bnf", "1\" Mouvement"),
     # inch sign at the end
     ("Demonstration record 12\"", "discogs", "Demonstration record 12\""),
+    # an inch sign does not count as a quotation mark
+    ("10\" record of \"Rigoletto\"", "discogs", "10\" record of \"Rigoletto\""),
+    ("\"Rienzi\" Ouvertüre 12\"", "discogs", "\"Rienzi\" Ouvertüre 12\""),
+    # German guillemets, fully quoted
+    ("»Rigoletto«", "dnb", "Rigoletto"),
 ]
+
+
+def test_an_empty_pair_is_no_title():
+    from catalogue.works.titles import _clean
+    assert _clean('""') == ""
+    assert _clean("„ “") == ""
 
 
 @pytest.mark.parametrize("title,source,expected", QUOTED_TITLES, ids=[c[0][:30] for c in QUOTED_TITLES])
