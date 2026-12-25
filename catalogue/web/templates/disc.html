@@ -56,7 +56,9 @@
     </li>
     {% endfor %}
   </ol>
-  {% if layout.sides | length == 1 %}<p class="gap-note">{{ _("The sources name no other side.") }}</p>{% endif %}
+  {% if layout.single_sided %}<p class="gap-note">{{ _("Single-sided record.") }}</p>
+  {% elif layout.missing_side %}<p class="gap-note">{{ _("Side %(side)s: not listed in any catalogue.", side=layout.missing_side) }}</p>
+  {% elif layout.sides | length == 1 %}<p class="gap-note">{{ _("The sources name no other side.") }}</p>{% endif %}
 </section>
 
 {% if people %}
