@@ -39,6 +39,7 @@ from collections import Counter, OrderedDict, defaultdict
 from itertools import chain
 from typing import Iterable
 
+from catalogue.sides import normalise_side
 from catalogue.works.clustering import GENERIC_TITLES
 from catalogue.works.model import TitleSegment, WorkMatch
 from catalogue.works.signals import EMPTY, Signals, contradicts, text_signals, work_signals
@@ -74,7 +75,6 @@ NUMBERING_WORDS = frozenset(
     " funfter i ii iii iv v vi vii viii".split())
 _ROMAN = {r: str(i) for i, r in enumerate("i ii iii iv v vi vii viii ix x xi xii".split(), 1)}
 CONTAINED_FORMS = frozenset({"fantasie", "potpourri", "selection"})
-_SIDES = {"a": 0, "1": 0, "side 1": 0, "seite 1": 0, "b": 1, "2": 1, "side 2": 1, "seite 2": 1}
 
 
 class WorkIndex:
@@ -238,7 +238,12 @@ class _ComposerGrams:
 
 
 def _side_index(side: str | None) -> int | None:
-    return _SIDES.get(side.strip().casefold()) if side else None
+    return {"A": 0, "B": 1}.get(normalise_side(side))
+
+
+def side_for_matching(side: str | None, uncertain: bool) -> str | None:
+    """The side value matching may use: a side marked uncertain (order only) counts as no side."""
+    return None if uncertain else side
 
 
 def _kind(work_kind: str, from_translation: bool) -> str:
