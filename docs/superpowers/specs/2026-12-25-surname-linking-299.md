@@ -1,8 +1,8 @@
 # Surname-only credits linked through the linked work (#299): counts and rule
 
-Status: rule W decided by the owner on 2026-12-25 as an exception to V2
-(`catalogue/name_linking.py`). One question is still open: which work-link methods count for
-shared surnames (see "Open decision"). Counts are from the local build 19 (`live` schema,
+Status: approved by the owner on 2026-12-25. Rule W is an exception to owner decision V2
+(`catalogue/name_linking.py`). No decisions are open. Implementation plan:
+`docs/superpowers/plans/2026-12-25-surname-linking-299.md`. Counts are from the local build 19 (`live` schema,
 2026-12-25), read-only. Variant (b), the recording context, was counted and then rejected;
 its numbers stay below as background.
 
@@ -125,8 +125,9 @@ A surname-only credit in an authoring role (`author`, `composer`, `lyricist`, `a
 on a mention links to person P when all of these hold:
 
 1. The mention has a non-rejected work link found from the side's own credits:
-   `composer_exact`, `parent_part`, `composer_variant`, `composer_person`, or
-   `composer_fuzzy` subject to the open decision. `recording_composer`,
+   `composer_exact`, `parent_part`, `composer_variant`, `composer_person` or
+   `composer_fuzzy`. For a shared surname (defined under "Decision 2"), `composer_fuzzy`
+   does not count. `recording_composer`,
    `recording_majority`, `composer_prefix`, `title_only`, `parent_only` and `local` do not
    count.
 2. The composer of that work (`work.composer_person_id`) is P, and P's name variants have the
@@ -134,7 +135,8 @@ on a mention links to person P when all of these hold:
 3. Across all such work links of the mention, P is the only person that fits.
 
 An `author` credit linked this way is shown as `composer`. The rule ignores the recording.
-On build 19 it gives 38,296 links, and 21 credits stay unlinked because they have several
+On build 19 it gives 34,510 links: 38,296 with every method, less 3,786 shared-surname
+links that only `composer_fuzzy` finds. 21 credits stay unlinked because they have several
 candidates. The 17 credits where the recording names someone else (section (c) of the
 examples) are mostly duplicate or composite persons. In the one family case the work is
 right.
@@ -144,6 +146,17 @@ Done when (owner, 2026-12-25):
 - rule W is in the build;
 - the #261 surname cases that W can fix (ranks 1, 23 Verdi, 80 and 88) are linked correctly
   after a rebuild.
+
+Checked on build 19 after decision 2: every one of these cases links through
+`composer_exact` (confidence 0.90). None depends on `composer_fuzzy`, so decision 2 does not
+take any of them away:
+
+| rank | DNB record | work link | person |
+|---|---|---|---|
+| 1 | 1037078969, 382284623 | 85350 O du mein holder Abendstern and 261829 Wie Todesahnung | 15 Wagner, Richard |
+| 23 | 380832313 | 261350 La forza del destino | 21 Verdi, Giuseppe |
+| 80 | 382543629 | 257172 La bohème | 12 Puccini, Giacomo |
+| 88 | 382111907, 382139828 | 187973 Amoureuse | 40955 Berger, Rodolphe |
 
 ### Where it runs
 
@@ -177,10 +190,10 @@ Code consequences:
 
 | risk | size |
 |---|---|
-| A wrong work link gives the wrong person in a family that shares a surname | 21,105 links in shared surnames. A wrong work by the right composer still gives the right person. See "Open decision". |
+| A wrong work link gives the wrong person in a family that shares a surname | 17,319 links in shared surnames after decision 2. A wrong work by the right composer still gives the right person. |
 | Persons with duplicate rows | Weill and Gilbert. The link is correct, but goes to one of two duplicate rows (#62). |
 
-## Open decision: `composer_fuzzy` for shared surnames
+## Decision 2 (decided): no `composer_fuzzy` for shared surnames
 
 A **shared surname** is one that at least two persons with a GND or Wikidata ID, who are
 known in an authoring role, have in common: Wagner (Richard, Siegfried), Mozart (W. A.,
@@ -221,14 +234,14 @@ What the examples show:
   bare generic title ("Andante", "Sonate Nr. 2", "Polka") brings in a lesser family member.
 - These rows were read for this draft, not counted, so they give no error rate.
 
-The two options:
-
-- **Allow `composer_fuzzy` everywhere**: 38,296 links.
-- **Drop it for shared surnames**: 34,510 links; 3,786 fewer, of which Mozart, Wagner,
-  Schubert and Puccini make up 1,406.
-
 The confidence alone does not separate right from wrong: both wrong-person cases have 0.60,
 like many right ones.
+
+**Decided (owner, 2026-12-25):** for a shared surname, rule W does not use work links that
+only `composer_fuzzy` found. A link that `composer_fuzzy` and another method both found
+still counts. Rule W gives 34,510 links instead of 38,296: 3,786 fewer, of which Mozart,
+Wagner, Schubert and Puccini make up 1,406. For the surname of a single identified author,
+`composer_fuzzy` counts as before (3,039 links).
 
 ## Rejected: rule R (the recording) and its release-artist exception
 
@@ -336,12 +349,6 @@ To time it before a full run:
 
 Expected: well under 10 minutes, far below half of the 6-hour job limit. Only rows whose
 link changes are written, so a repeat run writes nothing.
-
-## Open decision
-
-Only one question is open: should `composer_fuzzy` count for shared surnames? The options
-are to keep it (38,296 links) or to drop it for shared surnames (34,510 links). The numbers
-and examples are in "Open decision: `composer_fuzzy` for shared surnames".
 
 ## Appendix: queries
 
