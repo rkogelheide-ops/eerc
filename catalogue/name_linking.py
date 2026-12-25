@@ -346,7 +346,8 @@ def _decide(row: dict, present: dict[int, set[str]], index: _Index) -> tuple[int
 # role_category as derived: `author` where a name link had set composer/lyricist.
 # This relies on author credits (DNB 245 $c without a role word) having role and
 # role_term null: a credit with a role word keeps its derived composer/lyricist.
-_AUTHORED = ("case when mp.link_method in ('recording_context', 'unique_name') and mp.role is null"
+# work_composer links (catalogue.work_composer_links, #299) set composer the same way.
+_AUTHORED = ("case when mp.link_method in ('recording_context', 'unique_name', 'work_composer') and mp.role is null"
              " and mp.role_term is null and mp.role_category in ('composer', 'lyricist') then 'author'"
              " else mp.role_category end")
 

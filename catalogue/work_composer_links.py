@@ -22,14 +22,22 @@ the ones in scope and removes those that no longer hold. Only rows whose link ch
 written.
 """
 
+import time
 from typing import NamedTuple
 
-from catalogue.name_linking import _Index, linkable, name_key
+from catalogue.name_linking import _AUTHORED, _Index, _load_index, linkable, name_key
+from catalogue.progress import Progress
 from catalogue.roles import AUTHORING
 
 METHOD = "work_composer"
 ALLOWED_METHODS = ("composer_exact", "parent_part", "composer_variant", "composer_person", "composer_fuzzy")
 FUZZY = "composer_fuzzy"
+CHUNK = 20_000
+# A merged-away work counts with its survivor's composer, a merged-away person as its survivor
+# (as catalogue.works.build; not imported from there, which imports this module).
+_WORK = "coalesce((select rd.new_id from work_redirect rd where rd.old_id = mw.work_id), mw.work_id)"
+_COMPOSER = ("coalesce((select pr.new_id from person_redirect pr where pr.old_id = w.composer_person_id),"
+             " w.composer_person_id)")
 
 
 class WorkLink(NamedTuple):
@@ -65,3 +73,83 @@ def decide(name: str, category: str | None, links: list[WorkLink], index: _Index
         return None
     (person_id,) = methods
     return person_id, "composer" if category == "author" else category
+
+
+def _work_links(conn, mention_ids: list[int]) -> dict[int, list[WorkLink]]:
+    """The counting work links per mention: non-rejected, allowed method, work with a composer person."""
+    out: dict[int, list[WorkLink]] = {}
+    for r in conn.execute(
+            f"select mw.mention_id, mw.method, {_COMPOSER} composer_id"
+            f" from mention_work mw join work w on w.id = {_WORK}"
+            " where mw.mention_id = any(%s) and mw.status <> 'rejected' and mw.method = any(%s)"
+            " and w.composer_person_id is not null", (mention_ids, list(ALLOWED_METHODS))):
+        out.setdefault(r["mention_id"], []).append(WorkLink(r["composer_id"], r["method"]))
+    return out
+
+
+def link_by_work(conn, mention_ids: set[int] | None = None, commit: bool = True) -> dict[str, int | float]:
+    """Re-evaluate rule W for the credits of these mentions (None: all credits).
+
+    In scope are credits on mentions of a holding source, without authority hints, unlinked or
+    linked by work_composer, whose derived category is an authoring one. Credits linked by
+    authority or by name are never touched.
+
+    Returns "work_composer": links held after the run, "changed": credits written with a new or
+    different link, "cleared": work_composer links removed, "credits": credits decided, and the
+    seconds spent loading the person index ("index_s") and deciding and writing ("decide_s").
+    Runs in the caller's transaction; commits at the end unless commit is False.
+    """
+    scope = ""
+    if mention_ids is not None:
+        conn.execute("create temp table _wc_scope (id bigint primary key) on commit drop")
+        with conn.cursor().copy("copy _wc_scope (id) from stdin") as copy:
+            for one in mention_ids:
+                copy.write_row((one,))
+        scope = " and mp.mention_id in (select id from _wc_scope)"
+
+    conn.execute(
+        "create temp table _wc_credit on commit drop as"
+        " select row_number() over (order by mp.mention_id, mp.position) n,"
+        f"   mp.mention_id, mp.position, mp.name_as_credited name, {_AUTHORED} category"
+        " from mention_person mp join mention m on m.id = mp.mention_id"
+        " join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
+        " where s.kind = 'holding' and cardinality(mp.authority_hints) = 0"
+        "   and (mp.person_id is null or mp.link_method = %(method)s)"
+        f"   and {_AUTHORED} = any(%(authoring)s){scope}",
+        {"method": METHOD, "authoring": sorted(AUTHORING)})
+    conn.execute("alter table _wc_credit add primary key (n)")
+    conn.execute("create temp table _wc_link (mention_id bigint, position smallint, person_id bigint,"
+                 " role_category text, primary key (mention_id, position)) on commit drop")
+
+    started = time.monotonic()
+    index = _load_index(conn)
+    loaded = time.monotonic()
+    total = conn.execute("select count(*) n from _wc_credit").fetchone()["n"]
+    progress = Progress("B3b work composer links: credits decided", total)
+    for start in range(1, total + 1, CHUNK):
+        rows = conn.execute("select * from _wc_credit where n between %s and %s",
+                            (start, start + CHUNK - 1)).fetchall()
+        links = _work_links(conn, sorted({r["mention_id"] for r in rows}))
+        with conn.cursor().copy("copy _wc_link from stdin") as copy:
+            for row in rows:
+                decision = decide(row["name"], row["category"], links.get(row["mention_id"], []), index)
+                if decision:
+                    copy.write_row((row["mention_id"], row["position"], *decision))
+        progress.advance(len(rows))
+
+    changed = conn.execute(
+        "update mention_person mp set person_id = l.person_id, link_method = %s, role_category = l.role_category"
+        " from _wc_link l where mp.mention_id = l.mention_id and mp.position = l.position"
+        " and (mp.person_id, mp.link_method, mp.role_category)"
+        "   is distinct from (l.person_id, %s, l.role_category)", (METHOD, METHOD)).rowcount
+    cleared = conn.execute(
+        f"update mention_person mp set person_id = null, link_method = null, role_category = {_AUTHORED}"
+        " where mp.link_method = %s"
+        " and not exists (select 1 from _wc_link l where l.mention_id = mp.mention_id and l.position = mp.position)"
+        f"{scope}", (METHOD,)).rowcount
+    held = conn.execute("select count(*) n from _wc_link").fetchone()["n"]
+    counts = {METHOD: held, "changed": changed, "cleared": cleared, "credits": total,
+              "index_s": round(loaded - started, 1), "decide_s": round(time.monotonic() - loaded, 1)}
+    if commit:
+        conn.commit()
+    return counts
