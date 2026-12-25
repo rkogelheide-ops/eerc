@@ -17,7 +17,9 @@ from pathlib import Path
 
 from catalogue.progress import Progress
 from catalogue.works import anchors, duplicates
-from catalogue.works.build import (BUILD_VERSION, BATCH, PUBLIC, _credits, _persons, load_index)
+from catalogue.works.build import BUILD_VERSION   # moves here with the old works build (#236)
+from catalogue.works.index import load_index
+from catalogue.works.sides import BATCH, PUBLIC, side_credits, side_persons
 from catalogue.works.clustering import UnmatchedSide, is_non_musical, local_work_key, plan_local_works
 from catalogue.works.matching import match, select_segments
 from catalogue.works.text import normalize
@@ -71,7 +73,7 @@ def run_works(conn, snapshot_path: Path) -> dict[str, int]:
             break
         last = batch[-1]["id"]
         ids = [m["id"] for m in batch]
-        credits, persons = _credits(conn, ids), _persons(conn, ids)
+        credits, persons = side_credits(conn, ids), side_persons(conn, ids)
         progress.advance(len(batch))
         for m in batch:
             sides += 1
@@ -88,7 +90,7 @@ def run_works(conn, snapshot_path: Path) -> dict[str, int]:
             if found:
                 linked += 1
                 continue
-            # as build._cluster: the side's selected segments, one per local-work key
+            # the side's selected segments, one per local-work key
             selected, uncertain[m["id"]] = select_segments(segments, m["side"])
             done: set[str] = set()
             for seg in selected:

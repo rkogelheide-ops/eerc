@@ -222,10 +222,11 @@ def rematch(conn, *, scope: str, n: int = 30, seed: int = 1, learned=()) -> Rema
 
     Read-only. A side counts as moved when its set of works changes; moved is keyed by
     (old methods, new methods), each joined by '+'. cases: n moved sides, drawn by seed.
-    learned: extra learned titles for the index, see build.load_index.
+    learned: extra learned titles for the index, see catalogue.works.index.load_index.
     """
     from catalogue.progress import Progress
-    from catalogue.works.build import BATCH, PUBLIC, _credits, _persons, load_index
+    from catalogue.works.index import load_index
+    from catalogue.works.sides import BATCH, PUBLIC, side_credits, side_persons
     from catalogue.works.clustering import is_non_musical
     from catalogue.works.matching import match
     from catalogue.works.titles import parse_title
@@ -245,7 +246,7 @@ def rematch(conn, *, scope: str, n: int = 30, seed: int = 1, learned=()) -> Rema
             break
         last = batch[-1]["id"]
         ids = [m["id"] for m in batch]
-        credits, persons = _credits(conn, ids), _persons(conn, ids)
+        credits, persons = side_credits(conn, ids), side_persons(conn, ids)
         stored: dict[int, dict[int, str]] = {}
         for r in conn.execute("select mention_id, work_id, method from mention_work where mention_id = any(%s)",
                               (ids,)):

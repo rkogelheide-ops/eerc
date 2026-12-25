@@ -9,7 +9,7 @@ import logging
 from collections import defaultdict
 from dataclasses import dataclass, replace
 
-from catalogue.works.build import RESOLVED
+from catalogue.works.index import RESOLVED
 from catalogue.works.clustering import GENERIC_TITLES
 from catalogue.works.matching import TEMPO_WORDS
 from catalogue.works.signals import Signals, catalogue_conflict, work_signals

@@ -30,30 +30,22 @@ from typing import Sequence
 
 from catalogue.figures import refresh_figures
 from catalogue.progress import Progress
-from catalogue.roles import AUTHORING
-from catalogue.work_composer_links import METHOD as WORK_COMPOSER
 from catalogue.works import clustering
 from catalogue.works.clustering import (UnmatchedSide, is_non_musical, local_work_key, plan_local_works,
                                         split_key)
-from catalogue.works.matching import WorkIndex, match, select_segments
-from catalogue.works.text import composer_key, normalize
+from catalogue.works.matching import match, select_segments
+from catalogue.works.text import normalize
 from catalogue.works.titles import parse_title
+from catalogue.works.index import RESOLVED, load_index
+from catalogue.works.sides import BATCH, PUBLIC, side_credits as _credits, side_persons as _persons
 
 log = logging.getLogger("catalogue.works.build")
 
 BUILD_VERSION = "works-6"   # works-2..4: parts before the whole, parent without composer (#105)
                             # works-5: composer keys skip phrases, particle fallback, person match (#163, #121)
                             # works-6: signals, duplicates (#180 #172)
-BATCH = 10_000
 KEY_CHUNK = 10_000
-PUBLIC = ("from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
-          " where s.publishable and r.withdrawn_at is null")
 _LINK_COLUMNS = ("status", "method", "confidence", "segment", "title_kind", "side_uncertain")
-# A merged work keeps its row (so a reload or rebuild finds it again) and resolves to the
-# surviving work through work_redirect.
-RESOLVED = "coalesce((select rd.new_id from work_redirect rd where rd.old_id = {0}), {0})"
-PERSON = "coalesce((select pr.new_id from person_redirect pr where pr.old_id = {0}), {0})"
-
 
 @dataclass(frozen=True)
 class BuildStats:
@@ -69,86 +61,9 @@ class BuildStats:
     emptied_without_successor: int = 0   # rechecked local works left with no link and no redirect
 
 
-def load_index(conn, learned: Sequence[tuple[int, str, str]] = ()) -> tuple[WorkIndex, str]:
-    """The index of the anchor works and its version (changes when any anchor work changes).
-
-    Local works stay out: they are found by their key in clustering, so a GND work that a
-    later load adds is matched instead of being hidden by an earlier local work. Titles and
-    relations of merged works count for the work they were merged into.
-
-    learned: extra (work_id, normalized title, composer key) rows with kind 'learned', in
-    memory only (the rematch report tries a variants table before it is loaded).
-    """
-    with conn.cursor() as cur:
-        cur.execute(f"select {RESOLVED.format('w.id')} work_id, wt.normalized, wt.kind, w.composer_key"
-                    " from work_title wt join work w on w.id = wt.work_id where w.origin <> 'local'"
-                    " order by w.id, wt.normalized, wt.kind")   # a fixed order: the index's lists decide ties (#208)
-        rows = [(r["work_id"], r["normalized"], r["kind"], r["composer_key"]) for r in cur]
-    rows += [(w, norm, "learned", key) for w, norm, key in learned]
-    parents: dict[int, int] = {}
-    for r in conn.execute(f"select {RESOLVED.format('from_work_id')} child, {RESOLVED.format('to_work_id')} parent"
-                          " from work_relation where type = 'part_of' order by from_work_id"):
-        if r["child"] != r["parent"]:
-            parents.setdefault(r["child"], r["parent"])
-    persons = {r["work_id"]: r["person_id"] for r in conn.execute(
-        f"select {RESOLVED.format('id')} work_id, {PERSON.format('composer_person_id')} person_id from work"
-        " where origin <> 'local' and composer_person_id is not null")}
-    version = conn.execute("select coalesce(max(updated_at)::text, '') || '|' || count(*) v from work"
-                           " where origin <> 'local'").fetchone()["v"]
-    info: dict[int, tuple[str | None, str | None, str | None]] = {}
-    # Every non-local work: the original-case title carries numbers ("Scherzo, D 845") the normalised one loses.
-    # A merged work resolves to its survivor: the survivor's own row first, then by id (a fixed order, #208).
-    for r in conn.execute(f"select {RESOLVED.format('id')} work_id, catalogue_no, work_type, title from work"
-                          f" where origin <> 'local' order by id <> {RESOLVED.format('id')}, id"):
-        info.setdefault(r["work_id"], (r["catalogue_no"], r["work_type"], r["title"]))
-    return WorkIndex.from_rows(rows, parents, persons, info), version
-
-
-def _persons(conn, ids: list[int]) -> dict[int, tuple[frozenset[int], frozenset[int]]]:
-    """mention -> (persons it credits in any role, those credited as accompanist), merged persons
-    resolved, for the person match."""
-    found: dict[int, tuple[set[int], set[int]]] = defaultdict(lambda: (set(), set()))
-    # A work_composer link was made from a work link: never feed it back (#299, as recording_composer).
-    for r in conn.execute(f"select mention_id, {PERSON.format('person_id')} person_id, role_category"
-                          " from mention_person where mention_id = any(%s) and person_id is not null"
-                          " and link_method is distinct from %s", (ids, WORK_COMPOSER)):
-        every, accompanists = found[r["mention_id"]]
-        every.add(r["person_id"])
-        if r["role_category"] == "accompanist":
-            accompanists.add(r["person_id"])
-    return {mid: (frozenset(e), frozenset(a)) for mid, (e, a) in found.items()}
-
-
 def formed_local_keys(conn, keys: Sequence[str]) -> set[str]:
     """The keys among these that have a local work (a key without one has nothing to dissolve)."""
     return {r["work_key"] for r in conn.execute("select work_key from work where work_key = any(%s)", (list(keys),))}
-
-
-# A work_composer link was made from a work link (#299): the works build sees the credit as it was
-# before the link, without the person's name and with the category B3b had (an `author` credit it
-# showed as `composer` is `author` again, as catalogue.name_linking._AUTHORED restores it).
-_BEFORE_WORK_COMPOSER = (f"(case when mp.link_method = '{WORK_COMPOSER}' and mp.role is null and mp.role_term is null"
-                         " and mp.role_category in ('composer', 'lyricist') then 'author' else mp.role_category end)")
-
-
-def _credits(conn, ids: list[int]) -> dict[int, tuple[set[str], str | None, set[str]]]:
-    """mention -> (all composer keys, primary key, role categories) from its authoring credits."""
-    found: dict[int, tuple[set, set, set]] = defaultdict(lambda: (set(), set(), set()))
-    for r in conn.execute(
-            f"select mp.mention_id, mp.name_as_credited, {_BEFORE_WORK_COMPOSER} role_category, p.name person_name"
-            " from mention_person mp left join person p on p.id = mp.person_id and mp.link_method is distinct from %s"
-            f" where mp.mention_id = any(%s) and {_BEFORE_WORK_COMPOSER} = any(%s)",
-            (WORK_COMPOSER, ids, sorted(AUTHORING))):
-        keys, composer_keys, categories = found[r["mention_id"]]
-        categories.add(r["role_category"])
-        for name in (r["person_name"], r["name_as_credited"]):
-            key = composer_key(name or "")
-            if key:
-                keys.add(key)
-                if r["role_category"] == "composer":
-                    composer_keys.add(key)
-    return {mid: (keys, min(composer_keys or keys) if keys else None, categories)
-            for mid, (keys, composer_keys, categories) in found.items()}
 
 
 def _digest(index_version: str, m: dict, keys: set[str], primary: str | None,

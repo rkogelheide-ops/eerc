@@ -8,7 +8,7 @@ from catalogue.web.queries.recordings import ANCHOR_ORDER
 from catalogue.web.queries.common import like_pattern, search_figures_stored
 from catalogue.web.queries.search import MIN_LIKE_LENGTH, _like_source, dated_sql, disc_rows
 from catalogue.web.search_input import ParsedQuery
-from catalogue.works.build import RESOLVED
+from catalogue.works.index import RESOLVED
 from catalogue.works.text import normalize
 from catalogue.web.timing import timed
 

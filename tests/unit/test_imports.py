@@ -9,7 +9,8 @@ from rebuild.cli import MODULES
 
 CLI_MODULES = ("catalogue.cce.__main__", "catalogue.works.__main__", "catalogue.merge_recordings_report",
                "catalogue.web.perfcheck", "catalogue.check_credit_sample", "catalogue.harvest.discogs_extract",
-               "catalogue.harvest.extract_fixtures", "catalogue.jobs", "rebuild.build", "rebuild.job")
+               "catalogue.harvest.extract_fixtures", "catalogue.jobs", "rebuild.build", "rebuild.job",
+               "catalogue.works.index", "catalogue.works.sides", "catalogue.work_composer_links")
 
 
 @pytest.mark.parametrize("name", MODULES + CLI_MODULES)
