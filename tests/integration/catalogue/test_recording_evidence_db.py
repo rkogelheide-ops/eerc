@@ -184,3 +184,26 @@ def test_title_compares_release_title_parts_without_accents(catalogue_db):
                                        rec("h", "HMV", "A 8346", "E lucévan le stelle")]}, importers={"dnb": Holding})
     [e] = pair_evidence(catalogue_db, candidate_pairs(catalogue_db))
     assert e.title == 1.0
+
+
+def test_ensemble_name_link_is_no_evidence(catalogue_db):
+    # #266: two recordings sharing only an ensemble linked by name get no performer evidence.
+    v, h = tosca(catalogue_db)
+    choir = catalogue_db.execute("insert into person (name, kind) values ('Chor X', 'ensemble') returning id"
+                                 ).fetchone()["id"]
+    credit(catalogue_db, "v", choir, "unique_name", role="ensemble", name="Chor X")
+    credit(catalogue_db, "h", choir, "unique_name", role="ensemble", name="Chor X")
+
+    [e] = pair_evidence(catalogue_db, [tuple(sorted((v, h)))])
+    assert e.performer is False
+
+
+def test_ensemble_authority_link_is_evidence(catalogue_db):
+    v, h = tosca(catalogue_db)
+    choir = catalogue_db.execute("insert into person (name, kind) values ('Chor X', 'ensemble') returning id"
+                                 ).fetchone()["id"]
+    credit(catalogue_db, "v", choir, "authority", role="ensemble", name="Chor X")
+    credit(catalogue_db, "h", choir, "authority", role="ensemble", name="Chor X")
+
+    [e] = pair_evidence(catalogue_db, [tuple(sorted((v, h)))])
+    assert e.performer is True

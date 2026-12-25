@@ -150,3 +150,17 @@ def test_work_composer_links_are_no_shared_person(db):
                    " values (%s, 1, 'Wagner', %s, %s)", (mid, pid, method))
     sides = dc._sides(db, [a, b])
     assert sides[a]["persons"] == set() and sides[b]["persons"] == {pid}
+
+
+@pytest.mark.parametrize("method, expected", [("unique_name", False), ("authority", True)])
+def test_ensemble_name_link_is_no_shared_person(db, method, expected):
+    # #266: an ensemble linked by name is no evidence; its authority link still is.
+    pid = db.execute("insert into person (name, kind) values ('Chor X', 'ensemble') returning id").fetchone()["id"]
+    a = record(db, "dnb", "a1", "Odeon", "100")
+    b = record(db, "slub", "b1", "Odeon", "100")
+    for rid in (a, b):
+        mid = db.execute("select id from mention where source_record_id = %s", (rid,)).fetchone()["id"]
+        db.execute("insert into mention_person (mention_id, position, name_as_credited, person_id, role_category,"
+                   " link_method) values (%s, 1, 'Chor X', %s, 'ensemble', %s)", (mid, pid, method))
+    sides = dc._sides(db, [a, b])
+    assert (pid in sides[a]["persons"]) is expected and (pid in sides[b]["persons"]) is expected

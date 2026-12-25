@@ -134,7 +134,9 @@ _PAIR_EVIDENCE = """
     kp as (select distinct km.key, mp.person_id
              from km join mention_person mp on mp.mention_id = km.mention_id
             where mp.person_id is not null
-              and mp.role_category = any(%(roles)s) and mp.link_method = any(%(methods)s)),
+              and mp.role_category = any(%(roles)s) and mp.link_method = any(%(methods)s)
+              -- #266: an ensemble linked by name is no evidence; only its authority link is
+              and not (mp.role_category = 'ensemble' and mp.link_method is distinct from 'authority')),
     kw as (select distinct km.key, mw.work_id
              from km join mention_work mw on mw.mention_id = km.mention_id
             where mw.status <> 'rejected')
