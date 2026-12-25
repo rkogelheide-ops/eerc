@@ -222,3 +222,8 @@ def test_disc_numbers_marked_disque_stay():
 def test_issues_keep_disc_album_and_sleeve_numbers(c):
     rec = {"df": [["071", "0", "1", [["b", "L"], ["a", "1"]]], ["071", "0", "1", [["b", "L"], ["a", "2"], ["c", c]]]]}
     assert [i.catalog_raw for i in bnf.issues(rec)] == ["1", "2"]
+
+
+def test_side_titles_are_nfc_normalised():
+    rec = _sides_record(("a", "Café"), ("c", "Y"))
+    assert bnf._side_titles(rec)[0] == ("Café", "200$a")

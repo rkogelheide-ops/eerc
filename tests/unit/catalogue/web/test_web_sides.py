@@ -194,3 +194,9 @@ def test_odd_side_tokens_keep_raw_value_and_name_no_missing_side():
     lay = record_layout([replace(_BASE, mention_id=1, side="A", recording_id=7),
                          replace(_BASE, mention_id=2, side="C", recording_id=8)])
     assert lay.missing_side is None
+
+
+def test_two_blocks_on_the_same_letter_name_no_missing_side():
+    lay = record_layout([replace(_BASE, mention_id=1, side="A", recording_id=7, matrix_raw="X 1"),
+                         replace(_BASE, mention_id=2, side="A", recording_id=8, matrix_raw="X 2")])
+    assert len(lay.sides) == 2 and lay.missing_side is None

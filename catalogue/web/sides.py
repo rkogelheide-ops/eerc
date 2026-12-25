@@ -165,7 +165,7 @@ def record_layout(statements: Sequence[Statement]) -> RecordLayout:
     single_sided = any(s.side_raw == "215 monoface" for s in statements)
     letters = {side.side for side in sides}
     missing = None
-    if sides and lettered and not single_sided and len(letters) == 1:
+    if sides and lettered and not single_sided and len(sides) == 1:
         missing = "B" if letters == {"A"} else "A"
     return RecordLayout(performers=performers, composers=composers, sides=sides,
                         missing_side=missing, single_sided=single_sided)

@@ -1,6 +1,7 @@
 """BnF importer: UNIMARC records of the BnF audiovisual department (bnf_records.jsonl)."""
 
 import re
+import unicodedata
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -109,8 +110,8 @@ def _side_titles(payload: dict) -> list[tuple[str, str]]:
     """(title, field) per 200 $a and $c in field order, e.g. [("MINE", "200$a"), ("SLAM BLUES", "200$c")].
 
     The $f/$g after a title are its statement of responsibility; they are not part of the title."""
-    return [(value, f"200${code}") for f in marc_fields(payload, "200") for code, value in f[3]
-            if code in ("a", "c") and value]
+    return [(unicodedata.normalize("NFC", value), f"200${code}") for f in marc_fields(payload, "200")
+            for code, value in f[3] if code in ("a", "c") and value]
 
 
 def _physical(payload: dict) -> list[str]:
@@ -124,7 +125,8 @@ def _disc_count(payload: dict) -> int | None:
 
 
 def _monoface(payload: dict) -> bool:
-    return any("monoface" in v.casefold() for f in marc_fields(payload, "215") for _, v in f[3] if v)
+    return any("monoface" in unicodedata.normalize("NFC", v).casefold()
+               for f in marc_fields(payload, "215") for _, v in f[3] if v)
 
 
 def _with_sides(mentions: list[MentionData], payload: dict,
