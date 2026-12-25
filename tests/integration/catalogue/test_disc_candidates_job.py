@@ -136,3 +136,17 @@ def test_same_source_decision_not_in_candidates(db):
     dc.record_disc_decision(db, a, b, "confirmed", "owner")
     dc.build(db)
     assert rows(db) == []
+
+
+def test_work_composer_links_are_no_shared_person(db):
+    # #299 (owner, 2026-12-25): a person linked by rule W comes from the work link, not from the
+    # record; it does not count as shared_person evidence for a disc pair.
+    pid = db.execute("insert into person (name) values ('Wagner, Richard') returning id").fetchone()["id"]
+    a = record(db, "dnb", "a1", "Odeon", "100")
+    b = record(db, "slub", "b1", "Odeon", "100")
+    for rid, method in ((a, "work_composer"), (b, "authority")):
+        mid = db.execute("select id from mention where source_record_id = %s", (rid,)).fetchone()["id"]
+        db.execute("insert into mention_person (mention_id, position, name_as_credited, person_id, link_method)"
+                   " values (%s, 1, 'Wagner', %s, %s)", (mid, pid, method))
+    sides = dc._sides(db, [a, b])
+    assert sides[a]["persons"] == set() and sides[b]["persons"] == {pid}

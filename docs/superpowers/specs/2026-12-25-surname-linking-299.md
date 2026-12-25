@@ -168,6 +168,8 @@ Later steps do not pick the new links up as evidence:
 
 - `recording_evidence` (B4) counts only listed `link_method` values.
 - The derived performer rows in B8 use performing roles only.
+- The disc candidates in B5 do not count a person linked by `work_composer` as `shared_person`
+  evidence (owner, 2026-12-25, for now).
 
 ### How the links are marked
 

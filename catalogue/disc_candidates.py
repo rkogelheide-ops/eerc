@@ -158,10 +158,13 @@ def _sides(conn, record_ids: list[int]) -> dict[int, dict]:
                 " left join recording rec on rec.id = m.recording_id"
                 " where r.id = any(%s) group by r.id", (chunk,)):
             out[r["id"]] = {**r, "persons": set()}
+        # A work_composer link comes from a work link, not from the record: no shared_person
+        # evidence (#299, owner 2026-12-25).
         for r in conn.execute(
                 "select distinct m.source_record_id rid, mp.person_id from mention m"
                 " join mention_person mp on mp.mention_id = m.id"
-                " where m.source_record_id = any(%s) and mp.person_id is not null", (chunk,)):
+                " where m.source_record_id = any(%s) and mp.person_id is not null"
+                " and mp.link_method is distinct from 'work_composer'", (chunk,)):
             out[r["rid"]]["persons"].add(r["person_id"])
     return out
 
