@@ -214,4 +214,48 @@ def test_identifier_sides_in_other_notation_add_no_empty_mentions():
     ms = discogs.derive(release(ids("A", "B"), [track("1", "x"), track("2", "y")]))
     assert [(m.side, m.matrix_raw) for m in ms] == [("A", "M1"), ("B", "M2")]
     ms = discogs.derive(release(ids("1", "2"), [track("A", "x"), track("B", "y")]))
-    assert [(m.side, m.matrix_raw) for m in ms] == [("1", "M1"), ("2", "M2")]
+    assert [(m.side, m.side_raw, m.matrix_raw) for m in ms] == [("A", "1", "M1"), ("B", "2", "M2")]
+
+
+def test_digits_become_letters():
+    sides = {(m.side, m.side_raw) for m in discogs.derive(fixture("3481905"))}
+    assert sides == {("A", "1"), ("B", "2")}
+
+
+def test_letters_keep_their_token_as_side_raw():
+    assert {(m.side, m.side_raw) for m in discogs.derive(fixture("372679"))} == {("A", "A"), ("B", "B")}
+
+
+def test_double_a_is_side_b():
+    ms = discogs.derive(fixture("3042856"))
+    assert {(m.side, m.side_raw) for m in ms} == {("A", "A"), ("B", "AA")}
+
+
+def test_double_a_alone_stays_raw():
+    ids = [{"type": "Matrix / Runout", "desc": "Label AA", "value": "M 1"}]
+    [m] = discogs.derive(release(ids, [track("AA", "x")]))
+    assert (m.side, m.side_raw) == ("AA", "AA")
+
+
+def test_both_sides_is_no_side():
+    assert discogs.side_of("Runout both sides")[0] is None
+    assert discogs.side_of("Sides A & B label")[0] is None
+    assert "S" not in {m.side for m in discogs.derive(fixture("9097149"))}
+
+
+def test_album_sides_stay_raw():
+    ms = discogs.derive(fixture("1944476"))
+    assert {"C", "D"} <= {m.side for m in ms}
+    assert all(m.side == m.side_raw for m in ms)
+
+
+def test_mixed_notation_keeps_one_mention_per_letter():
+    ms = discogs.derive(fixture("3525566"))
+    keys = [(m.matrix_raw, m.side) for m in ms]
+    assert len(keys) == len(set(keys)) and {m.side for m in ms} == {"A", "B"}
+    assert [(m.side, m.side_raw, m.matrix_raw) for m in ms] == [("A", "1", "37371/1-2"), ("B", "2", "37372/1-2")]
+
+
+def test_tracks_on_a_only_give_side_a():
+    ms = discogs.derive(fixture("1307242"))
+    assert [(m.side, m.side_raw, m.side_uncertain) for m in ms] == [("A", "A", False)]
