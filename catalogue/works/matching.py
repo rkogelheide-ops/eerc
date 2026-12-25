@@ -41,7 +41,6 @@ from typing import Iterable
 
 from catalogue.works.clustering import GENERIC_TITLES
 from catalogue.works.model import TitleSegment, WorkMatch
-from catalogue.works.rules import ENABLED
 from catalogue.works.signals import EMPTY, Signals, contradicts, text_signals, work_signals
 from catalogue.works.text import fold, normalize, set_similarity, trigrams, trigrams_folded
 
@@ -511,16 +510,17 @@ def _side_signals(segments: list[TitleSegment], extra: Signals) -> Signals:
 def match(segments: list[TitleSegment], composer_keys: set[str], index: WorkIndex,
           side: str | None, person_ids: frozenset[int] = frozenset(),
           accompanist_ids: frozenset[int] = frozenset(), *, extra: Signals = EMPTY,
-          rules: frozenset[str] = ENABLED) -> list[WorkMatch]:
+          signals: bool = True) -> list[WorkMatch]:
     """Work matches of one side; one per work, the most confident one.
 
     extra: signals borrowed from elsewhere (the recording's other sides); counts with the side's own.
+    signals: False leaves out the drop of contradicting links (#180), for tests only.
     """
     segments, uncertain = select_segments(segments, side)
-    signals = _side_signals(segments, extra) if "signals" in rules else None
+    found = _side_signals(segments, extra) if signals else None
     result: dict[int, WorkMatch] = {}
     for seg in segments:
-        for work_id, text, kind, method, confidence in _match_segment(seg, composer_keys, index, person_ids, accompanist_ids, signals):
+        for work_id, text, kind, method, confidence in _match_segment(seg, composer_keys, index, person_ids, accompanist_ids, found):
             if seg.form in CONTAINED_FORMS:
                 kind = "contained_in"
             m = WorkMatch(work_id, text, kind, method, confidence, uncertain)

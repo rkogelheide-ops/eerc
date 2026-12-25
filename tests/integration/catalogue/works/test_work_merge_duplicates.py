@@ -73,10 +73,3 @@ def test_second_run_merges_children_of_parents_merged_before(catalogue_db, tmp_p
     assert main(["merge-duplicates"]) == 0
     conn.rollback()
     assert resolved(conn, gnd_work(conn, "900005")) == resolved(conn, gnd_work(conn, "900003"))
-
-
-def test_rule_left_out_merges_nothing(catalogue_db, tmp_path):
-    anchors.run(catalogue_db, write_snapshot(tmp_path / "gnd", [line("900002", "Mattinata"), line("900003", "Mattinata")]))
-    assert main(["merge-duplicates", "--without", "duplicates"]) == 0
-    catalogue_db.rollback()
-    assert catalogue_db.execute("select count(*) n from work_redirect").fetchone()["n"] == 0

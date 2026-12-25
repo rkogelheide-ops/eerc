@@ -4,7 +4,6 @@ import pytest
 
 from catalogue.works.matching import WorkIndex, match
 from catalogue.works.model import WorkMatch
-from catalogue.works.rules import ALL
 from catalogue.works.signals import text_signals
 from catalogue.works.text import normalize
 from catalogue.works.titles import parse_title
@@ -390,8 +389,7 @@ def classical():
 
 
 def linked(index, title, source="dnb", keys=(), signals=True, **kw):
-    rules = ALL if signals else ALL - {"signals"}
-    return {m.work_id for m in match(parse_title(title, source), set(keys), index, None, rules=rules, **kw)}
+    return {m.work_id for m in match(parse_title(title, source), set(keys), index, None, signals=signals, **kw)}
 
 
 def assert_dropped(index, title, work_ids, source="dnb", keys=()):
@@ -436,27 +434,6 @@ def test_numbered_set_needs_two_numbered_parts(classical):
 
 def test_work_signals_inherit_from_ancestors(classical):
     assert ("op", "22") in classical.signals(21).catalogue and "sonata" in classical.signals(21).genres
-
-
-def test_parse_without_validates_names():
-    from catalogue.works.rules import ALL, parse_without
-    assert parse_without(["signals"]) == ALL - {"signals"}
-    with pytest.raises(ValueError):
-        parse_without(["nope"])
-
-
-def test_parse_without_starts_from_the_enabled_rules(monkeypatch):
-    from catalogue.works import rules
-    monkeypatch.setattr(rules, "ENABLED", frozenset({"signals"}))
-    assert rules.parse_without([]) == {"signals"}         # a rule taken out of ENABLED stays out
-    assert rules.parse_without(["signals"]) == frozenset()
-
-
-def test_merge_duplicates_switches_only_its_own_rule():
-    from catalogue.works.__main__ import parser
-    assert parser().parse_args(["merge-duplicates", "--without", "duplicates"]).without == ["duplicates"]
-    with pytest.raises(SystemExit):
-        parser().parse_args(["merge-duplicates", "--without", "signals"])   # no effect on a merge: refused
 
 
 def test_original_case_title_gives_catalogue_number(classical):
@@ -505,10 +482,3 @@ def test_mixed_drop_does_not_return_the_set(more):
 
 def test_extra_signals_narrow_a_fuzzy_match(more):
     assert linked(more, "Humoreske", keys={"dvorak"}, extra=text_signals("op. 101, no. 7")) == {57}
-
-
-def test_digest_changes_with_rules():
-    from catalogue.works.build import _digest
-    m = {"code": "dnb", "title": "t", "side": None}
-    args = ("v", m, {"k"}, "k", (frozenset(), frozenset()))
-    assert _digest(*args, ALL) != _digest(*args, ALL - {"signals"})

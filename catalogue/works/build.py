@@ -34,7 +34,6 @@ from catalogue.roles import AUTHORING
 from catalogue.works import clustering
 from catalogue.works.clustering import (UnmatchedSide, is_non_musical, local_work_key, plan_local_works,
                                         split_key)
-from catalogue.works import rules as works_rules
 from catalogue.works.matching import WorkIndex, match, select_segments
 from catalogue.works.text import composer_key, normalize
 from catalogue.works.titles import parse_title
@@ -142,9 +141,9 @@ def _credits(conn, ids: list[int]) -> dict[int, tuple[set[str], str | None, set[
 
 
 def _digest(index_version: str, m: dict, keys: set[str], primary: str | None,
-            persons: tuple[frozenset[int], frozenset[int]], rules: frozenset[str] = works_rules.ENABLED) -> str:
+            persons: tuple[frozenset[int], frozenset[int]]) -> str:
     data = [BUILD_VERSION, index_version, m["code"], m["title"], m["side"], sorted(keys), primary,
-            sorted(persons[0]), sorted(persons[1]), sorted(rules)]
+            sorted(persons[0]), sorted(persons[1])]
     return hashlib.sha1(json.dumps(data, ensure_ascii=False).encode()).hexdigest()
 
 
