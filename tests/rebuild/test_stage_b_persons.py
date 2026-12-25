@@ -215,7 +215,8 @@ def test_run_persons_gives_the_kinds_step_its_store(rebuild_url, fixture_store, 
     schema = build_through(rebuild_url, "b1")
     with connect_build(schema, rebuild_url) as conn:
         b2.run_persons(conn, fixture_store)
-    assert len(seen) == 1 and seen[0] is not None
+    # Twice since #266: once before the name links (they read the ensemble entries), once after.
+    assert len(seen) == 2 and all(s is not None for s in seen)
 
 
 ROY = {"name": "Rogers, Roy", "types": ["Person"], "gender": "female", "birth": "1911-11-05", "death": None,
