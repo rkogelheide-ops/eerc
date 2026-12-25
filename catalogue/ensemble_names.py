@@ -198,14 +198,28 @@ def ambiguous_links(rows: Iterable[dict], index: EnsembleIndex) -> list[dict]:
             and len(candidates(_looked_up(row["name"]), index)) > 1]
 
 
+def index_from(entries: Mapping[int, str], variants: Iterable[tuple[int, str, int]]) -> EnsembleIndex:
+    """The index of the name linking job: entry names plus credited variants seen at least twice."""
+    return build_index([*entries.items(), *((person_id, name) for person_id, name, n in variants if n >= 2)])
+
+
+def load_index(conn) -> EnsembleIndex:
+    """The same index as `catalogue.name_linking._load_index`, reading only the ensemble entries' credits."""
+    entries = {r["id"]: r["name"] for r in conn.execute("select id, name from person where kind = 'ensemble'")}
+    variants = conn.execute(
+        "select person_id, name_as_credited, count(*) n from mention_person"
+        " where link_method = 'authority' and person_id = any(%s) group by 1, 2", (list(entries),))
+    return index_from(entries, ((r["person_id"], r["name_as_credited"], r["n"]) for r in variants))
+
+
 def report(conn, out_dir: Path, percent: float) -> None:
     """Write counts.csv and ambiguous_links.csv for a sample of the ensemble credits; print timings."""
-    from catalogue.name_linking import CONTEXT_STATUSES, NAME_METHODS, _load_index, _present
+    from catalogue.name_linking import CONTEXT_STATUSES, NAME_METHODS, _present
 
     conn.execute("set statement_timeout = '60s'")
     conn.execute("set transaction read only")
     started = time.monotonic()
-    index = _load_index(conn).ensembles
+    index = load_index(conn)
     t_index = time.monotonic() - started
     rows = conn.execute(
         "select mp.mention_id, mp.position, mp.name_as_credited name, mp.person_id, mp.link_method,"

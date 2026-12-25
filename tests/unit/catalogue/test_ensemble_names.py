@@ -1,5 +1,5 @@
 from catalogue.ensemble_names import (
-    ambiguous_links, build_index, candidates, decide, is_generic, keys, members_rest, summarise)
+    ambiguous_links, build_index, candidates, decide, index_from, is_generic, keys, members_rest, summarise)
 
 
 def test_exact_key_ignores_case_accents_and_punctuation():
@@ -106,3 +106,9 @@ def test_ambiguous_links_finds_a_unique_name_link_with_two_entries():
         {"source": "dnb", "name": "Kapelle Eugen Jahn", "person_id": None, "link_method": None},
     ]
     assert ambiguous_links(rows, INDEX) == [rows[0]]
+
+
+def test_index_from_uses_variants_seen_twice_only():
+    index = index_from({1: "Kapelle Eugen Jahn"}, [(1, "Eugen Jahn Mit Seinem Orchester", 2), (1, "Jahn Band", 1)])
+    assert decide("Eugen Jahn Orchester", [], index) == (1, "unique_name")
+    assert candidates("Jahn Band", index) == frozenset()
