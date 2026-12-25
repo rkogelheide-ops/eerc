@@ -95,7 +95,7 @@ def test_record_title_is_the_mention_title():
     assert bnf.record_title(fixture(ARK1)) == "Chanson inventée / Valse imaginaire"
 
 
-def test_issues_are_every_071_ind1_0():
+def test_issues_are_the_071_ind1_0_disc_numbers():
     from catalogue.importers.model import IssueData
     assert bnf.issues(fixture(ARK1)) == [IssueData("Odéon", "166.901")]
 
@@ -186,3 +186,14 @@ def test_side_title_fields_in_order():
 def test_disc_count_and_monoface_from_215(disc, count, monoface):
     rec = _sides_record(("a", "X"), disc=disc)
     assert (bnf._disc_count(rec), bnf._monoface(rec)) == (count, monoface)
+
+
+def test_face_numbers_are_not_issue_numbers():
+    numbers = [i.catalog_raw for i in bnf.issues(fixture("ark:/12148/cb37764949k"))]
+    assert numbers == ["1109/1110"]
+
+
+@pytest.mark.parametrize("c", ["n ° de fac", "n° de face", "Face", "n° de disque", "n° d'album", "Pochette", "pelure"])
+def test_issues_skip_side_album_and_sleeve_numbers(c):
+    rec = {"df": [["071", "0", "1", [["b", "L"], ["a", "1"]]], ["071", "0", "1", [["b", "L"], ["a", "2"], ["c", c]]]]}
+    assert bnf.issues(rec) == [IssueData("L", "1")]

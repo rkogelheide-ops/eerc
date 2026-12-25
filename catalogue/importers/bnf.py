@@ -91,8 +91,9 @@ def record_title(payload: dict) -> str | None:
 
 
 def issues(payload: dict) -> list[IssueData]:
-    """Every 071 ind1=0 field (issue number: $b label, $a number)."""
-    return [IssueData(_first(f, "b"), _first(f, "a")) for f in marc_fields(payload, "071", ind1="0")]
+    """Every 071 ind1=0 field that numbers the disc ($b label, $a number); side, album and sleeve numbers
+    are not issue numbers (#253). "1109/1110" stays the disc's number."""
+    return [IssueData(_first(f, "b"), _first(f, "a")) for f in _disc_numbers(payload)]
 
 
 def _disc_numbers(payload: dict) -> list[list]:
