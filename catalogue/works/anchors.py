@@ -2,8 +2,7 @@
 
 Writes only what changed, so a repeat load of the same snapshot writes nothing:
 work rows are upserted with "is distinct from", titles and part_of relations are diffed
-against what is stored. A work whose row or titles changed gets a new updated_at, which
-tells build-works that the work index changed.
+against what is stored. A work whose row or titles changed gets a new updated_at.
 
 part_of comes from GND's broaderTermPartitive, else from the leading part of the name
 ("Il trittico. Gianni Schicchi" -> the work whose full name is "Il trittico", same composer).
@@ -11,13 +10,11 @@ part_of comes from GND's broaderTermPartitive, else from the leading part of the
 
 import logging
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Iterable
 
 from psycopg.types.json import Jsonb
 
 from catalogue.progress import Progress
-from catalogue.works import snapshot
 from catalogue.works.model import AnchorWork
 from catalogue.works.text import composer_key, normalize
 
@@ -121,7 +118,7 @@ def _sync_relations(conn, parents: dict[str, tuple[str | None, str | None, str |
 
 def load(conn, works: Iterable[AnchorWork], batch: int = 5000, total: int | None = None) -> LoadStats:
     """Load GND anchor works; commits per batch. See the module docstring."""
-    progress = Progress("load-works", total or 0)
+    progress = Progress("anchor works", total or 0)
     parents: dict[str, tuple[str | None, str | None, str | None]] = {}
     works_written = titles_written = persons_linked = 0
     chunk: list[AnchorWork] = []
@@ -158,15 +155,3 @@ def load(conn, works: Iterable[AnchorWork], batch: int = 5000, total: int | None
     conn.commit()
     log.info("%s", progress.line())
     return LoadStats(works_written, titles_written, relations_written, persons_linked)
-
-
-def run(conn, path: Path) -> LoadStats:
-    """Load a complete snapshot file (SnapshotMissing without its marker) and record the run."""
-    snapshot.require_complete(path)
-    stats = load(conn, snapshot.read_gnd(path), total=snapshot.count_records(path))
-    conn.execute("insert into import_run (source_id, finished_at, status, n_changed, note)"
-                 " values (null, now(), 'done', %s, %s)",
-                 (stats.works_written, f"load-works (gnd): {stats}"))
-    conn.commit()
-    log.info("load-works: %s", stats)
-    return stats

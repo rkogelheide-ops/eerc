@@ -1,6 +1,6 @@
 """Stage B3: works, in one pass over all public sides.
 
-The anchor works come from today's load-works (one pass on an empty schema). The work index
+The anchor works come from anchors.load (one pass on an empty schema). The work index
 is built once. Every public side is matched with today's rules, in mention order, batch by
 batch, and the links are collected and written with COPY. Sides without a match give their
 local-work keys; after the pass all of them are clustered once (plan_local_works), the
@@ -16,8 +16,7 @@ import time
 from pathlib import Path
 
 from catalogue.progress import Progress
-from catalogue.works import anchors, duplicates
-from catalogue.works.build import BUILD_VERSION   # moves here with the old works build (#236)
+from catalogue.works import anchors, duplicates, snapshot
 from catalogue.works.index import load_index
 from catalogue.works.sides import BATCH, PUBLIC, side_credits, side_persons
 from catalogue.works.clustering import UnmatchedSide, is_non_musical, local_work_key, plan_local_works
@@ -26,6 +25,10 @@ from catalogue.works.text import normalize
 from catalogue.works.titles import parse_title
 
 log = logging.getLogger(__name__)
+
+BUILD_VERSION = "works-6"   # works-2..4: parts before the whole, parent without composer (#105)
+                            # works-5: composer keys skip phrases, particle fallback, person match (#163, #121)
+                            # works-6: signals, duplicates (#180 #172)
 
 LINK_COLUMNS = ("mention_id", "work_id", "status", "method", "confidence", "segment", "title_kind",
                 "side_uncertain", "build_version")
@@ -45,7 +48,7 @@ def run_works(conn, snapshot_path: Path) -> dict[str, int]:
     # In GND id order, not the file's: the ids decide ties between works (a part's parent, a
     # merged work), so the same snapshot in another line order must give the same ids (#208).
     # All anchor works in memory: about 0.5 GB for the full snapshot.
-    anchors.load(conn, sorted(anchors.snapshot.read_gnd(snapshot_path), key=lambda w: w.external_id))
+    anchors.load(conn, sorted(snapshot.read_gnd(snapshot_path), key=lambda w: w.external_id))
     counts["anchors_s"] = round(time.monotonic() - started)
 
     started = time.monotonic()

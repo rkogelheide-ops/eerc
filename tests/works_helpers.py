@@ -20,6 +20,15 @@ def write_snapshot(folder, lines=GND_LINES, marker=True):
     return folder / snapshot.SNAPSHOT_FILE
 
 
+def link_works(conn, folder, lines=GND_LINES) -> dict[str, int]:
+    """Stage B3 on the stored sides: writes the snapshot into folder, loads its anchor works,
+    links the sides and forms the local works; commits and returns B3's counts."""
+    from rebuild.stage_b_works import run_works
+    counts = run_works(conn, write_snapshot(folder, lines))
+    conn.commit()
+    return counts
+
+
 class Sides:
     """A minimal importer: each payload lists its sides with title, side and credits."""
     SOURCE_CODE = "discogs"

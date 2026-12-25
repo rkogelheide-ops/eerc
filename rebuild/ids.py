@@ -110,7 +110,7 @@ PERSON_ID_COLUMNS = ("gnd", "wikidata", "bnf", "discogs", "sbn", "viaf", "musicb
 EXTRA_COLUMNS = {
     "person": [("person_conflict", "person_ids", True)],
     "recording": [],
-    "work": [("work_link_decision", "work_id", False), ("work_recheck", "work_ids", True)],
+    "work": [],
     "disc": [],
 }
 

@@ -3,8 +3,7 @@
 from catalogue.cce.measure import render, run
 from catalogue.cce.model import Entry, Person
 from catalogue.cce.snapshot import SNAPSHOT_FILE, ParseResult, write
-from catalogue.works import build
-from tests.works_helpers import import_sides, record
+from tests.works_helpers import import_sides, link_works, record
 
 DREYER = [("Dreyer", "Composed By")]
 
@@ -18,12 +17,12 @@ def _snapshot(tmp_path):
     return tmp_path / SNAPSHOT_FILE
 
 
-def _sides(conn):
+def _sides(conn, tmp_path):
     import_sides(conn, record("a", "One Sweet Kiss", DREYER, label="Victor"),
                  record("b", "One Sweet Kiss", [("Irving Berlin", "Composed By")], label="Victor"),
                  record("c", "One Sweet Kiss", DREYER, label="Odeon"),
                  record("d", "Something else", [("Billy Male", "Composed By")], label="Brunswick"))
-    build.build_works(conn)
+    link_works(conn, tmp_path / "gnd", lines=[])
 
 
 def _row_counts(conn):
@@ -32,7 +31,7 @@ def _row_counts(conn):
 
 
 def test_measure_counts_us_side_with_local_work(catalogue_db, tmp_path):
-    _sides(catalogue_db)
+    _sides(catalogue_db, tmp_path)
     r = run(catalogue_db, _snapshot(tmp_path))
     assert r.group_counts["us"]["local"] == 3
     assert r.group_counts["us"]["local_matched"] == 1
@@ -44,27 +43,27 @@ def test_measure_counts_us_side_with_local_work(catalogue_db, tmp_path):
 
 
 def test_measure_writes_nothing(catalogue_db, tmp_path):
-    _sides(catalogue_db)
+    _sides(catalogue_db, tmp_path)
     before = _row_counts(catalogue_db)
     run(catalogue_db, _snapshot(tmp_path))
     assert _row_counts(catalogue_db) == before
 
 
 def test_render_lists_examples(catalogue_db, tmp_path):
-    _sides(catalogue_db)
+    _sides(catalogue_db, tmp_path)
     md = render(run(catalogue_db, _snapshot(tmp_path)), "QUALITY")
     assert "One Sweet Kiss" in md and "catalogofcopyrig243libr#14110" in md and "QUALITY" in md
 
 
 def test_sample_limits_sides(catalogue_db, tmp_path):
-    _sides(catalogue_db)
+    _sides(catalogue_db, tmp_path)
     assert run(catalogue_db, _snapshot(tmp_path), sample=2).sides == 2
 
 
 def test_measure_finds_duplicate_local_works(catalogue_db, tmp_path):
     import_sides(catalogue_db, record("a", "One Sweet Kiss", DREYER, label="Victor"),
                  record("e", "One sweet kiss", [("Al Jolson", "Composed By")], label="Victor"))
-    build.build_works(catalogue_db)
+    link_works(catalogue_db, tmp_path / "gnd", lines=[])
     r = run(catalogue_db, _snapshot(tmp_path))
     assert r.identification["us"]["duplicate_pieces"] == {"local+local": 1}
     assert r.identification["us"]["confirmed_local"] == 2
@@ -78,7 +77,7 @@ def test_testlist_recall_with_cce(catalogue_db, tmp_path):
     from catalogue.cce.snapshot import read
     import_sides(catalogue_db, record("a", "One Sweet Kiss", DREYER, label="Victor"),
                  record("e", "One sweet kiss", [("Al Jolson", "Composed By")], label="Victor"))
-    build.build_works(catalogue_db)
+    link_works(catalogue_db, tmp_path / "gnd", lines=[])
     csv = tmp_path / "testlist.csv"
     csv.write_text("piece,work_hint,source,external_id,matrix_raw\n"
                    "kiss,One sweet kiss,discogs,a,\nkiss,One sweet kiss,discogs,e,\n", encoding="utf-8")

@@ -32,10 +32,10 @@ def test_load_index_prefers_the_survivors_own_row_for_a_merged_work(gnd_loaded):
     assert index.signals(keep).catalogue >= {("d", "845")} and ("d", "100") not in index.signals(keep).catalogue
 
 
-def test_work_composer_links_do_not_feed_the_works_build(catalogue_db):
-    # #299: a work_composer link is made from a work link; fed back into the works build it would
+def test_work_composer_links_do_not_feed_the_work_links(catalogue_db):
+    # #299: a work_composer link is made from a work link; fed back into work linking (B3) it would
     # let a work link confirm the person link it produced itself. B3b shows an `author` credit as
-    # `composer`: the works build must still see the author credit it had before ("Verdi ; Text:
+    # `composer`: work linking must still see the author credit it had before ("Verdi ; Text:
     # Ghislanzoni" keeps the primary key ghislanzoni, not verdi).
     world = World(catalogue_db)
     verdi = world.person("Verdi, Giuseppe", gnd="118626523")

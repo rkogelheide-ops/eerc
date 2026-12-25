@@ -29,7 +29,7 @@ def side_persons(conn, ids: list[int]) -> dict[int, tuple[frozenset[int], frozen
     return {mid: (frozenset(e), frozenset(a)) for mid, (e, a) in found.items()}
 
 
-# A work_composer link was made from a work link (#299): the works build sees the credit as it was
+# A work_composer link was made from a work link (#299): work linking (B3) sees the credit as it was
 # before the link, without the person's name and with the category B3b had (an `author` credit it
 # showed as `composer` is `author` again, as catalogue.name_linking._AUTHORED restores it).
 _BEFORE_WORK_COMPOSER = (f"(case when mp.link_method = '{WORK_COMPOSER}' and mp.role is null and mp.role_term is null"

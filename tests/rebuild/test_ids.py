@@ -295,3 +295,9 @@ def test_a_person_duplicate_merge_redirects_both_old_ids(rebuild_url, fixture_st
     redirect = _one(rebuild_url, "select new_id from live.person_redirect where old_id = %s", (other,))
     assert redirect == [{"new_id": kept[0]["id"]}]
     assert not _one(rebuild_url, "select 1 from live.id_gone where kind = 'person' and id = any(%s)", (list(olds),))
+
+
+def test_id_remap_names_no_incremental_tables():
+    from rebuild.ids import EXTRA_COLUMNS
+    tables = {t for cols in EXTRA_COLUMNS.values() for t, _, _ in cols}
+    assert not tables & {"link_decision", "work_link_decision", "work_recheck", "mention_work_state"}

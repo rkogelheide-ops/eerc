@@ -1,8 +1,7 @@
 """Duplicate anchor works: the GND sometimes holds one work twice (#172).
 
-plan_merges is a pure function over the anchor works; write_redirects (rebuild, stage B3) and
-merge_all (incremental path) apply the plan. The plan uses only anchor data, so both paths and
-every run give the same merges (#208).
+plan_merges is a pure function over the anchor works; write_redirects (stage B3) applies the
+plan. The plan uses only anchor data, so every run gives the same merges (#208).
 """
 
 import logging
@@ -141,21 +140,3 @@ def write_redirects(conn, pairs: list[tuple[int, int]]) -> int:
     cur = conn.execute("insert into work_redirect (old_id, new_id) select * from unnest(%s::bigint[], %s::bigint[])"
                        " on conflict (old_id) do nothing", ([d for _, d in pairs], [k for k, _ in pairs]))
     return cur.rowcount
-
-
-def merge_all(conn, pairs: list[tuple[int, int]]) -> int:
-    """Incremental path: build.merge_works (links and decisions move too) for each pair not merged yet."""
-    from catalogue.works import build
-
-    done = 0
-    for keep, drop in pairs:
-        if conn.execute("select 1 from work_redirect where old_id = %s", (drop,)).fetchone():
-            continue
-        # keep may have been merged away by an earlier run: follow the redirect
-        target = conn.execute("select new_id from work_redirect where old_id = %s", (keep,)).fetchone()
-        if target and target["new_id"] == drop:
-            continue
-        build.merge_works(conn, target["new_id"] if target else keep, drop)
-        done += 1
-    log.info("merged %d duplicate works", done)
-    return done
