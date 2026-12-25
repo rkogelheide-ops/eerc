@@ -206,3 +206,7 @@ def test_the_build_ends_with_figures():
 def test_the_cli_rejects_until_prerender():
     with pytest.raises(SystemExit):
         jobs._parser().parse_args(["rebuild", "--build", "2", "--harvest", "2026-11-30", "--until", "prerender"])
+
+
+def test_b3b_runs_between_b3_and_b4():
+    assert STEPS.index("B3b") == STEPS.index("B3") + 1 == STEPS.index("B4") - 1

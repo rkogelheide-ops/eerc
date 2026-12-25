@@ -55,6 +55,7 @@ def build_through(url: str, last: str, n: int = 1, store: Path | None = None,
     from rebuild.stage_b_recordings import run_recordings
     from rebuild.stage_b_persons import run_persons
     from rebuild.stage_b_works import run_works
+    from rebuild.stage_b_work_persons import run_work_persons
     from rebuild.stage_b_merges import run_recording_merges
     from rebuild.stage_b_discs import run_discs
     from rebuild.stage_b_estimates import run_year_estimates
@@ -63,7 +64,8 @@ def build_through(url: str, last: str, n: int = 1, store: Path | None = None,
     from tests.works_helpers import write_snapshot
     works = write_snapshot(Path(tempfile.mkdtemp()) / "works", GND_LINES if works_lines is None else works_lines)
     stages = [("b1", run_recordings), ("b2", lambda conn: run_persons(conn, store)),
-              ("b3", lambda conn: run_works(conn, works)), ("b4", run_recording_merges),
+              ("b3", lambda conn: run_works(conn, works)), ("b3b", run_work_persons),
+              ("b4", run_recording_merges),
               ("b5", run_discs), ("b6", run_year_estimates),
               ("b7", run_recording_years)]
     schema = create_build_schema(url, n)
