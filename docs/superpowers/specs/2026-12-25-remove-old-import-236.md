@@ -1,6 +1,7 @@
 # Remove the old incremental import and unused modules (#236)
 
-Status: draft for the owner's approval. No code is changed before the OK.
+Status: approved by the owner 2026-12-25 (D1-D10 as recommended). Plan:
+`docs/superpowers/plans/2026-12-25-remove-old-import-236.md`. Follow-ups: #344 (D1, D5), #345 (D9).
 
 ## Intent
 
@@ -31,7 +32,10 @@ No build result changes (see "Why the build does not change").
   `_desired_links`).
 - `REBUILD_DATABASE_URL` and the word "prototype" are gone from `rebuild/` and its tests.
 - Tests of removed code are deleted or moved onto the stage functions (list below).
-- Full suite passes; a sample build (`--until A` on a sample) runs.
+- "Done when" of the issue, adjusted: no module without a caller or a documented command
+  (the five documented command-line tools stay, D3; the issue said "no production module is
+  unreferenced"); `rebuild` imports no private names from `catalogue`; full suite passes and a
+  sample build (`--until A` on a sample) runs.
 
 ## Non-goals
 
@@ -40,8 +44,8 @@ No build result changes (see "Why the build does not change").
 - `import_run`: the website still reads it for the sources page; what a build writes there is
   #342.
 - Hand decisions on discs (`disc_match_decision`) and the remaining incremental `main()`
-  entry points of `persons`, `person_names`, `disc_candidates` and `disc_merge`: proposed as a
-  follow-up issue (decisions D1 and D5).
+  entry points of `persons`, `person_names`, `disc_candidates` and `disc_merge`: #344
+  (decisions D1 and D5).
 - Renaming the `rebuild` package or the job commands `rebuild` / `rebuild-export` (D6).
 - Any change to Azure, Terraform or the workflows. None is needed (section
   "REBUILD_DATABASE_URL").
@@ -59,7 +63,10 @@ for them), adds `tests/.../works/test_work_build.py::test_work_composer_links_do
 and migration `031_work_composer_link_method.sql`.
 
 - **#236's implementation starts after #299 is merged into `main`.** The plan is written
-  against the merged state.
+  against the merged state; its first step is a rebase onto `main`.
+- #299 also adds stage B3b (`rebuild/stage_b_work_persons.py`, `catalogue/work_composer_links.py`).
+  `work_composer_links.py` imports `ROWS` and `check_sample` from `catalogue/check_credit_sample.py`,
+  so that tool gets a production caller as well; it stays either way (D3).
 - The moved `side_credits` / `side_persons` keep #299's filter unchanged (same SQL, same
   `WORK_COMPOSER` constant from `catalogue/work_composer_links.py`), and #299's test moves with
   them (renamed calls, new file, see "Tests").
@@ -84,7 +91,7 @@ and migration `031_work_composer_link_method.sql`.
    helpers, so `catalogue/` would import from `rebuild/` (an inverted dependency), and rule
    code would leave the package its unit tests live in.
 
-Pick: **2**. One pull request, one commit per part (decisions, import flow, works, merges,
+Pick: **2** (decided, D2). One pull request, one commit per part (decisions, import flow, works, merges,
 wording), so each part can be reviewed and reverted on its own. The table drops follow in a
 separate issue (add first, remove later).
 
@@ -134,7 +141,7 @@ the row says so.
 | `catalogue/linking.py`: `LinkInput.hand_confirmed`, `MANUAL`, the hand-confirmed branch of `choose_anchor` | B1 and B4 always pass `False` | 3 unit tests | delete |
 | `link_method = 'manual'` in `ANCHOR_ORDER` (`web/queries/recordings.py`), `web/queries/discs.py:84`, docstring `web/model.py:170` | website anchor order; no mention has `manual` in a build | `test_pipeline.py::test_anchor_rule_is_the_same_in_python_and_sql` | delete (D8) |
 | `catalogue/works/build.py`: `apply_decisions`, `_rejected`, `record_work_decision`, decision handling in `merge_works` (`work_link_decision`) | none: only `build_works`; stage B3 never reads `work_link_decision` | 2 tests | delete with `build_works` |
-| `disc_candidates.py`: `_apply_decisions`, `record_disc_decision`; `disc_merge.py`: `load_decisions`, `load_cross_decisions`, decision branches of `group_sides`; `disc_copies.group_copies` `rejected`/`confirmed` (`disc_match_decision`) | stage B5 calls `disc_candidates.build` and `disc_merge.plan`, which read the table; it is empty in every build schema | 7 integration + about 15 unit tests | D1: follow-up issue (recommended) or here |
+| `disc_candidates.py`: `_apply_decisions`, `record_disc_decision`; `disc_merge.py`: `load_decisions`, `load_cross_decisions`, decision branches of `group_sides`; `disc_copies.group_copies` `rejected`/`confirmed` (`disc_match_decision`) | stage B5 calls `disc_candidates.build` and `disc_merge.plan`, which read the table; it is empty in every build schema | 7 integration + about 15 unit tests | not here: #344 (D1) |
 | `person_names.py`, `name_linking.py` | the issue names them, but neither has decision handling (`git log -S link_decision` finds none) | | nothing to do; issue text outdated |
 | `merge_recordings.py`: `origin = 'decision'` reads | only `merge_recordings()` | 1 test | delete with the module; the check constraint in `016_recording_link.sql` stays (harmless) |
 
@@ -174,7 +181,7 @@ how a `python -m` tool looks.
 | `catalogue/harvest/discogs_extract.py` | `catalogue/harvest/README.md` (for a newer Discogs dump) | 2026-11-30 | keep |
 | `catalogue/harvest/extract_fixtures.py` | `catalogue/harvest/README.md`, `tests/fixtures/catalogue/README.md` | 2026-12-13 | keep |
 
-A `tools/` folder is not proposed (D3): the tools already sit next to what they check
+There is no `tools/` folder (D3): the tools already sit next to what they check
 (`harvest/`, `web/`), the documented `python -m catalogue....` paths would break, and the
 image copies the whole repository anyway.
 
@@ -190,8 +197,8 @@ An import-graph check from the production roots also lists the CLIs `catalogue.c
 the pipeline lock. Their jobs were removed in #195 (commit 7bd26b0); no doc names them. The
 functions they wrap are partly what B2 and B5 call (`create_persons_from_hints`,
 `refresh_person_names`, `disc_candidates.build`, `disc_merge.plan`), partly incremental only
-(`disc_merge.build`, `sync_redirects`, with 14 integration tests). D5 proposes a follow-up
-issue together with the disc decisions.
+(`disc_merge.build`, `sync_redirects`, with 14 integration tests). They go in #344 (D5)
+together with the disc decisions.
 
 ### Jobs, workflows, infra, docs
 
@@ -244,13 +251,13 @@ would notice; the guard still refuses anything but `catalogue` and `*_test`.
 ## Tables
 
 The tables `link_decision`, `work_link_decision`, `mention_work_state` and `work_recheck`
-have no reader or writer after #236. They are dropped by a migration of their own, in a new
-issue (sub-issue of #233, blocked by #236), once #236 is deployed: migration 032 if #299's 031
+have no reader or writer after #236. They are dropped by a migration of their own in #345
+(sub-issue of #233, blocked by #236), once #236 is deployed: migration 032 if #299's 031
 is the last one then, else the next free number. That change also updates
 `tests/integration/catalogue/test_migrations.py` (expected tables),
 `tests/rebuild/test_stage_b_works.py::test_works_write_no_incremental_state` (reads
 `mention_work_state` and `work_recheck`) and `docs/data-model.md`. `disc_match_decision`
-joins that migration only if its code is gone by then (D1). `import_run` and the
+joins that migration only if #344 has removed its code by then (D1). `import_run` and the
 `recording_link.origin` check stay.
 
 ## Tests
@@ -334,20 +341,20 @@ Test run: targeted tests while working, the full suite once before the PR
 - Tests: about 45 test functions deleted, about 15 moved or rewritten.
 - No migration, no new dependency, no route. Easy to revert per commit.
 
-## Open decisions for the owner
+## Decisions (owner, 2026-12-25)
 
-| # | Question | Recommendation |
+| # | Question | Decided |
 |---|---|---|
-| D1 | #235 also names `disc_candidates.py`; `disc_match_decision` is read by B5's grouping rules (`disc_merge.group_sides`, `disc_copies.group_copies`), empty in every build. Remove here, or in a follow-up issue? | Follow-up issue (with D5): it changes the disc grouping rule code and about 20 tests; #236 stays reviewable. `work_link_decision` goes here, since `build_works` was its only reader. |
+| D1 | #235 also names `disc_candidates.py`; `disc_match_decision` is read by B5's grouping rules (`disc_merge.group_sides`, `disc_copies.group_copies`), empty in every build. Remove here, or in a follow-up issue? | Follow-up issue #344 (with D5): it changes the disc grouping rule code and about 20 tests; #236 stays reviewable. `work_link_decision` goes here, since `build_works` was its only reader. |
 | D2 | Layout: delete in place (1), re-home (2) or into `rebuild/` (3)? | 2 |
 | D3 | The five "unused" modules: keep in place or move to `tools/`? | Keep in place; all are documented CLIs, `perfcheck` is in active use |
 | D4 | Remove `python -m catalogue.works merge-duplicates` (writes into live outside a build) with `load`/`build`? | Yes |
-| D5 | The incremental `main()` entry points of `persons`, `person_names`, `disc_candidates`, `disc_merge` (plus `disc_merge.build`): here or follow-up? | Follow-up issue under #233, together with D1 |
+| D5 | The incremental `main()` entry points of `persons`, `person_names`, `disc_candidates`, `disc_merge` (plus `disc_merge.build`): here or follow-up? | Follow-up issue #344 under #233, together with D1 |
 | D6 | Give `rebuild` another name (package, job commands, export prefix)? | No: keep `rebuild`, drop only "prototype"; a rename touches the workflow inputs, the runbook and every issue that says `rebuild` |
 | D7 | Replace `REBUILD_DATABASE_URL` by `CATALOGUE_DATABASE_URL`? | Yes; no change in staging |
 | D8 | Remove the `manual` link method from the website's anchor order too? | Yes; no mention has it in a build |
-| D9 | Drop the tables in a second PR of #236 or in a new issue? | New issue, blocked by #236 |
+| D9 | Drop the tables in a second PR of #236 or in a new issue? | New issue #345, blocked by #236 |
 | D10 | `write_issues`: to the tests, or keep in `derive.py`? | To the tests |
 
-On approval: the plan goes to `docs/superpowers/plans/`, the follow-up issues of D1/D5 and D9
-are created, and the implementation starts once #299 is merged.
+Approved by the owner on 2026-12-25 with every recommendation above. The follow-up issues
+are #344 (D1, D5) and #345 (D9); the implementation starts once #299 is merged.
