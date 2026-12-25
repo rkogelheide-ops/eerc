@@ -85,6 +85,13 @@ def level(record: dict) -> str:
     return leader[8] if len(leader) > 8 else ""
 
 
+def is_disc_level2(record: dict) -> bool:
+    """A level-2 record that is a disc of an album set (leader position 7 "m", e.g. njm2),
+    not a side record ("a", nja2) (#352)."""
+    leader = record.get("leader") or ""
+    return level(record) == "2" and leader[7] == "m"
+
+
 def _bid(value: str) -> str:
     return "".join(value.split("\\")[2:]) if value.startswith("IT\\ICCU\\") else value.replace("\\", "")
 
