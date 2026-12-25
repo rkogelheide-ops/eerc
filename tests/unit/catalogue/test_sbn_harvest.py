@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from catalogue.harvest.sbn import (HarvestGap, fetch_listed, harvest, label_query, prefix_query, report_labels, rest_query,
+from catalogue.harvest.sbn import (HarvestGap, fetch_listed, harvest, main, label_query, prefix_query, report_labels, rest_query,
                                    year_query)
 from catalogue.harvest.sbn_marc import bid
 
@@ -370,3 +370,67 @@ def test_fetch_listed_limit_stops_without_done_marker(tmp_path):
     fetch_listed(runner, old, tmp_path / "new", pause=0, limit=1, sleep=lambda s: None)
     assert len(runner.fetches) == 1
     assert not (tmp_path / "new" / "sbn_done.json").exists()
+
+
+def test_fetch_listed_refuses_the_old_folder_as_output(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031"], [rec(1)])
+    with pytest.raises(ValueError, match="differ"):
+        fetch_listed(_listed_runner(), old, old, pause=0, sleep=lambda s: None)
+    with pytest.raises(ValueError, match="differ"):
+        fetch_listed(_listed_runner(), old, old / ".." / "old", pause=0, sleep=lambda s: None)
+
+
+def test_fetch_listed_refuses_a_foreign_harvest_in_the_output(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031"], [rec(1)])
+    new = tmp_path / "new"
+    new.mkdir()
+    (new / "sbn_records.jsonl").write_text(json.dumps(rec(5)) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="not a supplement"):
+        fetch_listed(_listed_runner(), old, new, pause=0, sleep=lambda s: None)
+    (new / "sbn_state.json").write_text(json.dumps({"done": [], "sides": {}}), encoding="utf-8")
+    with pytest.raises(ValueError, match="not a supplement"):
+        fetch_listed(_listed_runner(), old, new, pause=0, sleep=lambda s: None)
+    assert len(lines(new)) == 1
+
+
+def test_fetch_listed_refuses_an_unfinished_old_harvest(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031"], [rec(1)])
+    (old / "sbn_done.json").unlink()
+    with pytest.raises(ValueError, match="unfinished"):
+        fetch_listed(_listed_runner(), old, tmp_path / "new", pause=0, sleep=lambda s: None)
+    assert not (tmp_path / "new").exists()
+
+
+def test_fetch_listed_hit_without_record_is_retried_then_stops(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031", "DDS0000032"], [rec(1)])
+    runner = _listed_runner()
+    runner.empty_at[("@attr 1=1032 DDS0000031", 1)] = 1
+    fetch_listed(runner, old, tmp_path / "new", pause=0, sleep=lambda s: None)
+    assert [q for q, _ in runner.fetches].count("@attr 1=1032 DDS0000031") == 2
+    assert "DDS0000031" in [bid(r) for r in lines(tmp_path / "new")]
+    old2 = _old_harvest(tmp_path / "x", ["DDS0000031"], [rec(1)]) if (tmp_path / "x").mkdir() is None else None
+    stuck = _listed_runner()
+    stuck.empty_at[("@attr 1=1032 DDS0000031", 1)] = 5
+    with pytest.raises(HarvestGap, match="DDS0000031"):
+        fetch_listed(stuck, old2, tmp_path / "x" / "new", pause=0, sleep=lambda s: None)
+    state = json.loads((tmp_path / "x" / "new" / "sbn_state.json").read_text())
+    assert "@attr 1=1032 DDS0000031" not in state["done"]
+    assert not (tmp_path / "x" / "new" / "sbn_done.json").exists()
+
+
+def test_fetch_listed_starts_from_the_old_state(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031"], [rec(1)])
+    state = json.loads((old / "sbn_state.json").read_text())
+    state.update({"done": ["some query"], "hits": {"some query": 3}, "kept": {"Odeon": 1}})
+    (old / "sbn_state.json").write_text(json.dumps(state), encoding="utf-8")
+    fetch_listed(_listed_runner(), old, tmp_path / "new", pause=0, sleep=lambda s: None)
+    new = json.loads((tmp_path / "new" / "sbn_state.json").read_text())
+    assert "some query" in new["done"] and new["hits"] == {"some query": 3} and new["kept"] == {"Odeon": 1}
+    assert "supplement_of" in new
+
+
+@pytest.mark.parametrize("extra", [["--labels", "x.txt"], ["--years", "1900-1910"], ["--report-labels"]])
+def test_fetch_album_discs_cannot_be_combined_with_label_options(tmp_path, extra):
+    with pytest.raises(SystemExit) as e:
+        main([str(tmp_path / "new"), "--fetch-album-discs", str(tmp_path / "old"), *extra])
+    assert e.value.code == 2

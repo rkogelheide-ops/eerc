@@ -73,6 +73,10 @@ Issue #151; design `docs/superpowers/specs/2026-12-13-sbn-import-design.md`.
   `sbn_state.json` (`sides`) one by one, writes a new self-contained folder (old records plus
   the discs) and a `sbn_done.json` with `supplement_of`; the old folder is not changed. It
   resumes in the same new folder; `--limit N` stops after N requests (to measure the time).
+  The new folder must differ from the old one and must be empty or one this mode started; the old
+  harvest must be finished (`sbn_done.json`). The new `sbn_state.json` starts as a copy of the old one,
+  so a later label run in the new folder resumes (finished queries are skipped) instead of paging again.
+  An ID with hits but no record (after one retry) stops the run. Not combinable with `--labels`, `--years`, `--report-labels`.
 - **Licence:** CC BY 3.0 IT (strictest documented); attribution "OPAC SBN (ICCU)" with the
   holding library.
 - **Size and time** (2026-12-13, #151): 286 labels have hits, 261,795 in all years. The

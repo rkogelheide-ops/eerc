@@ -318,14 +318,31 @@ def fetch_listed(runner: Runner, old: Path, out: Path, pause: float = 1.0, limit
     limit stops after that many requests (to measure the time), without a done marker (#352).
     """
     old, out = Path(old), Path(out)
+    if old.resolve() == out.resolve():
+        raise ValueError(f"the new folder must differ from the old one: {out}")
+    old_done_path = old / "sbn_done.json"
+    if not old_done_path.exists():
+        raise ValueError(f"{old} has no sbn_done.json: the old harvest is unfinished, finish it first")
+    old_done = json.loads(old_done_path.read_text(encoding="utf-8"))
+    records_path, state_path = out / "sbn_records.jsonl", out / "sbn_state.json"
+    state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else None
+    if (state is not None and "supplement_of" not in state) or (state is None and records_path.exists()):
+        raise ValueError(f"{out} holds a harvest that is not a supplement started by this mode")
     out.mkdir(parents=True, exist_ok=True)
     (out / "sbn_done.json").unlink(missing_ok=True)
-    records_path = out / "sbn_records.jsonl"
+    old_state = json.loads((old / "sbn_state.json").read_text(encoding="utf-8"))
+    if state is None:
+        # A copy of the old state, so a later label run on this folder resumes instead of paging again.
+        # Written before the records: a folder with records always has the marker.
+        tmp = state_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({**old_state, "current": None, "supplement_of": str(old.resolve())}),
+                       encoding="utf-8")
+        os.replace(tmp, state_path)
     if not records_path.exists():
         tmp = out / "sbn_records.tmp"
         shutil.copyfile(old / "sbn_records.jsonl", tmp)
         os.replace(tmp, records_path)
-    listed = sorted(json.loads((old / "sbn_state.json").read_text(encoding="utf-8"))["sides"])
+    listed = sorted(old_state["sides"])
     h = _Harvest(runner, out, pause, None, sleep)
     try:
         todo = [b for b in listed if b not in h.seen and id_query(b) not in h.state["done"]]
@@ -334,7 +351,13 @@ def fetch_listed(runner: Runner, old: Path, out: Path, pause: float = 1.0, limit
         for listed_bid in todo:
             if limit is not None and requests >= limit:
                 return h.written
-            for record in h.call(h.runner.fetch, id_query(listed_bid), 1, 1)[1]:
+            hits, found = h.call(h.runner.fetch, id_query(listed_bid), 1, 1)
+            if hits >= 1 and not found:
+                h.sleep(h.pause)
+                hits, found = h.call(h.runner.fetch, id_query(listed_bid), 1, 1)
+                if hits >= 1 and not found:
+                    raise HarvestGap(f"{listed_bid}: {hits} hit(s) but no record returned")
+            for record in found:
                 h.keep(record, None)
             h.file.flush()
             h.state["done"].append(id_query(listed_bid))
@@ -342,8 +365,6 @@ def fetch_listed(runner: Runner, old: Path, out: Path, pause: float = 1.0, limit
             requests += 1
             progress.advance()
             h.sleep(h.pause)
-        old_done_path = old / "sbn_done.json"
-        old_done = json.loads(old_done_path.read_text(encoding="utf-8")) if old_done_path.exists() else {}
         records = sum(1 for _ in open(records_path, encoding="utf-8"))
         done = {"records": records, "date": date.today().isoformat(), "supplement_of": old_done.get("date"),
                 "labels": old_done.get("labels"), "years": old_done.get("years"), "report": old_done.get("report")}
@@ -400,8 +421,8 @@ def read_labels(path: Path) -> list[str]:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="python -m catalogue.harvest.sbn")
     parser.add_argument("outdir", type=Path)
-    parser.add_argument("--labels", type=Path, default=LABELS_FILE)
-    parser.add_argument("--years", default="1890-1970")
+    parser.add_argument("--labels", type=Path)
+    parser.add_argument("--years")
     parser.add_argument("--pause", type=float, default=1.0)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--report-labels", action="store_true")
@@ -410,6 +431,10 @@ def main(argv: list[str]) -> int:
                              "OLD_DIR's records plus the album discs among them to outdir (#352); --limit "
                              "then counts requests")
     args = parser.parse_args(argv)
+    if args.fetch_album_discs and (args.labels or args.years or args.report_labels):
+        parser.error("--fetch-album-discs cannot be combined with --labels, --years or --report-labels")
+    args.labels = args.labels or LABELS_FILE
+    args.years = args.years or "1890-1970"
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     if args.fetch_album_discs:
         started = time.monotonic()
