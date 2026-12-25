@@ -12,6 +12,12 @@ to persons the catalogue already knows, never to new ones:
    an `author` credit, to the one compatible author, and only if that person has a
    GND or Wikidata ID; authors without one still compete (owner's decision V2).
 
+3. Ensemble credits (category `ensemble`) are linked only to entries of kind `ensemble`,
+   by the name keys of catalogue.ensemble_names (spec docs/superpowers/specs/2026-12-25-ensemble-linking-266.md):
+   one entry -> `unique_name`; several, exactly one of them on the recording -> `recording_context`;
+   "Mitglieder des ..." credits -> `ensemble_members`. A person credit never links to an ensemble
+   entry and an ensemble credit never to a person; an ensemble-shaped name in another category stays out.
+
 A person's name variants are `person.name` plus every `name_as_credited` linked to
 it by authority. Name links are never sticky: each run re-evaluates the ones in
 scope and removes a link that has become ambiguous. Only rows whose link changes
@@ -28,6 +34,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import NamedTuple
 
+from catalogue.ensemble_names import EnsembleIndex, build_index, decide
 from catalogue.progress import Progress
 from catalogue.roles import AUTHORING, PERFORMING
 
@@ -48,7 +55,7 @@ DESCRIPTORS = frozenset({"deutsch", "alt", "bass", "arr", "bearb", "instr", "orc
 ENSEMBLE_WORDS = ("orchestra", "orchester", "orchestre", "band", "chor", "choir", "chorus", "coro", "ensemble",
                   "quartet", "quartett", "trio", "kapelle")
 CONTEXT_STATUSES = ("confirmed", "candidate")
-NAME_METHODS = ("recording_context", "unique_name")
+NAME_METHODS = ("recording_context", "unique_name", "ensemble_members")
 MAX_TOKENS = 4
 CHUNK = 20_000
 
@@ -224,6 +231,7 @@ class _Index:
     categories: dict[int, set[str]]
     composer_lyricist: dict[int, tuple[int, int]]
     has_id: set[int]
+    ensembles: EnsembleIndex = field(default_factory=EnsembleIndex)
 
 
 def _usable_variants(name: str, credited: dict[str, int]) -> list[NameKey]:
@@ -242,17 +250,22 @@ def _usable_variants(name: str, credited: dict[str, int]) -> list[NameKey]:
 
 def _load_index(conn) -> _Index:
     by_surname: dict[str, dict[int, _Group]] = defaultdict(dict)
-    names, has_id = {}, set()
-    for r in conn.execute("select id, name, gnd is not null or wikidata is not null has_id from person"):
-        if not is_pseudo(r["name"]):
+    names, has_id, ensemble_names = {}, set(), {}
+    for r in conn.execute("select id, name, kind, gnd is not null or wikidata is not null has_id from person"):
+        if r["kind"] == "ensemble":
+            ensemble_names[r["id"]] = r["name"]
+        elif not is_pseudo(r["name"]):
             names[r["id"]] = r["name"]
             if r["has_id"]:
                 has_id.add(r["id"])
     credited: dict[int, dict[str, int]] = defaultdict(dict)
+    ensemble_variants: list[tuple[int, str]] = []
     for r in conn.execute("select person_id, name_as_credited, count(*) n from mention_person"
                           " where link_method = 'authority' group by 1, 2"):
         if r["person_id"] in names:
             credited[r["person_id"]][r["name_as_credited"]] = r["n"]
+        elif r["person_id"] in ensemble_names and r["n"] >= 2:
+            ensemble_variants.append((r["person_id"], r["name_as_credited"]))
     for person_id, name in names.items():
         for key in _usable_variants(name, credited.pop(person_id, {})):
             group = by_surname[key.surname].setdefault(person_id, _Group())
@@ -268,7 +281,8 @@ def _load_index(conn) -> _Index:
         categories[r["person_id"]].add(r["role_category"])
         if r["role_category"] in ("composer", "lyricist"):
             counts[r["person_id"]][r["role_category"] == "lyricist"] += r["n"]
-    return _Index(by_surname, categories, {p: tuple(c) for p, c in counts.items()}, has_id)
+    return _Index(by_surname, categories, {p: tuple(c) for p, c in counts.items()}, has_id,
+                  build_index([*ensemble_names.items(), *ensemble_variants]))
 
 
 # ------------------------------------------------------------------ decisions
@@ -326,6 +340,9 @@ def _author_category(person_id: int, index: _Index) -> str:
 
 
 def _decide(row: dict, present: dict[int, set[str]], index: _Index) -> tuple[int, str, str | None] | None:
+    if row["category"] == "ensemble":
+        found = decide(row["name"], present if row["own_ok"] else (), index.ensembles)
+        return (found[0], found[1], "ensemble") if found else None
     if not linkable(row["name"]):
         return None
     key, category = name_key(row["name"]), row["category"]
@@ -347,7 +364,7 @@ def _decide(row: dict, present: dict[int, set[str]], index: _Index) -> tuple[int
 # This relies on author credits (DNB 245 $c without a role word) having role and
 # role_term null: a credit with a role word keeps its derived composer/lyricist.
 # work_composer links (catalogue.work_composer_links, #299) set composer the same way.
-_AUTHORED = ("case when mp.link_method in ('recording_context', 'unique_name', 'work_composer') and mp.role is null"
+_AUTHORED = ("case when mp.link_method in ('recording_context', 'unique_name', 'ensemble_members', 'work_composer') and mp.role is null"
              " and mp.role_term is null and mp.role_category in ('composer', 'lyricist') then 'author'"
              " else mp.role_category end")
 
@@ -411,7 +428,7 @@ def link_by_name(conn, recording_ids: set[int] | None = None,
         "   coalesce(m.link_status = any(%(context)s), false) own_ok"
         " from mention_person mp join mention m on m.id = mp.mention_id"
         " where (mp.person_id is null or mp.link_method = any(%(methods)s)) and cardinality(mp.authority_hints) = 0"
-        f"   and {_AUTHORED} is distinct from 'ensemble'{scope}",
+        f"{scope}",
         {"context": list(CONTEXT_STATUSES), "methods": list(NAME_METHODS)})
     conn.execute("alter table _nl_credit add primary key (n)")
     conn.execute("create temp table _nl_link (mention_id bigint, position smallint, person_id bigint,"

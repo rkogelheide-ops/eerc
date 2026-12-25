@@ -215,7 +215,8 @@ def test_run_persons_gives_the_kinds_step_its_store(rebuild_url, fixture_store, 
     schema = build_through(rebuild_url, "b1")
     with connect_build(schema, rebuild_url) as conn:
         b2.run_persons(conn, fixture_store)
-    assert len(seen) == 1 and seen[0] is not None
+    # Twice since #266: once before the name links (they read the ensemble entries), once after.
+    assert len(seen) == 2 and all(s is not None for s in seen)
 
 
 ROY = {"name": "Rogers, Roy", "types": ["Person"], "gender": "female", "birth": "1911-11-05", "death": None,
@@ -378,3 +379,24 @@ def test_run_persons_reports_gnd_by_name_counts(rebuild_url, fixture_store):
     with connect_build(schema, rebuild_url) as conn:
         counts = b2.run_persons(conn, fixture_store)
     assert "gnd_by_name_linked" in counts
+
+
+def test_fresh_build_links_an_ensemble_credit(rebuild_url, fixture_store):
+    # The kinds run before the name links, so a Discogs ensemble entry is already an
+    # ensemble when the DNB credit of its name is linked (#266).
+    import rebuild.stage_b_persons as b2
+    schema = create_build_schema(rebuild_url, 1)
+    with connect_build(schema, rebuild_url) as conn:
+        entry = _person(conn, "Kapelle Eugen Jahn", discogs="e1")
+        _credit(conn, entry, 1930, "ensemble")
+        dnb = conn.execute("select id from source where code = 'dnb'").fetchone()["id"]
+        record = conn.execute("insert into source_record (source_id, external_id, payload, payload_hash)"
+                              " values (%s, 'dnb-1', '{}', '') returning id", (dnb,)).fetchone()["id"]
+        mention = conn.execute("insert into mention (source_record_id, normalizer_version, year_from)"
+                               " values (%s, 'test', 1931) returning id", (record,)).fetchone()["id"]
+        conn.execute("insert into mention_person (mention_id, position, name_as_credited, role_category)"
+                     " values (%s, 0, 'Kapelle Eugen Jahn', 'ensemble')", (mention,))
+        b2.run_persons(conn, fixture_store)
+        link = conn.execute("select person_id, link_method from mention_person where mention_id = %s",
+                            (mention,)).fetchone()
+    assert (link["person_id"], link["link_method"]) == (entry, "unique_name")

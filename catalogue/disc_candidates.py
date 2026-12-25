@@ -33,6 +33,7 @@ from dataclasses import dataclass
 
 from psycopg.types.json import Jsonb
 
+from catalogue.recording_evidence import ENSEMBLE_NAME_LINK_EXCLUDED
 from catalogue.catalog import catalog_normalizer_version
 from catalogue.labels import default_registry
 from catalogue.linking import TITLE_THRESHOLD, title_similarity
@@ -144,6 +145,17 @@ def _pairs(conn, max_group: int) -> tuple[dict[tuple[int, int], dict], int]:
     return pairs, skipped
 
 
+# A work_composer link comes from a work link, not from the record: no shared_person
+# evidence (#299). An ensemble linked by name is no evidence either (#266); only its
+# authority link is.
+_PERSON_SQL = (
+    "select distinct m.source_record_id rid, mp.person_id from mention m"
+    " join mention_person mp on mp.mention_id = m.id"
+    " where m.source_record_id = any(%s) and mp.person_id is not null"
+    " and mp.link_method is distinct from 'work_composer'"
+    " and " + ENSEMBLE_NAME_LINK_EXCLUDED)
+
+
 def _sides(conn, record_ids: list[int]) -> dict[int, dict]:
     """Title, recordings, persons and years per record."""
     out: dict[int, dict] = {}
@@ -158,13 +170,7 @@ def _sides(conn, record_ids: list[int]) -> dict[int, dict]:
                 " left join recording rec on rec.id = m.recording_id"
                 " where r.id = any(%s) group by r.id", (chunk,)):
             out[r["id"]] = {**r, "persons": set()}
-        # A work_composer link comes from a work link, not from the record: no shared_person
-        # evidence (#299, owner 2026-12-25).
-        for r in conn.execute(
-                "select distinct m.source_record_id rid, mp.person_id from mention m"
-                " join mention_person mp on mp.mention_id = m.id"
-                " where m.source_record_id = any(%s) and mp.person_id is not null"
-                " and mp.link_method is distinct from 'work_composer'", (chunk,)):
+        for r in conn.execute(_PERSON_SQL, (chunk,)):
             out[r["rid"]]["persons"].add(r["person_id"])
     return out
 

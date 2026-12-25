@@ -40,6 +40,9 @@ from catalogue.linking import TITLE_THRESHOLD
 
 PERFORMER_ROLES = ("performer", "vocal", "instrumental", "ensemble", "conductor", "accompanist")
 EVIDENCE_PERSON_METHODS = ("authority", "unique_name")
+# #266: an ensemble linked by name is no evidence; only its authority link is (alias mp).
+ENSEMBLE_NAME_LINK_EXCLUDED = (
+    "(mp.role_category is distinct from 'ensemble' or mp.link_method is not distinct from 'authority')")
 MAX_GROUP_SCOPES = 4
 # pair_evidence's cost grows with the square of its batch: keep batches small.
 EVIDENCE_BATCH = 1000
@@ -120,7 +123,7 @@ def candidate_pairs(conn, *, after: int = 0, limit: int | None = None) -> list[t
 # recording); titles are split into " / " parts and unaccented like
 # catalogue.linking.title_similarity. Persons count only with a performer role and a
 # link method that is a source fact (never 'recording_context').
-_PAIR_EVIDENCE = """
+_PAIR_EVIDENCE = f"""
     with p as (select * from unnest(%(a)s::bigint[], %(b)s::bigint[]) as p(a, b)),
     k as (select a as id from p union select b from p),
     km as (select k.id as key, m.id as mention_id, m.title
@@ -134,7 +137,8 @@ _PAIR_EVIDENCE = """
     kp as (select distinct km.key, mp.person_id
              from km join mention_person mp on mp.mention_id = km.mention_id
             where mp.person_id is not null
-              and mp.role_category = any(%(roles)s) and mp.link_method = any(%(methods)s)),
+              and mp.role_category = any(%(roles)s) and mp.link_method = any(%(methods)s)
+              and {ENSEMBLE_NAME_LINK_EXCLUDED}),
     kw as (select distinct km.key, mw.work_id
              from km join mention_work mw on mw.mention_id = km.mention_id
             where mw.status <> 'rejected')

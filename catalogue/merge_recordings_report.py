@@ -25,8 +25,8 @@ from catalogue.db import connect
 from catalogue.linking import TITLE_THRESHOLD, title_similarity
 from catalogue.progress import Progress
 from catalogue.recording_evidence import (
-    EVIDENCE_BATCH, EVIDENCE_PERSON_METHODS, PERFORMER_ROLES, PairEvidence, candidate_pairs, classify, hold_reason,
-    pair_evidence, plan_groups,
+    ENSEMBLE_NAME_LINK_EXCLUDED, EVIDENCE_BATCH, EVIDENCE_PERSON_METHODS, PERFORMER_ROLES, PairEvidence,
+    candidate_pairs, classify, hold_reason, pair_evidence, plan_groups,
 )
 
 log = logging.getLogger("catalogue.merge_recordings_report")
@@ -119,7 +119,7 @@ def _conflicting_rows(conn, keys: list[int]) -> list[tuple]:
                 "select coalesce(m.own_recording_id, m.recording_id) as rid, lower(m.label) as label, m.title,"
                 " coalesce((select array_agg(distinct mp.person_id) from mention_person mp"
                 "   where mp.mention_id = m.id and mp.person_id is not null and mp.role_category = any(%(roles)s)"
-                "     and mp.link_method = any(%(methods)s)), '{}') as people,"
+                "     and mp.link_method = any(%(methods)s) and " + ENSEMBLE_NAME_LINK_EXCLUDED + "), '{}') as people,"
                 " coalesce((select array_agg(distinct mw.work_id) from mention_work mw"
                 "   where mw.mention_id = m.id and mw.status <> 'rejected'), '{}') as works"
                 " from mention m where m.label is not null and m.label <> ''"
