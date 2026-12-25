@@ -481,3 +481,26 @@ def test_responsibility_par_de_without_period():
 def test_responsibility_keeps_line_whole_when_a_by_phrase_sticks_to_a_name():
     line = "Jimmy Kennedy, Michael Carr, special version by Wingie Manone"
     assert parsed(parse_responsibility(line)) == [(line, "author", None)]
+
+
+@pytest.mark.parametrize("text, name", [
+    ("Accompagnement d'orchestre direction Enrique Cases", "Orchestre direction Enrique Cases"),
+    ("Accompagnement d'orch. dir. Felix Chardon", "Orch. dir. Felix Chardon"),
+    ("Accompagnement d'orchestra Carlo Sabaino, Milano", "Orchestra Carlo Sabaino, Milano"),
+    ("Accompagnement d'Orchestre de l'Opéra", "Orchestre de l'Opéra"),
+    ("Accompagnement d'orchestre Raymond Legrand", "Orchestre Raymond Legrand"),
+])
+def test_note_drops_leftover_d_before_ensemble(text, name):
+    assert [c.name_as_credited for c in parse_note(text)] == [name]
+
+
+@pytest.mark.parametrize("text", [
+    "D'Freudeberger Dorfmusik", "D'Grinzinger", "D' lustigen Ischler", "L'Orchestre Symphonique de Chambre",
+])
+def test_note_keeps_article_d_and_l(text):
+    assert [c.name_as_credited for c in parse_note(text)] == [text]
+
+
+@pytest.mark.parametrize("text", ["d'Albert", "d'Annunzio"])
+def test_responsibility_keeps_lowercase_d_names(text):
+    assert [c.name_as_credited for c in parse_responsibility(text)] == [text]

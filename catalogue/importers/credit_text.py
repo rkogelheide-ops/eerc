@@ -1082,6 +1082,12 @@ def _strip_role_phrase(text: str) -> str:
     return text
 
 
+# Tail of "Accompagnement d'orchestre ..." kept in front of an ensemble credit (#355).
+# Only lowercase "d'": "D'Grinzinger" and "L'Orchestre ..." are real names.
+_LEFTOVER_D = re.compile(
+    r"^d['’]\s*(?=(?:orch|chœur|choeur|chor|ensemble|harmonie|fanfare|orgue|quatuor|quintette|trio))", re.I)
+
+
 def parse_note(text: str) -> list[PersonCredit]:
     """Performers from one 500 $a note. Notes about the recording itself (dates,
     sources) are dropped per sentence; attributes (language, accompaniment,
@@ -1114,4 +1120,8 @@ def parse_note(text: str) -> list[PersonCredit]:
                 c.role_category, c.role_term = "instrumental", "double-bass"
     for c in credits:
         c.source_text = text
+        if c.name_as_credited.startswith(("d'", "d’")):
+            rest = _LEFTOVER_D.sub("", c.name_as_credited)
+            if rest != c.name_as_credited:
+                c.name_as_credited = rest[:1].upper() + rest[1:]
     return credits
