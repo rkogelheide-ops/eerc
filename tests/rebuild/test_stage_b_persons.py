@@ -1,4 +1,4 @@
-from tests.rebuild_helpers import build_through
+from tests.rebuild_helpers import build_through, write_persons_snapshot
 
 from rebuild.compare import compare, unexplained
 from rebuild.db import connect_build, create_build_schema
@@ -236,18 +236,6 @@ def test_run_persons_reports_profile_counts(rebuild_url, fixture_store):
     assert counts["profile_rows"] == rows > 0
 
 
-def _persons_snapshot(folder, *records):
-    import gzip
-    import json
-    from catalogue.gnd_snapshots import PERSONS
-    folder.mkdir(parents=True, exist_ok=True)
-    with gzip.open(folder / PERSONS.file, "wt", encoding="utf-8") as f:
-        for r in records:
-            f.write(json.dumps({"variants": [], "death": None, "types": ["Person"], "occupations": ["Musiker"]} | r) + chr(10))
-    (folder / PERSONS.marker).write_text(json.dumps({"records": len(records)}))
-    return folder / PERSONS.file
-
-
 MORITZ_GND = {"gnd": "1024128849", "name": "Moritz, Edvard", "birth": "1891-02-23", "death": "1974-09-30"}
 BURR_GND = {"gnd": "1217250875", "name": "Burr, Henry", "birth": "1885", "death": "1941"}
 
@@ -257,7 +245,7 @@ def test_edvard_moritz_gets_his_gnd(rebuild_url, tmp_path):
     with connect_build(schema, rebuild_url) as conn:
         moritz = _person(conn, "Edvard Moritz", discogs="7337203")
         _credit(conn, moritz, 1941, "performer")
-        counts = link_gnd_by_name(conn, _store(tmp_path / "store"), _persons_snapshot(tmp_path / "p", MORITZ_GND))
+        counts = link_gnd_by_name(conn, _store(tmp_path / "store"), write_persons_snapshot(tmp_path / "p", MORITZ_GND))
         row = conn.execute("select gnd, name, name_source, birth_text, death_text from person where id = %s",
                            (moritz,)).fetchone()
     assert row == {"gnd": "1024128849", "name": "Moritz, Edvard", "name_source": "gnd",
@@ -272,7 +260,7 @@ def test_link_merges_with_the_holder_of_the_gnd(rebuild_url, tmp_path):
         _credit(conn, holder, 1910, "vocal")
         burr = _person(conn, "Henry Burr", discogs="409830")
         _credit(conn, burr, 1902, "vocal")
-        counts = link_gnd_by_name(conn, _store(tmp_path / "store"), _persons_snapshot(tmp_path / "p", BURR_GND))
+        counts = link_gnd_by_name(conn, _store(tmp_path / "store"), write_persons_snapshot(tmp_path / "p", BURR_GND))
         persons = conn.execute("select id, gnd, discogs, name from person").fetchall()
         credits = {r["person_id"] for r in conn.execute("select person_id from mention_person")}
     assert persons == [{"id": holder, "gnd": "1217250875", "discogs": "3068291", "name": "Burr, Henry"}]
@@ -288,7 +276,7 @@ def test_two_unlinked_rows_with_one_gnd_become_one(rebuild_url, tmp_path):
             _credit(conn, big, year, "vocal")
         small = _person(conn, "Frank Luther", discogs="2208532")
         _credit(conn, small, 1930, "vocal")
-        counts = link_gnd_by_name(conn, _store(tmp_path / "store"), _persons_snapshot(
+        counts = link_gnd_by_name(conn, _store(tmp_path / "store"), write_persons_snapshot(
             tmp_path / "p", {"gnd": "1026719860", "name": "Luther, Frank", "birth": "1905-08-04"}))
         persons = conn.execute("select id, gnd, discogs from person").fetchall()
         credits = {r["person_id"] for r in conn.execute("select person_id from mention_person")}
@@ -304,7 +292,7 @@ def test_ensemble_and_wikidata_rows_are_left_alone(rebuild_url, tmp_path):
         for pid in (ensemble, known):
             _credit(conn, pid, 1941, "performer")
         before = conn.execute("select * from person order by id").fetchall()
-        counts = link_gnd_by_name(conn, _store(tmp_path / "store"), _persons_snapshot(tmp_path / "p", MORITZ_GND))
+        counts = link_gnd_by_name(conn, _store(tmp_path / "store"), write_persons_snapshot(tmp_path / "p", MORITZ_GND))
         assert conn.execute("select * from person order by id").fetchall() == before
     assert counts["gnd_by_name_linked"] == 0
 
@@ -324,7 +312,7 @@ def test_running_twice_links_nothing_more(rebuild_url, tmp_path):
     with connect_build(schema, rebuild_url) as conn:
         moritz = _person(conn, "Edvard Moritz", discogs="7337203")
         _credit(conn, moritz, 1941, "performer")
-        snapshot = _persons_snapshot(tmp_path / "p", MORITZ_GND)
+        snapshot = write_persons_snapshot(tmp_path / "p", MORITZ_GND)
         link_gnd_by_name(conn, _store(tmp_path / "store"), snapshot)
         again = link_gnd_by_name(conn, _store(tmp_path / "store"), snapshot)
         assert conn.execute("select gnd from person").fetchone()["gnd"] == "1024128849"
@@ -339,7 +327,7 @@ def test_a_new_gnd_brings_its_stored_wikidata_item(rebuild_url, tmp_path):
         _credit(conn, moritz, 1941, "performer")
         store = _store(tmp_path / "store")
         store.put("wikidata-by-gnd", "1024128849", [{"wikidata": "Q2346112", "gnd": ["1024128849"]}], date(2026, 12, 22))
-        link_gnd_by_name(conn, store, _persons_snapshot(tmp_path / "p", MORITZ_GND))
+        link_gnd_by_name(conn, store, write_persons_snapshot(tmp_path / "p", MORITZ_GND))
         assert conn.execute("select wikidata from person").fetchone()["wikidata"] == "Q2346112"
 
 

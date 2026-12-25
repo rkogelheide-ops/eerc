@@ -15,6 +15,7 @@ from rebuild.db import connect_build
 from rebuild.snapshot import KINDS, snapshot
 from tests.catalogue_helpers import FIXTURES
 from tests.fake_blob import FakeClient
+from tests.rebuild_helpers import write_persons_snapshot
 from tests.works_helpers import GND_LINES, write_snapshot
 
 DATE = "2026-11-30"
@@ -23,12 +24,14 @@ DATE = "2026-11-30"
 @pytest.fixture
 def clients(fixture_store, tmp_path, monkeypatch):
     """The harvest container (the fixtures under DATE/) and the store container (authority store,
-    works snapshot), as the job's container_client returns them."""
+    works snapshot, an empty persons snapshot), as the job's container_client returns them."""
     harvest = FakeClient({f"{DATE}/{p.name}": p.read_bytes() for p in FIXTURES.iterdir()
                           if p.suffix in (".json", ".jsonl")})
     works = write_snapshot(tmp_path / "works-src", GND_LINES).parent
+    persons = write_persons_snapshot(tmp_path / "persons-src").parent
     store = FakeClient({**{f"authorities/{p.name}": p.read_bytes() for p in fixture_store.iterdir() if p.is_file()},
-                        **{f"works/{p.name}": p.read_bytes() for p in works.iterdir()}})
+                        **{f"works/{p.name}": p.read_bytes() for p in works.iterdir()},
+                        **{f"persons/{p.name}": p.read_bytes() for p in persons.iterdir()}})
     by_name = {"harvest": harvest, "wikidata-cache": store}
     monkeypatch.setattr("catalogue.harvest_store.container_client", lambda name: by_name[name])
     return harvest, store
@@ -85,19 +88,20 @@ def test_export_files_hold_the_snapshot_queries(rebuild_url, clients, tmp_path):
     assert set(files) == set(KINDS) and all(Path(f).stat().st_size > 0 for f in files.values())
 
 
-def test_references_without_a_persons_snapshot_give_none(clients, tmp_path):
-    _harvest, store = clients
-    _store, works, persons = job.download_references(store, tmp_path / "refs")
-    assert works.exists() and persons is None
+def test_a_missing_persons_snapshot_stops_the_job_before_any_download(rebuild_url, clients):
+    # #322: a full build does not skip B2's name match for a missing input
+    from catalogue.gnd_snapshots import PERSONS
+    harvest, store = clients
+    del store.blobs[PERSONS.prefix + PERSONS.marker]
+    assert jobs.main(["rebuild", "--build", "1", "--harvest", DATE]) == 1
+    assert harvest.downloaded == []
 
 
 def test_references_with_a_persons_snapshot(clients, tmp_path):
     from catalogue.gnd_snapshots import PERSONS
     _harvest, store = clients
-    store.blobs[PERSONS.prefix + PERSONS.file] = gzip.compress(b"{}\n")
-    store.blobs[PERSONS.prefix + PERSONS.marker] = b'{"records": 1}'
-    _store, _works, persons = job.download_references(store, tmp_path / "refs")
-    assert persons == tmp_path / "refs" / "persons" / PERSONS.file and persons.exists()
+    _store, works, persons = job.download_references(store, tmp_path / "refs")
+    assert works.exists() and persons == tmp_path / "refs" / "persons" / PERSONS.file and persons.exists()
 
 
 def test_a_build_that_recorded_the_old_prerender_step_still_counts_as_live(rebuild_url):
