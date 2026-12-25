@@ -408,13 +408,14 @@ def test_fetch_listed_hit_without_record_is_retried_then_stops(tmp_path):
     fetch_listed(runner, old, tmp_path / "new", pause=0, sleep=lambda s: None)
     assert [q for q, _ in runner.fetches].count("@attr 1=1032 DDS0000031") == 2
     assert "DDS0000031" in [bid(r) for r in lines(tmp_path / "new")]
-    old2 = _old_harvest(tmp_path / "x", ["DDS0000031"], [rec(1)]) if (tmp_path / "x").mkdir() is None else None
+    (tmp_path / "x").mkdir()
+    old2 = _old_harvest(tmp_path / "x", ["DDS0000031"], [rec(1)])
     stuck = _listed_runner()
     stuck.empty_at[("@attr 1=1032 DDS0000031", 1)] = 5
     with pytest.raises(HarvestGap, match="DDS0000031"):
         fetch_listed(stuck, old2, tmp_path / "x" / "new", pause=0, sleep=lambda s: None)
     state = json.loads((tmp_path / "x" / "new" / "sbn_state.json").read_text())
-    assert "@attr 1=1032 DDS0000031" not in state["done"]
+    assert "DDS0000031" not in state["album_ids_done"]
     assert not (tmp_path / "x" / "new" / "sbn_done.json").exists()
 
 
@@ -426,7 +427,7 @@ def test_fetch_listed_starts_from_the_old_state(tmp_path):
     fetch_listed(_listed_runner(), old, tmp_path / "new", pause=0, sleep=lambda s: None)
     new = json.loads((tmp_path / "new" / "sbn_state.json").read_text())
     assert "some query" in new["done"] and new["hits"] == {"some query": 3} and new["kept"] == {"Odeon": 1}
-    assert "supplement_of" in new
+    assert "supplement_of_dir" in new
 
 
 @pytest.mark.parametrize("extra", [["--labels", "x.txt"], ["--years", "1900-1910"], ["--report-labels"]])
@@ -434,3 +435,23 @@ def test_fetch_album_discs_cannot_be_combined_with_label_options(tmp_path, extra
     with pytest.raises(SystemExit) as e:
         main([str(tmp_path / "new"), "--fetch-album-discs", str(tmp_path / "old"), *extra])
     assert e.value.code == 2
+
+
+def test_fetch_listed_fetches_ids_the_old_harvest_fetched_and_dropped(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031"], [rec(1)])
+    state = json.loads((old / "sbn_state.json").read_text())
+    state["done"] = ["@attr 1=1032 DDS0000031"]
+    (old / "sbn_state.json").write_text(json.dumps(state), encoding="utf-8")
+    runner = _listed_runner()
+    assert fetch_listed(runner, old, tmp_path / "new", pause=0, sleep=lambda s: None) == 1
+    assert [q for q, _ in runner.fetches] == ["@attr 1=1032 DDS0000031"]
+
+
+def test_fetch_listed_resume_refuses_another_old_folder(tmp_path):
+    old = _old_harvest(tmp_path, ["DDS0000031"], [rec(1)])
+    fetch_listed(_listed_runner(), old, tmp_path / "new", pause=0, limit=0, sleep=lambda s: None)
+    other = tmp_path / "other"
+    other.mkdir()
+    old2 = _old_harvest(other, ["DDS0000031"], [rec(1)])
+    with pytest.raises(ValueError, match="supplement of"):
+        fetch_listed(_listed_runner(), old2, tmp_path / "new", pause=0, sleep=lambda s: None)

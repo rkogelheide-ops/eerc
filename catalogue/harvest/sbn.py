@@ -326,8 +326,10 @@ def fetch_listed(runner: Runner, old: Path, out: Path, pause: float = 1.0, limit
     old_done = json.loads(old_done_path.read_text(encoding="utf-8"))
     records_path, state_path = out / "sbn_records.jsonl", out / "sbn_state.json"
     state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else None
-    if (state is not None and "supplement_of" not in state) or (state is None and records_path.exists()):
+    if (state is not None and "supplement_of_dir" not in state) or (state is None and records_path.exists()):
         raise ValueError(f"{out} holds a harvest that is not a supplement started by this mode")
+    if state is not None and state["supplement_of_dir"] != str(old.resolve()):
+        raise ValueError(f"{out} is a supplement of {state['supplement_of_dir']}, not of {old}")
     out.mkdir(parents=True, exist_ok=True)
     (out / "sbn_done.json").unlink(missing_ok=True)
     old_state = json.loads((old / "sbn_state.json").read_text(encoding="utf-8"))
@@ -335,7 +337,7 @@ def fetch_listed(runner: Runner, old: Path, out: Path, pause: float = 1.0, limit
         # A copy of the old state, so a later label run on this folder resumes instead of paging again.
         # Written before the records: a folder with records always has the marker.
         tmp = state_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({**old_state, "current": None, "supplement_of": str(old.resolve())}),
+        tmp.write_text(json.dumps({**old_state, "current": None, "supplement_of_dir": str(old.resolve()), "album_ids_done": []}),
                        encoding="utf-8")
         os.replace(tmp, state_path)
     if not records_path.exists():
@@ -345,7 +347,7 @@ def fetch_listed(runner: Runner, old: Path, out: Path, pause: float = 1.0, limit
     listed = sorted(old_state["sides"])
     h = _Harvest(runner, out, pause, None, sleep)
     try:
-        todo = [b for b in listed if b not in h.seen and id_query(b) not in h.state["done"]]
+        todo = [b for b in listed if b not in h.seen and b not in h.state["album_ids_done"]]
         progress = Progress("sbn album discs", len(todo))
         requests = 0
         for listed_bid in todo:
@@ -360,7 +362,7 @@ def fetch_listed(runner: Runner, old: Path, out: Path, pause: float = 1.0, limit
             for record in found:
                 h.keep(record, None)
             h.file.flush()
-            h.state["done"].append(id_query(listed_bid))
+            h.state["album_ids_done"].append(listed_bid)
             h.save()
             requests += 1
             progress.advance()
