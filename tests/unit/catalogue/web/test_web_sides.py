@@ -185,3 +185,12 @@ def test_blocks_sorted_a_before_b():
     lay = record_layout([replace(_BASE, mention_id=1, side="B", recording_id=8),
                          replace(_BASE, mention_id=2, side="A", recording_id=7)])
     assert [b.side for b in lay.sides] == ["A", "B"]
+
+
+def test_odd_side_tokens_keep_raw_value_and_name_no_missing_side():
+    lay = record_layout([replace(_BASE, mention_id=1, side="C", recording_id=7),
+                         replace(_BASE, mention_id=2, side="AA", recording_id=8)])
+    assert [b.side for b in lay.sides] == ["C", "AA"] and lay.missing_side is None
+    lay = record_layout([replace(_BASE, mention_id=1, side="A", recording_id=7),
+                         replace(_BASE, mention_id=2, side="C", recording_id=8)])
+    assert lay.missing_side is None

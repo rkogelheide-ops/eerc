@@ -153,18 +153,19 @@ def record_layout(statements: Sequence[Statement]) -> RecordLayout:
         by_record.setdefault((s.source_code, s.external_id), []).append(s)
     listen = [_listen(by_record[(b[0].source_code, b[0].external_id)]) for b in blocks]
     sides = [
-        SideBlock(side=_block_letter(b), matrix_raw=b[0].matrix_raw, recording_id=b[0].recording_id,
+        SideBlock(side=_block_letter(b) or b[0].side, matrix_raw=b[0].matrix_raw, recording_id=b[0].recording_id,
                   matrix_uncertain=b[0].matrix_uncertain, title=b[0].title, date=_date(b),
                   performers=p, composers=c, listen=ln)
         for b, p, c, ln in zip(blocks, side_performers, side_composers, listen)
     ]
-    # Blocks and their parts stay together; the sides are ordered A before B when all have a letter.
-    if all(side.side for side in sides):
+    # Only blocks whose side is exactly "A" or "B" count as letters; odd tokens keep their raw value.
+    lettered = all(side.side in ("A", "B") for side in sides)
+    if lettered:
         sides = sorted(sides, key=lambda side: side.side)
     single_sided = any(s.side_raw == "215 monoface" for s in statements)
     letters = {side.side for side in sides}
     missing = None
-    if sides and not single_sided and all(side.side for side in sides) and len(letters) == 1:
+    if sides and lettered and not single_sided and len(letters) == 1:
         missing = "B" if letters == {"A"} else "A"
     return RecordLayout(performers=performers, composers=composers, sides=sides,
                         missing_side=missing, single_sided=single_sided)
