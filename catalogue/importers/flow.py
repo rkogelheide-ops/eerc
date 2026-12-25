@@ -2,7 +2,7 @@
 
 run_import() writes the records of one source, re-derives changed ones,
 withdraws missing ones after a complete run and links every affected
-recording again. Hand-made decisions (link_decision) are re-applied each time.
+recording again.
 """
 
 import hashlib
@@ -250,45 +250,6 @@ def insert_details(conn, pending: list[_Pending], mention_ids: list[int]) -> Non
     insert_persons(conn, pending, mention_ids)
 
 
-def apply_decisions(conn, source_id: int, external_ids: list[str]) -> set[int]:
-    """Re-apply hand decisions to the mentions of these records; returns touched recordings.
-
-    A decision names a recording row. When that row is merged into another recording
-    (recording_link), the mention goes on into_id with own_recording_id = the decided row,
-    so it follows the merge and comes back to the row with an undo."""
-    if not external_ids:
-        return set()
-    from catalogue.merge_recordings import linked_target   # merge_recordings imports this module
-
-    # Decisions are keyed by matrix_raw: on a record with several mentions with matrix_raw = '' (Discogs sides without a matrix, #77) a decision applies to all of them.
-    rows = conn.execute(
-        "select d.external_id, d.matrix_raw, d.recording_id, d.status, m.id mention_id,"
-        " m.recording_id current, coalesce(m.own_recording_id, m.recording_id) own from link_decision d"
-        " join source_record r on r.source_id = d.source_id and r.external_id = d.external_id"
-        " join mention m on m.source_record_id = r.id and m.matrix_raw = d.matrix_raw"
-        " where d.source_id = %s and d.external_id = any(%s)", (source_id, external_ids)).fetchall()
-    linked = linked_target(conn, (r["recording_id"] for r in rows if r["status"] == "confirmed"))
-    touched = set()
-    by_mention = defaultdict(list)
-    for r in rows:
-        by_mention[r["mention_id"]].append(r)
-    for mention_id, decisions in by_mention.items():
-        current, own = decisions[0]["current"], decisions[0]["own"]
-        confirmed = [d for d in decisions if d["status"] == "confirmed"]
-        if current is not None:
-            touched.add(current)
-        if confirmed:
-            decided = min(d["recording_id"] for d in confirmed)
-            target = linked.get(decided, decided)
-            conn.execute("update mention set recording_id = %s, own_recording_id = %s where id = %s",
-                         (target, decided if decided in linked else None, mention_id))
-            touched.add(target)
-        elif any(d["status"] == "rejected" and d["recording_id"] in (current, own) for d in decisions):
-            conn.execute("update mention set recording_id = null, own_recording_id = null, link_status = 'rejected',"
-                         " link_method = 'manual', link_confidence = null where id = %s", (mention_id,))
-    return touched
-
-
 def _same_link(stored: tuple, res) -> bool:
     """Whether a stored (status, method, confidence) equals an evaluation result
     (confidence is numeric(3,2) in the database)."""
@@ -305,15 +266,10 @@ def relink_recordings(conn, recording_ids: set[int]) -> None:
     ids = sorted(recording_ids)
     for start in range(0, len(ids), RELINK_CHUNK):
         chunk = ids[start:start + RELINK_CHUNK]
-        # Decisions are keyed by matrix_raw: on a record with several mentions with matrix_raw = '' (Discogs sides without a matrix, #77) a decision applies to all of them.
         rows = conn.execute(
             "select m.id, m.recording_id, m.source_record_id, r.source_id, s.kind = 'holding' holding, m.title,"
             " m.matrix_uncertain, r.withdrawn_at is not null withdrawn,"
-            " m.link_status, m.link_method, m.link_confidence,"
-            " exists (select 1 from link_decision d where d.source_id = r.source_id"
-            "   and d.external_id = r.external_id and d.matrix_raw = m.matrix_raw"
-            "   and d.recording_id = coalesce(m.own_recording_id, m.recording_id) and d.status = 'confirmed')"
-            " hand_confirmed"
+            " m.link_status, m.link_method, m.link_confidence"
             " from mention m join source_record r on r.id = m.source_record_id"
             " join source s on s.id = r.source_id where m.recording_id = any(%s)", (chunk,)).fetchall()
         groups = defaultdict(list)
@@ -321,7 +277,7 @@ def relink_recordings(conn, recording_ids: set[int]) -> None:
         for r in rows:
             groups[r["recording_id"]].append(LinkInput(
                 r["id"], r["source_record_id"], r["source_id"], r["holding"], r["title"], r["matrix_uncertain"],
-                r["withdrawn"], r["hand_confirmed"]))
+                r["withdrawn"]))
         updates = []
         for mentions in groups.values():
             for mid, res in evaluate_recording(mentions).items():
@@ -452,5 +408,4 @@ def _import_batch(conn, importer, source_id, run_id, batch, known, seen, stats, 
         by_record[p.source_record_id].append(p.data)
     write_issues(conn, registry, [(rid, issues_of(importer, rec.payload) + matrix_field_issues(registry, by_record[rid]))
                                   for rid, rec in to_derive])
-    affected |= apply_decisions(conn, source_id, [rec.external_id for _, rec in to_derive])
     return affected

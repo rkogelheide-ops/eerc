@@ -14,7 +14,7 @@ from catalogue.web.timing import timed
 
 # Anchor rule of catalogue.linking.choose_anchor: hand-confirmed first, then
 # holding sources, then the lowest source record id.
-ANCHOR_ORDER = "(m.link_method = 'manual') desc nulls last, (s.kind = 'holding') desc, r.id, m.id"
+ANCHOR_ORDER = "(s.kind = 'holding') desc, r.id, m.id"
 
 
 def load_statements(conn, where_sql: str, params: tuple, derived: bool = False) -> list[Statement]:

@@ -7,7 +7,6 @@ import sys
 import pytest
 
 from catalogue.db import connect, pipeline_lock
-from catalogue.decisions import record_decision
 from catalogue.figures import compute_figures, refresh_figures, stored_figures
 from catalogue.importers import bnf, discogs, dnb, slub
 from tests.rebuild_helpers import load_records
@@ -60,17 +59,14 @@ def test_pipeline_lock_is_exclusive(catalogue_db):
 def _anchors_python(conn) -> dict[int, int]:
     rows = conn.execute(
         "select m.id, m.recording_id, m.source_record_id, r.source_id, s.kind = 'holding' holding, m.title,"
-        " m.matrix_uncertain, r.withdrawn_at is not null withdrawn,"
-        " exists (select 1 from link_decision d where d.source_id = r.source_id"
-        "   and d.external_id = r.external_id and d.matrix_raw = m.matrix_raw"
-        "   and d.recording_id = m.recording_id and d.status = 'confirmed') hand"
+        " m.matrix_uncertain, r.withdrawn_at is not null withdrawn"
         " from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
         " where m.recording_id is not null").fetchall()
     groups: dict[int, list[LinkInput]] = {}
     for r in rows:
         groups.setdefault(r["recording_id"], []).append(LinkInput(
             r["id"], r["source_record_id"], r["source_id"], r["holding"], r["title"], r["matrix_uncertain"],
-            r["withdrawn"], r["hand"]))
+            r["withdrawn"]))
     return {rid: choose_anchor(ms).mention_id for rid, ms in groups.items() if choose_anchor(ms)}
 
 
@@ -84,17 +80,12 @@ def _anchors_sql(conn) -> dict[int, int]:
 
 def test_anchor_rule_is_the_same_in_python_and_sql(catalogue_db):
     load_records(catalogue_db, {i.SOURCE_CODE: i.read(FIXTURES) for i in (slub, dnb, bnf, discogs)})
-    # A hand-confirmed link must win over the usual order: confirm the mention the rule
-    # would otherwise pick last (highest source record id) in a recording with several.
     shared = catalogue_db.execute(
-        "select distinct on (m.recording_id) m.id, m.recording_id from mention m"
-        " where m.recording_id in (select recording_id from mention where recording_id is not null"
-        "   group by recording_id having count(*) > 1)"
-        " order by m.recording_id, m.source_record_id desc, m.id desc limit 1").fetchone()
+        "select recording_id from mention where recording_id is not null"
+        " group by recording_id having count(*) > 1 limit 1").fetchone()
     assert shared is not None, "fixtures need a recording with several mentions"
-    record_decision(catalogue_db, shared["id"], shared["recording_id"], "confirmed", "test")
     python, sql = _anchors_python(catalogue_db), _anchors_sql(catalogue_db)
-    assert python[shared["recording_id"]] == shared["id"]
+    assert shared["recording_id"] in python
     assert python == sql
 
 

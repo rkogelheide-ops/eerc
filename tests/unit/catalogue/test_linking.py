@@ -6,12 +6,11 @@ from catalogue.linking import (LinkInput, LinkResult, choose_anchor, evaluate_re
                                normalise_title, title_similarity)
 
 
-def mk(mention_id, src=None, source=None, holding=True, title="Titel", uncertain=False, withdrawn=False,
-       hand_confirmed=False):
+def mk(mention_id, src=None, source=None, holding=True, title="Titel", uncertain=False, withdrawn=False):
     """A mention; by default each mention has its own source record and its own source."""
     return LinkInput(mention_id, src if src is not None else mention_id,
                      source if source is not None else mention_id, holding, title,
-                     uncertain, withdrawn, hand_confirmed)
+                     uncertain, withdrawn)
 
 
 UNC_TITLE = LinkResult("confirmed", "matrix_uncertain+title", Decimal("0.80"))
@@ -35,11 +34,6 @@ def test_anchor_prefers_holding_then_lowest_record():
     assert choose_anchor([d, h1, h2]).mention_id == 3
 
 
-def test_hand_confirmed_beats_holding():
-    d = mk(1, src=9, holding=False, hand_confirmed=True); h = mk(2, src=1)
-    assert choose_anchor([h, d]).mention_id == 1
-
-
 def test_withdrawn_is_never_anchor():
     assert choose_anchor([mk(1, withdrawn=True), mk(2, src=50, holding=False)]).mention_id == 2
     assert choose_anchor([mk(1, withdrawn=True)]) is None
@@ -51,11 +45,6 @@ def test_status_independent_of_order():
     r = evaluate_recording(ms)
     assert r[1].status == r[2].status == "confirmed" and r[3] == LinkResult("candidate", "matrix_exact", Decimal("0.70"))
     assert r[1] == LinkResult("confirmed", "matrix_exact+title", Decimal("0.95"))
-
-
-def test_hand_confirmed_mention_is_manual():
-    r = evaluate_recording([mk(1), mk(2, title="Anders", hand_confirmed=True)])
-    assert r[2] == LinkResult("confirmed", "manual", Decimal("1.00"))
 
 
 def test_uncertain_key_confirmed_by_other_source_with_matching_title():
@@ -87,11 +76,6 @@ def test_uncertain_mention_against_certain_anchor():
 def test_withdrawn_mention_does_not_support_uncertain_anchor():     # Review Focus 2
     r = evaluate_recording([mk(1, uncertain=True), mk(2, holding=False, uncertain=True, withdrawn=True)])
     assert r[1] == UNC
-
-
-def test_hand_decision_beats_uncertain_rule():
-    r = evaluate_recording([mk(1, uncertain=True), mk(2, holding=False, uncertain=True, hand_confirmed=True)])
-    assert r[2].method == "manual"
 
 
 def test_missing_titles_give_candidates():           # Review Focus 5

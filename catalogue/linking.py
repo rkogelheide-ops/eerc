@@ -63,7 +63,6 @@ class LinkInput:
     title: str | None
     uncertain: bool
     withdrawn: bool
-    hand_confirmed: bool
 
 
 @dataclass(frozen=True)
@@ -73,7 +72,6 @@ class LinkResult:
     confidence: Decimal
 
 
-MANUAL = LinkResult("confirmed", "manual", Decimal("1.00"))
 UNCERTAIN = LinkResult("candidate", "matrix_uncertain", Decimal("0.40"))
 UNCERTAIN_CONFIRMED = LinkResult("confirmed", "matrix_uncertain+title", Decimal("0.80"))
 CONFIRMED = LinkResult("confirmed", "matrix_exact+title", Decimal("0.95"))
@@ -81,11 +79,11 @@ CANDIDATE = LinkResult("candidate", "matrix_exact", Decimal("0.70"))
 
 
 def choose_anchor(mentions: list[LinkInput]) -> LinkInput | None:
-    """Hand-confirmed first, then holding sources, then any; ties by lowest record id."""
+    """Holding sources first, then any; ties by lowest record id."""
     eligible = [m for m in mentions if not m.withdrawn]
     if not eligible:
         return None
-    return min(eligible, key=lambda m: (not m.hand_confirmed, not m.holding, m.source_record_id, m.mention_id))
+    return min(eligible, key=lambda m: (not m.holding, m.source_record_id, m.mention_id))
 
 
 def evaluate_recording(mentions: list[LinkInput], threshold: float = TITLE_THRESHOLD) -> dict[int, LinkResult]:
@@ -106,9 +104,7 @@ def evaluate_recording(mentions: list[LinkInput], threshold: float = TITLE_THRES
 
     results = {}
     for m in mentions:
-        if m.hand_confirmed:
-            results[m.mention_id] = MANUAL
-        elif m.uncertain:
+        if m.uncertain:
             results[m.mention_id] = uncertain_result(m)
         elif anchor is not None and (m.mention_id == anchor.mention_id or matches_anchor(m)):
             results[m.mention_id] = CONFIRMED

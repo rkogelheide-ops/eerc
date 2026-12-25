@@ -109,7 +109,7 @@ PERSON_ID_COLUMNS = ("gnd", "wikidata", "bnf", "discogs", "sbn", "viaf", "musicb
 # Columns holding IDs of a kind without a foreign key (beyond the redirect tables' old_id).
 EXTRA_COLUMNS = {
     "person": [("person_conflict", "person_ids", True)],
-    "recording": [("link_decision", "recording_id", False)],
+    "recording": [],
     "work": [("work_link_decision", "work_id", False), ("work_recheck", "work_ids", True)],
     "disc": [],
 }

@@ -130,17 +130,6 @@ def test_undo_keeps_redirect_when_old_recording_has_no_mentions(catalogue_db):
         "select old_id, new_id from recording_redirect")] == [(b, a)]
 
 
-def test_decision_links_are_left_alone(catalogue_db):
-    a, b = tosca(catalogue_db)        # weak only: no evidence link desired
-    catalogue_db.execute("insert into recording_link (from_id, into_id, origin) values (%s, %s, 'decision')",
-                         (max(a, b), min(a, b)))
-    catalogue_db.commit()
-    result = merge_recordings(catalogue_db)
-
-    assert result["undone"] == 0
-    assert catalogue_db.execute("select origin from recording_link").fetchone()["origin"] == "decision"
-
-
 def test_dry_run_writes_nothing(catalogue_db):
     strong_tosca(catalogue_db)
     before = mentions_by_recording(catalogue_db)
@@ -241,35 +230,6 @@ def test_target_change_moves_group_without_redirect_cycle(catalogue_db):
 
 
 # Task 7: import, hand decisions, search and renormalize follow the links.
-
-def merged_side(conn, b):
-    """(external id, label) of the tosca record whose key b was merged away."""
-    return ("h", "HMV") if tosca_id(conn, "h") == b else ("v", "Victor")
-
-
-def mention_row(conn, external_id):
-    return conn.execute("select m.recording_id, m.own_recording_id, m.link_status, m.link_method from mention m"
-                        " join source_record r on r.id = m.source_record_id where r.external_id = %s",
-                        (external_id,)).fetchone()
-
-
-
-
-
-
-def test_hand_rejected_link_holds_after_merge(catalogue_db):
-    from catalogue.decisions import record_decision
-
-    a, b = strong_tosca(catalogue_db)
-    ext, label = merged_side(catalogue_db, b)
-    merge_recordings(catalogue_db)
-    load_records(catalogue_db, {"dnb": [rec("x", label, "A 8346", "E lucevan le stelle")]}, importers={"dnb": Holding})
-    follow_merges(catalogue_db, "x")
-    record_decision(catalogue_db, mention_of(catalogue_db, "x"), b, "rejected", "test")
-
-    row = mention_row(catalogue_db, "x")
-    assert (row["recording_id"], row["own_recording_id"], row["link_status"]) == (None, None, "rejected")
-
 
 def test_matrix_search_finds_merged_key(catalogue_db):
     from catalogue.web.queries.search import _hits

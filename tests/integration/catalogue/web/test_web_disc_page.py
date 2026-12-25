@@ -340,18 +340,18 @@ def test_kicker_shows_both_side_numbers(web, catalogue_db):
 
 def test_joined_title_matches_the_disc_page_title(catalogue_db):
     """The list (joined_titles) and the page (DiscPage.title) give one title for a merged disc, also with
-    several mentions per record, empty record titles and a manual link on a later mention."""
+    several mentions per record and empty record titles."""
     from catalogue.web.queries.discs import get_disc, joined_titles
     # record "p": first mention sorts last by catalog number, a later one first; empty record title
     add_statement(catalogue_db, external_id="p", matrix_raw="Be 1", recording_key="k|BE|1|", title="P first",
                   catalog_no="Z 9")
     add_statement(catalogue_db, external_id="p", matrix_raw="Be 2", recording_key="k|BE|2|", title="P second",
                   catalog_no="A 1")
-    # record "q": a manual link on the second mention makes it the anchor mention
+    # record "q": two mentions, the first is the anchor mention
     add_statement(catalogue_db, external_id="q", matrix_raw="Be 3", recording_key="k|BE|3|", title="Q first",
                   catalog_no="M 5")
     add_statement(catalogue_db, external_id="q", matrix_raw="Be 4", recording_key="k|BE|4|", title="Q second",
-                  catalog_no="B 2", link_method="manual")
+                  catalog_no="B 2")
     # record "r": own record title, no catalog number, matrix needs code point order
     add_statement(catalogue_db, external_id="r", matrix_raw="be 5", recording_key="k|BE|5|", title="R mention")
     catalogue_db.execute("update source_record set title = '' where external_id = 'p'")
