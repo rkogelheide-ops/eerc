@@ -91,3 +91,20 @@ def test_groups_of_the_reports():
     assert group_of("Mozart") == group_of("von Suppé") == "surname"
     assert group_of("L. Mozart") == "full"
     assert group_of('"Fats" Waller') == group_of("Orchestra with Crosby") == "not linkable"
+
+
+def test_a_missing_birth_date_makes_a_namesake():
+    undated = {1: Candidate("Müller, Hans", None, True, "person"), 2: Candidate("Müller, Hans", None, True, "person")}
+    assert dominant("Hans Müller", {1: 96, 2: 4}, undated) is None
+
+
+def test_only_a_shorter_form_of_the_name_is_no_namesake():
+    def bach(other: str) -> int | None:
+        people = {1: Candidate("Bach, Johann Sebastian", "1685-03-31", True, "person"),
+                  2: Candidate(other, "1735-09-05", True, "person")}
+        return dominant("J. Bach", {1: 96, 2: 4}, people)
+
+    assert bach("Bach, Johann Christian") is None
+    assert bach("Bach, Johann Sebastian Friedrich") is None   # longer, not shorter
+    for shorter in ("Bach", "Bach, J.", "Bach, Joh. Seb."):
+        assert bach(shorter) == 1

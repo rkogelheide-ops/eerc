@@ -37,8 +37,8 @@ from typing import NamedTuple
 
 from catalogue.check_credit_sample import check_sample
 from catalogue.db import connect
-from catalogue.name_linking import (_AUTHORED, _OWN_RECORDING, CONTEXT_STATUSES, _author_category, _Index, _kind,
-                                    _load_index, _present, compatible, linkable, name_key)
+from catalogue.name_linking import (_AUTHORED, _OWN_RECORDING, CONTEXT_STATUSES, NameKey, _agree, _author_category, _Index,
+                                    _kind, _load_index, _present, compatible, linkable, name_key)
 from catalogue.progress import Progress
 from catalogue.roles import AUTHORING
 from catalogue.work_composer_links import _Overlaid, _sample_file_mentions, _work_links
@@ -78,13 +78,20 @@ def role_kind(category: str | None) -> str | None:
     return "authoring" if category in AUTHORING else "performing"
 
 
+def _is_shorter_form(short: NameKey, name: NameKey) -> bool:
+    """'Bach', 'J. Bach' and 'Joh. Seb. Bach' are shorter forms of 'Johann Sebastian Bach', 'Johann
+    Christian Bach' is not: every given name agrees with the one in its place."""
+    return (compatible(short, name) and len(short.given) <= len(name.given)
+            and all(_agree(a, b) for a, b in zip(short.given, name.given)))
+
+
 def _is_rival(person: Candidate, other: Candidate) -> bool:
     """Another identified person, not a duplicate entry of `person`: the birth dates differ (a missing
-    one is different) and the name is the same or incompatible, not just a shorter form."""
-    if not other.identified or other.birth == person.birth:
+    one is different) and the name is the same or not just a shorter form."""
+    if not other.identified or (other.birth and other.birth == person.birth):
         return False
     return (name_string(other.name) == name_string(person.name)
-            or not compatible(name_key(other.name), name_key(person.name)))
+            or not _is_shorter_form(name_key(other.name), name_key(person.name)))
 
 
 def dominant(name: str, counts: Mapping[int, int], people: Mapping[int, Candidate]) -> int | None:
