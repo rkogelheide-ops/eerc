@@ -8,7 +8,8 @@ Subsets of the harvested data under the real file names, so every importer's
 - `slub_index.json`, `slub_persons.jsonl`, `dnb_records_full.jsonl`,
   `discogs_shellac_v2.jsonl`: real records from CC0 sources (SLUB via DDB, DNB, Discogs).
 - `bnf_records.jsonl`: synthetic, written by hand in the BnF UNIMARC layout; all
-  values are invented.
+  values are invented. Real BnF records follow for the sides (#253) and for the names per side
+  (#278: `cb379520592`, `cb38308579k`, `cb37911628c`, `cb392650263`, `cb46848660z`, `cb379485648`).
 - `dnb_credit_sample.jsonl`: hand-labelled DNB credit lines (245 $c, 500 $a) with
   the expected parsed credits (`name`, `category`, `term`) and the expected link:
   `gnd` (person with that GND), `discogs` (person without GND, by Discogs ID), or
