@@ -4,13 +4,19 @@ The rule is catalogue.works.recording_rule. A moved entry gets a link with metho
 it had before stays as 'rejected', so the original decision can be traced and a later run starts from it
 again (ORIGINAL_LINKS). A local work whose entries all move redirects to the work that took most of them.
 
-Usage: python -m catalogue.works.recording_works --dry-run (uses CATALOGUE_DATABASE_URL)
+Usage: python -m catalogue.works.recording_works --dry-run [--sample N] [--review FILE]
+       (uses CATALOGUE_DATABASE_URL)
 """
 
+import argparse
+import csv
 import logging
+import sys
 import time
 from collections import Counter, defaultdict
+from pathlib import Path
 
+from catalogue.db import connect
 from catalogue.progress import Progress
 from catalogue.works.index import RESOLVED
 from catalogue.works.matching import MAX_DEPTH
@@ -216,3 +222,86 @@ def unite_works(conn, recording_ids: set[int] | None = None, commit: bool = True
     if commit:
         conn.commit()
     return counts
+
+
+# ------------------------------------------------------------------ dry run
+
+REVIEW_ROWS = 100
+REVIEW_PER_KIND = 40
+REVIEW_COLUMNS = ("random", "how", "recording_id", "source", "external_id", "mention_id", "title", "credits",
+                  "from_work", "from_title", "from_composer", "to_work", "to_title", "to_composer",
+                  "evidence_source", "evidence_external_id", "evidence_title")
+
+
+def pick_review(conn, seed: int) -> list[tuple[int, bool]]:
+    """(mention, drawn at random from all): REVIEW_ROWS random moves of _rw_move, then further random
+    ones until every kind of evidence has REVIEW_PER_KIND (or all it has). Fixed by the seed."""
+    return [(r["mention_id"], r["random"]) for r in conn.execute(
+        "select mention_id, place <= %(rows)s random from ("
+        " select mention_id, place, row_number() over (partition by how order by place) nth from ("
+        "  select mention_id, how, row_number() over (order by md5(mention_id || '/' || %(seed)s::text), mention_id)"
+        "  place from _rw_move) a) b where place <= %(rows)s or nth <= %(kind)s order by place",
+        {"rows": REVIEW_ROWS, "kind": REVIEW_PER_KIND, "seed": seed})]
+
+
+def write_review(conn, path: Path, seed: int) -> int:
+    """The review sample as CSV; returns the number of rows."""
+    picked = dict(pick_review(conn, seed))
+    rows = conn.execute(
+        "select v.how, m.recording_id, s.code source, r.external_id, v.mention_id, m.title,"
+        " (select string_agg(mp.name_as_credited || ' (' || coalesce(mp.role_category, '?') || ')', '; '"
+        "    order by mp.position) from mention_person mp where mp.mention_id = m.id) credits,"
+        " v.from_work, f.title from_title, f.composer_key from_composer,"
+        " v.to_work, t.title to_title, t.composer_key to_composer,"
+        " es.code evidence_source, er.external_id evidence_external_id, em.title evidence_title"
+        " from _rw_move v join mention m on m.id = v.mention_id join source_record r on r.id = m.source_record_id"
+        " join source s on s.id = r.source_id join work f on f.id = v.from_work join work t on t.id = v.to_work"
+        " join mention em on em.id = v.evidence_mention join source_record er on er.id = em.source_record_id"
+        " join source es on es.id = er.source_id where v.mention_id = any(%s)", (list(picked),)).fetchall()
+    place = {mention: n for n, mention in enumerate(picked)}
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, REVIEW_COLUMNS)
+        writer.writeheader()
+        writer.writerows({"random": int(picked[r["mention_id"]]), **r}
+                         for r in sorted(rows, key=lambda r: place[r["mention_id"]]))
+    return len(rows)
+
+
+def _sample_recordings(conn, n: int, seed: int) -> set[int]:
+    """n random recordings (fixed by the seed) whose confirmed entries are on at least two works."""
+    return {r["recording_id"] for r in conn.execute(
+        "select recording_id from (select m.recording_id from mention m join mention_work mw on mw.mention_id = m.id"
+        " where m.recording_id is not null and m.link_status = 'confirmed' and mw.status <> 'rejected'"
+        " group by 1 having count(distinct mw.work_id) > 1) x order by md5(recording_id || '/' || %s::text)"
+        " limit %s", (seed, n))}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m catalogue.works.recording_works",
+                                     description="Dry run of one work per recording (#365): decide, count, roll back.")
+    parser.add_argument("--dry-run", action="store_true", help="required: nothing is written")
+    parser.add_argument("--sample", type=int, help="limit the run to N random recordings with several works")
+    parser.add_argument("--seed", type=int, default=365)
+    parser.add_argument("--review", type=Path,
+                        help=f"write {REVIEW_ROWS} random moves, and at least {REVIEW_PER_KIND} of each kind, to this CSV")
+    args = parser.parse_args(argv)
+    if not args.dry_run:
+        print("Only --dry-run is supported; the links are written by the rebuild step B4b"
+              " (rebuild/stage_b_recording_works.py).", file=sys.stderr)
+        return 2
+    started = time.monotonic()
+    with connect() as conn:
+        try:
+            scope = None if args.sample is None else _sample_recordings(conn, args.sample, args.seed)
+            counts = unite_works(conn, scope, commit=False, write=False)
+            print(" ".join(f"{k} {v}" for k, v in counts.items()))
+            if args.review:
+                print(f"review sample: {write_review(conn, args.review, args.seed)} rows in {args.review}")
+            print(f"wall time {time.monotonic() - started:.1f} s")
+        finally:
+            conn.rollback()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

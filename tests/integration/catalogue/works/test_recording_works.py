@@ -174,3 +174,67 @@ def test_a_scope_limits_a_dry_run_and_cannot_be_written(carioca):
     with pytest.raises(ValueError):
         unite_works(conn, {recording})
     assert unite_works(conn, {recording + 1}, commit=False, write=False)["moves"] == 0
+
+
+# --- the dry run ---
+
+@pytest.fixture
+def cli(catalogue_db_url, monkeypatch):
+    from catalogue.works import recording_works
+    monkeypatch.setenv("CATALOGUE_DATABASE_URL", catalogue_db_url)
+    return recording_works.main
+
+
+def test_dry_run_command_leaves_the_database_unchanged(carioca, cli, capsys):
+    conn, a, _, old, _ = carioca
+    conn.commit()
+    assert cli(["--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "moves 1" in out and "split_before 1" in out and "split_after 0" in out
+    assert links(conn, a) == {(old, "local", "candidate")}
+
+
+def test_without_dry_run_the_command_refuses(cli, capsys):
+    assert cli([]) == 2
+    assert "B4b" in capsys.readouterr().err
+
+
+def test_the_sample_limits_the_dry_run(carioca, cli, capsys):
+    conn, *_ = carioca
+    conn.commit()
+    assert cli(["--dry-run", "--sample", "0"]) == 0
+    assert "recordings 0" in capsys.readouterr().out
+
+
+def test_review_writes_a_repeatable_sample(carioca, cli, tmp_path):
+    import csv
+    conn, a, _, old, target = carioca
+    conn.commit()
+    files = [tmp_path / "a.csv", tmp_path / "b.csv"]
+    for file in files:
+        assert cli(["--dry-run", "--review", str(file)]) == 0
+    assert files[0].read_bytes() == files[1].read_bytes()
+    with open(files[0], encoding="utf-8", newline="") as f:
+        [row] = csv.DictReader(f)
+    assert list(row) == ["random", "how", "recording_id", "source", "external_id", "mention_id", "title", "credits",
+                         "from_work", "from_title", "from_composer", "to_work", "to_title", "to_composer",
+                         "evidence_source", "evidence_external_id", "evidence_title"]
+    assert (row["random"], row["how"], row["external_id"], row["mention_id"], row["from_work"], row["to_work"],
+            row["to_composer"], row["evidence_external_id"]) == (
+        "1", "title", "a", str(a), str(old), str(target), "youmans", "b")
+
+
+def test_review_adds_rows_of_the_rare_kinds(catalogue_db):
+    """REVIEW_ROWS random moves, then more until every kind has REVIEW_PER_KIND."""
+    from catalogue.works.recording_works import pick_review
+    conn = catalogue_db
+    conn.execute("create temp table _rw_move (mention_id bigint, from_work bigint, to_work bigint, how text,"
+                 " evidence_mention bigint)")
+    conn.execute("insert into _rw_move select n, 1, 2, case when n <= 45 then 'numbers' else 'title' end, 3"
+                 " from generate_series(1, 3000) n")
+    picked = pick_review(conn, seed=365)
+    first = [m for m, random in picked if random]
+    assert len(first) == 100 and len({m for m, _ in picked}) == len(picked)
+    assert sum(m <= 45 for m, _ in picked) == 40
+    assert all(m <= 45 for m, random in picked if not random)
+    assert pick_review(conn, seed=365) == picked != pick_review(conn, seed=1)
