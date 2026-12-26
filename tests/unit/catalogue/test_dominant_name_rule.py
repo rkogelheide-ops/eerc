@@ -1,7 +1,7 @@
 # The dominant name rule (#364): a credit links to the person who holds nearly all authority
 # credits written the same way.
 
-from catalogue.dominant_name_links import Candidate, contradicted, dominant, name_string, role_kind
+from catalogue.dominant_name_links import Candidate, contradicted, dominant, group_of, name_string, role_kind
 from catalogue.name_linking import _Group, _Index, name_key
 
 P = {
@@ -85,3 +85,9 @@ def test_another_fitting_person_on_the_side_contradicts():
     assert not contradicted("Strauss", JOHANN, {RAVEL}, IDX)
     assert not contradicted("Johann Strauss", JOHANN, {JOSEF}, IDX)
     assert not contradicted("Strauss", JOHANN, set(), IDX)
+
+
+def test_groups_of_the_reports():
+    assert group_of("Mozart") == group_of("von Suppé") == "surname"
+    assert group_of("L. Mozart") == "full"
+    assert group_of('"Fats" Waller') == group_of("Orchestra with Crosby") == "not linkable"

@@ -157,3 +157,88 @@ def test_without_write_nothing_changes(world):
     counts = link_by_dominance(world.conn, commit=False, write=False)
     assert counts["changed"] == 1
     assert world.link(credit) == (None, None, "author")
+
+
+# ------------------------------------------------------------------ dry run
+
+@pytest.fixture
+def cli(catalogue_db_url, monkeypatch):
+    from catalogue.dominant_name_links import main
+    monkeypatch.setenv("CATALOGUE_DATABASE_URL", catalogue_db_url)
+    return main
+
+
+def test_dry_run_leaves_the_database_unchanged(world, cli, capsys):
+    _berlin(world)
+    credit = world.credit(world.mention(world.recording()), "Irving Berlin", "author")
+    world.conn.commit()
+    assert cli(["--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "dominant_name 1" in out and "changed 1" in out
+    assert world.link(credit) == (None, None, "author")
+
+
+def test_without_dry_run_the_command_refuses(cli, capsys):
+    assert cli([]) == 2
+    assert "B3c" in capsys.readouterr().err
+
+
+def test_dry_run_sample_limits_the_scope(world, cli, capsys):
+    _berlin(world)
+    for _ in range(3):
+        world.credit(world.mention(world.recording()), "Irving Berlin", "author")
+    world.conn.commit()
+    assert cli(["--dry-run", "--sample", "2"]) == 0
+    assert "dominant_name 2" in capsys.readouterr().out
+
+
+def test_agreement_compares_with_links_found_another_way(world, cli, capsys):
+    berlin = _berlin(world)
+    verdi = _known(world, "Verdi, Giuseppe", "Verdi", "composer", gnd="118626523")
+    double = world.person("Irving Berlin", discogs="9")   # a duplicate entry with the same name agrees
+    m = world.mention(world.recording())
+    _set_link(world, world.credit(m, "Irving Berlin", "composer"), berlin, "recording_context")
+    _set_link(world, world.credit(m, "Irving Berlin", "composer"), double, "recording_context")
+    _set_link(world, world.credit(m, "Verdi", "composer"), berlin, "work_composer")
+    world.conn.commit()
+    assert cli(["--dry-run", "--agreement"]) == 0
+    out = capsys.readouterr().out
+    assert "full n 2 agree 100.0 %" in out and "surname n 1 agree 0.0 %" in out
+    assert verdi != berlin
+
+
+def test_review_writes_a_repeatable_random_sample(world, cli, tmp_path):
+    import csv
+    berlin = _berlin(world)
+    for _ in range(105):
+        world.credit(world.mention(world.recording()), "Irving Berlin", "author")
+    world.conn.commit()
+    files = [tmp_path / "a.csv", tmp_path / "b.csv"]
+    for file in files:
+        assert cli(["--dry-run", "--review", str(file)]) == 0
+    assert files[0].read_bytes() == files[1].read_bytes()
+    with open(files[0], encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 100
+    assert list(rows[0]) == ["source", "external_id", "mention_id", "title", "name", "category", "group", "person_id",
+                             "person_name", "birth", "gnd", "wikidata", "credits", "share"]
+    assert (rows[0]["person_id"], rows[0]["group"], rows[0]["credits"]) == (str(berlin), "full", "60")
+
+
+def test_dry_run_checks_the_credit_sample_with_the_new_links(world, cli, capsys, tmp_path):
+    import json
+    _berlin(world)
+    record = world.conn.execute("insert into source_record (source_id, external_id, payload, payload_hash)"
+                                " select id, 'idn1', '{}', '' from source where code = 'dnb' returning id"
+                                ).fetchone()["id"]
+    m = world.conn.execute("insert into mention (source_record_id, normalizer_version) values (%s, 'test')"
+                           " returning id", (record,)).fetchone()["id"]
+    world.conn.execute("insert into mention_person (mention_id, position, name_as_credited, role_category,"
+                       " source_text) values (%s, 1, 'Irving Berlin', 'author', 'Irving Berlin')", (m,))
+    world.conn.commit()
+    sample = tmp_path / "sample.jsonl"
+    for gnd, code, text in (("118509624", 0, "wrong 0 missed 0"), (None, 1, "wrong 1")):
+        sample.write_text(json.dumps({"idn": "idn1", "field": "245c", "text": "Irving Berlin", "credits": [
+            {"name": "Irving Berlin", "gnd": gnd}]}) + "\n", encoding="utf-8")
+        assert cli(["--dry-run", "--check-sample", str(sample)]) == code
+        assert text in capsys.readouterr().out

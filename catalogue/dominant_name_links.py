@@ -17,22 +17,31 @@ string and the same kind of role, at least MIN_CREDITS remain and P holds at lea
 Only authority links are evidence, so the rule never confirms itself. The links are marked
 link_method = 'dominant_name' and are evidence for nothing: not for recording merges, disc
 merges or work links. They are never sticky: each run re-evaluates the ones in scope.
+
+Usage: python -m catalogue.dominant_name_links --dry-run [--sample N] [--seed S] [--agreement]
+       [--review FILE] [--check-sample FILE] decides, reports and rolls back.
 """
 
+import argparse
+import csv
 import logging
 import re
+import sys
 import time
 import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Collection, Mapping
 from functools import lru_cache
+from pathlib import Path
 from typing import NamedTuple
 
+from catalogue.check_credit_sample import check_sample
+from catalogue.db import connect
 from catalogue.name_linking import (_AUTHORED, _OWN_RECORDING, CONTEXT_STATUSES, _author_category, _Index, _kind,
-                                    _load_index, _present, compatible, name_key)
+                                    _load_index, _present, compatible, linkable, name_key)
 from catalogue.progress import Progress
 from catalogue.roles import AUTHORING
-from catalogue.work_composer_links import _work_links
+from catalogue.work_composer_links import _Overlaid, _sample_file_mentions, _work_links
 
 log = logging.getLogger(__name__)
 CHUNK = 20_000
@@ -137,7 +146,7 @@ class Evidence:
 
 
 def link_by_dominance(conn, mention_ids: set[int] | None = None, commit: bool = True,
-                      write: bool = True) -> dict[str, int | float]:
+                      write: bool = True, evidence: Evidence | None = None) -> dict[str, int | float]:
     """Re-evaluate the dominant name rule for the credits of these mentions (None: all credits).
 
     In scope are credits of every source without authority hints that are unlinked or linked by
@@ -149,6 +158,7 @@ def link_by_dominance(conn, mention_ids: set[int] | None = None, commit: bool = 
     and deciding and writing ("decide_s"). Runs in the caller's transaction; commits at the end unless
     commit is False. With write False nothing in mention_person changes: "changed" and "cleared" count
     what a run would write, and the decisions stay in the temp table _dn_link until the transaction ends.
+    evidence: already loaded, for a caller that needs it too.
     """
     scope = ""
     if mention_ids is not None:
@@ -174,7 +184,7 @@ def link_by_dominance(conn, mention_ids: set[int] | None = None, commit: bool = 
 
     started = time.monotonic()
     index = _load_index(conn)
-    evidence = Evidence(conn)
+    evidence = evidence or Evidence(conn)
     loaded = time.monotonic()
     total = conn.execute("select count(*) n from _dn_credit").fetchone()["n"]
     progress = Progress("B3c dominant names: credits decided", total, logger=log)
@@ -222,3 +232,116 @@ def link_by_dominance(conn, mention_ids: set[int] | None = None, commit: bool = 
     if commit:
         conn.commit()
     return counts
+
+
+# ------------------------------------------------------------------ dry run
+
+REVIEW_ROWS = 100
+REVIEW_COLUMNS = ("source", "external_id", "mention_id", "title", "name", "category", "group", "person_id",
+                  "person_name", "birth", "gnd", "wikidata", "credits", "share")
+
+
+def group_of(name: str) -> str:
+    """The group a credit is reported in: names linkable() rejects are the least tested ones."""
+    if not linkable(name):
+        return "not linkable"
+    return "full" if name_key(name).given else "surname"
+
+
+def agreement(conn, evidence: Evidence) -> dict[str, tuple[int, int]]:
+    """group -> (credits, agreeing ones): the rule without the side's evidence, applied to the credits
+    that the recording or the linked work decided. A duplicate entry with the same name agrees."""
+    out: dict[str, tuple[int, int]] = {}
+    for r in conn.execute("select name_as_credited name, role_category, person_id, count(*) n from mention_person"
+                          " where link_method in ('recording_context', 'work_composer') group by 1, 2, 3"):
+        person_id = evidence.person(r["name"], r["role_category"])
+        if person_id is None:
+            continue
+        same = (person_id == r["person_id"] or name_string(evidence.people[person_id].name)
+                == name_string(evidence.people[r["person_id"]].name))
+        n, agreeing = out.get(group_of(r["name"]), (0, 0))
+        out[group_of(r["name"])] = (n + r["n"], agreeing + same * r["n"])
+    return out
+
+
+def write_review(conn, path: Path, seed: int) -> int:
+    """REVIEW_ROWS random decisions of _dn_link as CSV, fixed by the seed."""
+    rows = conn.execute(
+        "select s.code source, r.external_id, m.id mention_id, m.title, mp.name_as_credited name,"
+        " l.role_category category, l.person_id, p.name person_name, p.birth_text birth, p.gnd, p.wikidata,"
+        " l.credits, round(l.share::numeric, 4) share"
+        " from (select * from _dn_link order by md5(mention_id || '/' || position || '/' || %s::text), mention_id,"
+        "       position limit %s) l"
+        " join mention_person mp on mp.mention_id = l.mention_id and mp.position = l.position"
+        " join mention m on m.id = l.mention_id join source_record r on r.id = m.source_record_id"
+        " join source s on s.id = r.source_id join person p on p.id = l.person_id"
+        " order by l.mention_id, l.position", (seed, REVIEW_ROWS)).fetchall()
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, REVIEW_COLUMNS)
+        writer.writeheader()
+        writer.writerows({**row, "group": group_of(row["name"])} for row in rows)
+    return len(rows)
+
+
+def _sample_mentions(conn, n: int, seed: int) -> set[int]:
+    """n mentions picked at random (fixed by the seed) among those with a credit in scope."""
+    return {r["mention_id"] for r in conn.execute(
+        "select mention_id from (select distinct mention_id from mention_person"
+        " where person_id is null and cardinality(authority_hints) = 0 and role_category is distinct from 'ensemble') c"
+        " order by md5(mention_id::text || %s::text) limit %s", (seed, n))}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m catalogue.dominant_name_links",
+                                     description="Dry run of the dominant name rule (#364): decide, count, roll back.")
+    parser.add_argument("--dry-run", action="store_true", help="required: nothing is written")
+    parser.add_argument("--sample", type=int, help="limit the scope to N random mentions")
+    parser.add_argument("--seed", type=int, default=364)
+    parser.add_argument("--agreement", action="store_true",
+                        help="compare the rule with the links found through the recording or the work (all credits)")
+    parser.add_argument("--review", type=Path, help=f"write {REVIEW_ROWS} random new links to this CSV file")
+    parser.add_argument("--check-sample", type=Path, help="hand-labelled DNB credit sample (JSON lines)")
+    args = parser.parse_args(argv)
+    if not args.dry_run:
+        print("Only --dry-run is supported; the links are written by the rebuild step B3c"
+              " (rebuild/stage_b_dominant_names.py).", file=sys.stderr)
+        return 2
+    lines = args.check_sample.read_text(encoding="utf-8").splitlines() if args.check_sample else None
+    started = time.monotonic()
+    wrong = False
+    with connect() as conn:
+        try:
+            scope = None
+            if lines is not None:
+                scope = _sample_file_mentions(conn, lines)
+            elif args.sample is not None:
+                scope = _sample_mentions(conn, args.sample, args.seed)
+            evidence = Evidence(conn)
+            print(f"evidence loaded in {time.monotonic() - started:.1f} s, mentions in scope"
+                  f" {'all' if scope is None else len(scope)}")
+            counts = link_by_dominance(conn, scope, commit=False, write=False, evidence=evidence)
+            print(" ".join(f"{k} {v}" for k, v in counts.items()))
+            for r in conn.execute("select s.code, count(*) n from _dn_link l join mention m on m.id = l.mention_id"
+                                  " join source_record r on r.id = m.source_record_id"
+                                  " join source s on s.id = r.source_id group by 1 order by 2 desc").fetchall():
+                print(f"  {r['code']} {r['n']}")
+            if args.agreement:
+                for group, (n, agreeing) in sorted(agreement(conn, evidence).items()):
+                    print(f"{group} n {n} agree {100 * agreeing / n:.1f} %")
+            if args.review:
+                print(f"review sample: {write_review(conn, args.review, args.seed)} rows in {args.review}")
+            if lines is not None:
+                result = check_sample(_Overlaid(conn, "_dn_link", METHOD), lines)
+                wrong = bool(result["wrong"])
+                print(f"credit sample: wrong {len(result['wrong'])} missed {len(result['missed'])}"
+                      f" not_found {len(result['not_found'])} checked {result['checked']}")
+                for message in result["wrong"]:
+                    print("  WRONG", message)
+            print(f"wall time {time.monotonic() - started:.1f} s")
+        finally:
+            conn.rollback()
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

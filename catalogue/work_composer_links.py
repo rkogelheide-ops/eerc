@@ -172,27 +172,29 @@ def link_by_work(conn, mention_ids: set[int] | None = None, commit: bool = True,
 
 # ------------------------------------------------------------------ dry run
 
-# The credit rows as they would be after the run: the decisions of _wc_link over mention_person.
+# The credit rows as they would be after the run: the decisions of the temp table over mention_person
+# (_wc_link here, _dn_link for catalogue.dominant_name_links).
 # check_credit_sample reads mention_person; with this overlay it checks the new links without
 # writing them (the live schema may not allow work_composer yet).
 _OVERLAY = ("from (select mp0.mention_id, mp0.position, mp0.name_as_credited, mp0.source_text,"
             "   case when l.person_id is not null then l.person_id"
-            "        when mp0.link_method = 'work_composer' then null else mp0.person_id end person_id,"
-            "   case when l.person_id is not null then 'work_composer'"
-            "        when mp0.link_method = 'work_composer' then null else mp0.link_method end link_method"
-            " from mention_person mp0 left join _wc_link l"
+            "        when mp0.link_method = '{method}' then null else mp0.person_id end person_id,"
+            "   case when l.person_id is not null then '{method}'"
+            "        when mp0.link_method = '{method}' then null else mp0.link_method end link_method"
+            " from mention_person mp0 left join {table} l"
             "   on l.mention_id = mp0.mention_id and l.position = mp0.position) mp")
 
 
 class _Overlaid:
     """A connection whose credit-sample query sees the decisions of the dry run."""
 
-    def __init__(self, conn):
+    def __init__(self, conn, table: str = "_wc_link", method: str = METHOD):
         self.conn = conn
+        self.overlay = _OVERLAY.format(table=table, method=method)
 
     def execute(self, query, params=None):
         if query == ROWS:
-            query = query.replace("from mention_person mp", _OVERLAY)
+            query = query.replace("from mention_person mp", self.overlay)
         return self.conn.execute(query, params)
 
 
