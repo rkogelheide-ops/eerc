@@ -1,6 +1,6 @@
 # Discogs credits on the side they belong to (#109): counts and design
 
-Status: waiting for the owner's OK. No code yet. Classification: normal (it changes a data rule and shifts build results).
+Status: approved by the owner on 2026-12-26. Plan: `docs/superpowers/plans/2026-12-26-discogs-side-credits-109.md`. Classification: normal (it changes a data rule and shifts build results).
 
 ## Why
 
