@@ -149,7 +149,8 @@ def _side_persons(payload: dict, persons: list[PersonCredit]) -> tuple[list[Pers
     surnames = [fold(p.name_as_credited.split(",")[0]) for p in persons]
     found = [[bool(name) and f" {name} " in text for text in texts] for name in surnames]
     performing = [role_category(p.role) in PERFORMING for p in persons]
-    names_performer = [any(perf and on[side] for perf, on in zip(performing, found))
+    # A performer found with both titles may be the namesake of an author there ("arr. Lasry"): no evidence
+    names_performer = [any(perf and on[side] and not on[1 - side] for perf, on in zip(performing, found))
                        or bool(PERFORMER_TERM.search(sides[side][1])) for side in (0, 1)]
 
     def belongs(n: int, side: int) -> bool:

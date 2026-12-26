@@ -254,3 +254,26 @@ def test_names_stay_on_the_side_that_states_them(ark, side_a, side_b):
 def test_names_stay_on_both_sides_without_evidence(ark, names):
     a, b = bnf.derive(fixture("ark:/12148/" + ark))
     assert [p.name_as_credited for p in a.persons] == [p.name_as_credited for p in b.persons] == names
+
+
+# 200 and performers of real records; the authors' name fields are left out
+@pytest.mark.parametrize("titles, performers", [
+    # cb38076482n: Lasry is named on side A as arranger, on side B as conductor
+    ([("a", "Romance d'autrefois"), ("f", "Grassi - Rubinstein - arr. Lasry"), ("c", "Exil"),
+      ("f", "P. Gérard - Moslay"), ("g", "Renée Lebas, chant"), ("g", "Albert Lasry, dir.")],
+     [("Lebas", "Renée", "721"), ("Lasry", "Albert", "250")]),
+    # cb38058647r: the author Serge Varenne on side A, the singer Max Varenne on side B
+    ([("a", "LES GUINGUETTES"), ("f", "Léon TERRET et Serge VARENNE"), ("c", "SANS FACON"),
+      ("f", "Claude CHANOT et Poly MORPHE"), ("g", "l'orchestre J. MEDINGER avec Max VARENNE, chant au refrain")],
+     [("Varenne", "Max", "721"), ("Médinger", "Jean", "250")]),
+    # cb37849399f: the composer Gladys Hampton on side A, the conductor Lionel Hampton on side B
+    ([("a", "SAD FEELING"), ("f", "Gladys HAMPTON, comp."), ("c", "HAMP'S GUMBO"),
+      ("f", "L. HAMPTON, C. HAMMER, M. WHITE, comp."), ("g", "Lionel HAMPTON and his orchestra, groupe instr."),
+      ("g", "vocal chorus by Sonny PARKER")],
+     [("Hampton", "Lionel", "250"), ("Parker", "Sonny", "721")]),
+])
+def test_a_shared_surname_does_not_make_an_author_the_sides_performer(titles, performers):
+    record = _sides_record(*titles)
+    record["df"] += [["702", " ", "|", [["a", a], ["b", b], ["4", role]]] for a, b, role in performers]
+    a, b = bnf.derive(record)
+    assert a.persons == b.persons and len(a.persons) == 2
