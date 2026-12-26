@@ -168,14 +168,15 @@ def _release_artists(payload: dict, tracks: list[dict]) -> list[dict]:
     artists = _named(payload.get("artists"))
     if not tracks:
         return artists
-    all_tracks = payload.get("tracks") or []
+    # a track without a side token is no evidence: its credits reach no mention (#275)
+    placed = [t for t in payload.get("tracks") or [] if side_token(t.get("position") or "")]
     if any(_named(t.get("artists")) for t in tracks):
-        on_tracks = _track_persons(all_tracks) | {VARIOUS_ID}
+        on_tracks = _track_persons(placed) | {VARIOUS_ID}
         return [e for e in artists if _person_key(e) not in on_tracks]
     here = _track_persons(tracks)
     if not _singers(tracks) & {_person_key(e) for e in artists}:
         return artists
-    other_singers = _singers([t for t in all_tracks if t not in tracks and side_token(t.get("position") or "")])
+    other_singers = _singers([t for t in placed if t not in tracks])
     return [e for e in artists if _person_key(e) in here or _person_key(e) not in other_singers]
 
 
@@ -196,7 +197,8 @@ def credited_tracks(value: str | None, positions: list[str]) -> set[int] | None:
         ends = [find(name) for name in part.split(" to ")]
         if not all(ends):
             return None
-        out.update(ends[0] if len(ends) == 1 else range(ends[0][0], ends[-1][-1] + 1))
+        named = [i for end in ends for i in end]
+        out.update(named if len(ends) == 1 else range(min(named), max(named) + 1))      # also "B to A"
     return out
 
 

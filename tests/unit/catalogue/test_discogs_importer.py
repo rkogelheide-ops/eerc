@@ -367,3 +367,16 @@ def test_mention_without_side_keeps_extra_artists():
     p = two_sides([], ([], []), ([], []), [{**person("1", "X", "Piano"), "tracks": "A"}])
     p["identifiers"] = [{"type": "Matrix / Runout", "value": v} for v in ("X 1", "X 2", "X 3")]
     assert all([c.name_as_credited for c in m.persons] == ["X"] for m in discogs.derive(p))
+
+
+def test_reversed_range_means_the_tracks_between():
+    assert discogs.credited_tracks("B to A", ["A", "B"]) == {0, 1}
+    assert discogs.credited_tracks("A to B", ["B", "A"]) == {0, 1}      # track list starts with B
+    extra = [{**person("1", "X", "Piano"), "tracks": "B to A"}]
+    assert names_by_side(two_sides([], ([], []), ([], []), extra)) == {"A": ["X"], "B": ["X"]}
+
+
+def test_a_track_without_position_is_no_evidence_for_a_side():
+    p = two_sides([person("9", "L")], ([person("1", "S1")], []), ([person("2", "S2")], []))
+    p["tracks"].insert(1, {"position": "", "title": "medley", "artists": [person("9", "L")], "extraartists": []})
+    assert names_by_side(p) == {"A": ["L", "S1"], "B": ["L", "S2"]}

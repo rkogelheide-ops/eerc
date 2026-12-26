@@ -33,7 +33,7 @@ Measured offline on 2026-12-26 with the real `derive`, on every third release (1
 
 For each side, in this order:
 
-1. **Track artists replace release artists.** If the side's tracks have their own `artists`, a release artist who is named on some track, or is "Various", is not added to the side. A release artist named on no track stays (Ravenscroft Quartet, release 15670954): there is no evidence for a side.
+1. **Track artists replace release artists.** If the side's tracks have their own `artists`, a release artist who is named on some track, or is "Various", is not added to the side. A release artist named on no track stays (Ravenscroft Quartet, release 15670954): there is no evidence for a side. A track without a position does not count as naming anyone (added in review).
 2. **The `<tracks>` value decides for extra artists.** A release-level extra artist with a readable value is added only to the sides it names. An unreadable value is ignored and the credit stays on every side.
 3. **Singers named per side.** If the side has no track artists, a release artist is not added when another side's tracks credit them with vocals, this side's tracks do not name them, and this side's tracks credit a different release artist with vocals. Example: release 5564455, Roxana Matei on A, Rodion Hodovanschi on B.
 
@@ -45,13 +45,14 @@ Before the rules, `side_token` maps look-alike letters the way `side_of` does.
 
 | | Whole file, about |
 |---|---|
-| Rule 1: persons taken off a side they do not belong to | 96,500 credits on 49,800 releases |
+| Rule 1: persons taken off a side they do not belong to | 96,200 credits on 49,800 releases |
 | Rule 1: duplicates removed (the person stays through the track credit) | 130,000 credits |
 | Rule 2: persons taken off a side | 68,800 credits on 23,500 releases, mostly instrumentalists (28,700) and singers (21,700) |
 | Rule 3: persons taken off a side | 2,200 credits on 1,000 releases |
 | Look-alike letters: releases that gain track credits | 2,000 |
 | Look-alike letters: additional mentions (sides now split) | 1,400 |
 | Sides that lose their last performer | 0 found |
+| Credits that leave the release completely, because side B with the same number as side A gets no mention (own issue) | 80 |
 
 On the #261 sample (120 recordings):
 
