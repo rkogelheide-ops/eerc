@@ -92,13 +92,14 @@ def run_build(n: int, dates: dict[str, str], harvest_client, store_client, folde
 
 
 def live_build(url: str) -> int | None:
-    """The number of the full build that is live: the highest one with every step done."""
+    """The number of the full build that is live: the highest one whose last step is done. The steps run
+    in order, so the earlier ones are done too; a step added since then does not count against it."""
     with connect_build("core", url) as conn:
         ensure_core(conn)
-        rows = conn.execute("select sample, count(distinct step) n from core.build_state"
-                            " where sample like %s and status = 'done' and step = any(%s) group by sample",
-                            (f"{ALL}@%", list(STEPS))).fetchall()
-    numbers = [int(r["sample"].split("@", 1)[1]) for r in rows if r["n"] == len(STEPS)]
+        rows = conn.execute("select distinct sample from core.build_state"
+                            " where sample like %s and status = 'done' and step = %s",
+                            (f"{ALL}@%", STEPS[-1])).fetchall()
+    numbers = [int(r["sample"].split("@", 1)[1]) for r in rows]
     return max(numbers, default=None)
 
 

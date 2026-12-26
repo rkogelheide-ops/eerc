@@ -8,6 +8,8 @@ from pathlib import Path
 
 from catalogue.importers.common import marc_fields, parse_year_range, read_jsonl, subfields
 from catalogue.importers.model import CopyData, IssueData, MentionData, PersonCredit, SourceRecord
+from catalogue.roles import PERFORMING, role_category
+from catalogue.works.text import fold
 
 SOURCE_CODE = "bnf"
 PERSON_TAGS = ("700", "701", "702", "710", "711", "712")
@@ -20,6 +22,11 @@ FACE_NUMBER = re.compile(r"fac", re.IGNORECASE)
 # 071 ind1=0 with such a $c does not number one more disc of the entry ("disque 2" does).
 NOT_ONE_MORE_DISC = re.compile(r"fac|album|pochette|pelure", re.IGNORECASE)
 MONOFACE = "215 monoface"
+# A statement with such a term names a performer: "Ranolfy, chant", "[Rex Stewart ...], groupe instr." (#278).
+PERFORMER_TERM = re.compile(r"(?<!\w)(?:chant|voix|voc\.|vocal|instr|dir\.|orch\.|orchestre|orchestra)(?!\w)",
+                            re.IGNORECASE)
+# "[Bill Coleman, trp ; Paul Vernon, saxo... et al.]": the line-up is shortened (#278).
+SHORTENED = re.compile(r"\bet\.? ?al\b|\.\.\.|…", re.IGNORECASE)
 
 
 def _ark(record: dict) -> str | None:
@@ -114,6 +121,54 @@ def _side_titles(payload: dict) -> list[tuple[str, str]]:
             for code, value in f[3] if code in ("a", "c") and value]
 
 
+def _title_statements(payload: dict) -> list[tuple[str, str]]:
+    """(text, statement) per title of 200: the title with the $e/$f/$g that follow it, and its $f/$g alone."""
+    out: list[tuple[list[str], list[str]]] = []
+    for f in marc_fields(payload, "200"):
+        for code, value in f[3]:
+            if not value:
+                continue
+            if code in ("a", "c"):
+                out.append(([value], []))
+            elif code in ("e", "f", "g") and out:
+                out[-1][0].append(value)
+                if code != "e":
+                    out[-1][1].append(value)
+    return [(" ".join(text), " ; ".join(statement)) for text, statement in out]
+
+
+def _side_persons(payload: dict, persons: list[PersonCredit]) -> tuple[list[PersonCredit], list[PersonCredit]]:
+    """The credits of side A and of side B, for an entry with one title per side (#278).
+
+    A name found with one title only leaves the other side, if that side has a statement of its own (a
+    performer: if it names a performer of its own). Performers of both sides often stand after the last
+    title only, so without such evidence a credit stays on both sides."""
+    sides = _title_statements(payload)
+    texts = [f" {fold(text)} " for text, _ in sides]
+    # A title without Latin letters is often the other one in Arabic script; the names match the Latin text only
+    if len(sides) != 2 or not all(re.search("[a-z]", fold(title)) for title, _ in _side_titles(payload)):
+        return list(persons), list(persons)
+    surnames = [fold(p.name_as_credited.split(",")[0]) for p in persons]
+    found = [[bool(name) and f" {name} " in text for text in texts] for name in surnames]
+    performing = [role_category(p.role) in PERFORMING for p in persons]
+    # A performer found with both titles may be the namesake of an author there ("arr. Lasry"): no evidence
+    names_performer = [any(perf and on[side] and not on[1 - side] for perf, on in zip(performing, found))
+                       or bool(PERFORMER_TERM.search(sides[side][1])) for side in (0, 1)]
+
+    def belongs(n: int, side: int) -> bool:
+        if found[n][side] or not found[n][1 - side]:
+            return True
+        return not (names_performer[side] if performing[n] else sides[side][1])
+
+    on_side = [[belongs(n, side) for side in (0, 1)] for n in range(len(persons))]
+    # A band on both sides with a shortened line-up: a member missing from it may still play there
+    if (any(SHORTENED.search(statement) for _, statement in sides)
+            and any(perf and all(on) for perf, on in zip(performing, on_side))):
+        on_side = [[True, True] if perf else on for perf, on in zip(performing, on_side)]
+    a, b = ([p for p, on in zip(persons, on_side) if on[side]] for side in (0, 1))
+    return a, b
+
+
 def _physical(payload: dict) -> list[str]:
     return [v for f in marc_fields(payload, "215") for v in subfields(f, "a")]
 
@@ -144,16 +199,19 @@ def _with_sides(mentions: list[MentionData], payload: dict,
             return mentions
         return [replace(mentions[0], side="A", side_raw=MONOFACE)]
     if len(matrices) == 2:
-        if len(titles) == 1:
+        persons = [m.persons for m in mentions]
+        if len(titles) == 2:
+            persons = _side_persons(payload, mentions[0].persons)
+        elif len(titles) == 1:
             titles = titles * 2
         return [replace(m, side=side, side_uncertain=True, side_raw="071",
-                        title=titles[i][0] if titles else m.title)
+                        title=titles[i][0] if titles else m.title, persons=persons[i])
                 for i, (m, side) in enumerate(zip(mentions, "AB"))]
     if len(titles) == 2 and not matrices:
         base = mentions[0]
         return [replace(base, side=side, side_uncertain=True, side_raw=field, title=title,
-                        persons=list(base.persons), copies=list(base.copies))
-                for (title, field), side in zip(titles, "AB")]
+                        persons=persons, copies=list(base.copies))
+                for (title, field), side, persons in zip(titles, "AB", _side_persons(payload, base.persons))]
     if len(titles) == 1:
         return [replace(mentions[0], side="A", side_uncertain=True, side_raw=titles[0][1], title=titles[0][0])]
     return mentions                                        # two titles and one matrix, or no title

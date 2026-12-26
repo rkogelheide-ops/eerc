@@ -227,3 +227,82 @@ def test_issues_keep_disc_album_and_sleeve_numbers(c):
 def test_side_titles_are_nfc_normalised():
     rec = _sides_record(("a", "Café"), ("c", "Y"))
     assert bnf._side_titles(rec)[0] == ("Café", "200$a")
+
+
+# Names per side (#278): a name stays on the side whose title statement holds it.
+
+@pytest.mark.parametrize("ark, side_a, side_b", [
+    # "Edvard Grieg par lui même ..." $c "Les deux alouettes" $g "Leschetizky, p"
+    ("cb379520592", [("Grieg, Edvard", "230"), ("Grieg, Edvard", "590")], [("Leschetizky, Theodor", "590")]),
+    # one composer per title; the orchestra after the last title plays both
+    ("cb38308579k", [("Lanner, Joseph", "230"), ("Kerby, Paul", "250"), ("Wiener Symphoniker", "545")],
+     [("Waldteufel, Émile", "230"), ("Kerby, Paul", "250"), ("Wiener Symphoniker", "545")]),
+    # side A is "Ranolfy, chant", who has no name field
+    ("cb37911628c", [], [("Gelnard", "721")]),
+])
+def test_names_stay_on_the_side_that_states_them(ark, side_a, side_b):
+    a, b = bnf.derive(fixture("ark:/12148/" + ark))
+    assert [(p.name_as_credited, p.role) for p in a.persons] == side_a
+    assert [(p.name_as_credited, p.role) for p in b.persons] == side_b
+
+
+@pytest.mark.parametrize("ark, names", [
+    ("cb392650263", ["Gardel, Carlos", "Ricardo, José", "Barbieri, Guillermo"]),   # named after the last title only
+    ("cb46848660z", ["Weber, Marek"]),                                             # the other title states nobody
+    ("cb379485648", ["Djamal, Laila"]),                                            # the same piece in Arabic script
+])
+def test_names_stay_on_both_sides_without_evidence(ark, names):
+    a, b = bnf.derive(fixture("ark:/12148/" + ark))
+    assert [p.name_as_credited for p in a.persons] == [p.name_as_credited for p in b.persons] == names
+
+
+# 200 and performers of real records; the authors' name fields are left out
+@pytest.mark.parametrize("titles, performers", [
+    # cb38076482n: Lasry is named on side A as arranger, on side B as conductor
+    ([("a", "Romance d'autrefois"), ("f", "Grassi - Rubinstein - arr. Lasry"), ("c", "Exil"),
+      ("f", "P. Gérard - Moslay"), ("g", "Renée Lebas, chant"), ("g", "Albert Lasry, dir.")],
+     [("Lebas", "Renée", "721"), ("Lasry", "Albert", "250")]),
+    # cb38058647r: the author Serge Varenne on side A, the singer Max Varenne on side B
+    ([("a", "LES GUINGUETTES"), ("f", "Léon TERRET et Serge VARENNE"), ("c", "SANS FACON"),
+      ("f", "Claude CHANOT et Poly MORPHE"), ("g", "l'orchestre J. MEDINGER avec Max VARENNE, chant au refrain")],
+     [("Varenne", "Max", "721"), ("Médinger", "Jean", "250")]),
+    # cb37849399f: the composer Gladys Hampton on side A, the conductor Lionel Hampton on side B
+    ([("a", "SAD FEELING"), ("f", "Gladys HAMPTON, comp."), ("c", "HAMP'S GUMBO"),
+      ("f", "L. HAMPTON, C. HAMMER, M. WHITE, comp."), ("g", "Lionel HAMPTON and his orchestra, groupe instr."),
+      ("g", "vocal chorus by Sonny PARKER")],
+     [("Hampton", "Lionel", "250"), ("Parker", "Sonny", "721")]),
+])
+def test_a_shared_surname_does_not_make_an_author_the_sides_performer(titles, performers):
+    record = _sides_record(*titles)
+    record["df"] += [["702", " ", "|", [["a", a], ["b", b], ["4", role]]] for a, b, role in performers]
+    a, b = bnf.derive(record)
+    assert a.persons == b.persons and len(a.persons) == 2
+
+
+# 200 and performers of real records (#278): "[et al.]" shortens a line-up, so a name missing there proves nothing.
+WELLS = [("a", "Japanese sandman"), ("f", "Dicky Wells and his orchestra, groupe instr."), ("c", "I got rhythm"),
+         ("g", "Bill Dillard, Bille Coleman, Shad Collins, trp... [et al.]")]                          # cb39050402f
+V_DISC = [("a", "Jammin' on a V-disc"), ("f", "New York Stars, groupe instr."),
+          ("g", "Roy Ross and his Ragamuffins, groupe instr."), ("c", "Stand still Stanley"),
+          ("g", "Bob Haggart and his boys, groupe instr. [Bob Haggart, cb ; Peanuts Hucko, clar... et al.]")]
+
+
+def _persons_per_side(titles, *names):
+    record = _sides_record(*titles)
+    record["df"] += [["702", " ", "|", [["a", name], ["4", "545"]]] for name in names]
+    return [[p.name_as_credited for p in m.persons] for m in bnf.derive(record)]
+
+
+def test_a_shortened_line_up_moves_no_member_of_a_band_on_both_sides():
+    names = ["Dillard", "Coleman", "Dickie Wells and his orchestra"]
+    assert _persons_per_side(WELLS, *names) == [names, names]
+
+
+def test_a_shortened_line_up_of_two_different_bands_still_splits():         # cb45448569z
+    assert _persons_per_side(V_DISC, "Haggart", "Hucko", "New York Stars") == [["New York Stars"], ["Haggart", "Hucko"]]
+
+
+def test_a_full_line_up_still_splits_next_to_a_shared_performer():
+    full = WELLS[:-1] + [("g", "Bill Dillard, Bille Coleman, trp")]
+    names = ["Dillard", "Coleman", "Dickie Wells and his orchestra"]
+    assert _persons_per_side(full, *names) == [names[2:], names]

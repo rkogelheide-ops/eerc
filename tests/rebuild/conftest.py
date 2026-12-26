@@ -24,6 +24,10 @@ def _drop_rebuild_schemas(url: str) -> None:
 @pytest.fixture
 def rebuild_url():
     """URL of the test database, with every build schema dropped."""
+    return empty_rebuild_url()
+
+
+def empty_rebuild_url() -> str:
     url = os.environ.get("CATALOGUE_DATABASE_URL")
     assert_test_database(url)
     _drop_rebuild_schemas(url)
@@ -45,6 +49,9 @@ def rebuild_url():
 # #109 (Discogs credits per side) regenerated it the same way: only person credits changed. Discogs
 # 1944476 loses the placeholder "Various" on its seven sides, 3042856 the release credits that repeat
 # its track artists.
+#
+# #278 (names and titles per side) added eight fixture records and regenerated it the same way: every old
+# member kept its groups, methods and matrix keys.
 
 import gzip  # noqa: E402
 import json  # noqa: E402

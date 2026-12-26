@@ -30,7 +30,7 @@ def test_read_yields_discs_only():
     ids = [r.external_id for r in sbn.read(FIXTURES)]
     assert BRUNSWICK in ids and CYLINDER in ids
     assert "IT\\ICCU\\DDS\\2072129" not in ids      # the side record
-    assert len(ids) == 14
+    assert len(ids) == 16
 
 
 def test_equal_counts_pair_sides_and_matrices():
@@ -266,3 +266,39 @@ def test_unusable_v_falls_back_to_unit_order(v):
 def test_one_unit_without_usable_v_is_side_a_uncertain():
     [m] = sbn.derive(units(None))
     assert (m.side, m.side_uncertain, m.side_raw) == ("A", True, None)
+
+
+# Pairing of matrix and title (#278)
+
+STATED = "IT\\ICCU\\DDS\\0024707"         # 071 $c is the title: 2EA5256 "O soave fanciulla", against $v
+LABELLED = "IT\\ICCU\\DDS\\0531753"       # the same matrices, 071 $c is the label
+
+
+def test_the_title_at_the_matrix_decides_the_pairing():
+    payload = fixture(STATED)
+    m = {m.matrix_raw: m for m in sbn.derive(payload)}
+    assert (m["2EA5256"].title, m["2EA5256"].side) == ("O soave fanciulla (Duetto, atto 1)", "A")
+    assert (m["2EA5255"].title, m["2EA5255"].side) == ("Celeste Aida, forma divina (Atto 1)", "B")
+    assert "Puccini, Giacomo" in names(m["2EA5256"]) and "Verdi, Giuseppe" not in names(m["2EA5256"])
+    assert sbn.stated_pairing(payload) == "swap"
+
+
+def test_a_label_at_the_matrix_states_no_pairing():
+    payload = fixture(LABELLED)
+    assert sbn.stated_pairing(payload) is None
+    assert {m.matrix_raw: m.side for m in sbn.derive(payload)} == {"2EA5255": "A", "2EA5256": "B"}
+
+
+@pytest.mark.parametrize("first, second, stated, matrix_a", [
+    ("Title one", "Other piece", "keep", "M1"), ("Other piece", "Title one", "swap", "M2")])
+def test_stated_pairing_without_units(first, second, stated, matrix_a):
+    df = [["071", "1", "1", [["a", "M1"], ["c", first]]], ["071", "1", "1", [["a", "M2"], ["c", second]]],
+          ["200", "1", " ", [["a", "Title one"], ["a", "Other piece"]]]]
+    payload = {"leader": "00000njm0", "cf": {"001": "X9"}, "df": df}
+    assert sbn.stated_pairing(payload) == stated
+    a, b = sbn.derive(payload)
+    assert (a.title, a.side, a.matrix_raw, b.side) == ("Title one", "A", matrix_a, "B")
+
+
+def test_records_without_two_pairs_state_nothing():
+    assert sbn.stated_pairing(fixture(SIX_UNITS)) is None and sbn.stated_pairing(fixture(TWO_UNITS)) is None

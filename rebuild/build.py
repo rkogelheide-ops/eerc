@@ -1,4 +1,4 @@
-"""The whole rebuild of one sample: stage A, B1-B8, ids, indexes and figures into build_<n>, then the swap.
+"""The whole rebuild of one sample: stages A and A2, B1-B8, ids, indexes and figures into build_<n>, then the swap.
 
 Every step is recorded in core.build_state (start, end, rows, database size) under the
 sample's name and the build number, and logs its wall time and rows per second. With
@@ -30,6 +30,7 @@ from rebuild.ids import run_ids
 from rebuild.samples import read_sample, sampled_records
 from rebuild.snapshot import save_snapshot, snapshot
 from rebuild.stage_a import IMPORTERS, ORDER, create_deferred_indexes, run_stage_a
+from rebuild.stage_a_side_pairs import run_side_pairs
 from rebuild.stage_b_discs import run_discs
 from rebuild.stage_b_estimates import run_year_estimates
 from rebuild.stage_b_facts import run_recording_facts
@@ -46,7 +47,7 @@ from rebuild.state import done_steps, finish_step, start_step
 
 log = logging.getLogger(__name__)
 
-STEPS = ("read", "A", "B1", "B2", "B3", "B3b", "B3c", "B4", "B4b", "B5", "B6", "B7", "B8", "ids", "indexes", "figures")
+STEPS = ("read", "A", "A2", "B1", "B2", "B3", "B3b", "B3c", "B4", "B4b", "B5", "B6", "B7", "B8", "ids", "indexes", "figures")
 
 
 def data_dirs(root: Path, sbn: Path | None = None) -> dict[str, Path]:
@@ -101,7 +102,8 @@ def analyze(conn) -> None:
 
 def _rows(result) -> int:
     if isinstance(result, dict):
-        for key in ("source_record", "indexes", "records", "mentions", "created", "sides", "pairs", "records", "statements", "groups", "links"):
+        for key in ("source_record", "indexes", "records", "mentions", "created", "sides", "pairs", "records", "statements", "groups", "links",
+                    "entries"):
             if isinstance(result.get(key), int):
                 return result[key]
     return 0
@@ -165,6 +167,7 @@ def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_di
         "read": lambda: extract_records(dirs, keys, extract),
         "A": lambda: run_stage_a(url, schema, {c: read_extract(extract[c]) for c in ORDER},
                                  total=len(keys) if keys is not None else extract_lines(extract)),
+        "A2": in_schema(run_side_pairs),
         "B1": in_schema(run_recordings),
         "B2": in_schema(lambda conn: run_persons(conn, store_dir, gnd_persons)),
         "B3": in_schema(lambda conn: run_works(conn, works_snapshot)),

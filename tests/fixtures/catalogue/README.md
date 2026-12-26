@@ -8,7 +8,8 @@ Subsets of the harvested data under the real file names, so every importer's
 - `slub_index.json`, `slub_persons.jsonl`, `dnb_records_full.jsonl`,
   `discogs_shellac_v2.jsonl`: real records from CC0 sources (SLUB via DDB, DNB, Discogs).
 - `bnf_records.jsonl`: synthetic, written by hand in the BnF UNIMARC layout; all
-  values are invented.
+  values are invented. Real BnF records follow for the sides (#253) and for the names per side
+  (#278: `cb379520592`, `cb38308579k`, `cb37911628c`, `cb392650263`, `cb46848660z`, `cb379485648`).
 - `dnb_credit_sample.jsonl`: hand-labelled DNB credit lines (245 $c, 500 $a) with
   the expected parsed credits (`name`, `category`, `term`) and the expected link:
   `gnd` (person with that GND), `discogs` (person without GND, by Discogs ID), or
@@ -25,7 +26,8 @@ Subsets of the harvested data under the real file names, so every importer's
   `DDS0223378` "78,26 rpm"; `DDS0557501` cardboard disc.
 - `sbn_records.jsonl`, `sbn_done.json`: the in-scope records of `sbn/records.mrc`
   (10; the LP and the CD drop out; plus 5 single lines from the harvest of 2026-12-13 for the
-  sides by 464 $v, #253: `DDS0253896`, `DDS0252956`, `DDS0261842`, `DDS0564482`, `LO10867344`)
+  sides by 464 $v, #253: `DDS0253896`, `DDS0252956`, `DDS0261842`, `DDS0564482`, `LO10867344`; plus 2 for the
+  pairing of matrix and title, #278: `DDS0024707`, `DDS0531753`)
   in the raw harvest form, and a done marker as the
   harvest writes it. Written with `parse_iso2709` and `in_scope` from
   `catalogue.harvest.sbn_marc`, one JSON line per record (`ensure_ascii=False`).

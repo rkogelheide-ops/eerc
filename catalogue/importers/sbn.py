@@ -6,7 +6,8 @@ their own, because the disc embeds its sides in 464 ($1 embedded fields: 001, 20
 raw matrix value (catalogue/importers/derive.py keeps one mention per raw value), so
   - two sides and zero or two 071 ind1 1 (matrix) fields: one mention per side, A/B by 464 $v
     (1 -> A, 2 -> B; unit order and side_uncertain when $v does not decide), matrix n on the
-    unit whose $v is n, each with its side's title and persons;
+    unit whose $v is n, unless 071 $c gives the titles the other way round (#278), each with its side's
+    title and persons;
   - one side: its $v gives the side (else A, uncertain);
   - no sides and exactly two disc 200 $a: two mentions A/B, uncertain;
   - otherwise (more than two sides, counts that do not fit) one mention per matrix (or one with
@@ -25,6 +26,7 @@ from pathlib import Path
 from catalogue.harvest.sbn_marc import label_part
 from catalogue.importers.common import marc_fields, parse_year_range, read_jsonl, subfields
 from catalogue.importers.model import CopyData, IssueData, MentionData, PersonCredit, SourceRecord
+from catalogue.side_pairs import SWAP, by_titles
 from catalogue.sides import normalise_side
 
 SOURCE_CODE = "sbn"
@@ -213,6 +215,44 @@ def _copies(payload: dict) -> list[CopyData]:
     return copies
 
 
+def _units(payload: dict) -> list[list]:
+    return [_embedded(f) for f in marc_fields(payload, "464")]
+
+
+def _matrices(payload: dict) -> list[str]:
+    return [v for f in marc_fields(payload, "071", ind1="1") for v in subfields(f, "a")]
+
+
+def _disc_titles(payload: dict) -> list[str]:
+    titles = [strip_nonsort(v).strip() for f in marc_fields(payload, "200") for v in subfields(f, "a")]
+    return [t for t in titles if t]
+
+
+def _letters(units: list[list]) -> tuple[list[str], bool]:
+    """The side letters of two units, and whether their $v names them; else the unit order does."""
+    by_v = [normalise_side(_unit_v(fields)) for fields in units]
+    named = by_v in (["A", "B"], ["B", "A"])
+    return (by_v if named else ["A", "B"]), named
+
+
+def stated_pairing(payload: dict) -> str | None:
+    """What 071 $c says about the pairing of two matrices with the titles of sides A and B (#278).
+
+    $c is mostly the label, but some libraries write the title there ("2EA5256", "O soave fanciulla"). KEEP:
+    the first matrix has the title of side A; SWAP: that of side B; None: $c names no title."""
+    matrices = [(subfields(f, "c") or [""])[0] for f in marc_fields(payload, "071", ind1="1")
+                for _ in subfields(f, "a")]
+    units = _units(payload)
+    if len(units) == 2:
+        titles = {letter: _title(fields) or "" for letter, fields in zip(_letters(units)[0], units)}
+        titles = [titles["A"], titles["B"]]
+    else:
+        titles = _disc_titles(payload) if not units else []
+    if len(matrices) != 2 or len(titles) != 2:
+        return None
+    return by_titles((titles[0], titles[1]), ([matrices[0]], [matrices[1]]))
+
+
 def derive(payload: dict) -> list[MentionData]:
     label, catalog_no = _label_and_number(payload)
     date_text = _date(payload)
@@ -225,8 +265,8 @@ def derive(payload: dict) -> list[MentionData]:
     url = f"https://id.sbn.it/bid/{bid}" if bid else None
     copies = _copies(payload)
     disc_persons = _credits(payload.get("df", []))
-    sides = [_embedded(f) for f in marc_fields(payload, "464")]
-    matrices = [v for f in marc_fields(payload, "071", ind1="1") for v in subfields(f, "a")]
+    sides = _units(payload)
+    matrices = _matrices(payload)
 
     def mention(raw, title, persons, side=None, side_raw=None, uncertain=False):
         return MentionData(matrix_raw=raw, label=label, catalog_no=catalog_no, title=title,
@@ -237,18 +277,20 @@ def derive(payload: dict) -> list[MentionData]:
     def unit_persons(fields):
         return _unique(_credits(fields)) or disc_persons
 
+    def matrix_by_side():
+        """Matrix n goes to side n, the other way round where 071 $c says so (#278)."""
+        first, second = matrices or ("", "")
+        return {"A": second, "B": first} if stated_pairing(payload) == SWAP else {"A": first, "B": second}
+
     v_raw = [_unit_v(fields) for fields in sides]
 
     if len(sides) == 2 and len(matrices) in (0, 2):
         # One mention per side. 464 $v names the side; without a usable 1/2 pair the unit order does.
-        by_v = [normalise_side(v) for v in v_raw]
-        named = by_v in (["A", "B"], ["B", "A"])
-        letters = by_v if named else ["A", "B"]
+        letters, named = _letters(sides)
+        by_side = matrix_by_side()
         out = []
         for n, (fields, letter) in enumerate(zip(sides, letters)):
-            # matrix n goes to the unit whose $v is n (listing order of 071 when $v does not decide)
-            raw = matrices[0 if letter == "A" else 1] if matrices else ""
-            out.append(mention(raw, _title(fields), unit_persons(fields), letter, v_raw[n], not named))
+            out.append(mention(by_side[letter], _title(fields), unit_persons(fields), letter, v_raw[n], not named))
         return out
     if len(sides) == 1 and len(matrices) <= 1:
         side = normalise_side(v_raw[0])
@@ -261,11 +303,11 @@ def derive(payload: dict) -> list[MentionData]:
         title = " / ".join(t for t in (_title(fields) for fields in sides) if t) or record_title(payload)
         persons = _unique([c for fields in sides for c in _credits(fields)]) or disc_persons
     else:
-        titles = [strip_nonsort(v).strip() for f in marc_fields(payload, "200") for v in subfields(f, "a")]
-        titles = [t for t in titles if t]
+        titles = _disc_titles(payload)
         if len(titles) == 2 and len(matrices) in (0, 2):
             # No units: the two titles of the disc are taken as side A and B, in order
-            return [mention(matrices[n] if matrices else "", titles[n], disc_persons, "AB"[n], "200$a", True)
-                    for n in range(2)]
+            by_side = matrix_by_side()
+            return [mention(by_side[side], title, disc_persons, side, "200$a", True)
+                    for side, title in zip("AB", titles)]
         title, persons = record_title(payload), disc_persons
     return [mention(raw, title, persons) for raw in (matrices or [""])]
