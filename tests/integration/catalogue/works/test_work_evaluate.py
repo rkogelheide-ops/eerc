@@ -2,6 +2,8 @@
 
 import csv
 
+import pytest
+
 from catalogue.works import evaluate
 from tests.works_helpers import gnd_work, import_sides, link_works, record
 
@@ -87,3 +89,20 @@ def test_rematch_leaves_unchanged_sides_out(catalogue_db, tmp_path):
     link_works(conn, tmp_path / "gnd")
     report = evaluate.rematch(conn, scope="all")
     assert report.sides == 1 and report.moved == {} and report.cases == []
+
+
+@pytest.mark.parametrize("scope", ["all", "local"])
+def test_rematch_compares_with_the_link_before_the_move(catalogue_db, tmp_path, scope):
+    """A link moved by B4b (#365) is no difference: the original one is compared."""
+    conn = catalogue_db
+    title, composer = "Mein kleiner grüner Kaktus", [("Bernhard Grün", "Komponist")]
+    if scope == "all":
+        title, composer = "O mio babbino caro", PUCCINI
+    import_sides(conn, record("a", title, composer), record("b", title, composer))
+    link_works(conn, tmp_path / "gnd")
+    other = conn.execute("select id from work where title = 'Gianni Schicchi'").fetchone()["id"]
+    conn.execute("update mention_work set status = 'rejected'")
+    conn.execute("insert into mention_work (mention_id, work_id, status, method, segment, build_version)"
+                 " select mention_id, %s, 'candidate', 'recording', segment, 'test' from mention_work", (other,))
+    report = evaluate.rematch(conn, scope=scope)
+    assert report.sides == 2 and report.moved == {}

@@ -37,6 +37,7 @@ from rebuild.stage_b_years import run_recording_years
 from rebuild.stage_b_merges import run_recording_merges
 from rebuild.stage_b_persons import run_persons
 from rebuild.stage_b_recordings import run_recordings
+from rebuild.stage_b_recording_works import run_recording_works
 from rebuild.stage_b_dominant_names import run_dominant_names
 from rebuild.stage_b_work_persons import run_work_persons
 from rebuild.stage_b_works import run_works
@@ -45,7 +46,7 @@ from rebuild.state import done_steps, finish_step, start_step
 
 log = logging.getLogger(__name__)
 
-STEPS = ("read", "A", "B1", "B2", "B3", "B3b", "B3c", "B4", "B5", "B6", "B7", "B8", "ids", "indexes", "figures")
+STEPS = ("read", "A", "B1", "B2", "B3", "B3b", "B3c", "B4", "B4b", "B5", "B6", "B7", "B8", "ids", "indexes", "figures")
 
 
 def data_dirs(root: Path, sbn: Path | None = None) -> dict[str, Path]:
@@ -170,6 +171,7 @@ def build(url: str, sample: Path | None, n: int, dirs: dict[str, Path], store_di
         "B3b": in_schema(run_work_persons),
         "B3c": in_schema(run_dominant_names),
         "B4": in_schema(run_recording_merges),
+        "B4b": in_schema(run_recording_works),
         "B5": in_schema(run_discs),
         "B6": in_schema(run_year_estimates),
         "B7": in_schema(run_recording_years),

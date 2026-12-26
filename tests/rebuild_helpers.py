@@ -58,6 +58,7 @@ def build_through(url: str, last: str, n: int = 1, store: Path | None = None,
     from rebuild.stage_b_work_persons import run_work_persons
     from rebuild.stage_b_dominant_names import run_dominant_names
     from rebuild.stage_b_merges import run_recording_merges
+    from rebuild.stage_b_recording_works import run_recording_works
     from rebuild.stage_b_discs import run_discs
     from rebuild.stage_b_estimates import run_year_estimates
     from rebuild.stage_b_years import run_recording_years
@@ -66,7 +67,7 @@ def build_through(url: str, last: str, n: int = 1, store: Path | None = None,
     works = write_snapshot(Path(tempfile.mkdtemp()) / "works", GND_LINES if works_lines is None else works_lines)
     stages = [("b1", run_recordings), ("b2", lambda conn: run_persons(conn, store)),
               ("b3", lambda conn: run_works(conn, works)), ("b3b", run_work_persons), ("b3c", run_dominant_names),
-              ("b4", run_recording_merges),
+              ("b4", run_recording_merges), ("b4b", run_recording_works),
               ("b5", run_discs), ("b6", run_year_estimates),
               ("b7", run_recording_years)]
     schema = create_build_schema(url, n)
@@ -80,6 +81,26 @@ def build_through(url: str, last: str, n: int = 1, store: Path | None = None,
             if name == last:
                 return schema
     raise ValueError(f"unknown stage {last!r}")
+
+
+def plant_twin_works(conn) -> tuple[int, int]:
+    """Two entries of one recording with the same title on two local works, as B3 leaves them when one
+    lacks the composer; -> the two works. The same entries in every build of the fixtures."""
+    mentions = [r["id"] for r in conn.execute(
+        "select m.id from mention m join source_record r on r.id = m.source_record_id"
+        " where m.recording_id = (select recording_id from mention join source_record sr on sr.id = source_record_id"
+        "   where link_status = 'confirmed' group by 1 having count(*) > 1 order by min(sr.external_id) limit 1)"
+        " and m.link_status = 'confirmed' order by r.external_id, m.matrix_raw, m.id limit 2")]
+    works = []
+    for n, mention in enumerate(mentions):
+        work = conn.execute("insert into work (title, origin, status, work_key) values ('Zwillingslied', 'local',"
+                            " 'candidate', %s) returning id", (f"-|zwillingslied {n}",)).fetchone()["id"]
+        conn.execute("update mention set title = 'Zwillingslied' where id = %s", (mention,))
+        conn.execute("delete from mention_work where mention_id = %s", (mention,))
+        conn.execute("insert into mention_work (mention_id, work_id, status, method, segment, build_version)"
+                     " values (%s, %s, 'candidate', 'local', 'Zwillingslied', 'test')", (mention, work))
+        works.append(work)
+    return works[0], works[1]
 
 
 def write_persons_snapshot(folder: Path, *records: dict) -> Path:

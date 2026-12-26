@@ -18,8 +18,9 @@ COMPOSER_ID_SQL = "case when p.kind = 'placeholder' then null else w.composer_pe
 COMPOSER_SQL = ("case when p.kind = 'placeholder' then coalesce(w.composer_text, p.name)"
                 " else coalesce(p.name, w.composer_text) end")
 
-# Link methods that matched without the composer: shown, but marked.
-WEAK_METHODS = ("title_only", "parent_only")
+# Link methods that matched without the composer: shown, but marked. recording_weak: moved to a work that
+# the other entries of the recording reach by such a method only (#365).
+WEAK_METHODS = ("title_only", "parent_only", "recording_weak")
 # Groups of the work page, in display order (mention_work.title_kind; null counts as original).
 GROUP_ORDER = ("original", "translation", "arrangement", "contained_in")
 # Works in the search block, and candidate works compared before ordering.

@@ -210,3 +210,7 @@ def test_the_cli_rejects_until_prerender():
 
 def test_the_credit_links_run_between_b3_and_b4():
     assert STEPS[STEPS.index("B3"):STEPS.index("B4") + 1] == ("B3", "B3b", "B3c", "B4")
+
+
+def test_the_works_of_a_recording_are_united_after_the_merges():
+    assert STEPS[STEPS.index("B4"):STEPS.index("B5") + 1] == ("B4", "B4b", "B5")
