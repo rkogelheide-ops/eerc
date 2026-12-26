@@ -47,7 +47,7 @@ def test_a_split_job_build_downloads_the_harvests_once_and_goes_live_at_the_end(
     harvest, store = clients
     first = job.run_build(1, job.harvest_dates(DATE), harvest, store, tmp_path / "exec1", until="B1",
                           url=rebuild_url)
-    assert set(first["steps"]) == {"read", "A", "B1"} and first["swap_s"] is None
+    assert set(first["steps"]) == {"read", "A", "A2", "B1"} and first["swap_s"] is None
     assert first["steps"]["A"]["rows"] > 0
     downloads = len(harvest.downloaded)
     rest = job.run_build(1, job.harvest_dates(DATE), harvest, store, tmp_path / "exec2", resume=True,
@@ -109,3 +109,13 @@ def test_a_build_that_recorded_the_old_prerender_step_still_counts_as_live(rebui
         for step in (*STEPS, "prerender"):
             finish_step(conn, start_step(conn, step, "all@7"), 0, "done")
     assert job.live_build(rebuild_url) == 7
+
+
+def test_a_build_from_before_a_new_step_still_counts_as_live(rebuild_url):      # A2 came with #278
+    with connect_build("core", rebuild_url) as conn:
+        for step in STEPS:
+            if step != "A2":
+                finish_step(conn, start_step(conn, step, "all@7"), 0, "done")
+            if step != STEPS[-1]:
+                finish_step(conn, start_step(conn, step, "all@8"), 0, "done")
+    assert "A2" in STEPS and job.live_build(rebuild_url) == 7

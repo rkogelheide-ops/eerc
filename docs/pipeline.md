@@ -24,6 +24,7 @@ Runtimes of the first staging build (2026-12-19, server D2ds_v5); a full local b
 |---|---|---:|
 | `read` | reads the harvests into extract files | 43 s |
 | `A` | records, mentions, recordings, credits, issue rows (parallel per record) | 8.5 min |
+| `A2` | BnF and SBN entries with two matrices and two titles: the two sides exchange title, side letter and credits where the titles of DNB, Discogs or SLUB on the same matrices, or DNB's names, show that they are paired the wrong way round (`catalogue/side_pairs.py`, #278); no evidence, no change | not measured yet, expected below 3 min |
 | `B1` | recordings across records | 2 min |
 | `B2` | persons, Wikidata, names, kinds (so the name links see the ensemble entries, #266), name links, kinds again, GND IDs by name (#136, needs the persons snapshot: a full build does not start without it, a sample skips the match), profiles (`person_profile`, #116) | 7.7 min |
 | `B3` | works: GND anchors, links of every side, local works | 14 min |

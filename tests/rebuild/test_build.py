@@ -57,7 +57,7 @@ def test_build_resumes_after_a_failed_step(rebuild_url, fixture_store, tmp_path,
     with pytest.raises(RuntimeError):
         build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works)
     with connect_build("core", rebuild_url) as conn:
-        assert done_steps(conn, f"{sample.stem}@1") == {"read", "A", "B1", "B2"}
+        assert done_steps(conn, f"{sample.stem}@1") == {"read", "A", "A2", "B1", "B2"}
     result = build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works, resume=True)
     assert set(result["steps"]) == set(STEPS[STEPS.index("B3"):]) and len(calls) == 2
 
@@ -171,7 +171,7 @@ def _schemas(url: str) -> set[str]:
 def test_a_build_stopped_early_goes_live_only_after_its_last_step(rebuild_url, fixture_store, tmp_path):
     sample, works = _inputs(tmp_path)
     first = build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works, until="B1")
-    assert set(first["steps"]) == {"read", "A", "B1"} and first["swap_s"] is None
+    assert set(first["steps"]) == {"read", "A", "A2", "B1"} and first["swap_s"] is None
     assert "live" not in _schemas(rebuild_url)
     for path in tmp_path.glob("fixtures@1.*.jsonl"):   # a new container: the extract files are gone
         path.unlink()

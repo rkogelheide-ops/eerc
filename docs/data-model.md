@@ -10,6 +10,8 @@ This is the guideline for the model. A shellac record is a physical object with 
 
 The matrix is the strongest evidence about a side. It also links sides across records, for reissues and other couplings (`recording`). But a side does not need a matrix to exist. A side is identified by its record and its letter: `disc` plus A or B.
 
+**Which title and names a side gets.** A BnF or SBN entry often lists two matrices and two titles without saying which belong together. The importers pair them in the order of the entry, SBN by the title written at the matrix (071 `$c`) where there is one. Build step `A2` then compares the pair with the titles of DNB, Discogs and SLUB on the same matrices, and with DNB's names, and exchanges the two sides where these show the opposite. Without such evidence the order stays, which is right in about three of four cases (#278). A name in a BnF entry goes to the side whose title statement holds it, and stays on both sides where the entry does not tell.
+
 A long piece spread over several sides is a question for works (part 1, part 2), not for sides. Albums of several records and LPs with several pieces per side are edge cases. They must not shape the core model.
 
 Where today's tables fall short of this, the work is tracked in #251: one mention per side for entries without matrix numbers (#253), comparing records side by side without matrices (#254), and attaching a matrix to a side from evidence (#258).
