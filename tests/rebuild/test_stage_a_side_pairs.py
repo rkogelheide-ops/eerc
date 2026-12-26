@@ -130,3 +130,10 @@ def test_an_sbn_pairing_stated_by_the_record_stays(conn, external_id, swapped):
     _pair(conn, code="sbn", payload=pick(sbn, external_id))       # the first states its pairing, the second does not
     _entry(conn, "dnb", "t278-1", [("M1", FIRST, "Ko-Ko", None, [])])
     assert _swapped(run_side_pairs(conn)) == (swapped, 0)
+
+
+def test_alike_titles_are_not_exchanged_by_names_either(conn):       # "Allegro assai" / "Allegro assai vivace"
+    ids = _pair(conn, titles=("Allegro assai", "Allegro assai vivace"))
+    before = _rows(conn, ids)
+    _entry(conn, "dnb", "t278-1", [("M1", FIRST, "Sonate", None, [("Grieg, Edvard", "instrumental")])])
+    assert _swapped(run_side_pairs(conn)) == (0, 0) and _rows(conn, ids) == before

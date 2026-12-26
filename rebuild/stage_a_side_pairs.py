@@ -15,7 +15,7 @@ from collections import defaultdict
 
 from catalogue.importers import sbn
 from catalogue.progress import Progress
-from catalogue.side_pairs import KEEP, SWAP, by_names, by_titles, name_words, surname
+from catalogue.side_pairs import KEEP, SWAP, alike, by_names, by_titles, name_words, surname
 
 log = logging.getLogger(__name__)
 
@@ -106,8 +106,9 @@ def run_side_pairs(conn) -> dict[str, int]:
         first, second = p["first_recording"], p["second_recording"]
         counts["entries"] += 1
         found = (titles.get(first, ()), titles.get(second, ()))
-        kind, answer = "titles", by_titles((p["first_title"], p["second_title"]), found)
-        if answer is None:
+        ours = (p["first_title"], p["second_title"])
+        kind, answer = "titles", by_titles(ours, found)
+        if answer is None and not alike(ours):
             kind = "names"
             answer = by_names((names.get(p["first"], set()), names.get(p["second"], set())),
                               (words.get(first, set()), words.get(second, set())))

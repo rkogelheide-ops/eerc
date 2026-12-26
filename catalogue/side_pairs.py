@@ -25,9 +25,14 @@ def _best(title: str, others: Collection[str]) -> float:
     return max((set_similarity(_grams(title), _grams(o)) for o in others), default=0.0)
 
 
+def alike(titles: tuple[str, str]) -> bool:
+    """Whether the two titles are so similar that nothing can tell which side is which."""
+    return set_similarity(_grams(titles[0]), _grams(titles[1])) >= ALIKE
+
+
 def by_titles(titles: tuple[str, str], evidence: tuple[Collection[str], Collection[str]]) -> str | None:
     """titles[i]: our title on matrix i; evidence[i]: the titles that stand on matrix i elsewhere."""
-    if set_similarity(_grams(titles[0]), _grams(titles[1])) >= ALIKE:
+    if alike(titles):
         return None
     keep = [_best(titles[i], evidence[i]) for i in (0, 1)]
     swap = [_best(titles[i], evidence[1 - i]) for i in (0, 1)]
