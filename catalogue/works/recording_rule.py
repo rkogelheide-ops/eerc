@@ -67,6 +67,7 @@ class Move(NamedTuple):
     to_work: int
     how: str                                   # title | segment | numbers
     evidence_mention: int
+    weak: bool              # every entry staying on the target was matched to it without the composer
 
 
 class Held(NamedTuple):
@@ -155,21 +156,22 @@ def _known_composers(x: Entry, own: Work) -> frozenset[str]:
 
 
 def _candidate(x: Entry, own: Work, target: Work, there: list[Entry]) -> _Candidate | None:
-    """The target as a candidate for x, with the first of its entries that names the same piece."""
+    """The target as a candidate for x, with the first of its entries that names the same piece and whose
+    composers fit, or else the first that names the same piece."""
     if target.authority and all(y.method == "title_only" for y in there):
         return None
     if not target.authority and _generic(target) and not _generic(own):
         return None
+    misfit = None
     for y in there:
         how = _same_piece(x, y, own, target)
-        if how is None:
+        if how is None or how == "numbers" and not _carries_numbers(x.title, target):
             continue
-        if how == "numbers" and not _carries_numbers(x.title, target):
-            return None
         mine, its = _known_composers(x, own), _composer(target)
-        fits = not mine or not its or _share(mine, its) or _share(mine, _credited(y))
-        return _Candidate(target, how, y, fits)
-    return None
+        if not mine or not its or _share(mine, its) or _share(mine, _credited(y)):
+            return _Candidate(target, how, y, True)
+        misfit = misfit or _Candidate(target, how, y, False)
+    return misfit
 
 
 def _may_leave(x: Entry, own: Work, target: Work) -> bool:
@@ -228,7 +230,8 @@ def decide(entries: Sequence[Entry], works: Mapping[int, Work]) -> tuple[list[Mo
             target = moves[on[target][0].mention_id][1].work.id
         if target in x.rejected:
             continue
-        out.append(Move(x.mention_id, x.work_id, target, best.how, best.entry.mention_id))
+        weak = all(y.method in WEAK_METHODS for y in on[target] if y.mention_id not in moves)
+        out.append(Move(x.mention_id, x.work_id, target, best.how, best.entry.mention_id, weak))
     return out, held
 
 

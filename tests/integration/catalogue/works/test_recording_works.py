@@ -2,6 +2,7 @@
 
 import pytest
 
+from catalogue.web.queries.works import recording_works
 from catalogue.works.recording_works import unite_works
 from tests.works_helpers import import_sides, mention_id, record
 
@@ -238,3 +239,25 @@ def test_review_adds_rows_of_the_rare_kinds(catalogue_db):
     assert sum(m <= 45 for m, _ in picked) == 40
     assert all(m <= 45 for m, random in picked if not random)
     assert pick_review(conn, seed=365) == picked != pick_review(conn, seed=1)
+
+
+def test_a_move_to_a_weakly_linked_work_stays_marked_as_weak(gnd_loaded):
+    conn = gnd_loaded
+    a, b, c = entries(conn, ("a", "Carioca", []), ("b", "Carioca", YOUMANS), ("c", "Carioca", YOUMANS))
+    old = work(conn, "Carioca")
+    target = conn.execute("select id from work where origin <> 'local' order by id limit 1").fetchone()["id"]
+    conn.execute("update work set composer_key = 'youmans' where id = %s", (target,))
+    link(conn, a, old)
+    link(conn, b, target, method="parent_only")
+    unite_works(conn)
+    recording = conn.execute("select recording_id r from mention where id = %s", (a,)).fetchone()["r"]
+    assert links(conn, a) == {(old, "local", "rejected"), (target, "recording_weak", "candidate")}
+    assert [x.weak for x in recording_works(conn, recording)[0]] == [True]
+    assert unite_works(conn)["changed"] == 0
+    # a proper match turns the moved link into a strong one, and the link before the move stays known
+    link(conn, c, target, method="composer_exact")
+    unite_works(conn)
+    assert links(conn, a) == {(old, "local", "rejected"), (target, "recording", "candidate")}
+    conn.execute("delete from mention_work where mention_id = any(%s)", ([b, c],))
+    unite_works(conn)
+    assert links(conn, a) == {(old, "local", "candidate")}

@@ -27,17 +27,20 @@ from catalogue.works.signals import Signals, work_signals
 log = logging.getLogger(__name__)
 
 METHOD = "recording"
+WEAK_METHOD = "recording_weak"   # the target's own links on the recording are all title_only or parent_only
+_MOVED = f"('{METHOD}', '{WEAK_METHOD}')"
+_MOVE_METHOD = f"case when v.weak then '{WEAK_METHOD}' else '{METHOD}' end"
 CONFIDENCE = 0.5
 BUILD_VERSION = "recording-1"
 CHUNK = 5_000              # recordings per batch
 
 # The work links as they were before the moves (a relation with mention_work's columns): the rejected
-# link of a moved entry counts, its 'recording' link does not, and neither do links rejected by hand.
+# link of a moved entry counts, its 'recording' or 'recording_weak' link does not, nor do links rejected by hand.
 # A moved link shares its segment with the one before it, which tells that one from a hand decision.
-ORIGINAL_LINKS = f"""(select o.* from mention_work o where o.method <> '{METHOD}' and (o.status <> 'rejected'
+ORIGINAL_LINKS = f"""(select o.* from mention_work o where o.method not in {_MOVED} and (o.status <> 'rejected'
   or o.work_id = (select x.work_id from mention_work x join mention_work r on r.mention_id = x.mention_id
-                  and r.method = '{METHOD}' and r.segment is not distinct from x.segment
-                  where x.mention_id = o.mention_id and x.status = 'rejected' and x.method <> '{METHOD}'
+                  and r.method in {_MOVED} and r.segment is not distinct from x.segment
+                  where x.mention_id = o.mention_id and x.status = 'rejected' and x.method not in {_MOVED}
                   order by x.work_id limit 1)))"""
 
 
@@ -110,7 +113,8 @@ def _load(conn, recording_ids: set[int] | None) -> dict[str, int]:
     conn.execute("alter table _rw_recording add primary key (n)")
     conn.execute("analyze _rw_link")
     conn.execute("create temp table _rw_move (mention_id bigint primary key, from_work bigint not null,"
-                 " to_work bigint not null, how text not null, evidence_mention bigint not null) on commit drop")
+                 " to_work bigint not null, how text not null, evidence_mention bigint not null,"
+                 " weak boolean not null) on commit drop")
     return conn.execute(
         "select (select count(*) from _rw_recording) recordings, (select count(*) from"
         " (select 1 from _rw_link group by recording_id having count(*) > 1) c) comparable").fetchone()
@@ -163,9 +167,10 @@ _EMPTIED = """create temp table _rw_emptied on commit drop as
   order by from_work, x.n desc, to_work"""
 _NEW = (" from _rw_move v join mention_work o on o.mention_id = v.mention_id and o.work_id = v.from_work"
         " where not exists (select 1 from mention_work r where r.mention_id = v.mention_id"
-        f"   and r.work_id = v.to_work and r.method = '{METHOD}')")
-_GONE = (f" from mention_work r where r.method = '{METHOD}' and not exists"
-         " (select 1 from _rw_move v where v.mention_id = r.mention_id and v.to_work = r.work_id)")
+        f"   and r.work_id = v.to_work and r.method = {_MOVE_METHOD})")
+_GONE = (f" from mention_work r where r.method in {_MOVED} and not exists"
+         " (select 1 from _rw_move v where v.mention_id = r.mention_id and v.to_work = r.work_id"
+         f" and r.method = {_MOVE_METHOD})")
 
 
 def _write(conn) -> None:
@@ -178,8 +183,9 @@ def _write(conn) -> None:
     conn.execute("update mention_work o set status = 'candidate' from _rw_undo u"
                  " where o.mention_id = u.mention_id and o.work_id = u.work_id")
     conn.execute("insert into mention_work (mention_id, work_id, status, method, confidence, segment, title_kind,"
-                 " side_uncertain, build_version) select v.mention_id, v.to_work, 'candidate', %s, %s, o.segment,"
-                 " o.title_kind, false, %s" + _NEW, (METHOD, CONFIDENCE, BUILD_VERSION))
+                 " side_uncertain, build_version) select v.mention_id, v.to_work, 'candidate',"
+                 f" {_MOVE_METHOD}, %s, o.segment,"
+                 " o.title_kind, false, %s" + _NEW, (CONFIDENCE, BUILD_VERSION))
     conn.execute("update mention_work o set status = 'rejected' from _rw_move v"
                  " where o.mention_id = v.mention_id and o.work_id = v.from_work and o.status <> 'rejected'")
     # only this step redirects local works

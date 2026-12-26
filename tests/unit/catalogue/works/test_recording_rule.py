@@ -156,3 +156,30 @@ def test_a_chain_ends_on_one_work():
 def test_order_does_not_matter():
     first = decide(CHAIN, CHAIN_WORKS)
     assert all(decide(list(p), CHAIN_WORKS) == first for p in permutations(CHAIN))
+
+
+# --- every entry of the target counts, whatever its mention id ---
+
+def test_any_entry_of_the_target_can_make_the_composers_fit():
+    ws = works(w(1, "La Marseillaise", "isle"), w(2, "La Marseillaise", "varney", True))
+    for first, second in ((("varney",), ("varney", "isle")), (("varney", "isle"), ("varney",))):
+        es = [e(1, "La Marseillaise", 1, "isle"), e(2, "La Marseillaise", 2, *first, method="composer_exact"),
+              e(3, "La Marseillaise", 2, *second, method="composer_exact")]
+        assert moves(es, ws) == {1: 2} and 1 not in reasons(es, ws)
+
+
+def test_numbers_the_work_lacks_do_not_hide_an_equal_title():
+    title, other = "Concerto no. 1 in E flat major", "Klavierkonzert Nr. 1 in Es-Dur"
+    ws = works(w(1, title, "liszt"), w(2, "Litaneien", "liszt", True, signals=text_signals("Litaneien")))
+    for a, b in ((title, other), (other, title)):
+        es = [e(1, title, 1, "liszt"), e(2, a, 2, "liszt", method="composer_fuzzy"),
+              e(3, b, 2, "liszt", method="composer_fuzzy")]
+        assert [(m.mention_id, m.to_work, m.how) for m in decide(es, ws)[0]] == [(1, 2, "title")]
+
+
+def test_a_move_is_weak_when_only_weak_links_lead_to_the_target():
+    ws = works(w(1, "Wolfserzählung"), w(2, "Tiefland", "albert", True))
+    x, weak = e(1, "Wolfserzählung", 1), e(2, "Wolfserzählung", 2, "albert", method="parent_only")
+    strong = e(3, "Wolfserzählung", 2, "albert", method="composer_exact")
+    assert [m.weak for m in decide([x, weak], ws)[0]] == [True]
+    assert [m.weak for m in decide([x, weak, strong], ws)[0]] == [False]
