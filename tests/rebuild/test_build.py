@@ -208,5 +208,5 @@ def test_the_cli_rejects_until_prerender():
         jobs._parser().parse_args(["rebuild", "--build", "2", "--harvest", "2026-11-30", "--until", "prerender"])
 
 
-def test_b3b_runs_between_b3_and_b4():
-    assert STEPS.index("B3b") == STEPS.index("B3") + 1 == STEPS.index("B4") - 1
+def test_the_credit_links_run_between_b3_and_b4():
+    assert STEPS[STEPS.index("B3"):STEPS.index("B4") + 1] == ("B3", "B3b", "B3c", "B4")
