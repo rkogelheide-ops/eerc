@@ -64,8 +64,9 @@ def side_of(desc: str | None) -> tuple[str | None, str]:
 
 def side_token(position: str) -> str | None:
     """Leading side token of a track position, upper case: "A1" -> "A", "AA" -> "AA",
-    "10" -> "10", "1-2" -> "1". None when there is none (or it is longer than two characters)."""
-    m = LEADING_TOKEN.match(position.strip())
+    "10" -> "10", "1-2" -> "1". None when there is none (or it is longer than two characters).
+    Look-alike letters of other alphabets count as Latin ones."""
+    m = LEADING_TOKEN.match(position.translate(LOOKALIKES).strip())
     return m.group().upper() if m and len(m.group()) <= 2 else None
 
 

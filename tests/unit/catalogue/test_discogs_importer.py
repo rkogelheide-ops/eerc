@@ -259,3 +259,15 @@ def test_mixed_notation_keeps_one_mention_per_letter():
 def test_tracks_on_a_only_give_side_a():
     ms = discogs.derive(fixture("1307242"))
     assert [(m.side, m.side_raw, m.side_uncertain) for m in ms] == [("A", "A", False)]
+
+
+def test_side_token_reads_look_alike_letters():
+    assert [side_token(p) for p in ("А", "В", "А1", "Β2")] == ["A", "B", "A", "B"]   # Cyrillic, Greek
+
+
+def test_cyrillic_positions_give_each_side_its_track():    # as in release 13618738
+    ids = [{"type": "Matrix / Runout", "desc": "A-side Run-out", "value": "20318"},
+           {"type": "Matrix / Runout", "desc": "B-side Run-out", "value": "20319"}]
+    a, b = discogs.derive(release(ids, [track("А", "One", "X"), track("В", "Two", "Y")]))
+    assert [(m.side, m.title, [p.name_as_credited for p in m.persons]) for m in (a, b)] == [
+        ("A", "One", ["X"]), ("B", "Two", ["Y"])]
