@@ -335,3 +335,35 @@ def test_mention_without_side_keeps_all_release_artists():
     p = two_sides([MATEI, HODOVANSCHI], ([MATEI], []), ([HODOVANSCHI], []))
     p["identifiers"] = [{"type": "Matrix / Runout", "value": v} for v in ("X 1", "X 2", "X 3")]
     assert all(len(m.persons) == 2 and m.side is None for m in discogs.derive(p))
+
+
+def test_credited_tracks():
+    lp = ["A1", "A2", "B1", "B2"]
+    cases = [("A", ["A", "B"], {0}), ("A, B", ["A", "B"], {0, 1}), ("A2 to B1", lp, {1, 2}),
+             ("B", lp, {2, 3}), ("A1, B1 to B2", lp, {0, 2, 3}), ("В", ["А", "В"], {1}),
+             ("Side A", ["A", "B"], {0}), ("A-side", ["A", "B"], {0}), ("B Side", ["A", "B"], {1}),
+             ("A & B", ["A", "B"], {0, 1}), ("A+B", ["A", "B"], {0, 1}), ("A / B", ["A", "B"], {0, 1}),
+             ("C", ["A", "B"], None), ("A, C", ["A", "B"], None), ("B", [], None),
+             ("", ["A"], None), (None, ["A"], None)]
+    for value, positions, expected in cases:
+        assert discogs.credited_tracks(value, positions) == expected, value
+
+
+def test_extra_artist_only_on_the_sides_discogs_names():     # Eddie Lang on 12549868: one entry per side
+    extra = [{**person("301357", "Eddie Lang", "Guitar"), "tracks": "A"},
+             {**person("301357", "Eddie Lang", "Guitar [Uncredited]"), "tracks": "B"},
+             person("740183", "Ted Shapiro", "Piano")]
+    ms = discogs.derive(two_sides([], ([], []), ([], []), extra))
+    assert {m.side: [p.role for p in m.persons] for m in ms} == {
+        "A": ["Guitar", "Piano"], "B": ["Guitar [Uncredited]", "Piano"]}
+
+
+def test_unreadable_tracks_value_keeps_the_credit_on_every_side():
+    extra = [{**person("1", "X", "Piano"), "tracks": "C"}]
+    assert names_by_side(two_sides([], ([], []), ([], []), extra)) == {"A": ["X"], "B": ["X"]}
+
+
+def test_mention_without_side_keeps_extra_artists():
+    p = two_sides([], ([], []), ([], []), [{**person("1", "X", "Piano"), "tracks": "A"}])
+    p["identifiers"] = [{"type": "Matrix / Runout", "value": v} for v in ("X 1", "X 2", "X 3")]
+    assert all([c.name_as_credited for c in m.persons] == ["X"] for m in discogs.derive(p))

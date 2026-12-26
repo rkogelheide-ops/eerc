@@ -43,6 +43,9 @@ LABEL = re.compile(r"(?i)label")
 LOOKALIKES = str.maketrans("АВСЕНΑΒΕΗ", "ABCEHABEH")
 # A value that belongs to both sides ("Runout both sides", "Sides A & B label"): no side.
 BOTH_SIDES = re.compile(r"(?i)\bboth\b|\bsides\b|\b[A-Z]\s*(?:&|\+|and)\s*[A-Z]\b")
+# The spellings of a credit's tracks value: "Side A", "A-side"; "A, B", "A & B", "A+B", "A / B".
+SIDE_IN_TRACKS = re.compile(r"(?i)[\s-]*\bsides?\b[\s-]*")
+TRACKS_SEPARATOR = re.compile(r"[,;&+/]")
 LEADING_TOKEN = re.compile(r"[A-Za-z]+|\d+")
 
 
@@ -176,6 +179,40 @@ def _release_artists(payload: dict, tracks: list[dict]) -> list[dict]:
     return [e for e in artists if _person_key(e) in here or _person_key(e) not in other_singers]
 
 
+def credited_tracks(value: str | None, positions: list[str]) -> set[int] | None:
+    """Indexes of the track positions a credit's tracks value names ("A", "A2 to B1", "A, B").
+
+    A name is a position or a whole side ("B" for B1 and B2). None when the value is empty or
+    any part of it names no position: then it says nothing reliable."""
+    positions = [p.translate(LOOKALIKES).strip().upper() for p in positions]
+
+    def find(name: str) -> list[int]:
+        name = name.strip().upper()
+        return ([i for i, p in enumerate(positions) if name and p == name]
+                or [i for i, p in enumerate(positions) if name and side_token(p) == name])
+
+    out: set[int] = set()
+    for part in TRACKS_SEPARATOR.split(SIDE_IN_TRACKS.sub("", (value or "").translate(LOOKALIKES))):
+        ends = [find(name) for name in part.split(" to ")]
+        if not all(ends):
+            return None
+        out.update(ends[0] if len(ends) == 1 else range(ends[0][0], ends[-1][-1] + 1))
+    return out
+
+
+def _release_extra_artists(payload: dict, tracks: list[dict]) -> list[dict]:
+    """The release's extra artists without those whose tracks value names only other sides."""
+    all_tracks = payload.get("tracks") or []
+    positions = [t.get("position") or "" for t in all_tracks]
+    here = {i for i, t in enumerate(all_tracks) if t in tracks}
+
+    def on_side(entry: dict) -> bool:
+        credited = credited_tracks(entry.get("tracks"), positions) if here else None
+        return credited is None or bool(credited & here)
+
+    return [e for e in payload.get("extraartists") or [] if on_side(e)]
+
+
 def record_title(payload: dict) -> str | None:
     """The release title; mentions carry the title of their side's first track."""
     return payload.get("title") or None
@@ -264,7 +301,7 @@ def derive(payload: dict) -> list[MentionData]:
         used.add(key)
         tracks = [t for token in raws.get(side, []) for t in _side_tracks(payload, token)] if side else []
         tracks.sort(key=payload.get("tracks", []).index)
-        persons = _credits(_release_artists(payload, tracks)) + _credits(payload.get("extraartists"))
+        persons = _credits(_release_artists(payload, tracks)) + _credits(_release_extra_artists(payload, tracks))
         for t in tracks:
             persons += _credits(t.get("artists")) + _credits(t.get("extraartists"))
         mentions.append(MentionData(
