@@ -26,7 +26,8 @@ Subsets of the harvested data under the real file names, so every importer's
   `DDS0223378` "78,26 rpm"; `DDS0557501` cardboard disc.
 - `sbn_records.jsonl`, `sbn_done.json`: the in-scope records of `sbn/records.mrc`
   (10; the LP and the CD drop out; plus 5 single lines from the harvest of 2026-12-13 for the
-  sides by 464 $v, #253: `DDS0253896`, `DDS0252956`, `DDS0261842`, `DDS0564482`, `LO10867344`)
+  sides by 464 $v, #253: `DDS0253896`, `DDS0252956`, `DDS0261842`, `DDS0564482`, `LO10867344`; plus 2 for the
+  pairing of matrix and title, #278: `DDS0024707`, `DDS0531753`)
   in the raw harvest form, and a done marker as the
   harvest writes it. Written with `parse_iso2709` and `in_scope` from
   `catalogue.harvest.sbn_marc`, one JSON line per record (`ensure_ascii=False`).
