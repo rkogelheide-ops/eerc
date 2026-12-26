@@ -259,3 +259,124 @@ def test_mixed_notation_keeps_one_mention_per_letter():
 def test_tracks_on_a_only_give_side_a():
     ms = discogs.derive(fixture("1307242"))
     assert [(m.side, m.side_raw, m.side_uncertain) for m in ms] == [("A", "A", False)]
+
+
+def test_side_token_reads_look_alike_letters():
+    assert [side_token(p) for p in ("А", "В", "А1", "Β2")] == ["A", "B", "A", "B"]   # Cyrillic, Greek
+
+
+def test_cyrillic_positions_give_each_side_its_track():    # as in release 13618738
+    ids = [{"type": "Matrix / Runout", "desc": "A-side Run-out", "value": "20318"},
+           {"type": "Matrix / Runout", "desc": "B-side Run-out", "value": "20319"}]
+    a, b = discogs.derive(release(ids, [track("А", "One", "X"), track("В", "Two", "Y")]))
+    assert [(m.side, m.title, [p.name_as_credited for p in m.persons]) for m in (a, b)] == [
+        ("A", "One", ["X"]), ("B", "Two", ["Y"])]
+
+
+def person(id_, name, role=None):
+    return {"id": id_, "name": name, "role": role}
+
+
+def names_by_side(payload):
+    return {m.side: [p.name_as_credited for p in m.persons] for m in discogs.derive(payload)}
+
+
+def two_sides(artists, a, b, extra=()):
+    """a and b: (track artists, track extra artists)"""
+    p = release([], [{"position": pos, "title": pos, "artists": t[0], "extraartists": t[1]}
+                     for pos, t in (("A", a), ("B", b))])
+    return {**p, "artists": list(artists), "extraartists": list(extra)}
+
+
+MATEI, HODOVANSCHI = person("1425652", "Roxana Matei"), person("2460486", "Rodion Hodovanschi")
+
+
+def test_track_artists_replace_release_artists():
+    x, y = person("1", "X"), person("2", "Y")
+    assert names_by_side(two_sides([x, y], ([x], []), ([y], []))) == {"A": ["X"], "B": ["Y"]}
+
+
+def test_various_is_no_performer_when_tracks_have_artists():     # 6226901
+    p = two_sides([person("194", "Various")], ([person("1", "X")], []), ([person("2", "Y")], []))
+    assert names_by_side(p) == {"A": ["X"], "B": ["Y"]}
+
+
+def test_release_artist_named_on_no_track_stays():      # 15670954
+    jo, quartet = person("269596", "Jo Stafford"), person("959655", "The Ravenscroft Quartet")
+    p = two_sides([jo, quartet], ([jo], []), ([jo], []))
+    assert names_by_side(p) == {s: ["The Ravenscroft Quartet", "Jo Stafford"] for s in "AB"}
+
+
+def test_singers_credited_per_side():       # 5564455
+    p = two_sides([MATEI, HODOVANSCHI], ([], [person("1425652", "Roxana Matei", "Vocals")]),
+                  ([], [person("2460486", "Rodion Hodovanschi", "Vocals")]))
+    got = names_by_side(p)
+    assert set(got["A"]) == {"Roxana Matei"} and set(got["B"]) == {"Rodion Hodovanschi"}
+
+
+def test_singer_of_one_side_stays_when_the_other_names_no_singer():
+    p = two_sides([MATEI], ([], [person("1425652", "Roxana Matei", "Vocals")]), ([], []))
+    assert names_by_side(p)["B"] == ["Roxana Matei"]
+
+
+def test_performer_who_arranged_one_side_stays_on_both():        # 13367455
+    p = two_sides([person("97399", "Liberace")], ([], [person("97399", "Liberace", "Arranged By")]),
+                  ([], [person("508131", "Irving Berlin", "Written-By")]))
+    assert names_by_side(p) == {"A": ["Liberace", "Liberace"], "B": ["Liberace", "Irving Berlin"]}
+
+
+def test_artists_without_id_are_compared_by_name_ignoring_case():
+    p = two_sides([person(None, "X Band"), person(None, "Y")], ([person(None, "X BAND")], []),
+                  ([person(None, "Y")], []))
+    assert names_by_side(p) == {"A": ["X BAND"], "B": ["Y"]}
+
+
+def test_mention_without_side_keeps_all_release_artists():
+    p = two_sides([MATEI, HODOVANSCHI], ([MATEI], []), ([HODOVANSCHI], []))
+    p["identifiers"] = [{"type": "Matrix / Runout", "value": v} for v in ("X 1", "X 2", "X 3")]
+    assert all(len(m.persons) == 2 and m.side is None for m in discogs.derive(p))
+
+
+def test_credited_tracks():
+    lp = ["A1", "A2", "B1", "B2"]
+    cases = [("A", ["A", "B"], {0}), ("A, B", ["A", "B"], {0, 1}), ("A2 to B1", lp, {1, 2}),
+             ("B", lp, {2, 3}), ("A1, B1 to B2", lp, {0, 2, 3}), ("В", ["А", "В"], {1}),
+             ("Side A", ["A", "B"], {0}), ("A-side", ["A", "B"], {0}), ("B Side", ["A", "B"], {1}),
+             ("A & B", ["A", "B"], {0, 1}), ("A+B", ["A", "B"], {0, 1}), ("A / B", ["A", "B"], {0, 1}),
+             ("C", ["A", "B"], None), ("A, C", ["A", "B"], None), ("B", [], None),
+             ("", ["A"], None), (None, ["A"], None)]
+    for value, positions, expected in cases:
+        assert discogs.credited_tracks(value, positions) == expected, value
+
+
+def test_extra_artist_only_on_the_sides_discogs_names():     # Eddie Lang on 12549868: one entry per side
+    extra = [{**person("301357", "Eddie Lang", "Guitar"), "tracks": "A"},
+             {**person("301357", "Eddie Lang", "Guitar [Uncredited]"), "tracks": "B"},
+             person("740183", "Ted Shapiro", "Piano")]
+    ms = discogs.derive(two_sides([], ([], []), ([], []), extra))
+    assert {m.side: [p.role for p in m.persons] for m in ms} == {
+        "A": ["Guitar", "Piano"], "B": ["Guitar [Uncredited]", "Piano"]}
+
+
+def test_unreadable_tracks_value_keeps_the_credit_on_every_side():
+    extra = [{**person("1", "X", "Piano"), "tracks": "C"}]
+    assert names_by_side(two_sides([], ([], []), ([], []), extra)) == {"A": ["X"], "B": ["X"]}
+
+
+def test_mention_without_side_keeps_extra_artists():
+    p = two_sides([], ([], []), ([], []), [{**person("1", "X", "Piano"), "tracks": "A"}])
+    p["identifiers"] = [{"type": "Matrix / Runout", "value": v} for v in ("X 1", "X 2", "X 3")]
+    assert all([c.name_as_credited for c in m.persons] == ["X"] for m in discogs.derive(p))
+
+
+def test_reversed_range_means_the_tracks_between():
+    assert discogs.credited_tracks("B to A", ["A", "B"]) == {0, 1}
+    assert discogs.credited_tracks("A to B", ["B", "A"]) == {0, 1}      # track list starts with B
+    extra = [{**person("1", "X", "Piano"), "tracks": "B to A"}]
+    assert names_by_side(two_sides([], ([], []), ([], []), extra)) == {"A": ["X"], "B": ["X"]}
+
+
+def test_a_track_without_position_is_no_evidence_for_a_side():
+    p = two_sides([person("9", "L")], ([person("1", "S1")], []), ([person("2", "S2")], []))
+    p["tracks"].insert(1, {"position": "", "title": "medley", "artists": [person("9", "L")], "extraartists": []})
+    assert names_by_side(p) == {"A": ["L", "S1"], "B": ["L", "S2"]}
