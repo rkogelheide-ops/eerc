@@ -19,6 +19,7 @@ from catalogue.sides import normalise_side
 SOURCE_CODE = "discogs"
 RELEASE_URL = "https://www.discogs.com/release/"
 MATRIX_TYPE = "Matrix / Runout"
+VARIOUS_ID = "194"      # the Discogs placeholder artist "Various"
 KIND_ORDER = {"runout": 0, "label": 1, "other": 2}
 
 SIDE_TOKEN = r"([A-Za-z]{1,2}|\d{1,2})"
@@ -42,6 +43,9 @@ LABEL = re.compile(r"(?i)label")
 LOOKALIKES = str.maketrans("АВСЕНΑΒΕΗ", "ABCEHABEH")
 # A value that belongs to both sides ("Runout both sides", "Sides A & B label"): no side.
 BOTH_SIDES = re.compile(r"(?i)\bboth\b|\bsides\b|\b[A-Z]\s*(?:&|\+|and)\s*[A-Z]\b")
+# The spellings of a credit's tracks value: "Side A", "A-side"; "A, B", "A & B", "A+B", "A / B".
+SIDE_IN_TRACKS = re.compile(r"(?i)[\s-]*\bsides?\b[\s-]*")
+TRACKS_SEPARATOR = re.compile(r"[,;&+/]")
 LEADING_TOKEN = re.compile(r"[A-Za-z]+|\d+")
 
 
@@ -64,8 +68,9 @@ def side_of(desc: str | None) -> tuple[str | None, str]:
 
 def side_token(position: str) -> str | None:
     """Leading side token of a track position, upper case: "A1" -> "A", "AA" -> "AA",
-    "10" -> "10", "1-2" -> "1". None when there is none (or it is longer than two characters)."""
-    m = LEADING_TOKEN.match(position.strip())
+    "10" -> "10", "1-2" -> "1". None when there is none (or it is longer than two characters).
+    Look-alike letters of other alphabets count as Latin ones."""
+    m = LEADING_TOKEN.match(position.translate(LOOKALIKES).strip())
     return m.group().upper() if m and len(m.group()) <= 2 else None
 
 
@@ -136,6 +141,80 @@ def _side_tracks(release: dict, side: str | None) -> list[dict]:
     return [t for t in release.get("tracks") or [] if _on_side(t.get("position") or "", side)]
 
 
+def _named(entries: list[dict] | None) -> list[dict]:
+    return [e for e in entries or [] if e.get("anv") or e.get("name")]
+
+
+def _person_key(entry: dict) -> str:
+    """The Discogs ID; the name for an entry without one."""
+    return str(entry.get("id") or "") or "name:" + (entry.get("name") or entry.get("anv") or "").casefold()
+
+
+def _track_persons(tracks: list[dict]) -> set[str]:
+    return {_person_key(e) for t in tracks for e in _named(t.get("artists")) + _named(t.get("extraartists"))}
+
+
+def _singers(tracks: list[dict]) -> set[str]:
+    return {_person_key(e) for t in tracks for e in _named(t.get("extraartists"))
+            if role_category(e.get("role")) == "vocal"}
+
+
+def _release_artists(payload: dict, tracks: list[dict]) -> list[dict]:
+    """The release's artists that belong on the side with these tracks (#109).
+
+    Discogs lists the artists of all sides on the release. An artist leaves a side only on
+    evidence: the side's tracks have their own artists and the person is named on some track, or
+    the sides credit different release artists as singers. Everyone else stays on every side."""
+    artists = _named(payload.get("artists"))
+    if not tracks:
+        return artists
+    # a track without a side token is no evidence: its credits reach no mention (#275)
+    placed = [t for t in payload.get("tracks") or [] if side_token(t.get("position") or "")]
+    if any(_named(t.get("artists")) for t in tracks):
+        on_tracks = _track_persons(placed) | {VARIOUS_ID}
+        return [e for e in artists if _person_key(e) not in on_tracks]
+    here = _track_persons(tracks)
+    if not _singers(tracks) & {_person_key(e) for e in artists}:
+        return artists
+    other_singers = _singers([t for t in placed if t not in tracks])
+    return [e for e in artists if _person_key(e) in here or _person_key(e) not in other_singers]
+
+
+def credited_tracks(value: str | None, positions: list[str]) -> set[int] | None:
+    """Indexes of the track positions a credit's tracks value names ("A", "A2 to B1", "A, B").
+
+    A name is a position or a whole side ("B" for B1 and B2). None when the value is empty or
+    any part of it names no position: then it says nothing reliable."""
+    positions = [p.translate(LOOKALIKES).strip().upper() for p in positions]
+
+    def find(name: str) -> list[int]:
+        name = name.strip().upper()
+        return ([i for i, p in enumerate(positions) if name and p == name]
+                or [i for i, p in enumerate(positions) if name and side_token(p) == name])
+
+    out: set[int] = set()
+    for part in TRACKS_SEPARATOR.split(SIDE_IN_TRACKS.sub("", (value or "").translate(LOOKALIKES))):
+        ends = [find(name) for name in part.split(" to ")]
+        if not all(ends):
+            return None
+        named = [i for end in ends for i in end]
+        out.update(named if len(ends) == 1 else range(min(named), max(named) + 1))      # also "B to A"
+    return out
+
+
+def _release_extra_artists(payload: dict, tracks: list[dict]) -> list[dict]:
+    """The release's extra artists without those whose tracks value names only other sides."""
+    all_tracks = payload.get("tracks") or []
+    positions = [t.get("position") or "" for t in all_tracks]
+    here = {i for i, t in enumerate(all_tracks) if t in tracks}
+
+    def on_side(entry: dict) -> bool:
+        credited = credited_tracks(entry.get("tracks"), positions) if here else None
+        return credited is None or bool(credited & here)
+
+    return [e for e in payload.get("extraartists") or [] if on_side(e)]
+
+
 def record_title(payload: dict) -> str | None:
     """The release title; mentions carry the title of their side's first track."""
     return payload.get("title") or None
@@ -158,7 +237,6 @@ def derive(payload: dict) -> list[MentionData]:
     label_id = str((labels[0].get("id") if labels else None) or "")
     discogs_label_id = int(label_id) if label_id.isdigit() else None
     url = RELEASE_URL + str(payload["id"])
-    release_persons = _credits(payload.get("artists")) + _credits(payload.get("extraartists"))
     year_from, year_to = parse_year_range(payload.get("released"))
 
     album = _qty(payload) > 1
@@ -225,7 +303,7 @@ def derive(payload: dict) -> list[MentionData]:
         used.add(key)
         tracks = [t for token in raws.get(side, []) for t in _side_tracks(payload, token)] if side else []
         tracks.sort(key=payload.get("tracks", []).index)
-        persons = list(release_persons)
+        persons = _credits(_release_artists(payload, tracks)) + _credits(_release_extra_artists(payload, tracks))
         for t in tracks:
             persons += _credits(t.get("artists")) + _credits(t.get("extraartists"))
         mentions.append(MentionData(

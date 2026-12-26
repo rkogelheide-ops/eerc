@@ -11,7 +11,7 @@ files below.
 | `harvest.py dnbparts <dir>` | `dnb_records_full.jsonl`, state `dnb_parts_state.json` | to refresh the DNB data; delete both files first for a full new harvest |
 | `harvest.py bnf <dir>` | `bnf_records.jsonl`, state `bnf_next_start.txt` | to refresh the BnF data; resumes from the state file |
 | `harvest.py dnb <dir>` | `dnb_records.jsonl` | not any more: a single query stops at 100,000 hits; use `dnbparts` |
-| `discogs_extract.py <out> <dump>` | `discogs_shellac_v2.jsonl` | for a newer monthly Discogs dump (`discogs_YYYYMMDD_releases.xml.gz`) |
+| `discogs_extract.py <out> <dump>` | `discogs_shellac_v2.jsonl` | for a newer monthly Discogs dump (`discogs_YYYYMMDD_releases.xml.gz`). Release-level `extraartists` keep Discogs' `tracks` value ("A2 to B1"), from which the importer takes the side (#109) |
 | `sbn.py <dir>` (container `harvest-sbn`, see below) | `sbn_records.jsonl`, state `sbn_state.json`, marker `sbn_done.json` | for a fresh SBN harvest use a new, empty folder (e.g. `/data/2027-03-01`): in the same folder every finished query counts as done and nothing new is fetched; the same folder is for resuming a broken-off run or after extending `sbn_labels.txt` ; `--fetch-album-discs <old_dir>` fetches the level-2 discs of album sets by ID into a new folder (see SBN below) |
 | `extract_fixtures.py <data_dir> <out_dir>` | test fixtures in `tests/fixtures/catalogue/` | when the fixture selection changes |
 

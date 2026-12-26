@@ -41,6 +41,10 @@ def rebuild_url():
 # of the old file kept its groups; the only changes to old members are intended: SBN DDS0554632 has its
 # six credits split over two side mentions, and the two sides of BnF cb99000001q (no composer, own
 # title each) no longer share a local work.
+#
+# #109 (Discogs credits per side) regenerated it the same way: only person credits changed. Discogs
+# 1944476 loses the placeholder "Various" on its seven sides, 3042856 the release credits that repeat
+# its track artists.
 
 import gzip  # noqa: E402
 import json  # noqa: E402
