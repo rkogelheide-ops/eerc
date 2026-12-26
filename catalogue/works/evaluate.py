@@ -16,6 +16,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from catalogue.works.recording_works import ORIGINAL_LINKS
+
 DONE = 90.0
 
 
@@ -185,14 +187,15 @@ def render_samples(cases: list[ReviewCase]) -> str:
     return "\n".join(out) + "\n"
 
 
+# Links count as they were before the moves of B4b (#365).
 SCOPES = {
     # sides whose only link is a work that has parts (an opera, a cycle)
-    "parts": "and (select count(*) from mention_work x where x.mention_id = m.id) = 1 and exists"
-             " (select 1 from mention_work x join work_relation r on r.to_work_id = x.work_id"
+    "parts": f"and (select count(*) from {ORIGINAL_LINKS} x where x.mention_id = m.id) = 1 and exists"
+             f" (select 1 from {ORIGINAL_LINKS} x join work_relation r on r.to_work_id = x.work_id"
              " where x.mention_id = m.id and r.type = 'part_of')",
     # sides linked only to local works
-    "local": "and exists (select 1 from mention_work x where x.mention_id = m.id) and not exists"
-             " (select 1 from mention_work x where x.mention_id = m.id and x.method <> 'local')",
+    "local": f"and exists (select 1 from {ORIGINAL_LINKS} x where x.mention_id = m.id) and not exists"
+             f" (select 1 from {ORIGINAL_LINKS} x where x.mention_id = m.id and x.method <> 'local')",
     "all": "",
 }
 
@@ -248,8 +251,8 @@ def rematch(conn, *, scope: str, n: int = 30, seed: int = 1, learned=()) -> Rema
         ids = [m["id"] for m in batch]
         credits, persons = side_credits(conn, ids), side_persons(conn, ids)
         stored: dict[int, dict[int, str]] = {}
-        for r in conn.execute("select mention_id, work_id, method from mention_work where mention_id = any(%s)",
-                              (ids,)):
+        for r in conn.execute(f"select l.mention_id, l.work_id, l.method from {ORIGINAL_LINKS} l"
+                              " where l.mention_id = any(%s)", (ids,)):
             stored.setdefault(r["mention_id"], {})[r["work_id"]] = r["method"]
         for m in batch:
             keys, _, categories = credits.get(m["id"], (set(), None, set()))

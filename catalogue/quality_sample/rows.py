@@ -25,6 +25,7 @@ WHY = {
     "title_only": "No composer on the record; the title names exactly one authority work.",
     "parent_part": "The title names a part of a larger work (e.g. an aria of an opera).",
     "parent_only": "Only the larger work matches (e.g. the opera, not the aria).",
+    "recording": "Taken from another record of the same recording with the same title.",
 }
 
 
