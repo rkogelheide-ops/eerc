@@ -23,12 +23,18 @@ def artists(parent, path):
              "role": a.findtext("role") or None} for a in parent.findall(path)]
 
 
+def release_extra_artists(el):
+    """Extra artists of the release with the tracks they are credited on ("A2 to B1"), if stated."""
+    path = "extraartists/artist"
+    return [{**entry, "tracks": a.findtext("tracks") or None} for entry, a in zip(artists(el, path), el.findall(path))]
+
+
 def release_json(el, formats):
     return {
         "id": el.get("id"), "status": el.get("status"),
         "title": el.findtext("title"),
         "artists": artists(el, "artists/artist"),
-        "extraartists": artists(el, "extraartists/artist"),
+        "extraartists": release_extra_artists(el),
         "labels": [{"id": l.get("id"), "name": l.get("name"), "catno": l.get("catno")}
                    for l in el.findall("labels/label")],
         "formats": [{"name": f.get("name"), "qty": f.get("qty"), "text": f.get("text"),
