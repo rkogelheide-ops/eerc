@@ -297,6 +297,35 @@ def test_a_person_duplicate_merge_redirects_both_old_ids(rebuild_url, fixture_st
     assert not _one(rebuild_url, "select 1 from live.id_gone where kind = 'person' and id = any(%s)", (list(olds),))
 
 
+def test_a_work_emptied_by_b4b_redirects(rebuild_url, fixture_store, tmp_path, monkeypatch):
+    """#365: the public ID of a local work whose entries all moved resolves to the work they moved to."""
+    import rebuild.build as steps
+    from tests.rebuild_helpers import plant_twin_works
+    works, unite = steps.run_works, steps.run_recording_works
+
+    def with_twins(conn, path):
+        result = works(conn, path)
+        plant_twin_works(conn)
+        return result
+
+    monkeypatch.setattr(steps, "run_works", with_twins)
+    monkeypatch.setattr(steps, "run_recording_works", lambda conn: {"links": 0})
+    _build(rebuild_url, fixture_store, tmp_path, 1)
+    twins = {r["work_key"]: r["id"] for r in _one(
+        rebuild_url, "select id, work_key from live.work where work_key like '-|zwillingslied%%'")}
+    assert len(twins) == 2
+    monkeypatch.setattr(steps, "run_recording_works", unite)
+    _build(rebuild_url, fixture_store, tmp_path, 2)
+    used = [r["work_id"] for r in _one(
+        rebuild_url, "select distinct mw.work_id from live.mention_work mw join live.mention m on m.id = mw.mention_id"
+                     " where m.title = 'Zwillingslied' and mw.status <> 'rejected'")]
+    assert len(used) == 1 and used[0] in twins.values()
+    (emptied,) = set(twins.values()) - set(used)
+    assert _one(rebuild_url, "select new_id from live.work_redirect where old_id = %s", (emptied,)) == [
+        {"new_id": used[0]}]
+    assert not _one(rebuild_url, "select 1 from live.id_gone where kind = 'work' and id = %s", (emptied,))
+
+
 def test_id_remap_names_no_incremental_tables():
     from rebuild.ids import EXTRA_COLUMNS
     tables = {t for cols in EXTRA_COLUMNS.values() for t, _, _ in cols}
