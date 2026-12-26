@@ -25,6 +25,8 @@ MONOFACE = "215 monoface"
 # A statement with such a term names a performer: "Ranolfy, chant", "[Rex Stewart ...], groupe instr." (#278).
 PERFORMER_TERM = re.compile(r"(?<!\w)(?:chant|voix|voc\.|vocal|instr|dir\.|orch\.|orchestre|orchestra)(?!\w)",
                             re.IGNORECASE)
+# "[Bill Coleman, trp ; Paul Vernon, saxo... et al.]": the line-up is shortened (#278).
+SHORTENED = re.compile(r"\bet\.? ?al\b|\.\.\.|…", re.IGNORECASE)
 
 
 def _ark(record: dict) -> str | None:
@@ -158,7 +160,12 @@ def _side_persons(payload: dict, persons: list[PersonCredit]) -> tuple[list[Pers
             return True
         return not (names_performer[side] if performing[n] else sides[side][1])
 
-    a, b = ([p for n, p in enumerate(persons) if belongs(n, side)] for side in (0, 1))
+    on_side = [[belongs(n, side) for side in (0, 1)] for n in range(len(persons))]
+    # A band on both sides with a shortened line-up: a member missing from it may still play there
+    if (any(SHORTENED.search(statement) for _, statement in sides)
+            and any(perf and all(on) for perf, on in zip(performing, on_side))):
+        on_side = [[True, True] if perf else on for perf, on in zip(performing, on_side)]
+    a, b = ([p for p, on in zip(persons, on_side) if on[side]] for side in (0, 1))
     return a, b
 
 

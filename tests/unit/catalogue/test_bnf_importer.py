@@ -277,3 +277,32 @@ def test_a_shared_surname_does_not_make_an_author_the_sides_performer(titles, pe
     record["df"] += [["702", " ", "|", [["a", a], ["b", b], ["4", role]]] for a, b, role in performers]
     a, b = bnf.derive(record)
     assert a.persons == b.persons and len(a.persons) == 2
+
+
+# 200 and performers of real records (#278): "[et al.]" shortens a line-up, so a name missing there proves nothing.
+WELLS = [("a", "Japanese sandman"), ("f", "Dicky Wells and his orchestra, groupe instr."), ("c", "I got rhythm"),
+         ("g", "Bill Dillard, Bille Coleman, Shad Collins, trp... [et al.]")]                          # cb39050402f
+V_DISC = [("a", "Jammin' on a V-disc"), ("f", "New York Stars, groupe instr."),
+          ("g", "Roy Ross and his Ragamuffins, groupe instr."), ("c", "Stand still Stanley"),
+          ("g", "Bob Haggart and his boys, groupe instr. [Bob Haggart, cb ; Peanuts Hucko, clar... et al.]")]
+
+
+def _persons_per_side(titles, *names):
+    record = _sides_record(*titles)
+    record["df"] += [["702", " ", "|", [["a", name], ["4", "545"]]] for name in names]
+    return [[p.name_as_credited for p in m.persons] for m in bnf.derive(record)]
+
+
+def test_a_shortened_line_up_moves_no_member_of_a_band_on_both_sides():
+    names = ["Dillard", "Coleman", "Dickie Wells and his orchestra"]
+    assert _persons_per_side(WELLS, *names) == [names, names]
+
+
+def test_a_shortened_line_up_of_two_different_bands_still_splits():         # cb45448569z
+    assert _persons_per_side(V_DISC, "Haggart", "Hucko", "New York Stars") == [["New York Stars"], ["Haggart", "Hucko"]]
+
+
+def test_a_full_line_up_still_splits_next_to_a_shared_performer():
+    full = WELLS[:-1] + [("g", "Bill Dillard, Bille Coleman, trp")]
+    names = ["Dillard", "Coleman", "Dickie Wells and his orchestra"]
+    assert _persons_per_side(full, *names) == [names[2:], names]
