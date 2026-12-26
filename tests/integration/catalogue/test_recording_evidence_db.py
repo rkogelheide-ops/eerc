@@ -1,6 +1,8 @@
 # Evidence for recordings with the same matrix in different label scopes (issue #104 part a):
 # candidate pairs and per-pair evidence read from the stored mentions of each key.
 
+import pytest
+
 from tests.rebuild_helpers import load_records
 from catalogue.importers.model import MentionData, SourceRecord
 from catalogue.recording_evidence import candidate_pairs, pair_evidence
@@ -140,11 +142,12 @@ def test_shared_performer_and_work_are_evidence(catalogue_db):
     assert e.performer is True and e.work is True
 
 
-def test_recording_context_person_is_not_evidence(catalogue_db):
+@pytest.mark.parametrize("method", ["recording_context", "dominant_name"])
+def test_derived_person_link_is_not_evidence(catalogue_db, method):
     v, h = tosca(catalogue_db)
     caruso = catalogue_db.execute("insert into person (name) values ('Caruso, Enrico') returning id").fetchone()["id"]
     credit(catalogue_db, "v", caruso, "authority")
-    credit(catalogue_db, "h", caruso, "recording_context")
+    credit(catalogue_db, "h", caruso, method)
 
     [e] = pair_evidence(catalogue_db, [tuple(sorted((v, h)))])
     assert e.performer is False
