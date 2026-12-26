@@ -18,6 +18,10 @@ to persons the catalogue already knows, never to new ones:
    "Mitglieder des ..." credits -> `ensemble_members`. A person credit never links to an ensemble
    entry and an ensemble credit never to a person; an ensemble-shaped name in another category stays out.
 
+V1 and V2 hold for the links made here. Credits they leave open because several persons fit are looked
+at again in build step B3c, which links the person who clearly dominates the name
+(catalogue.dominant_name_links; owner, 2026-12-26, #364).
+
 A person's name variants are `person.name` plus every `name_as_credited` linked to
 it by authority. Name links are never sticky: each run re-evaluates the ones in
 scope and removes a link that has become ambiguous. Only rows whose link changes
@@ -363,8 +367,10 @@ def _decide(row: dict, present: dict[int, set[str]], index: _Index) -> tuple[int
 # role_category as derived: `author` where a name link had set composer/lyricist.
 # This relies on author credits (DNB 245 $c without a role word) having role and
 # role_term null: a credit with a role word keeps its derived composer/lyricist.
-# work_composer links (catalogue.work_composer_links, #299) set composer the same way.
-_AUTHORED = ("case when mp.link_method in ('recording_context', 'unique_name', 'ensemble_members', 'work_composer') and mp.role is null"
+# work_composer links (catalogue.work_composer_links, #299) and dominant_name links
+# (catalogue.dominant_name_links, #364) set composer the same way.
+_AUTHORED = ("case when mp.link_method in ('recording_context', 'unique_name', 'ensemble_members', 'work_composer',"
+             " 'dominant_name') and mp.role is null"
              " and mp.role_term is null and mp.role_category in ('composer', 'lyricist') then 'author'"
              " else mp.role_category end")
 
