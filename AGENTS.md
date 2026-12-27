@@ -26,6 +26,17 @@ Lessons from the person normalisation (see `docs/retros/2026-12-03-person-normal
 - **Tests in parallel sessions.** Several sessions share `db-test` under the Compose project `eerc` and break each other's runs. In a worktree or a parallel session, run the tests under an own project name: `docker compose -p eerc-<worktree> run --rm test` (the test service only needs `db-test`, so this never touches the `catalogue` database).
 - **The full suite runs in CI, not on the laptop.** Locally it takes about 2 hours, CI runs the same suite on every push in 5-7 minutes (#338). Which tests to run locally: see "Which tests when".
 
+## Changing data rules
+
+For every change to parsers, normalisers, linkers or merging that shifts build results (always "normal", see "Change size"). Learned on 2026-12-26 with #109, #278, #364 and #365.
+
+1. **Numbers before code.** The issue has "Done when" criteria with numbers before the first line of code.
+2. **Measure offline first.** Run the rule on extracts of the current build, not in a build and not with heavy queries (#366). The design states what is gained, changed and lost, and what the build is expected to show.
+3. **Check it against known answers.** Measure the agreement on cases whose answer is known but hidden from the rule. Then a fresh agent that did not work on the rule checks 100 random changes against the raw records; at most 3 may be wrong, unless the issue sets another limit.
+4. **Name the place in the build.** The design says which later steps use the result, and which earlier steps would have needed it.
+5. **Several rules, one build.** Each rule is measured on its own; the build starts when all planned rules are merged.
+6. **Stop after the build.** Evaluate it with the checklist in `docs/pipeline.md` before the next rule starts. Compare with the forecast from step 2; the result decides what comes next.
+
 ## Which tests when
 
 The full suite (`docker compose run --rm test` without arguments) takes about 2 hours locally and is **never** run locally without the user's OK. CI runs it on every push to a pull request in 5-7 minutes; that run is the "full suite" for every change (#348).
