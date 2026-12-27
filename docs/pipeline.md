@@ -77,3 +77,22 @@ MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps -v D:/catalogue-data:/data 
 The build reads the GND works snapshot from `<data>/works/gnd-musical-works.jsonl.gz` and the GND persons snapshot from `<data>/persons/gnd-music-persons.jsonl.gz` (`--works` and `--gnd-persons` name other files). A full build refuses to start when one of them is missing or has no `.done.json` marker next to it (#322); the staging job downloads both from Blob Storage before the harvests and fails the same way.
 
 A full local build takes about 3 hours; check `pg_stat_activity` for other heavy queries first (AGENTS.md). `--until STEP` stops after a step, `--resume` continues; `python -m rebuild swap --build N` makes a finished build live by hand.
+
+### Before the build
+
+- The owner has agreed to this build (AGENTS.md).
+- All planned rule changes are merged, and CI on the merged commit is green.
+- `df -h /c` shows clearly more than 12 GB free. A build takes about 10 GB, and free space inside the Docker disk file does not count.
+- No other session uses Docker or the local database, and no long query is running.
+- The checkout the build is started from stays as it is until the end: the container reads the code from there. Other sessions use their own worktree.
+
+### After the build
+
+Until #377 turns this into one command:
+
+1. Search the log for "skipped" and errors, and compare the step times with the build before.
+2. Compare the links per source with the schema `previous`.
+3. Run `python -m catalogue.quality_sample score` on a copy of the latest verdict file. A fresh agent that did not work on the rules judges the changed rows against the raw records.
+4. Run `python -m catalogue.works report recall` (#67) and `python -m catalogue.check_credit_sample`.
+5. Open a few heavy person and work pages, first and second call.
+6. Post the figures in #261 and in the issues of the rules, also the bad and the unclear ones. Close an issue only when every point under "Done when" is met.
