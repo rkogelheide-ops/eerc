@@ -17,15 +17,21 @@ other sources for the same title and surname, at least MIN_CREDITS remain and P 
 Only authority links are evidence, so the rule never confirms itself. The links are marked
 link_method = 'title_person'. The works (B3) read them on purpose; recording merges and disc
 candidates do not. They are never sticky: each run re-evaluates the ones in scope.
+
+Usage: python -m catalogue.title_person_links --dry-run [--sample N] [--seed S] decides, reports and
+       rolls back.
 """
 
+import argparse
 import logging
 import re
+import sys
 import time
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable
 from functools import lru_cache
 
+from catalogue.db import connect
 from catalogue.dominant_name_links import Candidate, name_string
 from catalogue.name_linking import _AUTHORED, _author_category, _Index, _kind, _load_index, compatible, name_key
 from catalogue.progress import Progress
@@ -254,3 +260,47 @@ def link_by_title(conn, mention_ids: set[int] | None = None, commit: bool = True
     if commit:
         conn.commit()
     return counts
+
+
+# ------------------------------------------------------------------ dry run
+
+def _sample_mentions(conn, n: int, seed: int) -> set[int]:
+    """n library mentions picked at random (fixed by the seed) among those with an open author credit."""
+    return {r["mention_id"] for r in conn.execute(
+        "select mention_id from (select distinct mp.mention_id from mention_person mp"
+        "   join mention m on m.id = mp.mention_id join source_record r on r.id = m.source_record_id"
+        "   join source s on s.id = r.source_id"
+        "   where s.kind = 'holding' and mp.person_id is null and cardinality(mp.authority_hints) = 0"
+        "     and mp.role_category = any(%s)) c"
+        " order by md5(mention_id::text || %s::text) limit %s", (sorted(AUTHORING), seed, n))}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m catalogue.title_person_links",
+                                     description="Dry run of the title rule (#380): decide, count, roll back.")
+    parser.add_argument("--dry-run", action="store_true", help="required: nothing is written")
+    parser.add_argument("--sample", type=int, help="limit the scope to N random mentions")
+    parser.add_argument("--seed", type=int, default=380)
+    args = parser.parse_args(argv)
+    if not args.dry_run:
+        print("Only --dry-run is supported; the links are written by the rebuild step B2b"
+              " (rebuild/stage_b_title_persons.py).", file=sys.stderr)
+        return 2
+    started = time.monotonic()
+    with connect() as conn:
+        try:
+            scope = _sample_mentions(conn, args.sample, args.seed) if args.sample is not None else None
+            print(f"mentions in scope {'all' if scope is None else len(scope)}")
+            counts = link_by_title(conn, scope, commit=False, write=False)
+            print(" ".join(f"{k} {v}" for k, v in counts.items()))
+            for r in conn.execute("select c.source, c.category, count(*) n from _tp_link l"
+                                  " join _tp_credit c using (mention_id, position) group by 1, 2 order by 3 desc"):
+                print(f"  {r['source']} {r['category']} {r['n']}")
+            print(f"wall time {time.monotonic() - started:.1f} s")
+        finally:
+            conn.rollback()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

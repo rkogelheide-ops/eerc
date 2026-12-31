@@ -55,6 +55,7 @@ def build_through(url: str, last: str, n: int = 1, store: Path | None = None,
     from rebuild.stage_a_side_pairs import run_side_pairs
     from rebuild.stage_b_recordings import run_recordings
     from rebuild.stage_b_persons import run_persons
+    from rebuild.stage_b_title_persons import run_title_persons
     from rebuild.stage_b_works import run_works
     from rebuild.stage_b_work_persons import run_work_persons
     from rebuild.stage_b_dominant_names import run_dominant_names
@@ -67,6 +68,7 @@ def build_through(url: str, last: str, n: int = 1, store: Path | None = None,
     from tests.works_helpers import write_snapshot
     works = write_snapshot(Path(tempfile.mkdtemp()) / "works", GND_LINES if works_lines is None else works_lines)
     stages = [("a2", run_side_pairs), ("b1", run_recordings), ("b2", lambda conn: run_persons(conn, store)),
+              ("b2b", run_title_persons),
               ("b3", lambda conn: run_works(conn, works)), ("b3b", run_work_persons), ("b3c", run_dominant_names),
               ("b4", run_recording_merges), ("b4b", run_recording_works),
               ("b5", run_discs), ("b6", run_year_estimates),
@@ -121,6 +123,27 @@ def plant_dominated_name(conn) -> tuple[int, int, int]:
                      (mention, position, person if known else None, "authority" if known else None))
     conn.commit()
     return person, mentions[-1], position
+
+
+def plant_titled_credit(conn) -> tuple[int, int, int]:
+    """An identified person whom a Discogs entry "Testlied" credits by authority, and an open DNB author
+    credit with the bare surname on an entry of the same title: (person, mention, position)."""
+    person = conn.execute("insert into person (name, gnd) values ('Titelmann, Tilda', 'b2b-test')"
+                          " returning id").fetchone()["id"]
+    for code, name, category in (("discogs", "Tilda Titelmann", "composer"), ("dnb", "Titelmann", "author")):
+        mention = conn.execute("select m.id from mention m join source_record r on r.id = m.source_record_id"
+                               " join source s on s.id = r.source_id where s.code = %s order by m.id desc limit 1",
+                               (code,)).fetchone()["id"]
+        conn.execute("update mention set title = 'Testlied' where id = %s", (mention,))
+        known = code == "discogs"
+        position = conn.execute(
+            "insert into mention_person (mention_id, position, name_as_credited, role_category, person_id, link_method)"
+            " values (%s, (select coalesce(max(position), 0) + 1 from mention_person where mention_id = %s), %s, %s,"
+            " %s, %s) returning position",
+            (mention, mention, name, category, person if known else None, "authority" if known else None)
+        ).fetchone()["position"]
+    conn.commit()
+    return person, mention, position
 
 
 def write_persons_snapshot(folder: Path, *records: dict) -> Path:
