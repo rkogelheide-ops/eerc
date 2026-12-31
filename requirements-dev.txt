@@ -26,3 +26,8 @@ playwright==1.66.1
 # PyYAML: reads the GitHub workflow files in tests/unit/test_workflows.py, which
 # check that the Diagnose workflow only reads.
 PyYAML==6.0.5
+
+# DuckDB: reads and writes the Parquet files of the rule lab (rebuild/lab, #366).
+# Only the lab commands import it, inside their functions; the website and the
+# build do not need it.
+duckdb==2.0.1
