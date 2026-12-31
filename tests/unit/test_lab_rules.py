@@ -4,6 +4,7 @@ import inspect
 
 from catalogue.dominant_name_links import Evidence
 from catalogue.name_linking import IndexRows, build_person_index
+from catalogue.title_person_links import TitleEvidence
 from catalogue.work_composer_links import WorkLink
 from rebuild.build import STEPS
 from rebuild.lab.persons import knowledge_key
@@ -14,7 +15,10 @@ CREDIT = Credit(1, 1, "Berlin", "author", "dnb", True, None, False, "Always")
 
 def _knowledge() -> Knowledge:
     index = build_person_index(IndexRows([dict(id=1, name="Berlin, Irving", kind="person", has_id=True)], [], []))
-    return Knowledge(index, Evidence([], []))
+    titles = TitleEvidence([dict(id=1, name="Berlin, Irving", birth_text=None, kind="person", has_id=True)],
+                           [dict(source="discogs", title="Always", name_as_credited="Irving Berlin", person_id=1, n=1)],
+                           {("always", "berlin")})
+    return Knowledge(index, Evidence([], []), titles)
 
 
 def _rule(name, decision, calls, key=lambda credit, side: credit.name) -> Rule:
@@ -26,7 +30,7 @@ def _rule(name, decision, calls, key=lambda credit, side: credit.name) -> Rule:
 
 def test_rules_follow_the_build_order():
     positions = [STEPS.index(rule.step) for rule in RULES]
-    assert positions == sorted(positions) and [r.step for r in RULES] == ["B2", "B3b", "B3c"]
+    assert positions == sorted(positions) and [r.step for r in RULES] == ["B2", "B2b", "B3b", "B3c"]
 
 
 def test_every_step_that_links_persons_by_name_has_a_rule():
@@ -63,6 +67,15 @@ def test_work_composer_scope():
     assert rule.key(CREDIT, side) is None
 
 
+def test_title_rule_needs_a_library_author_credit():
+    rule = next(r for r in RULES if r.name == "title_person")
+    chain = Chain(_knowledge(), (rule,))
+    assert chain.decide(CREDIT, NO_SIDE) == Decision(1, "title_person", "author")
+    assert chain.decide(CREDIT._replace(holding=False), NO_SIDE) is None     # Discogs
+    assert chain.decide(CREDIT._replace(category="vocal"), NO_SIDE) is None
+    assert chain.decide(CREDIT._replace(title="Blue Skies"), NO_SIDE) is None
+
+
 def test_cache_depends_on_rule_code():
     assert knowledge_key(b"manifest", ["a", "b"]) == knowledge_key(b"manifest", ["a", "b"])
     assert len({knowledge_key(b"manifest", ["a", "b"]), knowledge_key(b"manifest", ["a", "c"]),
@@ -71,4 +84,4 @@ def test_cache_depends_on_rule_code():
 
 def test_cache_covers_the_code_the_index_is_built_from():
     from rebuild.lab.persons import INDEX_MODULES
-    assert {inspect.getmodule(f) for f in (build_person_index, Evidence)} <= set(INDEX_MODULES)
+    assert {inspect.getmodule(f) for f in (build_person_index, Evidence, TitleEvidence)} <= set(INDEX_MODULES)

@@ -58,3 +58,18 @@ def test_derived_person_links_do_not_feed_the_work_links(catalogue_db, method):
     world.credit(control, "Verdi", "composer", verdi)
     assert verdi in side_persons(catalogue_db, [control])[control][0]
     assert side_credits(catalogue_db, [control])[control][1] == "verdi"
+
+
+def test_title_person_link_feeds_the_works(catalogue_db):
+    # #380: a title_person link is made before B3 from the authority credits of other sources, not from
+    # a work link, so the works read its person and its role.
+    world = World(catalogue_db)
+    verdi = world.person("Verdi, Giuseppe", gnd="118626523")
+    mid = world.mention(world.recording())
+    credit = world.credit(mid, "Verdi", "author")
+    world.credit(mid, "Ghislanzoni", "author")
+    assert side_credits(catalogue_db, [mid])[mid][1] == "ghislanzoni"
+    catalogue_db.execute("update mention_person set person_id = %s, link_method = 'title_person',"
+                         " role_category = 'composer' where (mention_id, position) = (%s, %s)", (verdi, *credit))
+    assert side_credits(catalogue_db, [mid])[mid][1] == "verdi"
+    assert verdi in side_persons(catalogue_db, [mid])[mid][0]

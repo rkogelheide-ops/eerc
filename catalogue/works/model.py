@@ -11,7 +11,9 @@ class TitleSegment:
     title: the work's title as written; parent: the larger work ("aus \"Tosca\"");
     translations: other-language titles given with it ("A (B)", "A = B");
     form: a form word that describes the side ("fox trot", "fantasie");
-    recording_part: a marker of the part of a recording ("II. Teil"), not of the work.
+    recording_part: a marker of the part of a recording ("II. Teil"), not of the work;
+    subtitle: the text after " : " of DNB and SLUB, a translation or only a description ("slow fox-trot").
+    It is also the last of the translations.
     """
     side: int | None
     title: str
@@ -20,6 +22,7 @@ class TitleSegment:
     catalogue_no: str | None
     form: str | None
     recording_part: str | None
+    subtitle: str | None = field(default=None, compare=False)
 
 
 @dataclass

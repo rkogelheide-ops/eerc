@@ -142,7 +142,7 @@ def test_shared_performer_and_work_are_evidence(catalogue_db):
     assert e.performer is True and e.work is True
 
 
-@pytest.mark.parametrize("method", ["recording_context", "dominant_name"])
+@pytest.mark.parametrize("method", ["recording_context", "dominant_name", "title_person"])
 def test_derived_person_link_is_not_evidence(catalogue_db, method):
     v, h = tosca(catalogue_db)
     caruso = catalogue_db.execute("insert into person (name) values ('Caruso, Enrico') returning id").fetchone()["id"]

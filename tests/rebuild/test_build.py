@@ -57,7 +57,7 @@ def test_build_resumes_after_a_failed_step(rebuild_url, fixture_store, tmp_path,
     with pytest.raises(RuntimeError):
         build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works)
     with connect_build("core", rebuild_url) as conn:
-        assert done_steps(conn, f"{sample.stem}@1") == {"read", "A", "A2", "B1", "B2"}
+        assert done_steps(conn, f"{sample.stem}@1") == {"read", "A", "A2", "B1", "B2", "B2b"}
     result = build(rebuild_url, sample, 1, fixture_dirs(), fixture_store, works, resume=True)
     assert set(result["steps"]) == set(STEPS[STEPS.index("B3"):]) and len(calls) == 2
 
@@ -208,8 +208,9 @@ def test_the_cli_rejects_until_prerender():
         jobs._parser().parse_args(["rebuild", "--build", "2", "--harvest", "2026-11-30", "--until", "prerender"])
 
 
-def test_the_credit_links_run_between_b3_and_b4():
-    assert STEPS[STEPS.index("B3"):STEPS.index("B4") + 1] == ("B3", "B3b", "B3c", "B4")
+def test_the_credit_links_run_between_b2_and_b4():
+    # B2b before B3: the works read the title person links (#380)
+    assert STEPS[STEPS.index("B2"):STEPS.index("B4") + 1] == ("B2", "B2b", "B3", "B3b", "B3c", "B4")
 
 
 def test_the_works_of_a_recording_are_united_after_the_merges():

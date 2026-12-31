@@ -33,15 +33,16 @@ class World:
         return self.conn.execute("insert into recording (matrix_key, family, number) values (%s, 'odeon', %s)"
                                  " returning id", (f"odeon||{n}|", str(n))).fetchone()["id"]
 
-    def mention(self, recording_id: int | None, status: str | None = "confirmed", source: str = "dnb") -> int:
+    def mention(self, recording_id: int | None, status: str | None = "confirmed", source: str = "dnb",
+                title: str | None = None) -> int:
         record = self.conn.execute(
             "insert into source_record (source_id, external_id, payload, payload_hash)"
             " select id, %s, '{}', '' from source where code = %s returning id",
             (str(next(_serial)), source)).fetchone()["id"]
         return self.conn.execute(
-            "insert into mention (source_record_id, normalizer_version, recording_id, link_status)"
-            " values (%s, 'test', %s, %s) returning id",
-            (record, recording_id, status if recording_id else None)).fetchone()["id"]
+            "insert into mention (source_record_id, normalizer_version, recording_id, link_status, title)"
+            " values (%s, 'test', %s, %s, %s) returning id",
+            (record, recording_id, status if recording_id else None, title)).fetchone()["id"]
 
     def person(self, name: str, gnd: str | None = None, wikidata: str | None = None,
                discogs: str | None = None) -> int:
@@ -62,9 +63,10 @@ class World:
              "authority" if person_id else None))
         return mention_id, position
 
-    def elsewhere(self, person_id: int, name: str, category: str) -> None:
+    def elsewhere(self, person_id: int, name: str, category: str, source: str = "dnb",
+                  title: str | None = None) -> tuple[int, int]:
         """An authority credit of the person on another recording."""
-        self.credit(self.mention(self.recording()), name, category, person_id)
+        return self.credit(self.mention(self.recording(), source=source, title=title), name, category, person_id)
 
     def link(self, credit: tuple[int, int]) -> tuple[int | None, str | None, str]:
         row = self.conn.execute("select person_id, link_method, role_category from mention_person"
