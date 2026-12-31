@@ -118,6 +118,15 @@ def test_a_run_compared_with_itself_has_no_differences(tmp_path):
     assert "| gained | 0 |" in text and "| lost | 0 |" in text and review(out) == []
 
 
+def test_uncommitted_code_is_named(tmp_path):
+    with small_export(tmp_path / "build-1", CREDITS) as export:
+        old = run_persons(export, tmp_path / "old")
+        data = json.loads((old / "run.json").read_text())
+        (old / "run.json").write_text(json.dumps({**data, "commit": "0123456789abcdef+changes"}))
+        text, _ = report(export, tmp_path, old=old)
+    assert "code 012345678 with uncommitted changes" in text
+
+
 def test_old_run_of_another_export_is_refused(tmp_path):
     with small_export(tmp_path / "build-2", CREDITS, build=2) as other:
         old = run_persons(other, tmp_path / "old")

@@ -166,6 +166,11 @@ class _Control:
 
 # ------------------------------------------------------------------ report
 
+def _code(run: dict) -> str:
+    commit, _, changes = run["commit"].partition("+")
+    return commit[:9] + (" with uncommitted changes" if changes else "")
+
+
 def _joined(run: Path, old: Path | None) -> str:
     """Every credit in scope with its old and its new link."""
     before = "s.person_id old_person, s.method old_method" if old is None else \
@@ -222,7 +227,7 @@ def write_report(export: Export, run: Path, old: Path | None, verdicts: Path | N
     data = open_run(run, export)
     build = export.manifest["build"]
     against = f"the links of build {build}" if old is None else \
-        f"the run {old} (code {open_run(old, export)['commit'][:9]})"
+        f"the run {old} (code {_code(open_run(old, export))})"
     judged = json.loads(Path(verdicts).read_text(encoding="utf-8")) if verdicts else {"recordings": {}}
     wanted = {_credit_key(key)[0] for key, _ in _person_verdicts(judged)}
     before: dict[CreditKey, set[int]] = defaultdict(set)
@@ -254,7 +259,7 @@ def write_report(export: Export, run: Path, old: Path | None, verdicts: Path | N
                         side[key].add(person)
 
     parts = [f"# Person links on build {build}\n",
-             f"Code {data['commit'][:9]}, compared with {against}. {data['credits']:,} credits without a source ID"
+             f"Code {_code(data)}, compared with {against}. {data['credits']:,} credits without a source ID"
              " that are open or linked by name. Works, recordings and discs are not decided again.\n",
              "## Links\n", _table(("result", "credits"), [(label, total[o]) for o, label in OUTCOMES.items()]),
              "By source, role before linking, and name:\n",
