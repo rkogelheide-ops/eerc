@@ -137,5 +137,5 @@ Until #377 turns this into one command:
 3. Run `python -m catalogue.quality_sample score` on a copy of the latest verdict file. A fresh agent that did not work on the rules judges the changed rows against the raw records.
 4. Run `python -m catalogue.works report recall` (#67) and `python -m catalogue.check_credit_sample`.
 5. Open a few heavy person and work pages, first and second call.
-6. First build with #254: compare the discs per source with the forecast of the rule lab (build 22: 688,833 discs, 40,007 with several sources; DNB 28,418, BnF 13,604, SBN 4,373, Discogs 36,053, SLUB 474) and post them on #251. Open the disc Gramophone K 4111, which BnF and Discogs letter the other way round, and check its sides.
+6. First build with #254: compare the discs per source with the forecast of the rule lab (build 22: 688,835 discs, 40,007 with several sources; DNB 28,418, BnF 13,604, SBN 4,373, Discogs 36,053, SLUB 474) and post them on #251. Open the disc Gramophone K 4111, which BnF and Discogs letter the other way round, and check its sides.
 7. Post the figures in #261 and in the issues of the rules, also the bad and the unclear ones. Close an issue only when every point under "Done when" is met.
