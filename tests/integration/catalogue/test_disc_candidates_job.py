@@ -138,7 +138,7 @@ def test_same_source_decision_not_in_candidates(db):
     assert rows(db) == []
 
 
-@pytest.mark.parametrize("derived", ["work_composer", "dominant_name", "title_person"])
+@pytest.mark.parametrize("derived", ["work_composer", "dominant_name", "title_person", "disc_side"])
 def test_derived_person_links_are_no_shared_person(db, derived):
     # #299 (owner, 2026-12-25): a person linked by rule W comes from the work link, not from the
     # record; it does not count as shared_person evidence for a disc pair.
