@@ -34,6 +34,7 @@ source_record_ids) after an import. Runs in the caller's transaction and commits
 import re
 import unicodedata
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import NamedTuple
@@ -252,10 +253,34 @@ def _usable_variants(name: str, credited: dict[str, int]) -> list[NameKey]:
             if k.surname == own or surnames[k.surname] > 1 or v == name or credited.get(v, 0) >= 2]
 
 
+class IndexRows(NamedTuple):
+    """The rows the person index is built from, read from the database (index_rows) or from the
+    files of the rule lab (rebuild.lab). Each is read once, in this order."""
+    persons: Iterable[dict]    # id, name, kind, has_id
+    credited: Iterable[dict]   # person_id, name_as_credited, n: authority credits per spelling
+    roles: Iterable[dict]      # person_id, role_category, n: authority credits per category
+
+
+def index_rows(conn) -> IndexRows:
+    """The rows from the database; each query runs when its rows are read."""
+    def read(query):
+        yield from conn.execute(query)
+    return IndexRows(
+        read("select id, name, kind, gnd is not null or wikidata is not null has_id from person"),
+        read("select person_id, name_as_credited, count(*) n from mention_person"
+             " where link_method = 'authority' group by 1, 2"),
+        read("select person_id, role_category, count(*) n from mention_person"
+             " where link_method = 'authority' and role_category is not null group by 1, 2"))
+
+
 def _load_index(conn) -> _Index:
+    return build_person_index(index_rows(conn))
+
+
+def build_person_index(rows: IndexRows) -> _Index:
     by_surname: dict[str, dict[int, _Group]] = defaultdict(dict)
     names, has_id, ensemble_names = {}, set(), {}
-    for r in conn.execute("select id, name, kind, gnd is not null or wikidata is not null has_id from person"):
+    for r in rows.persons:
         if r["kind"] == "ensemble":
             ensemble_names[r["id"]] = r["name"]
         elif not is_pseudo(r["name"]):
@@ -264,8 +289,7 @@ def _load_index(conn) -> _Index:
                 has_id.add(r["id"])
     credited: dict[int, dict[str, int]] = defaultdict(dict)
     ensemble_variants: list[tuple[int, str]] = []
-    for r in conn.execute("select person_id, name_as_credited, count(*) n from mention_person"
-                          " where link_method = 'authority' group by 1, 2"):
+    for r in rows.credited:
         if r["person_id"] in names:
             credited[r["person_id"]][r["name_as_credited"]] = r["n"]
         elif r["person_id"] in ensemble_names and r["n"] >= 2:
@@ -280,8 +304,7 @@ def _load_index(conn) -> _Index:
 
     categories: dict[int, set[str]] = defaultdict(set)
     counts: dict[int, list[int]] = defaultdict(lambda: [0, 0])
-    for r in conn.execute("select person_id, role_category, count(*) n from mention_person"
-                          " where link_method = 'authority' and role_category is not null group by 1, 2"):
+    for r in rows.roles:
         categories[r["person_id"]].add(r["role_category"])
         if r["role_category"] in ("composer", "lyricist"):
             counts[r["person_id"]][r["role_category"] == "lyricist"] += r["n"]
