@@ -71,3 +71,12 @@ def open_export(folder: Path) -> Export:
     for table in manifest["tables"]:
         db.execute(f"create view {table} as from read_parquet({quoted(folder / f'{table}.parquet')})")
     return Export(folder, manifest, db)
+
+
+def require(export: Export, columns: dict[str, set[str]]) -> None:
+    """LabFilesError when the export was written before these columns were part of it."""
+    tables = export.manifest["tables"]
+    missing = sorted(f"{table}.{column}" for table, names in columns.items()
+                     for column in names - set(tables.get(table, {}).get("columns", ())))
+    if missing:
+        raise LabFilesError(f"{export.folder} lacks {', '.join(missing)}: make a new export with lab-export")

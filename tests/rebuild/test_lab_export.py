@@ -5,7 +5,9 @@ import time
 
 import psycopg
 import pytest
+from psycopg.types.json import Jsonb
 
+from catalogue import disc_merge
 from rebuild.db import connect_build
 from rebuild.lab import export as lab
 from rebuild.lab.export import LabExportError, export_lab
@@ -27,10 +29,36 @@ def test_export_counts_match(rebuild_url, schema, tmp_path):
     with open_export(folder) as export, connect_build(schema, rebuild_url) as conn:
         assert set(export.manifest["tables"]) == {t.name for t in lab.TABLES}
         for table in lab.TABLES:
-            expected = conn.execute(f"select count(*) n from {table.ranged}").fetchone()["n"]
+            expected = conn.execute(f"select count(*) n from {table.source} where {table.where}").fetchone()["n"]
             assert export.manifest["tables"][table.name]["rows"] == expected
             assert next(export.rows(f"select count(*) n from {table.name}"))["n"] == expected
         assert export.manifest["tables"]["credit"]["rows"] > 0
+
+
+def test_disc_tables(rebuild_url, fixture_store, tmp_path):
+    schema = build_through(rebuild_url, "b5", store=fixture_store)
+    with connect_build(schema, rebuild_url) as conn:
+        first, second = conn.execute("select r.id, r.external_id from source_record r join source s on s.id = r.source_id"
+                                     " where s.code = 'dnb' order by r.id limit 2").fetchall()
+        slub = conn.execute("select r.id from source_record r join source s on s.id = r.source_id"
+                            " where s.code = 'slub' order by r.id limit 1").fetchone()["id"]
+        conn.execute("update source_record set payload = %s where id = %s",
+                     (Jsonb({"df": [["777", "0", "8", [["w", f"(DE-101){second['external_id']}"]]]]}), first["id"]))
+        conn.execute("update source_record set payload = %s where id = %s",
+                     (Jsonb({"view": ["Fon-SNP-A 1 & Fon-SNP-A 2 (Signatur)", "O 47 (Bestellnummer)"]}), slub))
+        conn.commit()
+    with open_export(export_lab(rebuild_url, tmp_path, schema=schema)) as export, \
+            connect_build(schema, rebuild_url) as conn:
+        def exported(sql):
+            return {tuple(r.values()) for r in export.rows(sql)}
+        assert exported("select record_id, disc_id, own_disc_id from record") == {
+            tuple(r.values()) for r in conn.execute("select id, disc_id, own_disc_id from source_record")}
+        assert (first["id"], second["external_id"]) in exported("select record_id, target_external_id from dnb_link")
+        shelfmarks = exported("select record_id, shelfmark from slub_shelfmark")
+        assert {(slub, "Fon-SNP-A 1"), (slub, "Fon-SNP-A 2")} <= shelfmarks
+        assert shelfmarks == {(r["id"], r["shelfmark"]) for r in disc_merge.DatabaseRows(conn).shelfmarks()}
+        assert exported(f"select order_no from record where record_id = {slub}") == {("O 47",)}
+        assert exported("select * from disc_decision") == set()
 
 
 def test_odd_characters_survive(rebuild_url, schema, tmp_path):

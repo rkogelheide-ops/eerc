@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from rebuild.lab.files import LabFilesError, open_export
+from rebuild.lab.files import Export, LabFilesError, open_export, require
 
 
 def test_folder_without_manifest_is_refused(tmp_path):
@@ -30,3 +30,10 @@ def test_missing_table_file_is_refused(tmp_path):
     (tmp_path / "manifest.json").write_text(json.dumps({"format": 1, "tables": {"credit": {"rows": 1}}}))
     with pytest.raises(LabFilesError, match="credit"):
         open_export(tmp_path)
+
+
+def test_require_names_what_is_missing(tmp_path):
+    export = Export(tmp_path, {"tables": {"record": {"rows": 1, "columns": ["record_id"]}}}, None)
+    require(export, {"record": {"record_id"}})
+    with pytest.raises(LabFilesError, match=r"issue\.record_id, record\.disc_id.*lab-export"):
+        require(export, {"record": {"record_id", "disc_id"}, "issue": {"record_id"}})
