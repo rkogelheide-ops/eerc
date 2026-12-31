@@ -31,7 +31,7 @@ Lessons from the person normalisation (see `docs/retros/2026-12-03-person-normal
 For every change to parsers, normalisers, linkers or merging that shifts build results (always "normal", see "Change size"). Learned on 2026-12-26 with #109, #278, #364 and #365.
 
 1. **Numbers before code.** The issue has "Done when" criteria with numbers before the first line of code.
-2. **Measure offline first.** Run the rule on extracts of the current build, not in a build and not with heavy queries (#366). For person rules this is the report of `python -m rebuild lab-persons` ("Rule lab" in `docs/pipeline.md`). The design states what is gained, changed and lost, and what the build is expected to show.
+2. **Measure offline first.** Run the rule on extracts of the current build, not in a build and not with heavy queries (#366). For person rules this is the report of `python -m rebuild lab-persons`, for disc rules that of `lab-discs` ("Rule lab" in `docs/pipeline.md`). The design states what is gained, changed and lost, and what the build is expected to show.
 3. **Check it against known answers.** Measure the agreement on cases whose answer is known but hidden from the rule. Then a fresh agent that did not work on the rule checks 100 random changes against the raw records; at most 3 may be wrong, unless the issue sets another limit.
 4. **Name the place in the build.** The design says which later steps use the result, and which earlier steps would have needed it.
 5. **Several rules, one build.** Each rule is measured on its own; the build starts when all planned rules are merged.

@@ -1,4 +1,5 @@
-from catalogue.disc_copies import MAX_KEY_UNITS, Unit, compare, doubtful_joins, group_copies, join_doubt, side_classes
+from catalogue.disc_copies import (MAX_KEY_UNITS, Unit, compare, doubtful_joins, group_copies, join_doubt, side_classes,
+                                   without_matrices)
 
 
 def u(records, keys, *sides):
@@ -141,3 +142,16 @@ def test_doubtful_joins_lists_merged_groups_by_reason():
     units = [u([1], ["x#|1|"], A, B), u([2], ["x#|1|"], A, B), u([3], ["y#|2|"], *raw), u([4], ["y#|2|"], *raw)]
     g = group_copies(units, set(), set())
     assert doubtful_joins(units, g.merged) == {"raw_only": [(2, 3)]}
+
+
+def test_joined_pairs_are_named():
+    units = [u([1], ["k"], A, B), u([2], ["k"], A, B), u([3], ["k"], A, {("r", 9)}), u([4], ["x"], A)]
+    found = group_copies(units, rejected=set(), confirmed={frozenset({3, 4})})
+    assert found.joined == {(0, 1): "join", (2, 3): "confirmed"}
+
+
+def test_without_matrices_decides_nothing():
+    unit = u([1], ["k"], A, B)
+    bare = without_matrices(unit)
+    assert (bare.records, bare.keys, bare.sides) == (unit.records, unit.keys, (frozenset(), frozenset()))
+    assert compare(bare, bare) == "not_comparable"

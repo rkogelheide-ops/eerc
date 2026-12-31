@@ -1,4 +1,4 @@
-"""lab-export: the live build's person data as Parquet files (#366).
+"""lab-export: the live build's person and disc data as Parquet files (#366).
 
     python -m rebuild lab-export OUT [--ignore-build-state]      (uses CATALOGUE_DATABASE_URL)
 
@@ -22,6 +22,8 @@ from typing import NamedTuple
 import psycopg
 from psycopg.rows import dict_row
 
+from catalogue.disc_merge import (DNB_LINKS_FROM, DNB_LINKS_WHERE, DNB_TARGET_SQL, ORDER_NO_SQL, SLUB_SHELFMARKS_FROM,
+                                  SLUB_SHELFMARKS_WHERE)
 from catalogue.progress import Progress
 from rebuild.cli import command
 from rebuild.db import rebuild_url
@@ -46,6 +48,7 @@ class Table(NamedTuple):
     source: str                             # the from clause; the ranged table has the alias t
     ranged: str                             # the table whose blocks are read range by range
     columns: dict[str, tuple[str, str]]     # file column -> (SQL expression, DuckDB type or TEXT)
+    where: str = "true"                     # the rows to export
 
 
 TABLES = (
@@ -59,10 +62,13 @@ TABLES = (
         "mention_id": ("t.id", "BIGINT"), "record_id": ("t.source_record_id", "BIGINT"),
         "title": ("t.title", TEXT), "side": ("t.side", TEXT),
         "recording_id": ("coalesce(t.own_recording_id, t.recording_id)", "BIGINT"),
+        "merged_recording_id": ("t.recording_id", "BIGINT"), "matrix_raw": ("t.matrix_raw", TEXT),
         "own_ok": ("coalesce(t.link_status in ('confirmed', 'candidate'), false)", "BOOLEAN")}),
     Table("record", "source_record t join source s on s.id = t.source_id", "source_record", {
         "record_id": ("t.id", "BIGINT"), "source": ("s.code", "VARCHAR"),
-        "holding": ("s.kind = 'holding'", "BOOLEAN"), "external_id": ("t.external_id", TEXT)}),
+        "holding": ("s.kind = 'holding'", "BOOLEAN"), "external_id": ("t.external_id", TEXT),
+        "disc_id": ("t.disc_id", "BIGINT"), "own_disc_id": ("t.own_disc_id", "BIGINT"),
+        "order_no": (f"case when s.code = 'slub' then {ORDER_NO_SQL} end", TEXT)}),
     Table("person", "person t", "person", {
         "person_id": ("t.id", "BIGINT"), "name": ("t.name", TEXT), "birth": ("t.birth_text", TEXT),
         "death": ("t.death_text", TEXT), "gnd": ("t.gnd", TEXT), "wikidata": ("t.wikidata", TEXT),
@@ -76,6 +82,21 @@ TABLES = (
         "method": ("t.method", "VARCHAR"), "status": ("t.status", "VARCHAR"), "segment": ("t.segment", TEXT)}),
     Table("work_redirect", "work_redirect t", "work_redirect", {
         "old_id": ("t.old_id", "BIGINT"), "new_id": ("t.new_id", "BIGINT")}),
+    Table("issue", "record_issue t", "record_issue", {
+        "record_id": ("t.source_record_id", "BIGINT"), "kind": ("t.kind", "VARCHAR"), "family": ("t.family", TEXT),
+        "label_id": ("t.label_id", "BIGINT"), "catalog_body": ("t.catalog_body", TEXT),
+        "uncertain": ("t.uncertain", "BOOLEAN"), "label_raw": ("t.label_raw", TEXT),
+        "catalog_raw": ("t.catalog_raw", TEXT)}),
+    Table("recording", "recording t", "recording", {
+        "recording_id": ("t.id", "BIGINT"), "matrix_key": ("t.matrix_key", TEXT)}),
+    Table("dnb_link", DNB_LINKS_FROM, "source_record", {
+        "record_id": ("t.id", "BIGINT"), "target_external_id": (DNB_TARGET_SQL, TEXT)}, DNB_LINKS_WHERE),
+    Table("slub_shelfmark", SLUB_SHELFMARKS_FROM, "source_record", {
+        "record_id": ("t.id", "BIGINT"), "shelfmark": ("shelfmark", TEXT)}, SLUB_SHELFMARKS_WHERE),
+    Table("disc_decision", "disc_match_decision t join source a on a.id = t.source_a"
+                           " join source b on b.id = t.source_b", "disc_match_decision", {
+        "source_a": ("a.code", "VARCHAR"), "external_a": ("t.external_a", TEXT),
+        "source_b": ("b.code", "VARCHAR"), "external_b": ("t.external_b", TEXT), "status": ("t.status", "VARCHAR")}),
 )
 
 
@@ -121,7 +142,7 @@ def _query(table: Table) -> str:
     """Free text goes out as a JSON string: JSON escapes tabs and line breaks, so COPY's text format
     adds nothing but doubled backslashes, which _to_parquet takes back."""
     return "select " + ", ".join(f"to_json({sql})::text" if kind == TEXT else sql
-                                 for sql, kind in table.columns.values()) + f" from {table.source}"
+                                 for sql, kind in table.columns.values()) + f" from {table.source} where {table.where}"
 
 
 def copy_range(conn, query: str, out) -> int:
@@ -181,7 +202,7 @@ def export_lab(url: str, out: Path, schema: str = "live", ranges: int = RANGES,
                 tsv, rows = part / f"{table.name}.tsv", 0
                 with open(tsv, "wb") as f:
                     for where in clauses:
-                        rows += copy_range(conn, f"{_query(table)} where {where}", f)
+                        rows += copy_range(conn, f"{_query(table)} and {where}", f)
                         progress.advance(1)
                 written = _to_parquet(db, table, tsv, part / f"{table.name}.parquet")
                 if written != rows:
