@@ -66,15 +66,16 @@ After a build no `prerender` is run (owner decision, 2026-12-24, #284): the heav
 
 ## Rule lab
 
-A change to a person rule is measured on files before it goes into a build (#366). Both commands run on the laptop with the repository's `.venv` (`requirements-dev.txt`), not in Docker. Discs and works have no report yet.
+A change to a person or disc rule is measured on files before it goes into a build (#366). The commands run on the laptop with the repository's `.venv` (`requirements-dev.txt`), not in Docker. Works have no report yet.
 
 ```
 export CATALOGUE_DATABASE_URL=postgresql://<user>:<password>@127.0.0.1:5432/catalogue
 .venv/Scripts/python -m rebuild lab-export D:/catalogue-data/lab
 .venv/Scripts/python -m rebuild lab-persons D:/catalogue-data/lab/build-<N> --out D:/catalogue-data/lab/runs/<name>
+.venv/Scripts/python -m rebuild lab-discs D:/catalogue-data/lab/build-<N> --out D:/catalogue-data/lab/runs/<name>
 ```
 
-`lab-export` is needed once per build (build 22: 2 minutes, 86 MB). The first `lab-persons` run on an export builds the person index and takes about 3 minutes, a later one under 2 minutes and 1.3 GB of memory; a change to the code the index is built from makes the next run a first one again. `lab-export` only reads, one query at a time, and refuses to start while another long query or a build is running. An export that stops leaves `build-<N>.part` behind, which `lab-persons` does not accept; remove it by hand and start again. Take `127.0.0.1` as host: `localhost` can wait 5 s per connection on Windows.
+`lab-export` is needed once per build (build 22: 3 minutes and 112 MB; 6 minutes while tests ran beside it). The first `lab-persons` run on an export builds the person index and takes about 3 minutes, a later one under 2 minutes and 1.3 GB of memory; a change to the code the index is built from makes the next run a first one again. `lab-export` only reads, one query at a time, and refuses to start while another long query or a build is running. An export that stops leaves `build-<N>.part` behind, which `lab-persons` does not accept; remove it by hand and start again. Take `127.0.0.1` as host: `localhost` can wait 5 s per connection on Windows.
 
 To compare a branch with `main`:
 
@@ -84,11 +85,24 @@ To compare a branch with `main`:
 
 A new rule is a function in `catalogue/` and one entry in `RULES` (`rebuild/lab/rules.py`) at its place in the build.
 
-What the report cannot show:
+What the person report cannot show:
 
 - Works, recordings and discs are not decided again. A person rule that runs before B3 changes works too; only a build shows that.
 - The export is the end of a build, the rules run in the middle of it. On build 22 the lab gives the same person for 99.79 % of 700,226 links and never a different one; 1,367 links exist only in the lab and 83 only in the build. The main cause is "GND by name", which adds IDs and merges persons after the name links: in samples of up to 50 credits, 95 % or more of the persons behind the new links and the links now found by an earlier rule show such an ID or merge, against 26 to 42 % for unchanged links by name (#366). For the 83 lost links and 65 that moved to a later rule the cause is only partly known. Compare two runs of the lab, not a run with the build, when it is about a rule.
-- The controls use links that are already known, usually the easier cases. The report marks groups of new links that hardly occur in a control.
+- The controls use links that are already known, usually the easier cases. The controls use links that are already known, usually the easier cases. The report marks groups of new links that hardly occur in a control.
+
+### Disc rules
+
+`lab-discs` runs the build's own disc merge (`catalogue.disc_merge.plan_from`) on the export. With the code of the build it gives exactly the build's discs; anything else is a fault. On build 22 all 731,862 discs were equal; a run took 50 to 60 s and at most 1.4 GB of memory. An export from before 2026-12-31 lacks the disc data and is refused; make a new one in another folder.
+
+1. Run it with the code of `main` into one folder. The report must say that all discs hold the same records as in the build.
+2. Change the rule in `catalogue/disc_copies.py`, run it into another folder with `--old` naming the first. A new result of `compare` that joins two units belongs into `JOINS`; what `Unit` learns beside the matrices stays in `without_matrices`.
+3. Read `report.md`: discs, joined and separated pairs, the verdicts before and after, contradictions (pairs on one disc although their matrices differ), and three controls that hide the matrices. A fresh agent checks the 100 pairs of `review.csv` against the raw records.
+
+What the disc report cannot show:
+
+- What a joined disc gives to persons and works (#381). They are not decided again.
+- Neighbouring numbers, the control for wrong joins, do not cover one number reissued with other recordings. The control "Matrices differ" does, but many of these matrices are misread (#131, #384), so its rate is no error rate.
 
 ## Local build
 
