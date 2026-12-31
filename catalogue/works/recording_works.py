@@ -14,13 +14,15 @@ import logging
 import sys
 import time
 from collections import Counter, defaultdict
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 from catalogue.db import connect
 from catalogue.progress import Progress
 from catalogue.works.index import RESOLVED
 from catalogue.works.matching import MAX_DEPTH
-from catalogue.works.recording_rule import Entry, Work, decide, split
+from catalogue.works.recording_rule import Entry, Held, Move, Work, decide, split
 from catalogue.works.sides import side_credits
 from catalogue.works.signals import Signals, work_signals
 
@@ -29,7 +31,6 @@ log = logging.getLogger(__name__)
 METHOD = "recording"
 WEAK_METHOD = "recording_weak"   # the target's own links on the recording are all title_only or parent_only
 _MOVED = f"('{METHOD}', '{WEAK_METHOD}')"
-_MOVE_METHOD = f"case when v.weak then '{WEAK_METHOD}' else '{METHOD}' end"
 CONFIDENCE = 0.5
 BUILD_VERSION = "recording-1"
 CHUNK = 5_000              # recordings per batch
@@ -44,16 +45,17 @@ ORIGINAL_LINKS = f"""(select o.* from mention_work o where o.method not in {_MOV
                   order by x.work_id limit 1)))"""
 
 
-class _Works:
-    """The works of the recordings as the rule reads them, fetched once each."""
+class WorkCatalogue:
+    """The works as the rule reads them, fetched once each."""
 
-    def __init__(self, conn):
-        self.conn = conn
+    def __init__(self, parents: Iterable[dict], fetch: Callable[[list[int]], Iterable[dict]]):
+        """parents: child, parent (the first parent of a work counts). fetch: the rows of these works with id,
+        title, composer_key, origin, catalogue_no, work_type and links (its entries in the catalogue)."""
+        self.fetch = fetch
         self.rows: dict[int, dict] = {}
         self.works: dict[int, Work] = {}
         self.parents: dict[int, int] = {}
-        for r in conn.execute(f"select {RESOLVED.format('from_work_id')} child, {RESOLVED.format('to_work_id')} parent"
-                              " from work_relation where type = 'part_of' order by from_work_id, to_work_id"):
+        for r in parents:
             if r["child"] != r["parent"]:
                 self.parents.setdefault(r["child"], r["parent"])
 
@@ -74,9 +76,7 @@ class _Works:
         new = ids - self.works.keys()
         ancestors = {i: self._ancestors(i) for i in new}
         wanted = (new | {a for found in ancestors.values() for a in found}) - self.rows.keys()
-        for r in self.conn.execute(
-                "select w.id, w.title, w.composer_key, w.origin, w.catalogue_no, w.work_type, coalesce(t.n, 0) links"
-                " from work w left join _rw_total t on t.work_id = w.id where w.id = any(%s)", (sorted(wanted),)):
+        for r in self.fetch(sorted(wanted)):
             self.rows[r["id"]] = r
         for i in new:
             r, signals = self.rows[i], self._signals(i)
@@ -85,6 +85,36 @@ class _Works:
             self.works[i] = Work(i, r["title"], r["composer_key"], r["origin"] != "local", r["links"],
                                  ancestors[i], signals)
         return {i: self.works[i] for i in ids}
+
+
+class Decided(NamedTuple):
+    """The decision for one group of entries."""
+    moves: list[tuple[Move, str]]       # with the method of the new link
+    held: list[Held]
+    split_before: bool                  # alike titles on different works, before and after the moves
+    split_after: bool
+
+
+def decide_group(rows: Sequence[dict], composers: Mapping[int, Collection[str]], rejected: Mapping[int, set[int]],
+                 works: Mapping[int, Work]) -> Decided:
+    """Apply the rule to the entries of one group. rows: mention_id, recording_id, title, segment, work_id,
+    method, confidence, eligible; composers: mention -> the composer keys of its authoring credits;
+    rejected: mention -> works with a rejected link."""
+    entries = [Entry(r["mention_id"], r["title"], r["segment"] or r["title"], r["work_id"], r["method"],
+                     float(r["confidence"] or 0), frozenset(composers.get(r["mention_id"], ())),
+                     frozenset(rejected.get(r["mention_id"], set()) - {r["work_id"]})) for r in rows]
+    moves, held = decide([x for x, r in zip(entries, rows) if r["eligible"]], works)
+    return Decided([(m, WEAK_METHOD if m.weak else METHOD) for m in moves], held,
+                   split(entries, {}), split(entries, {m.mention_id: m.to_work for m in moves}))
+
+
+def _work_catalogue(conn) -> WorkCatalogue:
+    parents = conn.execute(
+        f"select {RESOLVED.format('from_work_id')} child, {RESOLVED.format('to_work_id')} parent"
+        " from work_relation where type = 'part_of' order by from_work_id, to_work_id")
+    return WorkCatalogue(parents, lambda ids: conn.execute(
+        "select w.id, w.title, w.composer_key, w.origin, w.catalogue_no, w.work_type, coalesce(t.n, 0) links"
+        " from work w left join _rw_total t on t.work_id = w.id where w.id = any(%s)", (ids,)))
 
 
 def _load(conn, recording_ids: set[int] | None) -> dict[str, int]:
@@ -114,7 +144,7 @@ def _load(conn, recording_ids: set[int] | None) -> dict[str, int]:
     conn.execute("analyze _rw_link")
     conn.execute("create temp table _rw_move (mention_id bigint primary key, from_work bigint not null,"
                  " to_work bigint not null, how text not null, evidence_mention bigint not null,"
-                 " weak boolean not null) on commit drop")
+                 " method text not null) on commit drop")
     return conn.execute(
         "select (select count(*) from _rw_recording) recordings, (select count(*) from"
         " (select 1 from _rw_link group by recording_id having count(*) > 1) c) comparable").fetchone()
@@ -123,7 +153,7 @@ def _load(conn, recording_ids: set[int] | None) -> dict[str, int]:
 def _decide(conn, total: int) -> Counter:
     """Fill _rw_move; -> the counts of the decisions."""
     counts: Counter = Counter()
-    works = _Works(conn)
+    works = _work_catalogue(conn)
     progress = Progress("B4b works per recording", total, logger=log)
     for start in range(1, total + 1, CHUNK):
         rows = conn.execute("select l.* from _rw_recording r join _rw_link l on l.recording_id = r.recording_id"
@@ -136,24 +166,20 @@ def _decide(conn, total: int) -> Counter:
                               " where mention_id = any(%s) and status = 'rejected'", (ids,)):
             rejected[r["mention_id"]].add(r["work_id"])
         known = works.of({r["work_id"] for r in rows})
-        recordings: dict[int, list[tuple[Entry, bool]]] = defaultdict(list)
+        composers = {mention: keys for mention, (keys, _, _) in credits.items()}
+        recordings: dict[int, list[dict]] = defaultdict(list)
         for r in rows:
-            mention, work = r["mention_id"], r["work_id"]
-            composers = credits[mention][0] if mention in credits else ()
-            recordings[r["recording_id"]].append((Entry(
-                mention, r["title"], r["segment"] or r["title"], work, r["method"], float(r["confidence"] or 0),
-                frozenset(composers), frozenset(rejected.get(mention, set()) - {work})), r["eligible"]))
+            recordings[r["recording_id"]].append(r)
         with conn.cursor().copy("copy _rw_move from stdin") as copy:
             for found in recordings.values():
-                moves, held = decide([x for x, eligible in found if eligible], known)
-                for move in moves:
-                    copy.write_row(move)
+                decided = decide_group(found, composers, rejected, known)
+                for move, method in decided.moves:
+                    copy.write_row((*move[:5], method))
                     counts[move.how] += 1
-                counts["moves"] += len(moves)
-                counts.update(f"held_{h.reason}" for h in held)
-                entries = [x for x, _ in found]
-                counts["split_before"] += split(entries, {})
-                counts["split_after"] += split(entries, {m.mention_id: m.to_work for m in moves})
+                counts["moves"] += len(decided.moves)
+                counts.update(f"held_{h.reason}" for h in decided.held)
+                counts["split_before"] += decided.split_before
+                counts["split_after"] += decided.split_after
         progress.advance(len(recordings))
     return counts
 
@@ -167,10 +193,10 @@ _EMPTIED = """create temp table _rw_emptied on commit drop as
   order by from_work, x.n desc, to_work"""
 _NEW = (" from _rw_move v join mention_work o on o.mention_id = v.mention_id and o.work_id = v.from_work"
         " where not exists (select 1 from mention_work r where r.mention_id = v.mention_id"
-        f"   and r.work_id = v.to_work and r.method = {_MOVE_METHOD})")
+        f"   and r.work_id = v.to_work and r.method = v.method)")
 _GONE = (f" from mention_work r where r.method in {_MOVED} and not exists"
          " (select 1 from _rw_move v where v.mention_id = r.mention_id and v.to_work = r.work_id"
-         f" and r.method = {_MOVE_METHOD})")
+         f" and r.method = v.method)")
 
 
 def _write(conn) -> None:
@@ -184,7 +210,7 @@ def _write(conn) -> None:
                  " where o.mention_id = u.mention_id and o.work_id = u.work_id")
     conn.execute("insert into mention_work (mention_id, work_id, status, method, confidence, segment, title_kind,"
                  " side_uncertain, build_version) select v.mention_id, v.to_work, 'candidate',"
-                 f" {_MOVE_METHOD}, %s, o.segment,"
+                 f" v.method, %s, o.segment,"
                  " o.title_kind, false, %s" + _NEW, (CONFIDENCE, BUILD_VERSION))
     conn.execute("update mention_work o set status = 'rejected' from _rw_move v"
                  " where o.mention_id = v.mention_id and o.work_id = v.from_work and o.status <> 'rejected'")
