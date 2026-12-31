@@ -1,4 +1,4 @@
-from catalogue.disc_merge import Side, assign_discs, group_sides
+from catalogue.disc_merge import Side, assign_discs, group_sides, plan_from
 
 
 def side(rid, own, disc=None, source="dnb", labels=(), order_no=None):
@@ -126,3 +126,34 @@ def test_slub_records_without_order_number_are_not_paired():
     g = group_sides(sides, links, set(), set())
     assert g.merged == [(1, 2)]
     assert g.unmerged["size"] == [(3,), (4,)]
+
+
+class FakeRows:
+    """Two DNB sides of one disc (1, 2) and a Discogs copy (3)."""
+
+    def sides(self):
+        return [{"id": i, "source": source, "own_disc": i, "disc": i, "external_id": f"e{i}", "labels": [],
+                 "order_no": None} for i, source in ((1, "dnb"), (2, "dnb"), (3, "discogs"))]
+
+    def dnb_links(self):
+        return [{"id": 1, "target_id": 2}, {"id": 2, "target_id": None}]
+
+    def shelfmarks(self):
+        return []
+
+    def keys(self):
+        return [{"id": i, "disc_key": "f#1|"} for i in (1, 2, 3)]
+
+    def mentions(self, ids):
+        return [{"id": i, "recording_id": rec, "matrix_key": None, "title": None, "side": None}
+                for i, rec in ((1, 1), (2, 2), (3, 1), (3, 2)) if i in ids]
+
+    def decisions(self):
+        return []
+
+
+def test_plan_from_rows():
+    p = plan_from(FakeRows())
+    assert p.groups == [(1, 2, 3)]
+    assert p.desired == {1: 1, 2: 1, 3: 1}
+    assert p.missing_target == 1

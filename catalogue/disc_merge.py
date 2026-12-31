@@ -17,7 +17,7 @@ This module reads the records of all sources (load_sides) and the links between 
 (load_links). Withdrawn records are included, so the discs stay stable. A record's own disc is
 coalesce(own_disc_id, disc_id). The links are extracted in SQL; the pairs are built in Python.
 
-Stage 2. A unit is a stage-1 group or a single record no stage-1 group holds (load_units). Its
+Stage 2. A unit is a stage-1 group or a single record no stage-1 group holds (_units). Its
 disc keys are coalesce(family, 'label:' || label_id) || '#' || catalog_body of its certain disc
 issues; its sides are its mentions, identified by recording id and by the recording's matrix key
 without the label scope ("lindstrom|KI|1067|" -> "KI|1067|"; none for a "raw:" key, which
@@ -48,6 +48,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from itertools import combinations
+from typing import Protocol
 
 from catalogue.db import connect, pipeline_lock
 from catalogue.disc_copies import CopyGrouping, Identity, Unit, doubtful_joins, group_copies
@@ -72,68 +73,125 @@ class Side:
     external_id: str
 
 
-SIDES_SQL = """
-  select r.id, s.code source, coalesce(r.own_disc_id, r.disc_id) own_disc, r.disc_id disc, r.external_id,
+# SQL text the export of the rule lab (rebuild/lab/export.py) reads the same data with. The record is t;
+# no parameters and no "%", so the text means the same with and without parameters.
+_VIEW = "jsonb_array_elements_text(case when jsonb_typeof(t.payload -> 'view') = 'array' then t.payload -> 'view' else '[]'::jsonb end)"
+
+ORDER_NO_SQL = f"""(select btrim(left(v.e, length(v.e) - length('{ORDER_SUFFIX}')))
+    from {_VIEW} with ordinality v(e, n)
+    where right(v.e, length('{ORDER_SUFFIX}')) = '{ORDER_SUFFIX}' order by v.n limit 1)"""
+
+DNB_LINKS_FROM = """source_record t
+  cross join lateral jsonb_array_elements(case when jsonb_typeof(t.payload -> 'df') = 'array'
+                                               then t.payload -> 'df' else '[]'::jsonb end) f
+  cross join lateral jsonb_array_elements(case when jsonb_typeof(f -> 3) = 'array'
+                                               then f -> 3 else '[]'::jsonb end) sub"""
+DNB_LINKS_WHERE = """t.source_id = (select id from source where code = 'dnb')
+    and f ->> 0 = '777' and sub ->> 0 = 'w' and (sub ->> 1) ~ '^\\(DE-101\\)'"""
+DNB_TARGET_SQL = "substring(sub ->> 1 from '^\\(DE-101\\)(.*)$')"      # the other side's external id
+
+SLUB_SHELFMARKS_FROM = f"""source_record t
+  cross join lateral {_VIEW} v
+  cross join lateral regexp_split_to_table(v, ' & ') m
+  cross join lateral (select regexp_replace(btrim(m), '\\s*\\([^()]*\\)$', '') shelfmark) x"""
+SLUB_SHELFMARKS_WHERE = f"""t.source_id = (select id from source where code = 'slub')
+    and starts_with(v, '{SHELFMARK_PREFIX}') and starts_with(shelfmark, '{SHELFMARK_PREFIX}')"""
+
+SIDES_SQL = f"""
+  select t.id, s.code source, coalesce(t.own_disc_id, t.disc_id) own_disc, t.disc_id disc, t.external_id,
          coalesce((select array_agg(distinct i.label_id) from record_issue i
-                   where i.source_record_id = r.id and i.kind = 'disc' and i.label_id is not null), '{}') labels,
-         case when s.code = 'slub' then
-           (select btrim(left(v.e, length(v.e) - length(%(suffix)s)))
-            from jsonb_array_elements_text(case when jsonb_typeof(r.payload -> 'view') = 'array'
-                                                then r.payload -> 'view' else '[]'::jsonb end)
-                 with ordinality v(e, n)
-            where v.e like '%%' || %(suffix)s order by v.n limit 1) end order_no
-  from source_record r join source s on s.id = r.source_id
-  order by r.id
+                   where i.source_record_id = t.id and i.kind = 'disc' and i.label_id is not null), '{{}}') labels,
+         case when s.code = 'slub' then {ORDER_NO_SQL} end order_no
+  from source_record t join source s on s.id = t.source_id
+  order by t.id
   limit %(limit)s"""
 
-DNB_LINKS_SQL = """
-  select r.id, t.external_id target_ext, t.id target_id
-  from source_record r
-  cross join lateral jsonb_array_elements(case when jsonb_typeof(r.payload -> 'df') = 'array'
-                                               then r.payload -> 'df' else '[]'::jsonb end) f
-  cross join lateral jsonb_array_elements(case when jsonb_typeof(f -> 3) = 'array'
-                                               then f -> 3 else '[]'::jsonb end) sub
-  left join source_record t on t.source_id = r.source_id
-       and t.external_id = substring(sub ->> 1 from '^\\(DE-101\\)(.*)$')
-  where r.source_id = (select id from source where code = 'dnb')
-    and f ->> 0 = '777' and sub ->> 0 = 'w' and (sub ->> 1) ~ '^\\(DE-101\\)'"""
+DNB_LINKS_SQL = f"""
+  select l.id, o.id target_id
+  from (select t.id, t.source_id, {DNB_TARGET_SQL} target from {DNB_LINKS_FROM} where {DNB_LINKS_WHERE}) l
+  left join source_record o on o.source_id = l.source_id and o.external_id = l.target"""
 
-SLUB_SHELFMARKS_SQL = """
-  select distinct r.id, shelfmark
-  from source_record r
-  cross join lateral jsonb_array_elements_text(case when jsonb_typeof(r.payload -> 'view') = 'array'
-                                                    then r.payload -> 'view' else '[]'::jsonb end) v
-  cross join lateral regexp_split_to_table(v, ' & ') m
-  cross join lateral (select regexp_replace(btrim(m), '\\s*\\([^()]*\\)$', '') shelfmark) x
-  where r.source_id = (select id from source where code = 'slub')
-    and v like %(prefix)s || '%%' and shelfmark like %(prefix)s || '%%'"""
+SLUB_SHELFMARKS_SQL = f"select distinct t.id, shelfmark from {SLUB_SHELFMARKS_FROM} where {SLUB_SHELFMARKS_WHERE}"
 
 
-def load_sides(conn, limit: int | None = None) -> dict[int, Side]:
-    """All records of all sources by id, withdrawn ones included; limit: only the first N by id."""
-    rows = conn.execute(SIDES_SQL, {"suffix": ORDER_SUFFIX, "limit": limit}).fetchall()
+class MergeRows(Protocol):
+    """What the merge reads, as dicts: from the database (DatabaseRows) or from the files of the rule lab."""
+
+    def sides(self) -> Iterable[dict]:
+        """Every record, by id: id, source, own_disc, disc, external_id, labels, order_no."""
+
+    def dnb_links(self) -> Iterable[dict]:
+        """id, target_id (None: the target is no DNB record)."""
+
+    def shelfmarks(self) -> Iterable[dict]:
+        """id, shelfmark."""
+
+    def keys(self) -> Iterable[dict]:
+        """id, disc_key of the certain disc issues."""
+
+    def mentions(self, ids: list[int]) -> Iterable[dict]:
+        """The mentions of these records, by mention id: id (record), recording_id, matrix_key, title, side."""
+
+    def decisions(self) -> Iterable[dict]:
+        """Hand decisions between two records: a, b, status, same_source."""
+
+
+@dataclass(frozen=True)
+class DatabaseRows:
+    conn: object
+    limit: int | None = None      # only the first records by id
+
+    def sides(self) -> Iterable[dict]:
+        return self.conn.execute(SIDES_SQL, {"limit": self.limit})
+
+    def dnb_links(self) -> Iterable[dict]:
+        return self.conn.execute(DNB_LINKS_SQL)
+
+    def shelfmarks(self) -> Iterable[dict]:
+        return self.conn.execute(SLUB_SHELFMARKS_SQL)
+
+    def keys(self) -> Iterable[dict]:
+        return self.conn.execute(KEYS_SQL)
+
+    def mentions(self, ids: list[int]) -> Iterable[dict]:
+        return self.conn.execute(MENTIONS_SQL, (ids,))
+
+    def decisions(self) -> Iterable[dict]:
+        return self.conn.execute(DECISIONS_SQL)
+
+
+def _sides(rows: MergeRows) -> dict[int, Side]:
     return {r["id"]: Side(r["id"], r["source"], r["own_disc"], r["disc"], frozenset(r["labels"]),
-                          r["order_no"], r["external_id"]) for r in rows}
+                          r["order_no"], r["external_id"]) for r in rows.sides()}
 
 
-def load_links(conn, sides: dict[int, Side]) -> tuple[set[tuple[int, int]], int]:
-    """Undirected side links (a, b) with a < b, both in sides; and the DNB links whose target is no DNB record."""
+def _links(rows: MergeRows, sides: Mapping[int, Side]) -> tuple[set[tuple[int, int]], int]:
     pairs: set[tuple[int, int]] = set()
     missing = 0
-    for r in conn.execute(DNB_LINKS_SQL):
+    for r in rows.dnb_links():
         if r["target_id"] is None:
             if r["id"] in sides:
                 missing += 1
         elif r["id"] != r["target_id"] and r["id"] in sides and r["target_id"] in sides:
             pairs.add((min(r["id"], r["target_id"]), max(r["id"], r["target_id"])))
     by_shelfmark: dict[str, set[int]] = defaultdict(set)
-    for r in conn.execute(SLUB_SHELFMARKS_SQL, {"prefix": SHELFMARK_PREFIX}):
+    for r in rows.shelfmarks():
         if r["id"] in sides:
             by_shelfmark[r["shelfmark"]].add(r["id"])
     for ids in by_shelfmark.values():
         pairs.update(combinations(sorted(ids), 2))
     log.info("%d side links, %d DNB links to missing records", len(pairs), missing)
     return pairs, missing
+
+
+def load_sides(conn, limit: int | None = None) -> dict[int, Side]:
+    """All records of all sources by id, withdrawn ones included; limit: only the first N by id."""
+    return _sides(DatabaseRows(conn, limit))
+
+
+def load_links(conn, sides: dict[int, Side]) -> tuple[set[tuple[int, int]], int]:
+    """Undirected side links (a, b) with a < b, both in sides; and the DNB links whose target is no DNB record."""
+    return _links(DatabaseRows(conn), sides)
 
 
 @dataclass(frozen=True)
@@ -234,18 +292,11 @@ def assign_discs(sides: Mapping[int, Side], merged: Iterable[tuple[int, ...]]) -
 # --- The job --------------------------------------------------------------------
 
 DECISIONS_SQL = """
-  select ra.id a, rb.id b, d.status
+  select ra.id a, rb.id b, d.status, d.source_a = d.source_b same_source
   from disc_match_decision d
   join source_record ra on ra.source_id = d.source_a and ra.external_id = d.external_a
   join source_record rb on rb.source_id = d.source_b and rb.external_id = d.external_b
-  where d.source_a = d.source_b and ra.id <> rb.id"""
-
-CROSS_DECISIONS_SQL = """
-  select ra.id a, rb.id b, d.status
-  from disc_match_decision d
-  join source_record ra on ra.source_id = d.source_a and ra.external_id = d.external_a
-  join source_record rb on rb.source_id = d.source_b and rb.external_id = d.external_b
-  where d.source_a <> d.source_b"""
+  where ra.id <> rb.id"""
 
 # Disc keys (spec v2 "Keys of a unit"); no parameters, so '%' is literal.
 KEYS_SQL = """
@@ -255,10 +306,11 @@ KEYS_SQL = """
     and (family is not null or label_id is not null)"""
 
 MENTIONS_SQL = """
-  select m.source_record_id id, m.recording_id, rc.matrix_key
+  select m.source_record_id id, m.recording_id, rc.matrix_key, m.title, m.side
   from mention m
   join unnest(%s::bigint[]) x(id) on x.id = m.source_record_id
-  left join recording rc on rc.id = m.recording_id"""
+  left join recording rc on rc.id = m.recording_id
+  order by m.id"""
 
 MOVE_SQL = """
   update source_record r set disc_id = v.disc_id, own_disc_id = v.own_disc_id
@@ -279,21 +331,13 @@ REDIRECTS_DELETE_SQL = """
   delete from disc_redirect where old_id in (select disc_id from source_record where disc_id is not null)"""
 
 
-def load_decisions(conn) -> tuple[set[frozenset[int]], set[frozenset[int]]]:
-    """(rejected, confirmed) record-id pairs of hand decisions between two records of one source."""
+def _decisions(rows: Iterable[dict], same_source: bool) -> tuple[set[frozenset[int]], set[frozenset[int]]]:
+    """(rejected, confirmed) record-id pairs of the hand decisions within one source or between two."""
     rejected: set[frozenset[int]] = set()
     confirmed: set[frozenset[int]] = set()
-    for r in conn.execute(DECISIONS_SQL):
-        (rejected if r["status"] == "rejected" else confirmed).add(frozenset((r["a"], r["b"])))
-    return rejected, confirmed
-
-
-def load_cross_decisions(conn) -> tuple[set[frozenset[int]], set[frozenset[int]]]:
-    """(rejected, confirmed) record-id pairs of hand decisions between records of two sources."""
-    rejected: set[frozenset[int]] = set()
-    confirmed: set[frozenset[int]] = set()
-    for r in conn.execute(CROSS_DECISIONS_SQL):
-        (rejected if r["status"] == "rejected" else confirmed).add(frozenset((r["a"], r["b"])))
+    for r in rows:
+        if r["same_source"] == same_source:
+            (rejected if r["status"] == "rejected" else confirmed).add(frozenset((r["a"], r["b"])))
     return rejected, confirmed
 
 
@@ -310,8 +354,8 @@ def side_identities(recording_id: int | None, matrix_key: str | None) -> frozens
     return frozenset(ids)
 
 
-def load_units(conn, sides: dict[int, Side], grouping: Grouping,
-               keep: Iterable[int] = ()) -> list[Unit]:
+def _units(rows: MergeRows, sides: Mapping[int, Side], grouping: Grouping,
+           keep: Iterable[int] = ()) -> list[Unit]:
     """The stage-2 units, sorted by first record: one per stage-1 merged group, one per other record.
 
     Only units that share a disc key with another unit are built (no other unit can join), plus
@@ -323,7 +367,7 @@ def load_units(conn, sides: dict[int, Side], grouping: Grouping,
         return group_of.get(r, (r,))
 
     keys: dict[tuple[int, ...], set[str]] = defaultdict(set)
-    for row in conn.execute(KEYS_SQL):
+    for row in rows.keys():
         if row["id"] in sides:
             keys[unit(row["id"])].add(row["disc_key"])
     holders = Counter(k for ks in keys.values() for k in ks)
@@ -331,7 +375,7 @@ def load_units(conn, sides: dict[int, Side], grouping: Grouping,
     wanted.update(unit(r) for r in keep if r in sides)
     wanted_ids = sorted(r for g in wanted for r in g)
     side_sets: dict[int, list[frozenset[Identity]]] = defaultdict(list)
-    for row in conn.execute(MENTIONS_SQL, (wanted_ids,)):
+    for row in rows.mentions(wanted_ids):
         side_sets[row["id"]].append(side_identities(row["recording_id"], row["matrix_key"]))
     units = [Unit(g, frozenset(keys.get(g, ())), tuple(s for r in g for s in side_sets[r]))
              for g in sorted(wanted, key=lambda g: g[0])]
@@ -386,17 +430,23 @@ def combine_groups(merged: Iterable[tuple[int, ...]], units: list[Unit],
 
 def plan(conn, limit: int | None = None) -> Plan:
     """Read the records, links, keys, sides and decisions and work out the desired disc of every record."""
-    sides = load_sides(conn, limit)
-    links, missing = load_links(conn, sides)
-    rejected, confirmed = load_decisions(conn)
+    return plan_from(DatabaseRows(conn, limit))
+
+
+def plan_from(rows: MergeRows) -> Plan:
+    """The desired disc of every record, from the rows of the database or of the rule lab's files."""
+    sides = _sides(rows)
+    links, missing = _links(rows, sides)
+    decisions = list(rows.decisions())
+    rejected, confirmed = _decisions(decisions, same_source=True)
     grouping = group_sides(sides, links, rejected, confirmed)
-    cross_rejected, cross_confirmed = load_cross_decisions(conn)
+    cross_rejected, cross_confirmed = _decisions(decisions, same_source=False)
     # A same-source confirmation between records of two stage-1 units (stage 1 ignores a bridging
     # one) joins those units in stage 2, as a cross-source one does.
     group_of = {r: g for g in grouping.merged for r in g}
     bridging = {p for p in confirmed if len({group_of.get(r, (r,)) for r in p}) == 2}
     stage2_confirmed = cross_confirmed | bridging
-    units = load_units(conn, sides, grouping, keep={r for pair in stage2_confirmed for r in pair})
+    units = _units(rows, sides, grouping, keep={r for pair in stage2_confirmed for r in pair})
     copies = group_copies(units, rejected | cross_rejected, stage2_confirmed)
     groups = combine_groups(grouping.merged, units, copies)
     return Plan(sides, grouping, assign_discs(sides, groups), missing, units, copies, groups)

@@ -11,7 +11,7 @@ access here.
 import re
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from itertools import combinations
 
 # ("r", recording_id) or ("k", scope-free matrix key)
@@ -25,6 +25,11 @@ class Unit:
     records: tuple[int, ...]
     keys: frozenset[str]
     sides: tuple[frozenset[Identity], ...]
+
+
+def without_matrices(unit: Unit) -> Unit:
+    """The unit as if no matrix were known: the controls of the rule lab hide what is already decided."""
+    return replace(unit, sides=(frozenset(),) * len(unit.sides))
 
 
 def side_classes(sides: Iterable[frozenset[Identity]]) -> list[frozenset[Identity]]:
@@ -104,6 +109,8 @@ def join_doubt(a: Unit, b: Unit) -> str | None:
 class CopyGrouping:
     merged: list[tuple[int, ...]]
     unmerged: dict[str, list[tuple[int, ...]]]
+    # pair -> what joined it: the result of the rule or "confirmed"; also pairs whose group was blocked later
+    joined: dict[tuple[int, int], str] = field(default_factory=dict)
 
 
 def _find(parent: list[int], i: int) -> int:
@@ -152,7 +159,7 @@ def group_copies(
             classes[i] = side_classes(units[i].sides)
         return classes[i]
 
-    rule_edges: set[tuple[int, int]] = set()
+    rule_edges: dict[tuple[int, int], str] = {}
     rejected_seen: list[tuple[int, int]] = []
     seen: set[tuple[int, int]] = set()
     for key in sorted(buckets):
@@ -171,13 +178,13 @@ def group_copies(
                 continue  # added below as a confirmed edge
             result = _compare_classes(classes_of(pair[0]), classes_of(pair[1]))
             if result == "join":
-                rule_edges.add(pair)
+                rule_edges[pair] = result
             else:
                 unmerged[result].append(pair)
 
     # Sub-groups by rule edges alone; each must share one disc key.
     valid_edges: set[tuple[int, int]] = set()
-    for group, edges in _components(len(units), rule_edges):
+    for group, edges in _components(len(units), set(rule_edges)):
         if frozenset.intersection(*(units[i].keys for i in group)):
             valid_edges |= edges
         else:
@@ -196,7 +203,8 @@ def group_copies(
     if not unmerged["decision"]:
         del unmerged["decision"]
     merged.sort()
-    return CopyGrouping(merged=merged, unmerged=dict(unmerged))
+    return CopyGrouping(merged=merged, unmerged=dict(unmerged),
+                        joined=rule_edges | dict.fromkeys(sorted(confirmed_pairs), "confirmed"))
 
 
 def _components(n: int, edges: set[tuple[int, int]]) -> list[tuple[tuple[int, ...], set[tuple[int, int]]]]:
