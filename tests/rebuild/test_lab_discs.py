@@ -36,7 +36,10 @@ def _plant(conn) -> dict[str, tuple[int, int]]:
     confirmed = [record(conn, source, ext, sides=RA[:1], **_number(n))
                  for source, ext, n in (("bnf", "lab-b3", 4), ("discogs", "lab-g4", 5))]
     record_disc_decision(conn, *confirmed, "confirmed", "test")
-    return {"join": joined, "one_side": tuple(shared), "confirmed": tuple(confirmed), "rejected": tuple(rejected)}
+    line, nola = ("Line : tango", None), ("Nola", None)
+    titles = (record(conn, "bnf", "lab-b4", listed=[("A", *line), ("B", *nola)], **_number(6)),
+              record(conn, "discogs", "lab-g5", listed=[("A", "Nola", RA[0]), ("B", "Line", RA[1])], **_number(6)))
+    return {"join": joined, "join_titles": titles, "one_side": tuple(shared), "confirmed": tuple(confirmed), "rejected": tuple(rejected)}
 
 
 @pytest.fixture
@@ -74,7 +77,8 @@ def test_lab_equals_build(rebuild_url, built, tmp_path):
     assert "joined: 0" in again and "separated: 0" in again and "| one_side | one_side |" in again
     assert any(len({sources[r] for r in g}) > 1 for g in lab)
     assert {len(g) for g in lab if planted["join"][0] in g} == {3}
-    for name in ("join", "one_side", "confirmed"):
+    assert any(set(planted["join_titles"]) <= g for g in build)
+    for name in ("join", "join_titles", "one_side", "confirmed"):
         assert verdicts[planted[name]] == name
     assert planted["rejected"] not in verdicts
     run = json.loads((out / "run.json").read_text(encoding="utf-8"))
