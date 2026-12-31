@@ -22,7 +22,7 @@ from collections import defaultdict
 from collections.abc import Iterator
 from pathlib import Path
 
-from catalogue import dominant_name_links, ensemble_names, name_linking, roles, title_person_links
+from catalogue import clean, dominant_name_links, ensemble_names, name_linking, roles, title_person_links
 from catalogue.dominant_name_links import Evidence
 from catalogue.name_linking import IndexRows, build_person_index
 from catalogue.progress import Progress
@@ -40,8 +40,8 @@ from rebuild.lab.rules import RULES, Chain, Credit, Knowledge, Side
 log = logging.getLogger(__name__)
 
 # Every module the index is built from. A new one that feeds it belongs here, too.
-INDEX_MODULES = (name_linking, dominant_name_links, ensemble_names, roles, title_person_links, titles, text, clustering,
-                 matching)
+INDEX_MODULES = (name_linking, dominant_name_links, ensemble_names, roles, title_person_links, titles, text, clean,
+                 clustering, matching)
 DECISIONS, RUN = "decisions.parquet", "run.json"
 
 # The credits the rules decide. The category is the one before linking: a link by name turns an

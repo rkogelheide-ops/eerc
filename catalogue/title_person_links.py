@@ -6,12 +6,13 @@ The DNB writes "Gilbert" without an ID, and several Gilberts wrote hits. The oth
 the same title with an ID. An open credit links to person P when, among the authority credits of the
 other sources for the same title and surname, at least MIN_CREDITS remain and P holds at least SHARE.
 
-- Titles are compared by main title and translations. Generic titles ("Ave Maria", "Allegro") do not
+- Titles are compared by main title and translations, not by the subtitles of DNB and SLUB. Generic titles ("Ave Maria", "Allegro") do not
   count, and a credit whose title covers several sides stays open.
 - Evidence are persons of kind `person`, without entries known by a surname alone that have no GND or
   Wikidata ID.
 - Namesake guard: no link when a second identified person with the surname is credited for the title.
-- A given name in the credit must fit the person, also their main name if that has the same surname.
+- A given name in the credit must fit the person; if their main name has the same surname, every given
+  name must agree with the one in its place there ("J. C. Bach" is not Johann Sebastian).
 - A surname alone, an initial or an abbreviation needs a P with a GND or Wikidata ID.
 
 Only authority links are evidence, so the rule never confirms itself. The links are marked
@@ -33,13 +34,14 @@ from functools import lru_cache
 
 from catalogue.db import connect
 from catalogue.dominant_name_links import Candidate, name_string
-from catalogue.name_linking import _AUTHORED, _author_category, _Index, _kind, _load_index, compatible, name_key
+from catalogue.name_linking import (_AUTHORED, _agree, _author_category, _Index, _kind, _load_index, compatible,
+                                    name_key)
 from catalogue.progress import Progress
 from catalogue.roles import AUTHORING
 from catalogue.works.clustering import GENERIC_TITLES
-from catalogue.works.matching import TEMPO_WORDS
+from catalogue.works.matching import NUMBERING_WORDS, TEMPO_WORDS
 from catalogue.works.text import normalize
-from catalogue.works.titles import parse_title
+from catalogue.works.titles import FORMS, parse_title
 
 log = logging.getLogger(__name__)
 CHUNK = 20_000
@@ -50,9 +52,13 @@ SHARE = 0.90
 
 # ------------------------------------------------------------------ titles
 
+# Words that describe a side and name no work: "slow fox trot", "2 satz andante", "second record".
+_DESCRIBING = (TEMPO_WORDS | NUMBERING_WORDS | {word for form in FORMS for word in normalize(form).split()}
+               | {"foxtrott", "schluss", "conclusion", "record", "act", "akt", "partie", "parte"})
+
+
 def _is_generic(key: str) -> bool:
-    words = key.split()
-    return key in GENERIC_TITLES or set(words) <= TEMPO_WORDS or all(w.isdigit() for w in words)
+    return key in GENERIC_TITLES or all(w in _DESCRIBING or w.isdigit() for w in key.split())
 
 
 @lru_cache(maxsize=200_000)
@@ -61,9 +67,11 @@ def _parsed(title: str | None, source: str) -> tuple[int, tuple[str, ...]]:
     segments = parse_title(title, source)
     keys: dict[str, None] = {}
     for segment in segments:
-        if _is_generic(normalize(segment.title)):     # then its subtitle ("lateinisch") names no work either
+        if _is_generic(normalize(segment.title)):
             continue
-        keys.update((key, None) for text in (segment.title, *segment.translations)
+        # A subtitle is mostly a description ("slow fox-trot", "1. Satz") that unrelated sides share.
+        translations = segment.translations[:-1] if segment.subtitle else segment.translations
+        keys.update((key, None) for text in (segment.title, *translations)
                     if not _is_generic(key := normalize(text)))
     return len(segments), tuple(keys)
 
@@ -134,7 +142,8 @@ def _given_name_fits(name: str, person_id: int, person: Candidate, index: _Index
     group = index.by_surname.get(key.surname, {}).get(person_id)
     if group is None or group.fits(key) != "fit":
         return False
-    return main.surname != key.surname or compatible(key, main)
+    return main.surname != key.surname or (
+        compatible(key, main) and all(_agree(a, b) for a, b in zip(key.given, main.given)))    # not J. C. for J. S. Bach
 
 
 def decide(name: str, title: str | None, source: str, evidence: TitleEvidence, index: _Index) -> int | None:

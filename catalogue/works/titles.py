@@ -143,8 +143,9 @@ def _segment(text: str, side: int | None, source: str) -> TitleSegment | None:
         m = _TRAILING_BRACKET.match(text)
         if m and _clean(m.group("inner")):
             text, translations = m.group("head"), (_clean(m.group("inner")),)
-    if subtitle and _clean(subtitle):
-        translations += (_clean(subtitle),)
+    subtitle = _clean(subtitle) if subtitle else None
+    if subtitle:
+        translations += (subtitle,)
 
     text = _clean(text)
     parent = _clean(parent) if parent else None
@@ -152,4 +153,4 @@ def _segment(text: str, side: int | None, source: str) -> TitleSegment | None:
         text, parent = parent or "", None
     if not text:
         return None
-    return TitleSegment(side, text, parent or None, translations, catalogue_no, form, recording_part)
+    return TitleSegment(side, text, parent or None, translations, catalogue_no, form, recording_part, subtitle or None)

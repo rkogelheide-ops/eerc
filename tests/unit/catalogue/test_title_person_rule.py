@@ -5,7 +5,7 @@ from collections import Counter
 from catalogue.name_linking import IndexRows, build_person_index, name_key
 from catalogue.title_person_links import TitleEvidence, decide, one_side, title_keys
 
-SON, FATHER, JOSEF, WALTER, WILLI, BARE, SCHISA, HUBER, SON_AGAIN, WRIGHT, BAND = range(1, 12)
+SON, FATHER, JOSEF, WALTER, WILLI, BARE, SCHISA, HUBER, SON_AGAIN, WRIGHT, BAND, BACH = range(1, 13)
 PEOPLE = [dict(id=i, name=name, birth_text=birth, has_id=has_id, kind=kind) for i, name, birth, has_id, kind in [
     (SON, "Strauss, Johann", "1825-10-15", True, "person"),
     (FATHER, "Strauss, Johann", "1804-03-14", True, "person"),
@@ -17,7 +17,8 @@ PEOPLE = [dict(id=i, name=name, birth_text=birth, has_id=has_id, kind=kind) for 
     (HUBER, "Huber, Werner", None, False, "person"),
     (SON_AGAIN, "Johann Strauss", "1825", True, "person"),
     (WRIGHT, "Wright, Lawrence", "1888", True, "person"),       # also credited as "Horatio Nicholls"
-    (BAND, "Kollo", None, True, "ensemble")]]
+    (BAND, "Kollo", None, True, "ensemble"),
+    (BACH, "Bach, Johann Sebastian", "1685-03-21", True, "person")]]
 
 
 def evidence_of(name, title, credits, source="dnb"):
@@ -42,13 +43,21 @@ def test_no_title_gives_no_keys():
 
 
 def test_generic_titles_are_no_keys():
-    for title in ("Ave Maria", "Allegro moderato", "1"):
+    for title in ("Ave Maria", "Allegro moderato", "1", "2. Satz: Andante", "Slow Fox-Trot", "Foxtrott", "Schluß"):
         assert title_keys(title, "dnb") == ()
 
 
 def test_subtitle_of_a_generic_title_is_no_key():
     # DNB writes any subtitle after " : "; "lateinisch" would match unrelated sides
     assert title_keys("Ave Maria : lateinisch", "dnb") == ()
+
+
+def test_subtitle_is_no_key():
+    # DNB and SLUB write any subtitle after " : ", mostly a description: "slow fox-trot" would match
+    # every other side called so
+    assert title_keys("Das Veilchen : slow fox-trot", "dnb") == title_keys("Das Veilchen", "dnb")
+    assert title_keys("Das Veilchen (The Violet) : Wienerlied", "dnb") == title_keys("Das Veilchen (The Violet)", "dnb")
+    assert decided("Kollo", "Der Tanz : Wienerlied", ("discogs", "Wienerlied", "Walter Kollo", WALTER, 5)) is None
 
 
 def test_one_side():
@@ -122,6 +131,14 @@ def test_given_name_must_fit_the_main_name():
     # a pseudonym has another surname than the main name: only the index counts
     assert decided("Horatio Nicholls", "Das Veilchen",
                    ("discogs", "Das Veilchen", "Horatio Nicholls", WRIGHT, 2)) == WRIGHT
+
+
+def test_every_given_name_must_fit():
+    rows = [("discogs", "Das Veilchen", "Johann Sebastian Bach", BACH, 5)]
+    for name in ("Bach", "J. Bach", "J. S. Bach", "Joh. Seb. Bach", "Johann Sebastian Bach"):
+        assert decided(name, "Das Veilchen", *rows) == BACH
+    for name in ("Johann Christian Bach", "J. Chr. Bach", "J. C. Bach"):
+        assert decided(name, "Das Veilchen", *rows) is None
 
 
 def test_only_a_full_name_links_to_a_person_without_id():

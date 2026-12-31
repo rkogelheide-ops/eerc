@@ -27,12 +27,12 @@ The DNB writes "Gilbert" on a side, without an ID. Four Gilberts wrote hits, so 
 
 The input is a credit of a library source without authority hints, in an authoring role (`author`, `composer`, `lyricist`, `arranger`), that the name links of B2 left open.
 
-1. **Title.** Both titles go through `parse_title` and `normalize`, which the works step already uses. The main title and its translations count. A title that covers several sides (" / ") does not count for the credit to be linked.
-2. **Generic titles are out:** `GENERIC_TITLES`, tempo words and bare numbers.
+1. **Title.** Both titles go through `parse_title` and `normalize`, which the works step already uses. The main title and its translations count, the subtitles of DNB and SLUB (" : slow fox-trot") do not. A title that covers several sides (" / ") does not count for the credit to be linked.
+2. **Generic titles are out:** `GENERIC_TITLES`, and titles made only of form, tempo or numbering words ("slow fox trot", "2. Satz: Andante").
 3. **Evidence.** Entries of other sources with an equal title and an authoring credit with the same surname. Only `authority` links count, so the rule never confirms itself. Discogs counts (owner, 2026-12-27). Persons of kind `person` only; an entry known by a surname alone and without a GND or Wikidata ID does not count.
 4. **Share.** One person holds at least 90 % of this evidence. One credit is enough.
 5. **Namesake guard.** No link if a second person with a GND or Wikidata ID and the same surname is credited for the title, unless both are entries of one person (same name, and birth years that do not differ).
-6. **Given name.** A given name or initial in the credit must fit the person, by the same test as in `name_linking`. In addition, it must fit the person's main name when that has the same surname. Without this second test, 10 "Johann Strauss" credits went to Josef.
+6. **Given name.** A given name or initial in the credit must fit the person, by the same test as in `name_linking`. In addition, it must fit the person's main name when that has the same surname. Every given name must agree with the one in its place, so that "J. C. Bach" does not go to Johann Sebastian. Without this second test, 10 "Johann Strauss" credits went to Josef.
 7. **Who can be linked.** The person has a GND or Wikidata ID. Only a credit with a full given name may link to a person without one, as in #364.
 
 An `author` credit gets the category `composer` or `lyricist`, as in `link_by_name`.
