@@ -3,7 +3,7 @@
 from dataclasses import replace
 
 from catalogue.web.model import Credit, Statement
-from catalogue.web.sides import record_layout
+from catalogue.web.sides import _blocks, record_layout
 
 _BASE = Statement(
     mention_id=1, source_code="discogs", source_name="Discogs", source_kind="discography",
@@ -200,3 +200,55 @@ def test_two_blocks_on_the_same_letter_name_no_missing_side():
     lay = record_layout([replace(_BASE, mention_id=1, side="A", recording_id=7, matrix_raw="X 1"),
                          replace(_BASE, mention_id=2, side="A", recording_id=8, matrix_raw="X 2")])
     assert len(lay.sides) == 2 and lay.missing_side is None
+
+
+# ------------------------------------------------------------------ entries without a matrix (#254)
+
+def disc(source, a, b, matrices=False, **kw):
+    """Side A and B of one entry, by title."""
+    return [statement(source_code=source, external_id=source, side=letter, title=title,
+                      recording_id=n if matrices else None, matrix_raw=f"M{n}" if matrices else "", **kw)
+            for n, (letter, title) in enumerate((("A", a), ("B", b)), 1)]
+
+
+def titles_per_block(statements):
+    return [sorted({s.title for s in block}) for block in _blocks(statements)]
+
+
+def test_swapped_entry_goes_to_the_side_with_its_title():
+    blocks = titles_per_block(disc("discogs", "Line", "Nola", matrices=True) + disc("bnf", "NOLA", "LINE"))
+    assert blocks == [["LINE", "Line"], ["NOLA", "Nola"]]
+
+
+def test_swapped_entries_without_any_matrix():
+    assert titles_per_block(disc("bnf", "Line", "Nola") + disc("sbn", "Nola", "Line")) == [["Line"], ["Nola"]]
+
+
+def test_letter_decides_when_titles_do_not():
+    blocks = titles_per_block(disc("discogs", "Line", "Nola", matrices=True) + disc("bnf", "Eins", "Zwei"))
+    assert blocks == [["Eins", "Line"], ["Nola", "Zwei"]]
+
+
+def test_two_sides_of_one_entry_stay_two_blocks():
+    blocks = _blocks(disc("discogs", "Waltz", "Nola", matrices=True) + disc("bnf", "Waltz", "Waltz"))
+    assert [sum(s.source_code == "bnf" for s in b) for b in blocks] == [1, 1]
+
+
+def test_letter_comes_from_the_side_with_the_matrix():
+    layout = record_layout(disc("discogs", "Line", "Nola", matrices=True)
+                           + disc("bnf", "Nola", "Line") + disc("sbn", "Nola", "Line"))
+    assert [(s.side, s.title) for s in layout.sides] == [("A", "Line"), ("B", "Nola")]
+
+
+def test_performer_of_a_swapped_entry_is_on_the_right_side():
+    bnf = disc("bnf", "Nola", "Line")
+    bnf[0] = replace(bnf[0], credits=(CARUSO,))
+    layout = record_layout(disc("discogs", "Line", "Nola", matrices=True) + bnf)
+    assert [names(s.performers) for s in layout.sides] == [[], ["Enrico Caruso"]]
+
+
+def test_letter_never_overrules_a_title_that_fits_two_blocks():
+    """The matrix side stands there in two spellings, so the title alone does not name one block."""
+    other = statement(source_code="dnb", external_id="d", side="A", title="Line", recording_id=9, matrix_raw="M9")
+    blocks = titles_per_block(disc("discogs", "Line", "Nola", matrices=True) + [other] + disc("bnf", "Nola", "Line"))
+    assert blocks == [["Line"], ["Nola"], ["Line"], ["Line"]]
