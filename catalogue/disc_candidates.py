@@ -146,13 +146,14 @@ def _pairs(conn, max_group: int) -> tuple[dict[tuple[int, int], dict], int]:
 
 
 # A work_composer link comes from a work link and a dominant_name link from the statistics of the
-# name, not from the record: no shared_person evidence (#299, #364). An ensemble linked by name is no evidence either (#266); only its
-# authority link is.
+# name, not from the record: no shared_person evidence (#299, #364). A title_person link was found
+# through the title, and discs are compared by title already: no second piece of evidence (#380). An
+# ensemble linked by name is no evidence either (#266); only its authority link is.
 _PERSON_SQL = (
     "select distinct m.source_record_id rid, mp.person_id from mention m"
     " join mention_person mp on mp.mention_id = m.id"
     " where m.source_record_id = any(%s) and mp.person_id is not null"
-    " and (mp.link_method is null or mp.link_method not in ('work_composer', 'dominant_name'))"
+    " and (mp.link_method is null or mp.link_method not in ('work_composer', 'dominant_name', 'title_person'))"
     " and " + ENSEMBLE_NAME_LINK_EXCLUDED)
 
 

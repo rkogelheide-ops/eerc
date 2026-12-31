@@ -13,6 +13,7 @@ from catalogue.works.text import composer_key
 BATCH = 10_000
 # Person links that never feed the work links: a work_composer link was made from a work link (#299,
 # as recording_composer), a dominant_name link was checked against the side's work links (#364).
+# A title_person link (#380) feeds them on purpose: it is made before B3, from other sources' authority credits.
 NOT_FED = (WORK_COMPOSER, DOMINANT_NAME)
 PUBLIC = ("from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
           " where s.publishable and r.withdrawn_at is null")
