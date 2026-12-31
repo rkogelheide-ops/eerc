@@ -1,4 +1,4 @@
-"""One work per recording: the rule (issue #365, build step B4b; no database access).
+"""One work per recording or disc side: the rule (issues #365 and #381, build step B5d; no database access).
 
 Spec: docs/superpowers/specs/2026-12-26-recording-works-365.md (approved by the owner 2026-12-26).
 

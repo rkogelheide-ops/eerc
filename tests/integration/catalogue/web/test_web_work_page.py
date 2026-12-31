@@ -1,5 +1,7 @@
 # Work page: discs linked to a work, grouping, weak marks, parts, publication filter.
 
+import pytest
+
 from catalogue.web.queries.works import get_work
 from tests.catalogue_web_data import add_part, add_statement, add_work, closed_source, disc_of, link_work
 
@@ -33,10 +35,11 @@ def test_disc_counted_once_best_kind_weak_only_if_all_weak(catalogue_db):
     assert (page.rows.items[0].group, page.rows.items[0].weak) == ("original", False)
 
 
-def test_weak_disc_marked(catalogue_db):
+@pytest.mark.parametrize("method", ["title_only", "disc_side_weak"])
+def test_weak_disc_marked(catalogue_db, method):
     conn = catalogue_db
     w = add_work(conn, "Habanera")
-    link_work(conn, _side(conn, "a", 1), w, method="title_only")
+    link_work(conn, _side(conn, "a", 1), w, method=method)
     link_work(conn, _side(conn, "b", 2), w, method="parent_only")
     assert [r.weak for r in get_work(conn, w).rows.items] == [True, True]
 
