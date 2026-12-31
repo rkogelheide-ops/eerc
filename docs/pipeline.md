@@ -96,7 +96,7 @@ What the person report cannot show:
 `lab-discs` runs the build's own disc merge (`catalogue.disc_merge.plan_from`) on the export. With the code of the build it gives exactly the build's discs; anything else is a fault. On build 22 all 731,862 discs were equal; a run took 50 to 60 s and at most 1.4 GB of memory. An export from before 2026-12-31 lacks the disc data and is refused; make a new one in another folder.
 
 1. Run it with the code of `main` into one folder. The report must say that all discs hold the same records as in the build.
-2. Change the rule in `catalogue/disc_copies.py`, run it into another folder with `--old` naming the first. A new result of `compare` that joins two units belongs into `JOINS`; what `Unit` learns beside the matrices stays in `without_matrices`. `compare` and `group_copies` must decide alike, because the controls call `compare`.
+2. Change the rule in `catalogue/disc_copies.py`, run it into another folder with `--old` naming the first. `compare` joins by all matrices (`join`), by two spellings of one side's matrix (`join_spellings`) or by title (`join_titles`). A new result that joins two units belongs into `JOINS`, one with weaker evidence than all matrices into `WEAK_JOINS`; groups that lose such joins because of a contradiction are counted as `contradiction`. What `Unit` learns beside the matrices stays in `without_matrices`. `compare` and `group_copies` must decide alike, because the controls call `compare`.
 3. Read `report.md`: discs, joined and separated pairs, the verdicts before and after, contradictions (pairs on one disc although their matrices differ), and three controls that hide the matrices. Contradictions and controls are chosen by the matrices alone (`matrix_state`), not by the rule under test. A fresh agent checks the 100 pairs of `review.csv` against the raw records.
 
 What the disc report cannot show:
@@ -137,4 +137,5 @@ Until #377 turns this into one command:
 3. Run `python -m catalogue.quality_sample score` on a copy of the latest verdict file. A fresh agent that did not work on the rules judges the changed rows against the raw records.
 4. Run `python -m catalogue.works report recall` (#67) and `python -m catalogue.check_credit_sample`.
 5. Open a few heavy person and work pages, first and second call.
-6. Post the figures in #261 and in the issues of the rules, also the bad and the unclear ones. Close an issue only when every point under "Done when" is met.
+6. First build with #254: compare the discs per source with the forecast of the rule lab (build 22: 688,833 discs, 40,007 with several sources; DNB 28,418, BnF 13,604, SBN 4,373, Discogs 36,053, SLUB 474) and post them on #251. Open the disc Gramophone K 4111, which BnF and Discogs letter the other way round, and check its sides.
+7. Post the figures in #261 and in the issues of the rules, also the bad and the unclear ones. Close an issue only when every point under "Done when" is met.
