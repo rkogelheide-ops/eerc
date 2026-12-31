@@ -103,6 +103,11 @@ class Listed(NamedTuple):
     letter: str | None
     title: str | None
     identities: frozenset[Identity]
+    source: str
+
+
+# These catalogue one side per entry, so the letters of a disc's entries tell its two sides apart.
+SIDE_ENTRIES = frozenset({"dnb", "slub"})
 
 
 class OnSide(NamedTuple):
@@ -119,15 +124,21 @@ class _Side:
         self.mentions = list(unit)
         self.identities = frozenset().union(*(m.identities for m in unit))
         self.records = {m.record_id for m in unit}
+        self.letters = {(m.source, m.letter) for m in unit if m.source in SIDE_ENTRIES and m.letter}
 
     def add(self, other: "_Side") -> None:
         self.mentions += other.mentions
         self.identities |= other.identities
         self.records |= other.records
+        self.letters |= other.letters
 
     def matches(self, unit: "_Side") -> bool:
-        """Whether a unit without a matrix belongs here: by title, and never beside its own record."""
-        return not self.records & unit.records and any(
+        """Whether a unit without a matrix belongs here: by title, but never beside its own record or beside
+        the entry of the other side in a source with one entry per side."""
+        if self.records & unit.records or any(
+                source == other and letter != its for source, letter in unit.letters for other, its in self.letters):
+            return False
+        return any(
             titles_match(a.title, b.title) for a in unit.mentions for b in self.mentions)
 
 
@@ -136,7 +147,8 @@ def shared_sides(mentions: Sequence[Listed]) -> list[OnSide]:
 
     Entries of one record under one letter are one unit. Units with a common recording or matrix are one
     side; a unit without either joins the one side with a matching title. The letter alone joins nothing
-    across records, because the sources letter the sides differently."""
+    across records, because the sources letter the sides differently; within DNB and within SLUB, which write
+    one entry per side, different letters keep two entries with a common subtitle apart."""
     units: dict[object, list[Listed]] = {}
     for m in sorted(mentions, key=lambda m: m.mention_id):
         units.setdefault((m.record_id, m.letter) if m.letter else m.mention_id, []).append(m)

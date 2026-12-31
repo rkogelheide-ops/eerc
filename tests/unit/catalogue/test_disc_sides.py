@@ -71,8 +71,8 @@ def test_mentions_without_letter_stay_apart():
 K, K2 = ("k", "1234"), ("k", "1235")
 
 
-def M(mention_id, record_id, title, *ids, letter=None):
-    return Listed(mention_id, record_id, letter, title, frozenset(ids))
+def M(mention_id, record_id, title, *ids, letter=None, source="discogs"):
+    return Listed(mention_id, record_id, letter, title, frozenset(ids), source)
 
 
 def shared(*mentions):
@@ -127,6 +127,25 @@ def test_entries_without_any_matrix_join_by_title():
     mentions = M(1, 10, "Mon ange"), M(2, 20, "Mon ange")
     assert shared(*mentions) == {frozenset({1, 2})}
     assert how(*mentions) == {1: "title", 2: "title"}
+
+
+@pytest.mark.parametrize("source, ids, joined", [
+    ("dnb", (), False), ("slub", (), False),        # one entry per side: A and B are two sides
+    ("dnb", (K,), False),
+    ("discogs", (), True),                          # whole records: two releases may letter them differently
+])
+def test_a_common_subtitle_does_not_join_the_two_side_entries_of_a_disc(source, ids, joined):
+    a = M(1, 10, 'Alles, alles tu\' ich aus Liebe : Walzer aus der Ufa-Tonfilmoperette "Boccaccio"', *ids,
+          letter="A", source=source)
+    b = M(2, 20, 'Strahlende Sonne, lachenden Frühling : Tango aus der Ufa-Tonfilmoperette "Boccaccio"',
+          letter="B", source=source)
+    assert titles_match(a.title, b.title)
+    assert bool(shared(a, b)) is joined
+
+
+def test_side_entries_of_two_copies_share_a_side():
+    assert shared(M(1, 10, "Mon ange", letter="A", source="dnb"), M(2, 20, "Mon ange", letter="A", source="dnb"),
+                  M(3, 30, "Mon ange", letter="B", source="slub")) == {frozenset({1, 2, 3})}
 
 
 def test_missing_title_joins_nothing():

@@ -50,10 +50,10 @@ _ON_DISCS = """
 
 def sides_of_discs(rows: Iterable[dict]) -> Iterator[OnSide]:
     """The shared sides of all discs. rows are sorted by disc_id, mention_id and have the keys disc_id,
-    mention_id, record_id, recording_id, matrix_key, title, side."""
+    mention_id, record_id, recording_id, matrix_key, title, side, source."""
     for _, entries in groupby(rows, key=lambda r: r["disc_id"]):
         listed = [Listed(r["mention_id"], r["record_id"], r["side"], r["title"],
-                         side_identities(r["recording_id"], r["matrix_key"])) for r in entries]
+                         side_identities(r["recording_id"], r["matrix_key"]), r["source"]) for r in entries]
         if len({one.record_id for one in listed}) > 1:
             yield from shared_sides(listed)
 
@@ -72,7 +72,8 @@ def write_sides(conn, discs: Collection[int] | None = None) -> dict[str, int]:
     with conn.cursor(name="_ds_entries") as entries:
         entries.itersize = CHUNK
         entries.execute("select r.disc_id, m.id mention_id, r.id record_id, m.recording_id, rc.matrix_key,"
-                        " m.title, m.side" + _ON_DISCS +
+                        " m.title, m.side, s.code source" + _ON_DISCS +
+                        " join source s on s.id = r.source_id"
                         " left join recording rc on rc.id = m.recording_id order by r.disc_id, m.id", scope)
         found = list(sides_of_discs(_counted(entries, Progress("B5b disc sides: entries read", total, logger=log))))
     conn.execute("truncate mention_disc_side")
