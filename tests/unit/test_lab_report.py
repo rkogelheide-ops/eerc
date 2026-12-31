@@ -1,6 +1,7 @@
 # The report of lab-persons (#366) on small exports written by the test. No database.
 
 import csv
+import inspect
 import json
 
 import pytest
@@ -193,10 +194,50 @@ def test_sample_effect():
                                "person|dnb|x5|Haydn|Haydn|-"]
 
 
+def test_sample_effect_of_a_link_already_right():
+    """A `should` that an earlier build fulfilled is a right link: losing it or changing it counts as lost."""
+    keys = [f"person|dnb|x{i}|Wagner|Wagner|-" for i in range(1, 6)]
+    items = {key: {"verdict": "should", "target": 15} for key in keys}
+    credits = [("dnb", f"x{i}", "Wagner", "Wagner") for i in range(1, 5)]     # x5 is not in the lab's scope
+    old = dict(zip(credits, ({15}, {15}, {15}, set())))
+    new = dict(zip(credits, ({15}, set(), {8}, set())))
+    effect = sample_effect({"recordings": {"1": {"items": items}}}, old, new)
+    assert effect.lost_right == keys[1:3]
+    assert not effect.now_right and not effect.to_check
+    assert (effect.judged, effect.in_scope, effect.missed_before, effect.missed_after) == (5, 4, 1, 3)
+
+
+def test_sample_effect_of_a_link_where_none_is_right():
+    key = "person|dnb|x1|Kapelle|Kapelle|-"
+    credit = ("dnb", "x1", "Kapelle", "Kapelle")
+    verdicts = {"recordings": {"1": {"items": {key: {"verdict": "right"}}}}}
+    assert sample_effect(verdicts, {credit: set()}, {credit: {9}}).to_check == [key]
+
+
 def test_report_shows_the_sample_effect(tmp_path):
     verdicts = tmp_path / "verdicts.json"
     verdicts.write_text(json.dumps({"recordings": {"1": {"items": {
-        "person|dnb|x11|Gilbert|Gilbert|-": {"verdict": "should", "target": 1}}}}}))
+        "person|dnb|x11|Gilbert|Gilbert|-": {"verdict": "should", "target": 1},
+        "person|dnb|gone|Gilbert|Gilbert|-": {"verdict": "should", "target": 1}}}}}))
     with small_export(tmp_path / "build-1", CREDITS) as export:
         text, _ = report(export, tmp_path, verdicts=verdicts)
+    assert "1 of 2 judged credits are in scope" in text and "missed persons: 1 -> 0" in text
     assert "missed persons now right: 1" in text and "person|dnb|x11|Gilbert|Gilbert|-" in text
+
+
+def test_index_is_built_again_when_the_code_that_feeds_it_changes(tmp_path, monkeypatch):
+    from rebuild.lab import persons
+    build = persons._build_knowledge
+
+    def other(export):
+        return build(export)._replace(evidence="other")
+
+    with small_export(tmp_path / "build-1", CREDITS) as export:
+        assert persons.load_knowledge(export).evidence != "other"
+        monkeypatch.setattr(persons, "_build_knowledge", other)
+        assert persons.load_knowledge(export).evidence == "other"
+
+
+def test_index_key_covers_the_stored_class():
+    from rebuild.lab import persons
+    assert inspect.getsource(persons.Knowledge) in persons.index_sources()

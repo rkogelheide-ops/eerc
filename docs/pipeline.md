@@ -73,7 +73,7 @@ export CATALOGUE_DATABASE_URL=postgresql://<user>:<password>@127.0.0.1:5432/cata
 .venv/Scripts/python -m rebuild lab-persons D:/catalogue-data/lab/build-<N> --out D:/catalogue-data/lab/runs/<name>
 ```
 
-`lab-export` is needed once per build (build 22: 2 minutes, 86 MB). The first `lab-persons` run on an export builds the person index and takes about 3 minutes, a later one under 2 minutes and 1.3 GB of memory; a change to the code the index is built from makes the next run a first one again. It only reads, one query at a time, and refuses to start while another long query or a build is running. An export that stops leaves `build-<N>.part` behind, which `lab-persons` does not accept; remove it by hand and start again. Take `127.0.0.1` as host: `localhost` can wait 5 s per connection on Windows.
+`lab-export` is needed once per build (build 22: 2 minutes, 86 MB). The first `lab-persons` run on an export builds the person index and takes about 3 minutes, a later one under 2 minutes and 1.3 GB of memory; a change to the code the index is built from makes the next run a first one again. `lab-export` only reads, one query at a time, and refuses to start while another long query or a build is running. An export that stops leaves `build-<N>.part` behind, which `lab-persons` does not accept; remove it by hand and start again. Take `127.0.0.1` as host: `localhost` can wait 5 s per connection on Windows.
 
 To compare a branch with `main`:
 

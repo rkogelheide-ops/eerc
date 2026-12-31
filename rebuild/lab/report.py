@@ -36,6 +36,10 @@ class SampleEffect(NamedTuple):
     now_right: list[str]
     lost_right: list[str]
     to_check: list[str]
+    judged: int
+    in_scope: int
+    missed_before: int      # `should` with a known person that the old links do not have
+    missed_after: int
 
 
 @lru_cache(maxsize=500_000)
@@ -94,21 +98,33 @@ def _person_verdicts(verdicts: dict) -> Iterable[tuple[str, dict]]:
 
 
 def sample_effect(verdicts: dict, old: dict[CreditKey, set[int]], new: dict[CreditKey, set[int]]) -> SampleEffect:
-    """What the new links do to the judged credits. A new link that no verdict covers is to be checked."""
-    effect = SampleEffect([], [], [])
+    """What the new links do to the judged credits. A new link that no verdict covers is to be checked.
+
+    old, new: the persons of every judged credit in scope, an empty set where it is open. A `should`
+    whose person the old links already have is a right link like any other: losing it is a loss."""
+    now_right, lost_right, to_check = [], [], []
+    judged = in_scope = missed_before = missed_after = 0
     for key, item in _person_verdicts(verdicts):
         credit, person = _credit_key(key)
+        judged += 1
+        if credit not in old and credit not in new:
+            continue
+        in_scope += 1
         before, after, verdict = old.get(credit, set()), new.get(credit, set()), item.get("verdict")
-        if verdict in ("should", "missing"):
+        if verdict == "should":
             target = str(item.get("target") or "")
-            if verdict == "should" and target.isdigit() and int(target) in after:
-                if int(target) not in before:
-                    effect.now_right.append(key)
-            elif after - before:
-                effect.to_check.append(key)
-        elif verdict == "right" and person in before and person not in after:
-            effect.lost_right.append(key)
-    return effect
+            person = int(target) if target.isdigit() else None
+            if person is not None:
+                missed_before += person not in before
+                missed_after += person not in after
+        if verdict in ("right", "should") and person in before and person not in after:
+            lost_right.append(key)
+        elif verdict == "should" and person in after:
+            if person not in before:
+                now_right.append(key)
+        elif (verdict in ("should", "missing") or verdict == "right" and person is None) and after - before:
+            to_check.append(key)
+    return SampleEffect(now_right, lost_right, to_check, judged, in_scope, missed_before, missed_after)
 
 
 # ------------------------------------------------------------------ Markdown
@@ -255,8 +271,7 @@ def write_report(export: Export, run: Path, old: Path | None, verdicts: Path | N
             key = (r["source"], r["external_id"], r["source_text"] or "", r["name"])
             if key in wanted:
                 for side, person in ((before, r["old_person"]), (after, r["new_person"])):
-                    if person is not None:
-                        side[key].add(person)
+                    side[key].update(() if person is None else (person,))
 
     parts = [f"# Person links on build {build}\n",
              f"Code {_code(data)}, compared with {against}. {data['credits']:,} credits without a source ID"
@@ -280,6 +295,8 @@ def write_report(export: Export, run: Path, old: Path | None, verdicts: Path | N
     parts.append("## Sample of #261\n")
     if verdicts:
         effect = sample_effect(judged, before, after)
+        parts.append(f"{effect.in_scope} of {effect.judged} judged credits are in scope.\n\n"
+                     f"missed persons: {effect.missed_before} -> {effect.missed_after}\n")
         for label, keys in (("missed persons now right", effect.now_right), ("right persons lost", effect.lost_right),
                             ("new links no verdict covers", effect.to_check)):
             parts.append(f"{label}: {len(keys)}\n" + "".join(f"- `{key}`\n" for key in keys[:EXAMPLES]))

@@ -36,6 +36,7 @@ from rebuild.lab.rules import RULES, Chain, Credit, Knowledge, Side
 
 log = logging.getLogger(__name__)
 
+# Every module the index is built from. A new one that feeds it belongs here, too.
 INDEX_MODULES = (name_linking, dominant_name_links, ensemble_names, roles)
 DECISIONS, RUN = "decisions.parquet", "run.json"
 
@@ -95,11 +96,16 @@ def _build_knowledge(export: Export) -> Knowledge:
     return Knowledge(index, evidence)
 
 
+def index_sources() -> list[str]:
+    """The code a cached index depends on: the rule modules, what feeds them here, and the stored class."""
+    return [inspect.getsource(code) for code in (*INDEX_MODULES, _build_knowledge, Knowledge)]
+
+
 def load_knowledge(export: Export) -> Knowledge:
     """The person index and the evidence, from the export's cache where the code is still the same."""
     folder = export.folder / "cache"
     folder.mkdir(exist_ok=True)
-    key = knowledge_key((export.folder / MANIFEST).read_bytes(), [inspect.getsource(m) for m in INDEX_MODULES])
+    key = knowledge_key((export.folder / MANIFEST).read_bytes(), index_sources())
     path = folder / f"index-{key}.pkl"
     if path.exists():
         with open(path, "rb") as f:
