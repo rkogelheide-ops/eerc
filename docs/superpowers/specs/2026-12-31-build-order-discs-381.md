@@ -113,7 +113,8 @@ Per disc with two or more records:
 
 1. Entries with the same recording or the same matrix key without label scope share a side. Entries of one record with the same letter count as one.
 2. An entry without a matrix joins the one side whose title matches (`disc_sides.titles_match`). If none or several match, it stays alone.
-3. The letter alone never decides, because sources letter the sides differently (#254). The disc page may still fall back on it, since there it only affects the display.
+3. Added after the check: two DNB or two SLUB entries with different letters are never joined by title, because these sources write one entry per side and both titles often share a long film or operetta subtitle. An entry that has the matrices of both lettered sides of another record joins neither.
+4. The letter alone never decides, because sources letter the sides differently (#254). The disc page may still fall back on it, since there it only affects the display.
 
 The table holds `mention_id`, `side_id` (the lowest entry ID of the side) and `how` (`matrix` or `title`). Only sides with two or more entries are stored.
 
@@ -150,6 +151,46 @@ B2 to B5 have finished when the new links appear. In addition, `disc_side` perso
 ### Runtime
 
 Offline, grouping the sides took 27 s and the works rule 70 s, both including loading. In the build I expect less than 5 minutes more; the issue allows 10. Reading and writing in PostgreSQL has not been measured, so the plan starts with a dry run on a sample.
+
+## Result of the rule lab
+
+Build 22 with the links as they were before any move, the discs of `lab-discs`, code of commit d401228. Works and persons were compared with a lab run without sides.
+
+| | Forecast | Lab |
+|---|---:|---:|
+| Discs | 688,835 | 688,835 |
+| Open credits that get a person | about 7,500 | 7,578 |
+| Person links changed or lost | 0 | 0 |
+| Work moves gained | about 25,000 | 26,727 |
+| Work moves changed | - | 360 |
+| Work moves lost | - | 540 |
+| Moves to a work with a composer, from one without | 18,398 | 19,417 |
+| Groups with alike titles on different works, before and after | 23,708 to 2,086 | 39,712 to 2,534 |
+
+- The forecast started from the links after B4b, the lab from the links before any move, so its "before" is higher.
+- Most of the 540 lost moves (443 in the first lab run) are no longer needed: the other entry now joins the work of this one.
+- Without sides, the lab repeats 34,550 of the 34,555 moves of build 22; the rest are ties.
+
+**Controls**, repeated with the final code:
+
+| Side matched by | Works: composer the entry does not credit | Persons: different person, both with ID |
+|---|---:|---:|
+| Matrix | 1.3 % of 33,016 | 1.0 % |
+| Title | 2.7 % of 5,132 | 0.8 % |
+
+The title control for works was 3.1 % at first, above the limit of 3. The owner decided on 2026-12-31 to go on to the agent check. The two guards for sides, added afterwards, brought it to 2.7 %.
+
+**Agent check** against the raw records, 100 cases each, half of the work cases by title:
+
+| | Right | Wrong | Cannot tell |
+|---|---:|---:|---:|
+| Works | 97 | 3 | 0 |
+| Persons | 88 | 1 | 11 |
+
+- Works: one entry was joined to the other side of its disc. The guard for DNB and SLUB came from this case; the other 199 cases are the same in the final run. One title was alike only through a long film subtitle (a rule of #365, now issue #402). One Discogs composer credit is wrong.
+- Persons: the wrong one is an error in Discogs. In the 11 open cases the person found has only a surname and no ID.
+
+**Runtime.** Expected in the build: about 1 minute for B5b, 2.5 for B5c and 3 to 8 for B5d, together about 4 to 10 minutes more than B4b took. This is extrapolated from dry runs on samples and from the query plan, not measured on all data. The limit is 10 minutes, so the next build has to show it.
 
 ## Approaches
 
