@@ -17,12 +17,13 @@ MENTIONS = [(1, 11), (2, 12), (3, 11), (3, 12), (4, 13), (4, 14), (5, 13), (5, 1
 NUMBERS = {1: "|100|", 2: "|100|", 3: "|100|", 4: "|200|", 5: "|200|", 6: "|100|"}
 
 
-def export_of(folder, numbers=NUMBERS, mentions=MENTIONS):
+def export_of(folder, numbers=NUMBERS, mentions=MENTIONS, titles=True):
+    """titles=False: nothing but the matrices can join two units."""
     return write_export(
         folder,
         record=[{"record_id": r, "source": s, "external_id": f"e{r}", "disc_id": 1 if r < 4 else r,
                  "own_disc_id": r} for r, s in SOURCES.items()],
-        mention=[{"mention_id": i, "record_id": r, "merged_recording_id": rec, "title": f"Title {rec}",
+        mention=[{"mention_id": i, "record_id": r, "merged_recording_id": rec, "title": f"Title {rec}" if titles else None,
                   "matrix_raw": rec and f"M {rec}"} for i, (r, rec) in enumerate(mentions)],
         recording=[{"recording_id": rec, "matrix_key": f"f|M|{rec}|"} for rec in range(11, 17)],
         issue=[{"record_id": r, "kind": "disc", "family": "f", "catalog_body": body, "uncertain": False,
@@ -69,7 +70,7 @@ def test_neighbours_skip_same_source_low_numbers_and_common_keys():
 
 
 def test_without_old_run_the_build_is_the_measure(tmp_path):
-    with export_of(tmp_path / "export") as export:
+    with export_of(tmp_path / "export", titles=False) as export:
         text = report_of(export, tmp_path / "run")
     assert "4 of 4 discs hold the same records as in build 1." in text
     assert "joined: 0" in text and "separated: 0" in text
@@ -87,7 +88,7 @@ def test_a_changed_rule_shows(tmp_path, monkeypatch):
         back = report_of(export, tmp_path / "same", tmp_path / "new")
     assert "2 of 4 discs" not in text and "discs | 4 | 2 |" in text
     assert "joined: 3" in text and "separated: 0" in text            # 1-6, 3-6 and 4-5
-    assert "| one_side | join | 1 | 1 |" in text and "| not_comparable | join | 2 | 2 |" in text
+    assert "| one_side | join | 1 | 1 |" in text and "| titles_fit_both_ways | join | 2 | 2 |" in text
     assert set(review) == {("e1 ; e2", "e6"), ("e3", "e6"), ("e4", "e5")}
     assert review["e4", "e5"]["old_verdict"] == "one_side"
     assert review["e4", "e5"]["a_titles"] == "Title 13 ; Title 14" and review["e4", "e5"]["a_matrices"] == "M 13 ; M 14"
@@ -162,7 +163,7 @@ def _control(text, name):
 def test_the_measure_does_not_depend_on_the_rule(tmp_path, monkeypatch, result):
     """A rule that joins what the matrices keep apart must show up, whatever it calls the join."""
     differing = [(5, 16) if m == (5, 13) else m for m in MENTIONS]
-    with export_of(tmp_path / "export", mentions=differing) as export:
+    with export_of(tmp_path / "export", mentions=differing, titles=False) as export:
         before = report_of(export, tmp_path / "old")
         monkeypatch.setattr(disc_copies, "JOINS", frozenset({"join", "title"}))
         monkeypatch.setattr("rebuild.lab.disc_report.JOINS", frozenset({"join", "title"}))

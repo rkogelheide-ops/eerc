@@ -2,8 +2,10 @@
 
 from dataclasses import replace
 
+import pytest
+
 from catalogue.web.model import Credit, Statement
-from catalogue.web.sides import record_layout
+from catalogue.web.sides import _blocks, record_layout
 
 _BASE = Statement(
     mention_id=1, source_code="discogs", source_name="Discogs", source_kind="discography",
@@ -200,3 +202,93 @@ def test_two_blocks_on_the_same_letter_name_no_missing_side():
     lay = record_layout([replace(_BASE, mention_id=1, side="A", recording_id=7, matrix_raw="X 1"),
                          replace(_BASE, mention_id=2, side="A", recording_id=8, matrix_raw="X 2")])
     assert len(lay.sides) == 2 and lay.missing_side is None
+
+
+# ------------------------------------------------------------------ entries without a matrix (#254)
+
+def disc(source, a, b, matrices=False, **kw):
+    """Side A and B of one entry, by title."""
+    return [statement(source_code=source, external_id=source, side=letter, title=title,
+                      recording_id=n if matrices else None, matrix_raw=f"M{n}" if matrices else "", **kw)
+            for n, (letter, title) in enumerate((("A", a), ("B", b)), 1)]
+
+
+def titles_per_block(statements):
+    return [sorted({s.title for s in block}) for block in _blocks(statements)]
+
+
+def test_swapped_entry_goes_to_the_side_with_its_title():
+    blocks = titles_per_block(disc("discogs", "Line", "Nola", matrices=True) + disc("bnf", "NOLA", "LINE"))
+    assert blocks == [["LINE", "Line"], ["NOLA", "Nola"]]
+
+
+def test_swapped_entries_without_any_matrix():
+    assert titles_per_block(disc("bnf", "Line", "Nola") + disc("sbn", "Nola", "Line")) == [["Line"], ["Nola"]]
+
+
+def test_letter_decides_when_titles_do_not():
+    blocks = titles_per_block(disc("discogs", "Line", "Nola", matrices=True) + disc("bnf", "Eins", "Zwei"))
+    assert blocks == [["Eins", "Line"], ["Nola", "Zwei"]]
+
+
+def test_two_sides_of_one_entry_stay_two_blocks():
+    blocks = _blocks(disc("discogs", "Waltz", "Nola", matrices=True) + disc("bnf", "Waltz", "Waltz"))
+    assert [sum(s.source_code == "bnf" for s in b) for b in blocks] == [1, 1]
+
+
+def test_letter_comes_from_the_side_with_the_matrix():
+    layout = record_layout(disc("discogs", "Line", "Nola", matrices=True)
+                           + disc("bnf", "Nola", "Line") + disc("sbn", "Nola", "Line"))
+    assert [(s.side, s.title) for s in layout.sides] == [("A", "Line"), ("B", "Nola")]
+
+
+def test_performer_of_a_swapped_entry_is_on_the_right_side():
+    bnf = disc("bnf", "Nola", "Line")
+    bnf[0] = replace(bnf[0], credits=(CARUSO,))
+    layout = record_layout(disc("discogs", "Line", "Nola", matrices=True) + bnf)
+    assert [names(s.performers) for s in layout.sides] == [[], ["Enrico Caruso"]]
+
+
+def test_letter_never_overrules_a_title_that_fits_two_blocks():
+    """The matrix side stands there in two spellings: the title fits both, the letter fits "Nola"."""
+    other = statement(source_code="dnb", external_id="d", side="A", title="Line", recording_id=9, matrix_raw="M9")
+    blocks = titles_per_block(disc("discogs", "Line", "Nola", matrices=True) + [other] + disc("bnf", "Nola", "Line"))
+    assert blocks == [["Line"], ["Nola"], ["Line"]]
+
+
+def linked(source, a, b, first=1):
+    """Side A and B as two records of one source, as the DNB and SLUB give them."""
+    return [statement(source_code=source, external_id=f"{source}{first + n}", side=letter, title=title,
+                      recording_id=None, matrix_raw="") for n, (letter, title) in enumerate((("A", a), ("B", b)))]
+
+
+@pytest.mark.parametrize("a, b", [("Faust", "Faust"), ("Rigoletto : Fantasie, I. Teil", "Rigoletto : Fantasie, II. Teil"),
+                                  ("Steirerbuam : Ländler", "Linzerbuam : Ländler")])
+def test_linked_side_records_with_like_titles_stay_two_sides(a, b):
+    layout = record_layout(linked("dnb", a, b))
+    assert [(s.side, s.title) for s in layout.sides] == [("A", a), ("B", b)] and layout.missing_side is None
+
+
+def test_linked_side_records_never_share_a_block():
+    blocks = _blocks(disc("discogs", "Waltz", "Nola", matrices=True) + linked("dnb", "Waltz", "Waltz"))
+    assert [[s.side for s in b if s.source_code == "dnb"] for b in blocks] == [["A"], ["B"]]
+
+
+def test_side_record_stays_off_the_side_of_its_partner_with_a_matrix():
+    first, second = linked("dnb", "Faust", "Faust")
+    assert len(_blocks([replace(first, matrix_raw="M1", recording_id=1), second])) == 2
+
+
+def test_two_linked_copies_share_two_blocks():
+    blocks = titles_per_block(linked("dnb", "Line", "Nola") + linked("dnb", "NOLA", "LINE", first=3))
+    assert blocks == [["LINE", "Line"], ["NOLA", "Nola"]]
+
+
+@pytest.mark.parametrize("ours, entry, expected", [
+    (("Faust: Duet", "Faust: Waltz"), ("Faust", "Faust: Duet"), ["B", "A"]),     # "Faust" fits both, the other only one
+    (("Nola", "Waltz"), ("Waltz", "Waltz"), ["A", "B"]),                         # both fit one: the letter chooses
+    (("Line", "Nola"), ("Nola", "Eins"), ["B", "A"]),                            # one side is left for "Eins"
+])
+def test_an_entry_never_adds_a_third_side(ours, entry, expected):
+    blocks = _blocks(disc("discogs", *ours, matrices=True) + disc("bnf", *entry))
+    assert [[s.side for s in b if s.source_code == "bnf"] for b in blocks] == [[letter] for letter in expected]

@@ -1,9 +1,11 @@
 """Pure comparison and grouping of disc copies across sources (merge-discs v2).
 
 Implements the spec section "The rule" in
-docs/superpowers/specs/2026-12-05-disc-merge-v2-design.md: two units that share a
-disc key are joined when their sides agree completely, and units joined by the rule merge
-only if one disc key is common to all of them; hand-confirmed pairs join without the rule.
+docs/superpowers/specs/2026-12-05-disc-merge-v2-design.md and in
+docs/superpowers/specs/2026-12-31-disc-sides-254.md: two units that share a disc key are joined
+when their sides agree completely, by matrix or, where matrices are missing, by title. Units
+joined by the rule merge only if one disc key is common to all of them, and joins without full
+matrix evidence never bring contradicting units together; hand-confirmed pairs join without the rule.
 join_doubt and doubtful_joins flag merged groups for the report's hand check. No database
 access here.
 """
@@ -14,23 +16,28 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from itertools import combinations
 
-# ("r", recording_id) or ("k", scope-free matrix key)
-Identity = tuple[str, object]
+from catalogue.disc_sides import DiscSide, Identity, match_sides
 
 MAX_KEY_UNITS = 200
-JOINS = frozenset({"join"})      # the results of compare that join two units
+# The results of compare that join two units: by all matrices, or by weaker evidence.
+WEAK_JOINS = frozenset({"join_spellings", "join_titles"})
+JOINS = WEAK_JOINS | {"join"}
+# The results that keep two units apart whatever other units say; other reasons only miss evidence.
+CONTRADICTIONS = frozenset({"different", "one_side", "matrix_differs", "numbers_differ"})
 
 
 @dataclass(frozen=True)
 class Unit:
     records: tuple[int, ...]
     keys: frozenset[str]
-    sides: tuple[frozenset[Identity], ...]
+    sides: tuple[frozenset[Identity], ...]      # per mention
+    listed: tuple[DiscSide, ...] = ()           # the sides as the records list them, with their titles
 
 
 def without_matrices(unit: Unit) -> Unit:
     """The unit as if no matrix were known: the controls of the rule lab hide what is already decided."""
-    return replace(unit, sides=(frozenset(),) * len(unit.sides))
+    return replace(unit, sides=(frozenset(),) * len(unit.sides),
+                   listed=tuple(replace(side, identities=frozenset()) for side in unit.listed))
 
 
 def side_classes(sides: Iterable[frozenset[Identity]]) -> list[frozenset[Identity]]:
@@ -55,8 +62,23 @@ def _covers(a: list[frozenset[Identity]], b: list[frozenset[Identity]]) -> bool:
 
 
 def compare(a: Unit, b: Unit) -> str:
-    """Return "join" or the reason why two units sharing a key stay apart."""
-    return _compare_classes(side_classes(a.sides), side_classes(b.sides))
+    """Return one of JOINS or the reason why two units sharing a key stay apart."""
+    return _compare(a, b, side_classes(a.sides), side_classes(b.sides))
+
+
+def _compare(a: Unit, b: Unit, ca: list[frozenset[Identity]], cb: list[frozenset[Identity]]) -> str:
+    """compare() with the side classes of the units. The matrices decide first; titles are only asked
+    where matrices are missing."""
+    result = _compare_classes(ca, cb)
+    if result == "side_count":
+        # Two matrices a record lists under one letter are two spellings of one side. Only asked now: some
+        # SLUB records list both matrices of the disc under one letter, and those join above.
+        la, lb = (side_classes(s.identities for s in unit.listed) for unit in (a, b))
+        if len(la) == len(lb) and _compare_classes(la, lb) == "join":
+            return "join_spellings"
+    elif result == "not_comparable":
+        return match_sides(a.listed, b.listed)
+    return result
 
 
 def _compare_classes(ca: list[frozenset[Identity]], cb: list[frozenset[Identity]]) -> str:
@@ -129,8 +151,12 @@ def group_copies(
     """Group unit indices into discs; decisions are pairs of record ids.
 
     Units sharing a disc key whose sides agree are joined by a rule edge. The common-key check
-    applies to each sub-group connected by rule edges alone: one that shares no disc key is
-    reported under several_numbers and its units stay apart (as single units). Confirmed pairs
+    applies to each sub-group connected by "join" edges alone: one that shares no disc key is
+    reported under several_numbers and its units stay apart (as single units). Then the edges of
+    WEAK_JOINS connect these sub-groups and further units. A group they form loses them, and falls
+    back to its sub-groups, when it shares no disc key (several_numbers) or when it, together with
+    the units confirmed pairs add, holds a rejected pair or a pair with one of CONTRADICTIONS
+    (contradiction). Confirmed pairs
     then join units or valid rule sub-groups without any check. A group holding a rejected pair
     is reported once under decision; a rejected pair outside such a group is reported as a pair.
     """
@@ -161,6 +187,7 @@ def group_copies(
         return classes[i]
 
     rule_edges: dict[tuple[int, int], str] = {}
+    contradicting: set[tuple[int, int]] = set(rejected_pairs)
     rejected_seen: list[tuple[int, int]] = []
     seen: set[tuple[int, int]] = set()
     for key in sorted(buckets):
@@ -177,19 +204,36 @@ def group_copies(
                 continue
             if pair in confirmed_pairs:
                 continue  # added below as a confirmed edge
-            result = _compare_classes(classes_of(pair[0]), classes_of(pair[1]))
+            result = _compare(units[pair[0]], units[pair[1]], classes_of(pair[0]), classes_of(pair[1]))
             if result in JOINS:
                 rule_edges[pair] = result
             else:
                 unmerged[result].append(pair)
+                if result in CONTRADICTIONS:
+                    contradicting.add(pair)
 
-    # Sub-groups by rule edges alone; each must share one disc key.
-    valid_edges: set[tuple[int, int]] = set()
-    for group, edges in _components(len(units), set(rule_edges)):
-        if frozenset.intersection(*(units[i].keys for i in group)):
-            valid_edges |= edges
+    def common_key(group: tuple[int, ...]) -> bool:
+        return bool(frozenset.intersection(*(units[i].keys for i in group)))
+
+    # Sub-groups by full matrix evidence alone; each must share one disc key.
+    weak_edges = {pair for pair, result in rule_edges.items() if result in WEAK_JOINS}
+    strong_edges: set[tuple[int, int]] = set()
+    for group, edges in _components(len(units), rule_edges.keys() - weak_edges):
+        if common_key(group):
+            strong_edges |= edges
         else:
             unmerged["several_numbers"].append(group)
+
+    for group, edges in _components(len(units), strong_edges | weak_edges):
+        if not common_key(group):
+            weak_edges -= edges
+            unmerged["several_numbers"].append(group)
+    # Confirmed pairs count here: a weak join must not reach a contradicting unit through one.
+    for group, edges in _components(len(units), strong_edges | weak_edges | confirmed_pairs):
+        if edges & weak_edges and any(pair in contradicting for pair in combinations(group, 2)):
+            weak_edges -= edges
+            unmerged["contradiction"].append(group)
+    valid_edges = strong_edges | weak_edges
 
     merged: list[tuple[int, ...]] = []
     blocked: list[tuple[int, ...]] = []

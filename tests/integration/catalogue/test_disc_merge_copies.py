@@ -21,7 +21,8 @@ def number(conn, rid, family, body, position=0):
                  (rid, position, family, f"{family}|{body}", body, body))
 
 
-def record(conn, source, ext, sides=(), family=None, body=None, payload=None, title="Title"):
+def record(conn, source, ext, sides=(), family=None, body=None, payload=None, title="Title", listed=()):
+    """sides: matrix keys of mentions without letter and title; listed: (letter, title, matrix key or None)."""
     rid = conn.execute(
         "insert into source_record (source_id, external_id, payload, payload_hash, title)"
         " select id, %s, %s, 'h', %s from source where code = %s returning id",
@@ -31,6 +32,10 @@ def record(conn, source, ext, sides=(), family=None, body=None, payload=None, ti
     for key in sides:
         conn.execute("insert into mention (source_record_id, matrix_raw, normalizer_version, recording_id)"
                      " values (%s, %s, '5', %s)", (rid, key, recording(conn, key)))
+    for letter, side_title, key in listed:
+        conn.execute("insert into mention (source_record_id, matrix_raw, normalizer_version, recording_id, side, title)"
+                     " values (%s, %s, '5', %s, %s, %s)",
+                     (rid, key or "", key and recording(conn, key), letter, side_title))
     return rid
 
 
@@ -204,3 +209,29 @@ def test_report_lists_joins_to_check_by_hand(catalogue_db):
     assert "Copy one" in section and "Copy two" in section
     assert "Mixed one" in section and "Mixed two" in section
     assert "0RA" not in section     # DA 1488 agrees on real matrix keys on both sides
+
+
+def test_entries_without_matrices_join_by_title(catalogue_db):
+    k = dict(family="gramophone", body="K|4111|")
+    record(catalogue_db, "bnf", "b1", listed=[("A", "La peineta española", None), ("B", "Tus engaños", None)], **k)
+    dnb(catalogue_db, "d1", ["d2"], listed=[("A", "Tus engaños : Tango", None)], **k)
+    dnb(catalogue_db, "d2", listed=[("B", "La peineta española : Tango", None)], **k)
+    record(catalogue_db, "discogs", "g1", listed=[("A", "Tus Engaños", "gramophone|0PG|1|"),
+                                                  ("B", "La Peineta Española", "gramophone|0PG|2|")], **k)
+    p = dm.plan(catalogue_db)
+    counts = dm.build(catalogue_db, plan_=p)
+    assert len({disc for disc, _ in discs(catalogue_db).values()}) == 1
+    text = dm.report(catalogue_db, counts, p.grouping, p.sides, units=p.units, copies=p.copies)
+    assert "## Joined pairs, by method" in text and "| join_titles | 3 |" in text
+
+
+def test_two_spellings_of_a_matrix_join(catalogue_db):
+    k = dict(family="columbia", body="DB|2504|")
+    dnb(catalogue_db, "d1", ["d2"], listed=[("A", "Jungle", "columbia|CO|38372|"),
+                                            ("A", "Jungle", "columbia|raw:CO38372-1A")], **k)
+    dnb(catalogue_db, "d2", listed=[("B", "Stomp", "columbia|CO|38371|"),
+                                    ("B", "Stomp", "columbia|raw:CO38371-1A")], **k)
+    record(catalogue_db, "discogs", "g1", listed=[("A", "Stomp", "columbia|CO|38371|"),
+                                                  ("B", "Jungle", "columbia|CO|38372|")], **k)
+    dm.build(catalogue_db)
+    assert len({disc for disc, _ in discs(catalogue_db).values()}) == 1

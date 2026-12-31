@@ -27,7 +27,7 @@ log = logging.getLogger(__name__)
 
 COMMAND = "lab-discs"
 DISCS, PAIRS = "discs.parquet", "pairs.parquet"
-GROUP_REASONS = ("several_numbers", "key_too_large", "decision")     # reasons of groups, not of pairs
+GROUP_REASONS = ("several_numbers", "contradiction", "key_too_large", "decision")     # reasons of groups, not of pairs
 
 COLUMNS = {
     "record": {"record_id", "source", "external_id", "disc_id", "own_disc_id", "order_no"},

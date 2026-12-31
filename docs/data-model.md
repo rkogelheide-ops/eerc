@@ -14,7 +14,7 @@ The matrix is the strongest evidence about a side. It also links sides across re
 
 A long piece spread over several sides is a question for works (part 1, part 2), not for sides. Albums of several records and LPs with several pieces per side are edge cases. They must not shape the core model.
 
-Where today's tables fall short of this, the work is tracked in #251: one mention per side for entries without matrix numbers (#253), comparing records side by side without matrices (#254), and attaching a matrix to a side from evidence (#258).
+Where today's tables fall short of this, the work is tracked in #251: one mention per side for entries without matrix numbers (#253), and attaching a matrix to a side from evidence (#258).
 
 ## The core in one picture
 
@@ -192,11 +192,17 @@ erDiagram
 
 Within one source, which entries belong to one record is stated in the data: DNB links the other side through MARC 777 "Erscheint mit", SLUB gives both sides the same shelfmark, and a Discogs release is one record. Following these links is stage 1 of the disc merge (`catalogue/disc_merge.py`).
 
-Across sources there is no such link. The same record is often catalogued by DNB, BnF and Discogs, and none of them refers to the others; they share only label, catalogue number, matrices, titles and persons. Stage 2 joins entries of different sources into one record when they share a catalogue key **and all their sides agree**, comparing sides by recording, i.e. by matrix. A shared side with a different second side means two records that share a recording, so they stay apart.
+Across sources there is no such link. The same record is often catalogued by DNB, BnF and Discogs, and none of them refers to the others; they share only label, catalogue number, matrices and titles. Stage 2 therefore joins two entries, also of one source, when they share a catalogue key **and both sides agree** (#254). It asks in this order:
 
-Recordings do not depend on this: all mentions of one matrix meet on one recording whether or not their records are merged. Entries without matrices cannot be compared side by side yet and stay alone on their record (#251).
+1. **Matrices.** If every side has one, they decide alone. A shared side with a different second side means two records that share a recording, so they stay apart.
+2. **Spellings.** The DNB often gives one side two spellings of its matrix. They count as one side.
+3. **Titles.** Where a matrix is missing, the title says which side is which, straight or crosswise, because sources do not always agree on A and B. Titles that differ in their numbers ("no. 3" / "no. 5") do not match, and both sides must be told apart by their titles.
 
-The rule to aim for follows from "A record has two sides". Two entries describe the same record when they share a catalogue key and side A matches side A and side B matches side B. A source that numbers the sides the other way round matches crosswise. The matrix is the strongest evidence that two sides match, but not a condition. Without one, title and persons decide, with a control group measuring how often that is right (#254).
+Joins by spelling or title never bring entries together that contradict each other: if an entry without matrices fits two records whose matrices differ, it stays alone. Persons are not read; they are the independent check of the rule (figures in `docs/superpowers/specs/2026-12-31-disc-sides-254.md`). Entries with only one known side and albums stay alone.
+
+Such a join gives a side no matrix of its own (#258). The record page places an entry without a matrix on the side with its title, and by its letter only when the titles do not decide.
+
+Recordings do not depend on this: all mentions of one matrix meet on one recording whether or not their records are merged.
 
 ## Helper tables
 

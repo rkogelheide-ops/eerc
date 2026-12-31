@@ -1,12 +1,13 @@
 """Layout of a record page: credits shared by all sides once, the rest per side."""
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+from catalogue.disc_sides import titles_match
 from catalogue.sides import normalise_side
 from catalogue.web.credits import authoring, credit_entries, performing
-from catalogue.web.model import Statement
+from catalogue.web.model import PER_SIDE_SOURCES, Statement
 
 
 @dataclass(frozen=True)
@@ -82,7 +83,8 @@ def _split(per_side: list[list[dict]]) -> tuple[list[dict], list[list[dict]]]:
 
 def _blocks(statements: Sequence[Statement]) -> list[list[Statement]]:
     """Statements sharing a recording id or a scope-free matrix key form one block (chains join);
-    the others group by _side_key. Blocks are ordered by their first statement."""
+    entries without a matrix are placed by their titles and letters (_place), the others group by
+    _side_key. Blocks are ordered by their first statement."""
     parent: dict[tuple, tuple] = {}
 
     def find(x: tuple) -> tuple:
@@ -100,42 +102,117 @@ def _blocks(statements: Sequence[Statement]) -> list[list[Statement]]:
             ids.append(("k", s.side_key))
         return ids or [_side_key(s)]
 
-    for s in statements:
+    lettered = [s for s in statements if _matrixless(s) and normalise_side(s.side)]
+    to_place = {s.mention_id for s in lettered}
+    rest = [s for s in statements if s.mention_id not in to_place]
+    for s in rest:
         ids = identities(s)
         for other in ids[1:]:
             parent[find(other)] = find(ids[0])
         find(ids[0])
     groups: dict[tuple, list[Statement]] = {}
-    for s in statements:
+    for s in rest:
         groups.setdefault(find(identities(s)[0]), []).append(s)
-    return _join_matrixless(list(groups.values()))
+    blocks = list(groups.values())
+    if to_place:
+        for sides in _entries(statements):
+            _place(sides, blocks)
+    order = {s.mention_id: n for n, s in enumerate(statements)}
+    return sorted(blocks, key=lambda block: min(order[s.mention_id] for s in block))
 
 
 def _matrixless(s: Statement) -> bool:
     return s.recording_id is None and s.side_key is None and not s.matrix_raw.strip()
 
 
-def _join_matrixless(blocks: list[list[Statement]]) -> list[list[Statement]]:
-    """A block of matrix-less statements joins the one block with its letter, if there is exactly one."""
-    result = list(blocks)
-    for block in blocks:
-        if not all(_matrixless(s) for s in block):
-            continue
-        letter = _block_letter(block)
-        targets = [b for b in result if b is not block and letter and _block_letter(b) == letter
-                   and not all(_matrixless(s) for s in b)]
-        if len(targets) == 1:
-            targets[0].extend(block)
-            result.remove(block)
-    return result
+def _entries(statements: Sequence[Statement]) -> list[dict[str, list[Statement]]]:
+    """The lettered statements by entry and letter, in the order of the statements. DNB and SLUB give each
+    side a record of its own: their one-sided records are paired in the order of their IDs, which for
+    the DNB are neighbours."""
+    records: dict[tuple[str, str], dict[str, list[Statement]]] = {}
+    for s in statements:
+        letter = normalise_side(s.side)
+        if letter:
+            records.setdefault((s.source_code, s.external_id), {}).setdefault(letter, []).append(s)
+    entries: dict[tuple, dict[str, list[Statement]]] = {}
+    nth: Counter = Counter()
+    keys = {}
+    for source, external_id in sorted(records):
+        letters = tuple(records[source, external_id])
+        if source in PER_SIDE_SOURCES and len(letters) == 1:
+            keys[source, external_id] = (source, nth[source, letters])
+            nth[source, letters] += 1
+        else:
+            keys[source, external_id] = (source, external_id)
+    for record, sides in records.items():
+        entries.setdefault(keys[record], {}).update(sides)
+    return list(entries.values())
+
+
+def _place(sides: dict[str, list[Statement]], blocks: list[list[Statement]]) -> None:
+    """Add the matrix-less sides of one entry (letter -> all its statements) to the blocks they belong to.
+
+    Sources may letter the sides the other way round (#254), so the titles decide, for both sides
+    together; the letter decides where they do not. Two sides of one entry never share a block."""
+    taken: list[list[Statement]] = []                 # the blocks that hold a side of this entry
+    left: dict[str, list[Statement]] = {}             # the sides still to place
+    for letter, side in sides.items():
+        bare = [s for s in side if _matrixless(s)]
+        own = [b for b in blocks if any(s is t for s in side for t in b)]      # it has a matrix as well
+        taken += own
+        if own:
+            own[0].extend(bare)
+        else:
+            left[letter] = bare
+
+    def usable(accept: Callable[[list[Statement]], bool]) -> list[list[Statement]]:
+        """The accepted free blocks with a matrix; without any, the accepted lettered ones."""
+        found = [b for b in blocks if not any(b is t for t in taken) and accept(b)]
+        with_matrix = [b for b in found if not all(_matrixless(s) for s in b)]
+        return with_matrix or [b for b in found if _block_letter(b)]
+
+    def fitting(letter: str) -> list[list[Statement]]:
+        return usable(lambda b: any(titles_match(s.title, t.title) for s in left[letter] for t in b))
+
+    def put(letter: str, block: list[Statement]) -> None:
+        block.extend(left.pop(letter))
+        taken.append(block)
+
+    if len(left) == 2:
+        (a, fits_a), (b, fits_b) = ((letter, fitting(letter)) for letter in left)
+        pairs = [(x, y) for x in fits_a for y in fits_b if x is not y]
+        if pairs:       # of several ways the one that agrees best with the letters
+            x, y = max(pairs, key=lambda p: (_block_letter(p[0]) == a) + (_block_letter(p[1]) == b))
+            put(a, x)
+            put(b, y)
+        elif len(fits_a) == len(fits_b) == 1:         # both fit the same block
+            put(a if _block_letter(fits_a[0]) != b else b, fits_a[0])
+    for by_title in (True, False):
+        for letter in list(left):
+            if by_title:
+                fits = fitting(letter)
+                found = [x for x in fits if _block_letter(x) == letter] or fits
+                clear = len({_block_letter(x) for x in found}) == 1      # one side, maybe in two spellings
+            else:
+                fits = fitting(letter)
+                found = [] if fits else usable(lambda x: _block_letter(x) == letter)
+                if len(found) != 1 and not fits and taken:
+                    found = usable(lambda x: True)                       # the side the other one left over
+                clear = len(found) == 1
+            if clear:
+                put(letter, found[0])
+    blocks.extend(left.values())
 
 
 def _block_letter(block: list[Statement]) -> str | None:
-    """A certain letter beats an uncertain one, then the most frequent, then the first."""
-    letters = [(normalise_side(s.side), s.side_uncertain) for s in block]
-    letters = [(letter, unsure) for letter, unsure in letters if letter]
-    certain = [letter for letter, unsure in letters if not unsure]
-    pool = certain or [letter for letter, _ in letters]
+    """A certain letter beats an uncertain one, then the most frequent, then the first. Statements
+    without a matrix count only when no other has a letter: their source may letter the sides the
+    other way round."""
+    letters = [(normalise_side(s.side), s.side_uncertain, _matrixless(s)) for s in block]
+    letters = [x for x in letters if x[0]]
+    letters = [x for x in letters if not x[2]] or letters
+    certain = [letter for letter, unsure, _ in letters if not unsure]
+    pool = certain or [letter for letter, _, _ in letters]
     if not pool:
         return None
     counts = Counter(pool)

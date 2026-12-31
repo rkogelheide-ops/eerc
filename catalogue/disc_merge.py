@@ -21,10 +21,13 @@ Stage 2. A unit is a stage-1 group or a single record no stage-1 group holds (_u
 disc keys are coalesce(family, 'label:' || label_id) || '#' || catalog_body of its certain disc
 issues; its sides are its mentions, identified by recording id and by the recording's matrix key
 without the label scope ("lindstrom|KI|1067|" -> "KI|1067|"; none for a "raw:" key, which
-keeps its recording id). A side without a recording has no identity and is not comparable. Units that
-share a disc key and whose sides agree completely become one disc (catalogue.disc_copies,
-group_copies); the others are counted by reason (not_comparable, one_side, different,
-side_count, decision, several_numbers, key_too_large). Units without a disc key shared with
+keeps its recording id). Units that share a disc key become one disc when their sides agree
+completely (catalogue.disc_copies, group_copies): by their matrices ("join"), when two spellings of a
+matrix on one side count once ("join_spellings"), or by title where a matrix is missing
+("join_titles", catalogue.disc_sides). The others are counted by reason: pairs as different, one_side,
+side_count, matrix_differs, numbers_differ, titles_fit_both_ways, one_title, titles_differ or
+not_comparable (not two titled sides each), groups as contradiction, several_numbers, decision or
+key_too_large. Units without a disc key shared with
 another unit can never join and are not built.
 
 build() puts the records of a merged group on one disc (assign_discs) and keeps the disc the
@@ -51,7 +54,8 @@ from itertools import combinations
 from typing import Protocol
 
 from catalogue.db import connect, pipeline_lock
-from catalogue.disc_copies import CopyGrouping, Identity, Unit, doubtful_joins, group_copies
+from catalogue.disc_copies import CopyGrouping, Unit, doubtful_joins, group_copies
+from catalogue.disc_sides import Identity, sides_of
 from catalogue.figures import refresh_figures
 from catalogue.matrix import scope_free_key
 from catalogue.progress import Progress
@@ -374,10 +378,13 @@ def _units(rows: MergeRows, sides: Mapping[int, Side], grouping: Grouping,
     wanted = {g for g, ks in keys.items() if any(holders[k] > 1 for k in ks)}
     wanted.update(unit(r) for r in keep if r in sides)
     wanted_ids = sorted(r for g in wanted for r in g)
-    side_sets: dict[int, list[frozenset[Identity]]] = defaultdict(list)
+    mentions: dict[int, list[tuple[str | None, str | None, frozenset[Identity]]]] = defaultdict(list)
     for row in rows.mentions(wanted_ids):
-        side_sets[row["id"]].append(side_identities(row["recording_id"], row["matrix_key"]))
-    units = [Unit(g, frozenset(keys.get(g, ())), tuple(s for r in g for s in side_sets[r]))
+        mentions[row["id"]].append(
+            (row["side"], row["title"], side_identities(row["recording_id"], row["matrix_key"])))
+    units = [Unit(g, frozenset(keys.get(g, ())),
+                  sides=tuple(identities for r in g for _, _, identities in mentions[r]),
+                  listed=tuple(side for r in g for side in sides_of(mentions[r])))
              for g in sorted(wanted, key=lambda g: g[0])]
     log.info("%d units with a shared disc key (%d disc keys, %d mentions)", len(units), len(holders),
              sum(len(u.sides) for u in units))
@@ -664,8 +671,13 @@ def report(conn, counts: dict, grouping: Grouping, sides: dict[int, Side], examp
         out += ["", "## Merged across copies and sources", "", f"{len(units):,} units share a disc key.", "",
                 "| Sources | Discs |", "|---|---:|"]
         out += [f"| {mix} | {n:,} |" for mix, n in sorted(mixes.items())] or ["| none | 0 |"]
+        out += ["", "## Joined pairs, by method", "",
+                "A joined pair still stays apart when its group is blocked (several_numbers, contradiction, decision).",
+                "", "| Method | Pairs |", "|---|---:|"]
+        out += [f"| {method} | {n:,} |" for method, n in sorted(Counter(copies.joined.values()).items())] \
+            or ["| none | 0 |"]
         out += ["", "## Not merged across copies, by reason", "",
-                "Pairs of units sharing a disc key; several_numbers, key_too_large and decision"
+                "Pairs of units sharing a disc key; several_numbers, contradiction, key_too_large and decision"
                 " can also be groups.", "", "| Reason | Pairs or groups |", "|---|---:|"]
         out += [f"| {reason} | {len(groups):,} |" for reason, groups in sorted(copies.unmerged.items())] \
             or ["| none | 0 |"]
