@@ -1,6 +1,6 @@
 # Rule lab, first part: export and persons report (#366)
 
-Status: proposal, waits for the owner's OK. Classification: normal (new tool, refactoring of linking code, new development dependency). First user: #380.
+Status: approved by the owner on 2026-12-31, including the two points at the end. Plan: `docs/superpowers/plans/2026-12-31-rule-lab-export-persons-366.md`. Classification: normal (new tool, refactoring of linking code, new development dependency). First user: #380.
 
 ## Why
 
@@ -155,9 +155,9 @@ New code goes to `rebuild/lab/` (`export.py`, `files.py`, `persons.py`, `report.
 - `docs/pipeline.md` describes both commands. In `AGENTS.md`, step 2 of "Changing data rules" names the lab report for person rules. The section "Which rule change goes into a build", which the issue mentions, does not exist.
 - #366 stays open for the disc and works reports.
 
-## For the owner to decide
+## Decided by the owner (2026-12-31)
 
-1. **First run up to 4 minutes.** The issue asks for under 2 minutes per comparison. I propose to apply that from the second run on an export.
+1. **First run up to 4 minutes.** The issue asks for under 2 minutes per comparison. That limit applies from the second run on an export.
 2. **99.5 % the same persons** instead of "the same links". Full equality would need a second export in the middle of the build, just after B2.
 
 Scripts and output: `D:\catalogue-data\agent-scratch-2026-12-27-lab-design\` (`export.py`, `ranges.py`, `rates.py`, `fidelity.py`, `fidelity.out`).
