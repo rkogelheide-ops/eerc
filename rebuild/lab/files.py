@@ -67,7 +67,9 @@ def open_export(folder: Path) -> Export:
     missing = [t for t in manifest["tables"] if not (folder / f"{t}.parquet").exists()]
     if missing:
         raise LabFilesError(f"{folder} lacks the files of {', '.join(missing)}")
-    db = duckdb_session(folder / "cache" / "duckdb")
+    cache = folder / "cache"
+    cache.mkdir(exist_ok=True)      # DuckDB creates its own folder in it, but not this one
+    db = duckdb_session(cache / "duckdb")
     for table in manifest["tables"]:
         db.execute(f"create view {table} as from read_parquet({quoted(folder / f'{table}.parquet')})")
     return Export(folder, manifest, db)

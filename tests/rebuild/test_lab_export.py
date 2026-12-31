@@ -2,6 +2,7 @@
 
 import threading
 import time
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -159,3 +160,10 @@ def test_work_tables(rebuild_url, schema, tmp_path):
              "select id, coalesce(link_status = 'confirmed', false) from mention")
         relations = [r for r in export.rows("select * from work_relation") if r["child"] == part]
         assert [(r["parent"], r["from_work"], r["to_work"]) for r in relations] == [(new, part, old)]
+
+
+def test_a_new_export_has_a_place_for_what_does_not_fit_in_memory(rebuild_url, schema, tmp_path):
+    # DuckDB creates its temp folder when it needs it, but not the folder around it
+    with open_export(export_lab(rebuild_url, tmp_path, schema=schema)) as export:
+        temp = export.db.execute("select current_setting('temp_directory')").fetchone()[0]
+    assert Path(temp).parent.is_dir()
