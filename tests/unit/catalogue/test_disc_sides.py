@@ -123,6 +123,17 @@ def test_two_sides_of_one_record_never_share_a_side(ids):
     assert shared(M(1, 10, "Waltz", *ids, letter="A"), M(2, 10, "Waltz", letter="B")) == set()
 
 
+@pytest.mark.parametrize("wrong", [(1, 2), (5, 6)])
+def test_a_wrong_letter_does_not_bridge_the_two_sides_of_a_record(wrong):
+    # DNB 138066 lists both matrices of a disc under B; it stays alone, the correct copies keep their sides.
+    one, two = wrong
+    assert shared(
+        M(one, 10, "Lobe den Herrn", K, letter="B"), M(two, 10, "Lobe den Herrn", K2, letter="B"),
+        M(3, 20, "Glocken", K, letter="A"), M(4, 20, "Lobe den Herren", K2, letter="B"),
+        M(7, 30, "Glocken", K, letter="A"), M(8, 30, "Lobe den Herren", K2, letter="B")) == {
+        frozenset({3, 7}), frozenset({4, 8}), frozenset(wrong)}
+
+
 def test_entries_without_any_matrix_join_by_title():
     mentions = M(1, 10, "Mon ange"), M(2, 20, "Mon ange")
     assert shared(*mentions) == {frozenset({1, 2})}

@@ -6,9 +6,10 @@ Specs: docs/superpowers/specs/2026-12-31-disc-sides-254.md, "The rule", and
 2026-12-31-build-order-discs-381.md, "Which entries share a side".
 """
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
+from itertools import combinations
 from typing import NamedTuple
 
 from catalogue.works.text import fold, normalize, trigrams_folded
@@ -142,20 +143,40 @@ class _Side:
             titles_match(a.title, b.title) for a in unit.mentions for b in self.mentions)
 
 
+def _bridges(unit: Sequence[Listed], others: Collection[Sequence[Listed]]) -> bool:
+    """Whether a unit has the matrices of two lettered sides that another record keeps apart: its letter is
+    wrong, or it lists the whole disc."""
+    ids = frozenset().union(*(m.identities for m in unit))
+    if len(unit) < 2:
+        return False
+    touched: dict[int, list[tuple[str, frozenset[Identity]]]] = {}
+    for other in others:
+        its = frozenset().union(*(m.identities for m in other))
+        if other[0].record_id != unit[0].record_id and other[0].letter and its & ids:
+            touched.setdefault(other[0].record_id, []).append((other[0].letter, its))
+    return any(a != b and not x & y for sides in touched.values() for (a, x), (b, y) in combinations(sides, 2))
+
+
 def shared_sides(mentions: Sequence[Listed]) -> list[OnSide]:
     """Which entries of one disc share a side, sorted by mention; entries alone on their side are left out.
 
     Entries of one record under one letter are one unit. Units with a common recording or matrix are one
     side; a unit without either joins the one side with a matching title. The letter alone joins nothing
     across records, because the sources letter the sides differently; within DNB and within SLUB, which write
-    one entry per side, different letters keep two entries with a common subtitle apart."""
+    one entry per side, different letters keep two entries with a common subtitle apart. A unit that has the
+    matrices of both sides of another record joins neither."""
     units: dict[object, list[Listed]] = {}
     for m in sorted(mentions, key=lambda m: m.mention_id):
         units.setdefault((m.record_id, m.letter) if m.letter else m.mention_id, []).append(m)
 
     sides: list[_Side] = []
     by_title: list[_Side] = []
-    for unit in map(_Side, units.values()):
+    bridges: list[_Side] = []
+    for entries in units.values():
+        unit = _Side(entries)
+        if _bridges(entries, units.values()):
+            bridges.append(unit)
+            continue
         if not unit.identities:
             by_title.append(unit)
             continue
@@ -172,7 +193,7 @@ def shared_sides(mentions: Sequence[Listed]) -> list[OnSide]:
             sides.append(unit)
 
     result = []
-    for side in sides:
+    for side in sides + bridges:
         if len(side.mentions) > 1:
             side_id = min(m.mention_id for m in side.mentions)
             result += [OnSide(m.mention_id, side_id, "title" if m.mention_id in titled else "matrix")
