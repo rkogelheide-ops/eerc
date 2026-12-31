@@ -30,7 +30,7 @@ import sys
 import time
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from functools import lru_cache
 from pathlib import Path
 from typing import NamedTuple
@@ -125,21 +125,38 @@ def contradicted(name: str, person_id: int, on_side: Collection[int], index: _In
     return any(p in groups and groups[p].fits(key) is not None for p in on_side)
 
 
+def link_on_side(name: str, category: str | None, person_id: int, composers: Collection[int],
+                 persons: Collection[int], index: _Index) -> tuple[int, str | None] | None:
+    """(person, role category) for a credit whose name person_id dominates, or None when the composers of
+    the side's works or the persons on its recording speak against that person."""
+    if any(contradicted(name, person_id, side, index) for side in (composers, persons)):
+        return None
+    return person_id, _author_category(person_id, index) if category == "author" else category
+
+
 # ------------------------------------------------------------------ run
 
 class Evidence:
     """The authority credits per role kind and name string, and the persons they name."""
 
-    def __init__(self, conn):
-        self.people = {r["id"]: Candidate(r["name"], r["birth_text"], r["has_id"], r["kind"]) for r in conn.execute(
-            "select id, name, birth_text, gnd is not null or wikidata is not null has_id, kind from person")}
+    def __init__(self, people: Iterable[dict], credits: Iterable[dict]):
+        """people: id, name, birth_text, has_id, kind; credits: name_as_credited, role_category, person_id, n."""
+        self.people = {r["id"]: Candidate(r["name"], r["birth_text"], r["has_id"], r["kind"]) for r in people}
         self.counts: dict[tuple[str, str], Counter] = defaultdict(Counter)
-        for r in conn.execute("select name_as_credited, role_category, person_id, count(*) n from mention_person"
-                              " where link_method = 'authority' group by 1, 2, 3"):
+        for r in credits:
             kind = role_kind(r["role_category"])
             if kind:
                 self.counts[kind, name_string(r["name_as_credited"])][r["person_id"]] += r["n"]
         self._decided: dict[tuple[str, str], int | None] = {}
+
+    @classmethod
+    def load(cls, conn) -> "Evidence":
+        def read(query):   # runs when its rows are read, so the two results are never in memory together
+            yield from conn.execute(query)
+        return cls(read("select id, name, birth_text, gnd is not null or wikidata is not null has_id, kind"
+                        " from person"),
+                   read("select name_as_credited, role_category, person_id, count(*) n from mention_person"
+                        " where link_method = 'authority' group by 1, 2, 3"))
 
     def of(self, name: str, category: str | None) -> Counter:
         return self.counts.get((role_kind(category), name_string(name)), Counter())
@@ -191,7 +208,7 @@ def link_by_dominance(conn, mention_ids: set[int] | None = None, commit: bool = 
 
     started = time.monotonic()
     index = _load_index(conn)
-    evidence = evidence or Evidence(conn)
+    evidence = evidence or Evidence.load(conn)
     loaded = time.monotonic()
     total = conn.execute("select count(*) n from _dn_credit").fetchone()["n"]
     progress = Progress("B3c dominant names: credits decided", total, logger=log)
@@ -207,12 +224,11 @@ def link_by_dominance(conn, mention_ids: set[int] | None = None, commit: bool = 
             for row, person_id in found:
                 composers = {link.composer_id for link in works.get(row["mention_id"], ())}
                 persons = {p for p, roles in present.get(row["recording_id"], {}).items() if roles - {"ensemble"}}
-                if any(contradicted(row["name"], person_id, side, index) for side in (composers, persons)):
+                link = link_on_side(row["name"], row["category"], person_id, composers, persons, index)
+                if link is None:
                     against += 1
                     continue
-                category = row["category"]
-                if category == "author":
-                    category = _author_category(person_id, index)
+                _, category = link
                 counts = evidence.of(row["name"], category)
                 copy.write_row((row["mention_id"], row["position"], person_id, category, sum(counts.values()),
                                 counts[person_id] / sum(counts.values())))
@@ -323,7 +339,7 @@ def main(argv: list[str] | None = None) -> int:
                 scope = _sample_file_mentions(conn, lines)
             elif args.sample is not None:
                 scope = _sample_mentions(conn, args.sample, args.seed)
-            evidence = Evidence(conn)
+            evidence = Evidence.load(conn)
             print(f"evidence loaded in {time.monotonic() - started:.1f} s, mentions in scope"
                   f" {'all' if scope is None else len(scope)}")
             counts = link_by_dominance(conn, scope, commit=False, write=False, evidence=evidence)
