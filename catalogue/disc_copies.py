@@ -14,8 +14,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from itertools import combinations
 
-# ("r", recording_id) or ("k", scope-free matrix key)
-Identity = tuple[str, object]
+from catalogue.disc_sides import Identity
 
 MAX_KEY_UNITS = 200
 JOINS = frozenset({"join"})      # the results of compare that join two units
