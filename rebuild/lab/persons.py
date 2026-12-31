@@ -22,11 +22,14 @@ from collections import defaultdict
 from collections.abc import Iterator
 from pathlib import Path
 
-from catalogue import dominant_name_links, ensemble_names, name_linking, roles
+from catalogue import dominant_name_links, ensemble_names, name_linking, roles, title_person_links
 from catalogue.dominant_name_links import Evidence
 from catalogue.name_linking import IndexRows, build_person_index
 from catalogue.progress import Progress
+from catalogue.roles import AUTHORING
+from catalogue.title_person_links import TitleEvidence, wanted_pairs
 from catalogue.work_composer_links import ALLOWED_METHODS, WorkLink
+from catalogue.works import clustering, matching, text, titles
 from catalogue.works.recording_works import METHOD as MOVED
 from catalogue.works.recording_works import WEAK_METHOD as MOVED_WEAK
 from rebuild.cli import command
@@ -37,7 +40,8 @@ from rebuild.lab.rules import RULES, Chain, Credit, Knowledge, Side
 log = logging.getLogger(__name__)
 
 # Every module the index is built from. A new one that feeds it belongs here, too.
-INDEX_MODULES = (name_linking, dominant_name_links, ensemble_names, roles)
+INDEX_MODULES = (name_linking, dominant_name_links, ensemble_names, roles, title_person_links, titles, text, clustering,
+                 matching)
 DECISIONS, RUN = "decisions.parquet", "run.json"
 
 # The credits the rules decide. The category is the one before linking: a link by name turns an
@@ -93,12 +97,23 @@ def _build_knowledge(export: Export) -> Knowledge:
         export.rows(f"select person_id id, name, birth birth_text, {has_id}, kind from person"),
         export.rows("select name name_as_credited, category role_category, person_id, count(*) n from credit"
                     " where method = 'authority' group by all"))
-    return Knowledge(index, evidence)
+    roles_sql = ", ".join(f"'{role}'" for role in sorted(AUTHORING))
+    export.db.execute(_SCOPE)
+    wanted = wanted_pairs((r["name"], r["title"], r["source"]) for r in export.rows(
+        f"select distinct name, title, source from lab_scope where holding and category in ({roles_sql})"))
+    title_evidence = TitleEvidence(
+        export.rows(f"select person_id id, name, birth birth_text, {has_id}, kind from person"),
+        export.rows("select r.source, m.title, c.name name_as_credited, c.person_id, count(distinct c.mention_id) n"
+                    " from credit c join mention m using (mention_id) join record r using (record_id)"
+                    f" where c.method = 'authority' and c.category in ({roles_sql}) and m.title is not null"
+                    " group by all"),
+        wanted)
+    return Knowledge(index, evidence, title_evidence)
 
 
 def index_sources() -> list[str]:
     """The code a cached index depends on: the rule modules, what feeds them here, and the stored class."""
-    return [inspect.getsource(code) for code in (*INDEX_MODULES, _build_knowledge, Knowledge)]
+    return [inspect.getsource(code) for code in (*INDEX_MODULES, _build_knowledge, Knowledge)] + [_SCOPE]
 
 
 def load_knowledge(export: Export) -> Knowledge:

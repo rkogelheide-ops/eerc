@@ -6,13 +6,14 @@ import pytest
 
 from catalogue.dominant_name_links import link_by_dominance
 from catalogue.name_linking import _AUTHORED, link_by_name
+from catalogue.title_person_links import link_by_title
 from catalogue.work_composer_links import link_by_work
 from rebuild.db import connect_build
 from rebuild.lab.export import export_lab
 from rebuild.lab.files import open_export
 from rebuild.lab.persons import credits, run_persons
 from rebuild.stage_b_recording_works import run_recording_works
-from tests.rebuild_helpers import build_through, plant_dominated_name, plant_twin_works
+from tests.rebuild_helpers import build_through, plant_dominated_name, plant_titled_credit, plant_twin_works
 
 
 def _person(conn, name, **ids):
@@ -45,6 +46,8 @@ def _plant(conn) -> None:
     conn.execute("insert into mention_work (mention_id, work_id, status, method, build_version)"
                  " values (%s, %s, 'candidate', 'composer_exact', 'test')", (entry, work))
     _credit(conn, entry, "Werkfrau", "author")
+    plant_titled_credit(conn)                                              # title_person ...
+    _credit(conn, entry, "Theo Titelmann", "composer", _person(conn, "Titelmann, Theo", gnd="lab7"))   # ... not unique
     plant_dominated_name(conn)                                             # dominant_name ...
     _person(conn, "Dominante, T.", gnd="lab5")
     conn.execute("insert into person (name, discogs) values ('Dominante, Testa', 'lab6')")   # ... not unique
@@ -55,7 +58,7 @@ def built(rebuild_url, fixture_store):
     schema = build_through(rebuild_url, "b3c", store=fixture_store)
     with connect_build(schema, rebuild_url) as conn:
         _plant(conn)
-        for link in (link_by_name, link_by_work, link_by_dominance):
+        for link in (link_by_name, link_by_title, link_by_work, link_by_dominance):
             link(conn)
         conn.commit()
     return schema
@@ -77,7 +80,7 @@ def test_lab_equals_build(rebuild_url, built, tmp_path):
         assert len(list((export.folder / "cache").glob("index-*.pkl"))) == 1
     assert lab == rows
     assert {method for _, method, _ in rows.values()} >= {"unique_name", "recording_context", "work_composer",
-                                                          "dominant_name", None}
+                                                          "dominant_name", "title_person", None}
     run = json.loads((out / "run.json").read_text(encoding="utf-8"))
     assert run["build"] == 1 and run["credits"] == len(rows) and run["peak_mb"] > 0
 

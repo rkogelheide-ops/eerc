@@ -10,8 +10,11 @@ from typing import NamedTuple
 
 from catalogue.dominant_name_links import METHOD as DOMINANT_NAME
 from catalogue.dominant_name_links import Evidence, link_on_side
-from catalogue.name_linking import NAME_METHODS, _decide, _Index
+from catalogue.name_linking import NAME_METHODS, _author_category, _decide, _Index
 from catalogue.roles import AUTHORING
+from catalogue.title_person_links import METHOD as TITLE_PERSON
+from catalogue.title_person_links import TitleEvidence
+from catalogue.title_person_links import decide as decide_by_title
 from catalogue.work_composer_links import METHOD as WORK_COMPOSER
 from catalogue.work_composer_links import WorkLink
 from catalogue.work_composer_links import decide as decide_by_work
@@ -43,6 +46,7 @@ class Knowledge(NamedTuple):
     """What the rules know about the whole catalogue."""
     index: _Index
     evidence: Evidence
+    titles: TitleEvidence
 
 
 class Decision(NamedTuple):
@@ -62,6 +66,16 @@ class Rule(NamedTuple):
 def _by_name(credit: Credit, side: Side, known: Knowledge) -> Decision | None:
     found = _decide({"name": credit.name, "category": credit.category, "own_ok": credit.own_ok}, side.present, known.index)
     return Decision(*found) if found else None
+
+
+def _by_title(credit: Credit, side: Side, known: Knowledge) -> Decision | None:
+    if not credit.holding or credit.category not in AUTHORING:
+        return None
+    person_id = decide_by_title(credit.name, credit.title, credit.source, known.titles, known.index)
+    if person_id is None:
+        return None
+    category = _author_category(person_id, known.index) if credit.category == "author" else credit.category
+    return Decision(person_id, TITLE_PERSON, category)
 
 
 def _by_work(credit: Credit, side: Side, known: Knowledge) -> Decision | None:
@@ -86,6 +100,8 @@ def _by_dominance(credit: Credit, side: Side, known: Knowledge) -> Decision | No
 RULES = (
     Rule("name", "B2", NAME_METHODS, _by_name,
          lambda credit, side: None if side.present else (credit.name, credit.category)),
+    Rule("title_person", "B2b", (TITLE_PERSON,), _by_title,
+         lambda credit, side: (credit.name, credit.category, credit.source, credit.holding, credit.title)),
     Rule("work_composer", "B3b", (WORK_COMPOSER,), _by_work,
          lambda credit, side: None if side.works else ()),          # without a work nothing is decided
     Rule("dominant_name", "B3c", (DOMINANT_NAME,), _by_dominance,
