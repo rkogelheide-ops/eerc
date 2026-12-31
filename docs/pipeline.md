@@ -63,6 +63,32 @@ After a build no `prerender` is run (owner decision, 2026-12-24, #284): the heav
 | `prerender [--limit N]` | renders page 1 of the heaviest person and work pages into `page_cache`; not run routinely since 2026-12-24 (#284) |
 | `db-health` | read-only report for the Diagnose workflow |
 
+## Rule lab
+
+A change to a person rule is measured on files before it goes into a build (#366). Both commands run on the laptop with the repository's `.venv` (`requirements-dev.txt`), not in Docker. Discs and works have no report yet.
+
+```
+export CATALOGUE_DATABASE_URL=postgresql://<user>:<password>@127.0.0.1:5432/catalogue
+.venv/Scripts/python -m rebuild lab-export D:/catalogue-data/lab
+.venv/Scripts/python -m rebuild lab-persons D:/catalogue-data/lab/build-<N> --out D:/catalogue-data/lab/runs/<name>
+```
+
+`lab-export` is needed once per build (build 22: 2 minutes, 86 MB). The first `lab-persons` run on an export builds the person index and takes about 3 minutes, a later one under 2 minutes and 1.3 GB of memory; a change to the code the index is built from makes the next run a first one again. It only reads, one query at a time, and refuses to start while another long query or a build is running. An export that stops leaves `build-<N>.part` behind, which `lab-persons` does not accept; remove it by hand and start again. Take `127.0.0.1` as host: `localhost` can wait 5 s per connection on Windows.
+
+To compare a branch with `main`:
+
+1. Run `lab-persons` with the code of `main` into one folder. Without `--old` it is compared with the links of the build; that shows how far the lab can be trusted.
+2. Run it on the branch into another folder, with `--old` naming the first. `--verdicts` takes the verdict file of the #261 sample, `--sample-group surname --sample-group initial` draws the review sample from these names only.
+3. Read `report.md`. A fresh agent checks the 100 links of `review.csv` against the raw records (AGENTS.md, "Changing data rules").
+
+A new rule is a function in `catalogue/` and one entry in `RULES` (`rebuild/lab/rules.py`) at its place in the build.
+
+What the report cannot show:
+
+- Works, recordings and discs are not decided again. A person rule that runs before B3 changes works too; only a build shows that.
+- The export is the end of a build, the rules run in the middle of it. On build 22 the lab gives the same person for 99.79 % of 700,226 links and never a different one; 1,367 links exist only in the lab and 83 only in the build. The main cause is "GND by name", which adds IDs and merges persons after the name links: in samples of up to 50 credits, 95 % or more of the persons behind the new links and the links now found by an earlier rule show such an ID or merge, against 26 to 42 % for unchanged links by name (#366). For the 83 lost links and 65 that moved to a later rule the cause is only partly known. Compare two runs of the lab, not a run with the build, when it is about a rule.
+- The controls use links that are already known, usually the easier cases. The report marks groups of new links that hardly occur in a control.
+
 ## Local build
 
 In Git Bash (paths as on the owner's laptop; the build number is used once):

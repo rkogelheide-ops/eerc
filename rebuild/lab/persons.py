@@ -127,7 +127,7 @@ def credits(export: Export) -> Iterator[tuple[Credit, Side]]:
     for r in export.rows(_WORKS):
         works[r["mention_id"]].append(WorkLink(r["composer_id"], r["method"]))
     for r in export.rows(f"select {', '.join(Credit._fields)} from lab_scope"):
-        credit = Credit(**r)
+        credit = Credit(*r.values())
         yield credit, Side(present.get(credit.recording_id, {}) if credit.own_ok else {},
                            works.get(credit.mention_id, []))
 
@@ -183,12 +183,8 @@ def run_persons(export: Export, out: Path, chain: Chain | None = None) -> Path:
     started = time.monotonic()
     out.mkdir(parents=True, exist_ok=True)
     (out / RUN).unlink(missing_ok=True)      # out is no finished run until run.json is back
-    gc.disable()                             # millions of small objects that live to the end
-    try:
-        chain = chain or Chain(load_knowledge(export))
-        done = write_decisions(export, chain, out)
-    finally:
-        gc.enable()
+    chain = chain or Chain(load_knowledge(export))
+    done = write_decisions(export, chain, out)
     (out / RUN).write_text(json.dumps({
         "export": export_id(export), "build": export.manifest["build"], "commit": code_commit(), "credits": done,
         "rules": [rule.name for rule in RULES], "seconds": round(time.monotonic() - started, 1),
@@ -202,6 +198,7 @@ def run_command(args) -> None:
     from rebuild.lab.report import open_run, write_report
 
     started = time.monotonic()
+    gc.disable()      # millions of small objects that live to the end: collecting only costs time
     try:
         with open_export(args.export) as export:
             if args.old is not None:
@@ -217,6 +214,8 @@ def run_command(args) -> None:
                 footer=lambda: f"{time.monotonic() - started:.0f} s, peak memory {peak_memory_mb()} MB.\n"))
     except LabFilesError as exc:
         raise SystemExit(f"lab-persons: {exc}") from exc
+    finally:
+        gc.enable()
 
 
 def _arguments(parser) -> None:

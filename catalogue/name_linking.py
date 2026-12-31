@@ -190,6 +190,7 @@ def _readable(name: str, inverted: bool) -> bool:
     return bool(key.surname) and not is_pseudo(name)
 
 
+@lru_cache(maxsize=500_000)
 def linkable(name: str) -> bool:
     """Whether a credited name may be linked by name at all. Segments the parser
     kept whole ('Orchestra with Crosby', 'Gigli, tenor, Caniglia') name several
@@ -237,6 +238,7 @@ class _Index:
     composer_lyricist: dict[int, tuple[int, int]]
     has_id: set[int]
     ensembles: EnsembleIndex = field(default_factory=EnsembleIndex)
+    unique: dict[tuple[NameKey, str | None], int | None] = field(default_factory=dict)   # answers of _global
 
 
 def _usable_variants(name: str, credited: dict[str, int]) -> list[NameKey]:
@@ -329,6 +331,13 @@ def _context(key: NameKey, category: str | None, present: dict[int, set[str]], i
 
 
 def _global(key: NameKey, category: str | None, index: _Index) -> int | None:
+    """The one person in the whole catalogue who fits, looked up once per name and category."""
+    if (key, category) not in index.unique:
+        index.unique[key, category] = _find_global(key, category, index)
+    return index.unique[key, category]
+
+
+def _find_global(key: NameKey, category: str | None, index: _Index) -> int | None:
     groups = index.by_surname.get(key.surname, {})
     if key.given:
         # V1: only an agreeing given name counts; persons known by a surname alone
