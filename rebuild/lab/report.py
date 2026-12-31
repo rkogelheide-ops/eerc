@@ -66,12 +66,14 @@ def hide_given_name(name: str) -> str:
     return text.split(",")[0].strip() if "," in text else text.split()[-1]
 
 
-def open_run(run: Path, export: Export) -> dict:
-    """The run.json of a finished run on this export."""
+def open_run(run: Path, export: Export, command: str = "lab-persons") -> dict:
+    """The run.json of a finished run of the command on this export."""
     path = Path(run) / RUN
     if not path.exists():
         raise LabFilesError(f"{run} has no {RUN}: not a finished run")
     data = json.loads(path.read_text(encoding="utf-8"))
+    if (made_by := data.get("command", "lab-persons")) != command:      # person runs do not name it
+        raise LabFilesError(f"{run} is a run of {made_by}, not of {command}")
     if data["export"] != export_id(export):
         raise LabFilesError(f"{run} is a run on another export (build {data['build']}): not comparable")
     return data

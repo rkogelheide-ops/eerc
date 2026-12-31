@@ -8,8 +8,8 @@ import pytest
 
 from rebuild.lab.export import TABLES, TEXT
 from rebuild.lab.files import LabFilesError, duckdb_session, open_export, quoted
-from rebuild.lab.persons import run_persons
-from rebuild.lab.report import compare, hide_given_name, name_kind, sample_effect, write_report
+from rebuild.lab.persons import export_id, run_persons
+from rebuild.lab.report import compare, hide_given_name, name_kind, open_run, sample_effect, write_report
 
 
 def write_export(folder, build=1, **rows):
@@ -241,3 +241,11 @@ def test_index_is_built_again_when_the_code_that_feeds_it_changes(tmp_path, monk
 def test_index_key_covers_the_stored_class():
     from rebuild.lab import persons
     assert inspect.getsource(persons.Knowledge) in persons.index_sources()
+
+
+def test_run_of_another_command_is_refused(tmp_path):
+    with write_export(tmp_path / "export") as export:
+        (tmp_path / "run.json").write_text(json.dumps({"export": export_id(export), "build": 1}))
+        assert open_run(tmp_path, export)["build"] == 1
+        with pytest.raises(LabFilesError, match="lab-persons, not of lab-discs"):
+            open_run(tmp_path, export, "lab-discs")
