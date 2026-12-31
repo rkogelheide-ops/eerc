@@ -1,12 +1,15 @@
 """Which side of one disc is which side of another, by matrix or by title (#254).
 
-Pure functions for the disc merge (catalogue.disc_copies) and the disc page (catalogue.web.sides).
-Spec: docs/superpowers/specs/2026-12-31-disc-sides-254.md, "The rule".
+Pure functions for the disc merge (catalogue.disc_copies), the disc page (catalogue.web.sides) and the
+entries that share a side of a joined disc (catalogue.disc_side_links).
+Specs: docs/superpowers/specs/2026-12-31-disc-sides-254.md, "The rule", and
+2026-12-31-build-order-discs-381.md, "Which entries share a side".
 """
 
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import NamedTuple
 
 from catalogue.works.text import fold, normalize, trigrams_folded
 
@@ -89,3 +92,77 @@ def match_sides(a: Sequence[DiscSide], b: Sequence[DiscSide]) -> str:
            for x in a for y in b):
         return "matrix_differs"
     return "one_title" if any(fits(x, y) for x in a for y in b) else "titles_differ"
+
+
+# ------------------------------------------------------------------ the entries of one disc
+
+class Listed(NamedTuple):
+    """An entry on a joined disc."""
+    mention_id: int
+    record_id: int
+    letter: str | None
+    title: str | None
+    identities: frozenset[Identity]
+
+
+class OnSide(NamedTuple):
+    """An entry on a side it shares; the side is named after its lowest mention id."""
+    mention_id: int
+    side_id: int
+    how: str        # "matrix": by its own recording or matrix; "title"
+
+
+class _Side:
+    """The units (one side of one record each) found to be one side of the disc."""
+
+    def __init__(self, unit: Sequence[Listed]):
+        self.mentions = list(unit)
+        self.identities = frozenset().union(*(m.identities for m in unit))
+        self.records = {m.record_id for m in unit}
+
+    def add(self, other: "_Side") -> None:
+        self.mentions += other.mentions
+        self.identities |= other.identities
+        self.records |= other.records
+
+    def matches(self, unit: "_Side") -> bool:
+        """Whether a unit without a matrix belongs here: by title, and never beside its own record."""
+        return not self.records & unit.records and any(
+            titles_match(a.title, b.title) for a in unit.mentions for b in self.mentions)
+
+
+def shared_sides(mentions: Sequence[Listed]) -> list[OnSide]:
+    """Which entries of one disc share a side, sorted by mention; entries alone on their side are left out.
+
+    Entries of one record under one letter are one unit. Units with a common recording or matrix are one
+    side; a unit without either joins the one side with a matching title. The letter alone joins nothing
+    across records, because the sources letter the sides differently."""
+    units: dict[object, list[Listed]] = {}
+    for m in sorted(mentions, key=lambda m: m.mention_id):
+        units.setdefault((m.record_id, m.letter) if m.letter else m.mention_id, []).append(m)
+
+    sides: list[_Side] = []
+    by_title: list[_Side] = []
+    for unit in map(_Side, units.values()):
+        if not unit.identities:
+            by_title.append(unit)
+            continue
+        for side in [s for s in sides if s.identities & unit.identities]:
+            unit.add(side)
+            sides.remove(side)
+        sides.append(unit)
+    titled = {m.mention_id for unit in by_title for m in unit.mentions}
+    for unit in by_title:
+        found = [s for s in sides if s.matches(unit)]
+        if len(found) == 1:
+            found[0].add(unit)
+        else:
+            sides.append(unit)
+
+    result = []
+    for side in sides:
+        if len(side.mentions) > 1:
+            side_id = min(m.mention_id for m in side.mentions)
+            result += [OnSide(m.mention_id, side_id, "title" if m.mention_id in titled else "matrix")
+                       for m in side.mentions]
+    return sorted(result)
