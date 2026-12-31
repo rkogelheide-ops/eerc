@@ -18,6 +18,7 @@ from itertools import combinations
 Identity = tuple[str, object]
 
 MAX_KEY_UNITS = 200
+JOINS = frozenset({"join"})      # the results of compare that join two units
 
 
 @dataclass(frozen=True)
@@ -177,7 +178,7 @@ def group_copies(
             if pair in confirmed_pairs:
                 continue  # added below as a confirmed edge
             result = _compare_classes(classes_of(pair[0]), classes_of(pair[1]))
-            if result == "join":
+            if result in JOINS:
                 rule_edges[pair] = result
             else:
                 unmerged[result].append(pair)

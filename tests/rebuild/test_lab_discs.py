@@ -6,6 +6,7 @@ import pytest
 
 from catalogue.disc_candidates import record_disc_decision
 from rebuild.db import connect_build
+from rebuild.lab.disc_report import write_report
 from rebuild.lab.discs import run_discs
 from rebuild.lab.export import export_lab
 from rebuild.lab.files import open_export
@@ -62,10 +63,15 @@ def test_lab_equals_build(rebuild_url, built, tmp_path):
         build = _groups(tuple(r.values()) for r in conn.execute("select id, disc_id from source_record"))
     with open_export(export_lab(rebuild_url, tmp_path, schema=schema)) as export:
         out = tmp_path / "run"
-        run_discs(export, out)
+        merged = run_discs(export, out)
+        report = write_report(export, out, None, 1, merged).read_text(encoding="utf-8")
+        second = tmp_path / "again"
+        again = write_report(export, second, out, 1, run_discs(export, second)).read_text(encoding="utf-8")
         lab = _groups(tuple(r.values()) for r in export.rows(f"from read_parquet('{out / 'discs.parquet'}')"))
         verdicts = {(r["a"], r["b"]): r["verdict"] for r in export.rows(f"from read_parquet('{out / 'pairs.parquet'}')")}
     assert lab == build
+    assert f"{len(build)} of {len(build)} discs hold the same records as in build 1." in report
+    assert "joined: 0" in again and "separated: 0" in again and "| one_side | one_side |" in again
     assert any(len({sources[r] for r in g}) > 1 for g in lab)
     assert {len(g) for g in lab if planted["join"][0] in g} == {3}
     for name in ("join", "one_side", "confirmed"):
