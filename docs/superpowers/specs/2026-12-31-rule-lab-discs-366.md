@@ -1,6 +1,6 @@
 # Rule lab, second part: disc report (#366)
 
-Status: waits for the owner's OK. Plan: `docs/superpowers/plans/2026-12-31-rule-lab-discs-366.md`. Classification: normal (new command, more export tables, refactoring of the disc merge). First user: #254, then #381. Builds on the [first part](2026-12-27-rule-lab-export-persons-366.md).
+Status: approved by the owner on 2026-12-31. Plan: `docs/superpowers/plans/2026-12-31-rule-lab-discs-366.md`. Classification: normal (new command, more export tables, refactoring of the disc merge). First user: #254, then #381. Builds on the [first part](2026-12-27-rule-lab-export-persons-366.md).
 
 ## Why
 
@@ -69,7 +69,7 @@ A run writes `discs.parquet` (disc per record), `pairs.parquet` (every pair of u
 1. **Discs** before and after, those with several sources, per source.
 2. **Joined and separated pairs**, the separated ones listed by name (up to 20).
 3. **Verdict before and after** for all pairs with the same number from different sources, for example `not_comparable -> join`. For `side_count` also how many sides stand against how many.
-4. **Contradictions:** discs that hold two units whose matrices differ. #254 must not add any.
+4. **Contradictions:** discs that hold two units whose matrices differ. #254 must not add any. Contradictions and the cases of the controls are chosen by a fixed look at the matrices (`matrix_state`), not by the verdict of the rule under test; otherwise a wrong rule could hide them (found in the review).
 5. **Controls:** the three from above, with the build's own rule. With today's rule all three show 0, because it decides nothing without matrices. Each control also shows its mix of sources next to that of the new joins, because the matrix pairs are usually the easier ones.
 6. **A review file:** 100 random newly joined pairs with number, titles, matrices and external IDs of both sides, for the agent that checks the raw records.
 

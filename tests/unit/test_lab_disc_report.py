@@ -7,7 +7,7 @@ import pytest
 from catalogue import disc_copies
 from catalogue.disc_copies import Unit
 from rebuild.lab.disc_report import changes, neighbours, write_report
-from rebuild.lab.discs import run_discs
+from rebuild.lab.discs import matrix_state, run_discs
 from rebuild.lab.files import LabFilesError
 from tests.unit.test_lab_report import write_export
 
@@ -17,14 +17,14 @@ MENTIONS = [(1, 11), (2, 12), (3, 11), (3, 12), (4, 13), (4, 14), (5, 13), (5, 1
 NUMBERS = {1: "|100|", 2: "|100|", 3: "|100|", 4: "|200|", 5: "|200|", 6: "|100|"}
 
 
-def export_of(folder, numbers=NUMBERS):
+def export_of(folder, numbers=NUMBERS, mentions=MENTIONS):
     return write_export(
         folder,
         record=[{"record_id": r, "source": s, "external_id": f"e{r}", "disc_id": 1 if r < 4 else r,
                  "own_disc_id": r} for r, s in SOURCES.items()],
         mention=[{"mention_id": i, "record_id": r, "merged_recording_id": rec, "title": f"Title {rec}",
-                  "matrix_raw": rec and f"M {rec}"} for i, (r, rec) in enumerate(MENTIONS)],
-        recording=[{"recording_id": rec, "matrix_key": f"f|M|{rec}|"} for rec in range(11, 16)],
+                  "matrix_raw": rec and f"M {rec}"} for i, (r, rec) in enumerate(mentions)],
+        recording=[{"recording_id": rec, "matrix_key": f"f|M|{rec}|"} for rec in range(11, 17)],
         issue=[{"record_id": r, "kind": "disc", "family": "f", "catalog_body": body, "uncertain": False,
                 "label_raw": "F", "catalog_raw": body.strip("|")} for r, body in numbers.items()],
         dnb_link=[{"record_id": 1, "target_external_id": "e2"}])
@@ -73,7 +73,7 @@ def test_without_old_run_the_build_is_the_measure(tmp_path):
         text = report_of(export, tmp_path / "run")
     assert "4 of 4 discs hold the same records as in build 1." in text
     assert "joined: 0" in text and "separated: 0" in text
-    assert "| - | one_side | 1 |" in text and "| - | not_comparable | 2 |" in text
+    assert "| - | one_side | 1 | 0 |" in text and "| - | not_comparable | 2 | 0 |" in text
     assert "This rule joins nothing without matrices" in text
 
 
@@ -87,7 +87,7 @@ def test_a_changed_rule_shows(tmp_path, monkeypatch):
         back = report_of(export, tmp_path / "same", tmp_path / "new")
     assert "2 of 4 discs" not in text and "discs | 4 | 2 |" in text
     assert "joined: 3" in text and "separated: 0" in text            # 1-6, 3-6 and 4-5
-    assert "| one_side | join | 1 |" in text and "| not_comparable | join | 2 |" in text
+    assert "| one_side | join | 1 | 1 |" in text and "| not_comparable | join | 2 | 2 |" in text
     assert set(review) == {("e1 ; e2", "e6"), ("e3", "e6"), ("e4", "e5")}
     assert review["e4", "e5"]["old_verdict"] == "one_side"
     assert review["e4", "e5"]["a_titles"] == "Title 13 ; Title 14" and review["e4", "e5"]["a_matrices"] == "M 13 ; M 14"
@@ -114,7 +114,7 @@ def test_contradictions_are_counted(tmp_path, monkeypatch):
                           f" from read_parquet('{run / 'discs.parquet'}')) to '{run / 'new.parquet'}' (format parquet)")
         (run / "new.parquet").replace(run / "discs.parquet")
         text = disc_report.write_report(export, run, None, 366, merged).read_text(encoding="utf-8")
-    assert "Contradictions: - -> 1" in text
+    assert "Contradictions: 0 -> 1" in text
 
 
 def test_pair_in_one_run_only(tmp_path):
@@ -124,7 +124,7 @@ def test_pair_in_one_run_only(tmp_path):
                           f" to '{tmp_path / 'p.parquet'}' (format parquet)")
         (tmp_path / "p.parquet").replace(tmp_path / "old" / "pairs.parquet")
         text = report_of(export, tmp_path / "new", tmp_path / "old")
-    assert "| - | join | 1 |" in text
+    assert "| - | join | 1 | 1 |" in text
 
 
 def test_too_large_keys_are_reported(tmp_path, monkeypatch):
@@ -139,3 +139,35 @@ def test_export_without_disc_data_is_refused(tmp_path):
         del export.manifest["tables"]["issue"]
         with pytest.raises(LabFilesError, match="lab-export"):
             run_discs(export, tmp_path / "run")
+
+
+def test_matrix_state():
+    a, b, c, d = (frozenset({("r", i)}) for i in range(4))
+    none = frozenset()
+    assert matrix_state([a, b], [b, a]) == "same"
+    assert matrix_state([a, b], [c, d]) == "different"
+    assert matrix_state([a, b], [a, c]) == "one_side"
+    assert matrix_state([a, b], [a, b, c]) == "side_count"
+    assert matrix_state([a, none], [a, b]) == "partly_same"
+    assert matrix_state([a, none], [b, none]) == "partly_different"
+    assert matrix_state([a], [b, c]) == "partly_different"
+    assert matrix_state([none, none], [a, b]) == "unknown"
+
+
+def _control(text, name):
+    return next(line for line in text.splitlines() if line.startswith(f"| {name} |")).split(" | ")[2:4]
+
+
+@pytest.mark.parametrize("result", ["join", "title"])
+def test_the_measure_does_not_depend_on_the_rule(tmp_path, monkeypatch, result):
+    """A rule that joins what the matrices keep apart must show up, whatever it calls the join."""
+    differing = [(5, 16) if m == (5, 13) else m for m in MENTIONS]
+    with export_of(tmp_path / "export", mentions=differing) as export:
+        before = report_of(export, tmp_path / "old")
+        monkeypatch.setattr(disc_copies, "JOINS", frozenset({"join", "title"}))
+        monkeypatch.setattr("rebuild.lab.disc_report.JOINS", frozenset({"join", "title"}))
+        monkeypatch.setattr(disc_copies, "_compare_classes", lambda a, b: result)
+        after = report_of(export, tmp_path / "new", tmp_path / "old")
+    assert "Contradictions: 0 -> 1" in after
+    assert _control(before, "Matrices agree") == ["1", "0"] and _control(after, "Matrices agree") == ["1", "1"]
+    assert _control(before, "Matrices differ") == ["1", "0"] and _control(after, "Matrices differ") == ["1", "1"]

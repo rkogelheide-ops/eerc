@@ -2,7 +2,8 @@
 
 The controls take pairs whose answer is known and hide the matrices: copies whose matrices agree
 should join, neighbouring numbers should not. They are usually easier than the pairs a new rule is
-made for, so their mix of sources stands next to that of the new joins.
+made for, so their mix of sources stands next to that of the new joins. Contradictions and the cases
+of the controls come from the matrices (discs.matrix_state), never from the verdicts of the tested rule.
 """
 
 import csv
@@ -10,7 +11,6 @@ import hashlib
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from itertools import islice
 from pathlib import Path
 from typing import NamedTuple
 
@@ -25,7 +25,7 @@ SIDE_COUNTS = 10
 NEIGHBOUR = 3              # N + 1 and N + 2 are often parts of one work or one album
 MIN_NUMBER = 100
 UNITS_PER_KEY = 5
-CONTRADICTING = ("different", "one_side")
+CONTRADICTING = "'different', 'one_side'"     # states of discs.matrix_state, for SQL
 _DETAILS = ("source", "external_id", "number", "titles", "matrices")
 
 Pair = tuple[int, int]     # the first records of two units
@@ -118,46 +118,60 @@ def _details(export: Export, units: Mapping[int, tuple[int, ...]]) -> dict[int, 
             for first, records in units.items()}
 
 
-def _separated(pairs: list[Pair], details: Mapping[int, dict[str, str]]) -> str:
-    rows = [tuple(details[i][name].replace("|", "\\|").replace("\n", " ")[:80]
-                  for i in pair for name in ("external_id", "number", "titles")) for pair in pairs[:EXAMPLES]]
-    return _table(("a", "number", "titles", "b", "number", "titles"), rows) if rows else ""
+def _separated(pairs: list[Pair], details: Mapping[int, dict[str, str]], verdicts: Mapping[Pair, str]) -> str:
+    """verdicts: the new ones; a pair that still joins lies in a group that was split."""
+    rows = [(*(details[i][name].replace("|", "\\|").replace("\n", " ")[:80]
+               for i in pair for name in ("source", "external_id", "number", "titles")), verdicts.get(pair, "-"))
+            for pair in pairs]
+    head = ("source", "record", "number", "titles") * 2
+    return f"{len(rows)} at random:\n\n" + _table((*head, "new verdict"), rows) if rows else ""
 
 
 def _verdicts(export: Export) -> str:
     rows = export.db.execute(
-        "select coalesce(o.verdict, '-') old, coalesce(n.verdict, '-') new, count(*) pairs from old_pair o"
-        " full join new_pair n using (a, b) where coalesce(n.other_sources, o.other_sources)"
-        " group by all order by pairs desc, old, new").fetchall()
+        "select coalesce(o.verdict, '-') old, coalesce(n.verdict, '-') new, count(*) pairs,"
+        " count(*) filter (where x.new = y.new) one_disc from old_pair o full join new_pair n using (a, b)"
+        " join lab_disc x on x.record_id = a join lab_disc y on y.record_id = b"
+        " where coalesce(n.other_sources, o.other_sources)"
+        " group by 1, 2 order by pairs desc, 1, 2").fetchall()
     sides = export.db.execute(
         "select least(sides_a, sides_b) || ' against ' || greatest(sides_a, sides_b), count(*) n from new_pair"
         f" where verdict = 'side_count' and other_sources group by 1 order by n desc, 1 limit {SIDE_COUNTS}").fetchall()
-    text = "Pairs of units with a common number, from different sources:\n\n" + _table(("old", "new", "pairs"), rows)
+    text = ("Pairs of units with a common number, from different sources. A pair that joins can still"
+            " end up on two discs, when its whole group has no number in common:\n\n"
+            + _table(("old", "new", "pairs", "on one disc now"), rows))
     return text + ("\nThe most frequent `side_count` pairs, new run:\n\n" + _table(("sides", "pairs"), sides)
                    if sides else "")
 
 
-def _contradictions(export: Export, run: str) -> int:
-    """Pairs whose matrices differ and which are on one disc all the same, through other units."""
-    verdicts = ", ".join(f"'{v}'" for v in CONTRADICTING)
-    return export.db.execute(
-        f"select count(*) from {run}_pair p join lab_disc a on a.record_id = p.a join lab_disc b on b.record_id = p.b"
-        f" where p.verdict in ({verdicts}) and a.{run} = b.{run}").fetchone()[0]
+def _contradictions(export: Export, compared: bool) -> str:
+    """Pairs on one disc although their matrices differ, by the rule itself or through other units."""
+    found = {run: export.db.execute(
+        f"select count(*) filter (where p.matrices in ({CONTRADICTING})),"
+        f" count(*) filter (where p.matrices = 'partly_different') from {pairs} p"
+        " join lab_disc a on a.record_id = p.a join lab_disc b on b.record_id = p.b"
+        f" where a.{run} = b.{run}").fetchone()
+        for run, pairs in (("old", "old_pair" if compared else "new_pair"), ("new", "new_pair"))}
+    return ("Pairs on one disc although their matrices are all known and differ. Contradictions:"
+            f" {found['old'][0]} -> {found['new'][0]}\n\n"
+            "Pairs on one disc whose matrices are known in part and have none in common, which may be two sides of"
+            f" one disc or a wrong join: {found['old'][1]} -> {found['new'][1]}\n")
 
 
-def _controls(merged: Merged, joined: Counter) -> str:
+def _controls(export: Export, merged: Merged, index: Mapping[int, int], joined: Counter) -> str:
     """The rule on pairs with a known answer, without their matrices. joined: the new joins by source mix."""
-    units, sources, copies = merged
+    units, sources, _ = merged
 
-    def cross(pairs: Iterable[tuple[int, int]]) -> Iterator[tuple[int, int]]:
-        return (p for p in pairs if sources[p[0]] != sources[p[1]])
-    agree = (p for p in cross(copies.joined) if compare(units[p[0]], units[p[1]]) == "join")
+    def known(state: str) -> Iterator[tuple[int, int]]:
+        for a, b in export.db.execute("select a, b from new_pair where other_sources and matrices = ?",
+                                      [state]).fetchall():
+            yield index[a], index[b]
     controls = (
-        ("Matrices agree", "The same disc by its matrices: should join.", agree),
+        ("Matrices agree", "The same disc by its matrices: should join.", known("same")),
         ("Neighbouring numbers", f"Numbers N and N + {NEIGHBOUR} of one series: should not join. Does not cover one"
                                  " number reissued with other recordings.", neighbours(units, sources)),
         ("Matrices differ", "The same number, no matrix in common: no error rate, many of these matrices are misread"
-                            " (#131, #384).", cross(copies.unmerged.get("different", ()))))
+                            " (#131, #384).", known("different")))
     rows, parts, total = [], [], 0
     for title, text, pairs in controls:
         cases, found = Counter(), Counter()
@@ -229,10 +243,13 @@ def write_report(export: Export, run: Path, old: Path | None, seed: int, merged:
     index = {u.records[0]: i for i, u in enumerate(merged.units)}
     mixes = Counter(_mix(merged.sources[index[a]], merged.sources[index[b]]) for a, b in moved.joined)
 
-    picked = sorted(moved.joined, key=lambda p: hashlib.md5(f"{p[0]}/{p[1]}/{seed}".encode()).hexdigest())[:REVIEW_ROWS]
-    shown = [*picked, *islice(moved.separated, EXAMPLES)]
+    def order(pair: Pair) -> str:
+        return hashlib.md5(f"{pair[0]}/{pair[1]}/{seed}".encode()).hexdigest()
+    picked = sorted(moved.joined, key=order)[:REVIEW_ROWS]
+    lost = sorted(moved.separated, key=order)[:EXAMPLES]
+    shown = [*picked, *lost]
     details = _details(export, {r: merged.units[index[r]].records if r in index else (r,) for p in shown for r in p})
-    marks = ", ".join(f"({a}, {b})" for a, b in picked) or "(null, null)"
+    marks = ", ".join(f"({a}, {b})" for a, b in shown) or "(null, null)"
     verdicts = {(a, b): (o, n) for a, b, o, n in export.db.execute(
         "select a, b, coalesce(o.verdict, '-'), n.verdict from new_pair n left join old_pair o using (a, b)"
         f" where (a, b) in ({marks})").fetchall()}
@@ -246,17 +263,18 @@ def write_report(export: Export, run: Path, old: Path | None, seed: int, merged:
              + f". {data['records']:,} records. Persons, works and recordings are not decided again.\n",
              "## Discs\n", _discs(export).format(against=against),
              "## Joined and separated pairs\n",
+             "Pairs with a common number, of all sources. Two sides of one disc that DNB or SLUB link are one unit and"
+             " appear only in the number of discs.\n",
              f"joined: {len(moved.joined)}\n",
              _table(("sources", "new joins"), mixes.most_common()) if mixes else "",
-             f"separated: {len(moved.separated)}\n", _separated(moved.separated, details),
+             f"separated: {len(moved.separated)}\n",
+             _separated(lost, details, {pair: new for pair, (_, new) in verdicts.items()}),
              "## Verdicts\n", _verdicts(export)]
     if groups:
-        parts += ["Kept apart as a group:\n", _table(("run", "reason", "groups", "units"), groups)]
-    parts += ["## Contradictions\n",
-              "Pairs whose matrices differ (`different`, `one_side`) and which are on one disc all the same."
-              f" Contradictions: {'-' if old is None else _contradictions(export, 'old')} ->"
-              f" {_contradictions(export, 'new')}\n",
-              "## Controls\n", _controls(merged, mixes),
+        parts += ["Keys and groups the rule does not decide pair by pair:\n",
+                  _table(("run", "reason", "groups", "units"), groups)]
+    parts += ["## Contradictions\n", _contradictions(export, old is not None),
+              "## Controls\n", _controls(export, merged, index, mixes),
               "## Review\n",
               f"{len(picked)} of {len(moved.joined):,} new joins in `review.csv` (seed {seed}).\n" if picked
               else "no cases\n", footer()]

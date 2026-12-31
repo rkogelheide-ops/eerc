@@ -16,7 +16,7 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import NamedTuple
 
-from catalogue.disc_copies import CopyGrouping, Unit, side_classes
+from catalogue.disc_copies import CopyGrouping, Identity, Unit, side_classes
 from catalogue.disc_merge import plan_from
 from rebuild.cli import command
 from rebuild.lab.export import code_commit
@@ -101,18 +101,36 @@ def _write(export: Export, path: Path, columns: dict[str, str], rows: Iterable[t
     tsv.unlink()
 
 
+def matrix_state(a: list[frozenset[Identity]], b: list[frozenset[Identity]]) -> str:
+    """What the matrices alone say about two units (side classes): the fixed measure of the report.
+
+    It must not follow the rule under test, or a rule that joins contradicting discs would hide them.
+    "same", "different", "one_side" and "side_count" need two or more sides, all with a matrix;
+    "partly_same" and "partly_different" (nothing in common) have gaps; "unknown": a unit without any."""
+    known_a, known_b = [x for x in a if x], [x for x in b if x]
+    if not known_a or not known_b:
+        return "unknown"
+    shared = any(x & y for x in known_a for y in known_b)
+    if len(a) < 2 or len(b) < 2 or len(known_a) < len(a) or len(known_b) < len(b):
+        return "partly_same" if shared else "partly_different"
+    a_in_b, b_in_a = all(any(x & y for y in b) for x in a), all(any(x & y for y in a) for x in b)
+    if a_in_b or b_in_a:
+        return "same" if a_in_b and b_in_a else "side_count"
+    return "one_side" if shared else "different"
+
+
 def _pairs(merged: Merged) -> Iterator[tuple]:
-    """a, b, verdict, joined, side classes of a and b, whether their sources differ."""
+    """a, b, verdict, joined, side classes of a and b, what the matrices say, whether their sources differ."""
     units, sources, copies = merged
-    classes: dict[int, int] = {}
+    classes: dict[int, list[frozenset[Identity]]] = {}
 
     def row(pair: tuple[int, int], verdict: str, joined: bool) -> tuple:
         for i in pair:
             if i not in classes:
-                classes[i] = len(side_classes(units[i].sides))
+                classes[i] = side_classes(units[i].sides)
         a, b = pair
-        return (units[a].records[0], units[b].records[0], verdict, joined, classes[a], classes[b],
-                sources[a] != sources[b])
+        return (units[a].records[0], units[b].records[0], verdict, joined, len(classes[a]), len(classes[b]),
+                matrix_state(classes[a], classes[b]), sources[a] != sources[b])
     for pair, verdict in copies.joined.items():
         yield row(pair, verdict, True)
     for reason, pairs in copies.unmerged.items():
@@ -133,9 +151,10 @@ def run_discs(export: Export, out: Path) -> Merged:
     records, stage_1 = len(plan.desired), {k: len(v) for k, v in plan.grouping.unmerged.items()}
     del plan                                 # one object per record: not needed for the report
     _write(export, out / PAIRS, {"a": "BIGINT", "b": "BIGINT", "verdict": "VARCHAR", "joined": "BOOLEAN",
-                                 "sides_a": "INTEGER", "sides_b": "INTEGER", "other_sources": "BOOLEAN"},
+                                 "sides_a": "INTEGER", "sides_b": "INTEGER", "matrices": "VARCHAR",
+                                 "other_sources": "BOOLEAN"},
            _pairs(merged))
-    groups = {reason: {"groups": len(found), "units": sum(map(len, found))}
+    groups = {reason: {"groups": len(found), "units": len(set().union(*found))}
               for reason, found in merged.copies.unmerged.items() if reason in GROUP_REASONS}
     (out / RUN).write_text(json.dumps({
         "command": COMMAND, "export": export_id(export), "build": export.manifest["build"], "commit": code_commit(),
