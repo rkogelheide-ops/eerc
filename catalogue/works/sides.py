@@ -4,6 +4,7 @@ credits and the persons it credits. Used by stage B3, the rematch report and the
 
 from collections import defaultdict
 
+from catalogue.disc_side_links import METHOD as DISC_SIDE
 from catalogue.dominant_name_links import METHOD as DOMINANT_NAME
 from catalogue.roles import AUTHORING
 from catalogue.work_composer_links import METHOD as WORK_COMPOSER
@@ -12,9 +13,10 @@ from catalogue.works.text import composer_key
 
 BATCH = 10_000
 # Person links that never feed the work links: a work_composer link was made from a work link (#299,
-# as recording_composer), a dominant_name link was checked against the side's work links (#364).
+# as recording_composer), a dominant_name link was checked against the side's work links (#364),
+# and a disc_side link was made from the copies whose works B5d compares (#381).
 # A title_person link (#380) feeds them on purpose: it is made before B3, from other sources' authority credits.
-NOT_FED = (WORK_COMPOSER, DOMINANT_NAME)
+NOT_FED = (WORK_COMPOSER, DOMINANT_NAME, DISC_SIDE)
 PUBLIC = ("from mention m join source_record r on r.id = m.source_record_id join source s on s.id = r.source_id"
           " where s.publishable and r.withdrawn_at is null")
 
@@ -36,7 +38,7 @@ def side_persons(conn, ids: list[int]) -> dict[int, tuple[frozenset[int], frozen
 # Work linking (B3) sees a credit with a NOT_FED link as it was before the link, without the person's
 # name and with the category it had (an `author` credit shown as `composer` is `author` again, as
 # catalogue.name_linking._AUTHORED restores it).
-_BEFORE_LINK = (f"(case when mp.link_method in ('{WORK_COMPOSER}', '{DOMINANT_NAME}') and mp.role is null"
+_BEFORE_LINK = (f"(case when mp.link_method in ('{WORK_COMPOSER}', '{DOMINANT_NAME}', '{DISC_SIDE}') and mp.role is null"
                 " and mp.role_term is null and mp.role_category in ('composer', 'lyricist') then 'author'"
                 " else mp.role_category end)")
 

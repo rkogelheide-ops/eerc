@@ -34,13 +34,13 @@ def test_load_index_prefers_the_survivors_own_row_for_a_merged_work(gnd_loaded):
     assert index.signals(keep).catalogue >= {("d", "845")} and ("d", "100") not in index.signals(keep).catalogue
 
 
-@pytest.mark.parametrize("method", ["work_composer", "dominant_name"])
+@pytest.mark.parametrize("method", ["work_composer", "dominant_name", "disc_side"])
 def test_derived_person_links_do_not_feed_the_work_links(catalogue_db, method):
     # #299: a work_composer link is made from a work link; fed back into work linking (B3) it would
     # let a work link confirm the person link it produced itself. B3b shows an `author` credit as
     # `composer`: work linking must still see the author credit it had before ("Verdi ; Text:
     # Ghislanzoni" keeps the primary key ghislanzoni, not verdi). A dominant_name link (#364) was checked
-    # against the work links and must not feed them either.
+    # against the work links and must not feed them either. A disc_side link (#381) is evidence for nothing.
     world = World(catalogue_db)
     verdi = world.person("Verdi, Giuseppe", gnd="118626523")
     mid = world.mention(world.recording())

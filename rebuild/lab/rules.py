@@ -8,6 +8,8 @@ that equal cases are decided once. A new rule is one more entry in RULES at its 
 from collections.abc import Callable, Hashable
 from typing import NamedTuple
 
+from catalogue.disc_side_links import METHOD as DISC_SIDE
+from catalogue.disc_side_links import decide as decide_by_copy
 from catalogue.dominant_name_links import METHOD as DOMINANT_NAME
 from catalogue.dominant_name_links import Evidence, link_on_side
 from catalogue.name_linking import NAME_METHODS, _author_category, _decide, _Index
@@ -37,6 +39,8 @@ class Side(NamedTuple):
     """What else is known about the credit's side."""
     present: dict[int, set[str]]    # persons linked by authority on the recording, with their categories
     works: list[WorkLink]           # composers of the side's works
+    # persons that other records credit by authority on the same side of the disc, with their categories
+    copies: dict[int, set[str]] = {}
 
 
 NO_SIDE = Side({}, [])
@@ -97,6 +101,11 @@ def _by_dominance(credit: Credit, side: Side, known: Knowledge) -> Decision | No
     return Decision(found[0], DOMINANT_NAME, found[1]) if found else None
 
 
+def _by_copy(credit: Credit, side: Side, known: Knowledge) -> Decision | None:
+    found = decide_by_copy(credit.name, credit.category, side.copies, known.index)
+    return Decision(found[0], DISC_SIDE, found[1]) if found else None
+
+
 RULES = (
     Rule("name", "B2", NAME_METHODS, _by_name,
          lambda credit, side: None if side.present else (credit.name, credit.category)),
@@ -106,6 +115,8 @@ RULES = (
          lambda credit, side: None if side.works else ()),          # without a work nothing is decided
     Rule("dominant_name", "B3c", (DOMINANT_NAME,), _by_dominance,
          lambda credit, side: None if side.present or side.works else (credit.name, credit.category)),
+    Rule("disc_side", "B5c", (DISC_SIDE,), _by_copy,
+         lambda credit, side: None if side.copies else ()),         # without a copy nothing is decided
 )
 
 

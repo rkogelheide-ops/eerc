@@ -1,19 +1,19 @@
-# Stage B4b (#365): the entries of one recording get one work.
+# Stage B5d (#365, #381): the entries of one recording or disc side get one work.
 
 from tests.rebuild_helpers import build_through, plant_twin_works
 
 from rebuild.db import connect_build
-from rebuild.stage_b_recording_works import run_recording_works
+from rebuild.stage_b_side_works import run_side_works
 
 
-def test_b4b_unites_and_a_second_run_changes_nothing(rebuild_url, fixture_store):
-    schema = build_through(rebuild_url, "b4", store=fixture_store)
+def test_b5d_unites_and_a_second_run_changes_nothing(rebuild_url, fixture_store):
+    schema = build_through(rebuild_url, "b5", store=fixture_store)
     with connect_build(schema, rebuild_url) as conn:
         kept, emptied = plant_twin_works(conn)
         conn.commit()
-        first = run_recording_works(conn)
+        first = run_side_works(conn)
         conn.commit()
-        again = run_recording_works(conn)
+        again = run_side_works(conn)
         redirect = conn.execute("select new_id from work_redirect where old_id = %s", (emptied,)).fetchone()
         now = conn.execute("select method from mention_work where work_id = %s and status <> 'rejected'"
                            " order by method", (kept,)).fetchall()

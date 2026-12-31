@@ -27,6 +27,8 @@ WHY = {
     "parent_only": "Only the larger work matches (e.g. the opera, not the aria).",
     "recording": "Taken from another record of the same recording with the same title.",
     "recording_weak": "Taken from another record of the same recording, itself matched without the composer.",
+    "disc_side": "Taken from a copy of the same disc: same side, same title.",
+    "disc_side_weak": "Taken from a copy of the same disc, itself matched without the composer.",
 }
 
 

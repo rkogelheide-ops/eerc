@@ -30,7 +30,7 @@ def _rule(name, decision, calls, key=lambda credit, side: credit.name) -> Rule:
 
 def test_rules_follow_the_build_order():
     positions = [STEPS.index(rule.step) for rule in RULES]
-    assert positions == sorted(positions) and [r.step for r in RULES] == ["B2", "B2b", "B3b", "B3c"]
+    assert positions == sorted(positions) and [r.step for r in RULES] == ["B2", "B2b", "B3b", "B3c", "B5c"]
 
 
 def test_every_step_that_links_persons_by_name_has_a_rule():
@@ -74,6 +74,16 @@ def test_title_rule_needs_a_library_author_credit():
     assert chain.decide(CREDIT._replace(holding=False), NO_SIDE) is None     # Discogs
     assert chain.decide(CREDIT._replace(category="vocal"), NO_SIDE) is None
     assert chain.decide(CREDIT._replace(title="Blue Skies"), NO_SIDE) is None
+
+
+def test_side_rule_reads_the_copies():
+    rule = next(r for r in RULES if r.name == "disc_side")
+    assert rule is RULES[-1]
+    copied = Side({}, [], {1: {"composer"}})
+    assert rule.decide(CREDIT, copied, _knowledge()) == Decision(1, "disc_side", "author")
+    assert rule.decide(CREDIT, NO_SIDE, _knowledge()) is None
+    assert rule.decide(CREDIT._replace(category="ensemble"), copied, _knowledge()) is None
+    assert rule.key(CREDIT, copied) is None and rule.key(CREDIT, NO_SIDE) == ()
 
 
 def test_cache_depends_on_rule_code():

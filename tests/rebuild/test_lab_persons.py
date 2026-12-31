@@ -9,11 +9,14 @@ from catalogue.name_linking import _AUTHORED, link_by_name
 from catalogue.title_person_links import link_by_title
 from catalogue.work_composer_links import link_by_work
 from rebuild.db import connect_build
+from rebuild.lab.discs import run_discs
 from rebuild.lab.export import export_lab
 from rebuild.lab.files import open_export
 from rebuild.lab.persons import credits, run_persons
-from rebuild.stage_b_recording_works import run_recording_works
-from tests.rebuild_helpers import build_through, plant_dominated_name, plant_titled_credit, plant_twin_works
+from rebuild.lab.sides import load_sides
+from rebuild.stage_b_side_works import run_side_works
+from tests.rebuild_helpers import (build_through, build_with_copies, plant_dominated_name, plant_titled_credit,
+                                   plant_twin_works)
 
 
 def _person(conn, name, **ids):
@@ -102,6 +105,23 @@ def test_moved_work_links_are_undone(rebuild_url, fixture_store, tmp_path):
         before = works("before")
         assert any(m == entry and [link.composer_id for link in links] == [composer]
                    for (m, _), links in before.items())
-        assert run_recording_works(conn)["emptied"] >= 1
+        assert run_side_works(conn)["emptied"] >= 1
         conn.commit()
     assert works("after") == before
+
+
+def test_the_copies_give_the_links_of_the_build(rebuild_url, fixture_store, tmp_path):
+    schema = build_with_copies(rebuild_url, fixture_store)
+    with connect_build(schema, rebuild_url) as conn:
+        build = {tuple(r.values()) for r in conn.execute(
+            "select mention_id, position, person_id, role_category from mention_person where link_method = 'disc_side'")}
+    with open_export(export_lab(rebuild_url, tmp_path, schema=schema)) as export:
+        def linked(run):
+            return {tuple(r.values()) for r in export.rows(
+                "select mention_id, position, person_id, category from"
+                f" read_parquet('{run / 'decisions.parquet'}') where method = 'disc_side'")}
+        assert linked(run_persons(export, tmp_path / "without")) == set()
+        run_discs(export, tmp_path / "discs")
+        sides = load_sides(export, tmp_path / "discs")
+        assert linked(run_persons(export, tmp_path / "with")) == build
+    assert len(build) >= 1 and sides["title"] >= 1

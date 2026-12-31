@@ -401,9 +401,10 @@ def _decide(row: dict, present: dict[int, set[str]], index: _Index) -> tuple[int
 # role_term null: a credit with a role word keeps its derived composer/lyricist.
 # work_composer links (catalogue.work_composer_links, #299) and dominant_name links
 # (catalogue.dominant_name_links, #364) set composer the same way, title_person links
-# (catalogue.title_person_links, #380) composer or lyricist.
+# (catalogue.title_person_links, #380) and disc_side links (catalogue.disc_side_links, #381) composer
+# or lyricist.
 _AUTHORED = ("case when mp.link_method in ('recording_context', 'unique_name', 'ensemble_members', 'work_composer',"
-             " 'dominant_name', 'title_person') and mp.role is null"
+             " 'dominant_name', 'title_person', 'disc_side') and mp.role is null"
              " and mp.role_term is null and mp.role_category in ('composer', 'lyricist') then 'author'"
              " else mp.role_category end")
 

@@ -3,6 +3,7 @@
 from tests.rebuild_helpers import load_records
 from catalogue.quality_sample.draw import draw, read_sample, write_sample
 from catalogue.quality_sample.rows import WHY, review
+from catalogue.works.recording_works import MOVED_METHODS
 from tests.integration.catalogue.test_recording_evidence_db import (
     Holding, credit, rec, recording_of, work_link,
 )
@@ -103,3 +104,7 @@ def test_two_credits_of_one_name_get_their_own_keys(catalogue_db):
     catalogue_db.commit()
     rows = [x for x in review(catalogue_db, recording_of(catalogue_db, "b")).rows if x.kind == "person"]
     assert len(rows) == 3 and len({x.key for x in rows}) == 3
+
+
+def test_every_moved_link_is_explained():
+    assert set(MOVED_METHODS) <= set(WHY)

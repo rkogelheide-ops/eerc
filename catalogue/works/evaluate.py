@@ -187,7 +187,7 @@ def render_samples(cases: list[ReviewCase]) -> str:
     return "\n".join(out) + "\n"
 
 
-# Links count as they were before the moves of B4b (#365).
+# Links count as they were before the moves of B5d (#365, #381).
 SCOPES = {
     # sides whose only link is a work that has parts (an opera, a cycle)
     "parts": f"and (select count(*) from {ORIGINAL_LINKS} x where x.mention_id = m.id) = 1 and exists"

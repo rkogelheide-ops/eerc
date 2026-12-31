@@ -2,7 +2,7 @@
 
 import pytest
 
-from catalogue.disc_sides import DiscSide, match_sides, sides_of, titles_match
+from catalogue.disc_sides import DiscSide, Listed, match_sides, shared_sides, sides_of, titles_match
 
 X, Y = "La peineta española", "Tus engaños"
 
@@ -64,3 +64,100 @@ def test_mentions_under_one_letter_are_one_side():
 
 def test_mentions_without_letter_stay_apart():
     assert len(sides_of([(None, "Line", frozenset()), (None, "Nola", frozenset())])) == 2
+
+
+# Which entries of one disc share a side (#381).
+
+K, K2 = ("k", "1234"), ("k", "1235")
+
+
+def M(mention_id, record_id, title, *ids, letter=None, source="discogs"):
+    return Listed(mention_id, record_id, letter, title, frozenset(ids), source)
+
+
+def shared(*mentions):
+    """The sides as sets of mention ids; checks that each is named after its lowest mention."""
+    sides = {}
+    for one in shared_sides(mentions):
+        sides.setdefault(one.side_id, set()).add(one.mention_id)
+    assert all(side_id == min(ids) for side_id, ids in sides.items())
+    return {frozenset(ids) for ids in sides.values()}
+
+
+def how(*mentions):
+    return {one.mention_id: one.how for one in shared_sides(mentions)}
+
+
+def test_same_matrix_shares_a_side():
+    mentions = M(1, 10, "x", K), M(2, 20, "y", K)
+    assert shared(*mentions) == {frozenset({1, 2})}
+    assert how(*mentions) == {1: "matrix", 2: "matrix"}
+
+
+def test_two_matrices_of_one_letter_are_one_side():
+    assert shared(M(1, 10, "x", K, letter="A"), M(2, 10, "x", K2, letter="A"), M(3, 20, "x", K2)) == {
+        frozenset({1, 2, 3})}
+
+
+def test_title_joins_the_one_matching_side():
+    mentions = M(1, 10, "Mon ange", K), M(2, 10, "Carioca", K2), M(3, 20, "Mon ange : slow")
+    assert shared(*mentions) == {frozenset({1, 3})}
+    assert how(*mentions) == {1: "matrix", 3: "title"}
+
+
+def test_two_matching_titles_join_nothing():
+    assert shared(M(1, 10, "Waltz", K), M(2, 10, "Waltz", K2), M(3, 20, "Waltz")) == set()
+
+
+def test_letter_alone_never_joins():
+    assert shared(M(1, 10, "Mon ange", K, letter="A"), M(2, 20, "Carioca", letter="A")) == set()
+
+
+def test_swapped_letters_follow_the_title():
+    assert shared(M(1, 10, "Mon ange", K, letter="A"), M(2, 10, "Carioca", K2, letter="B"),
+                  M(3, 20, "Carioca", letter="A")) == {frozenset({2, 3})}
+
+
+@pytest.mark.parametrize("ids", [(), (K,)])
+def test_two_sides_of_one_record_never_share_a_side(ids):
+    assert shared(M(1, 10, "Waltz", *ids, letter="A"), M(2, 10, "Waltz", letter="B")) == set()
+
+
+@pytest.mark.parametrize("wrong", [(1, 2), (5, 6)])
+def test_a_wrong_letter_does_not_bridge_the_two_sides_of_a_record(wrong):
+    # DNB 138066 lists both matrices of a disc under B; it stays alone, the correct copies keep their sides.
+    one, two = wrong
+    assert shared(
+        M(one, 10, "Lobe den Herrn", K, letter="B"), M(two, 10, "Lobe den Herrn", K2, letter="B"),
+        M(3, 20, "Glocken", K, letter="A"), M(4, 20, "Lobe den Herren", K2, letter="B"),
+        M(7, 30, "Glocken", K, letter="A"), M(8, 30, "Lobe den Herren", K2, letter="B")) == {
+        frozenset({3, 7}), frozenset({4, 8}), frozenset(wrong)}
+
+
+def test_entries_without_any_matrix_join_by_title():
+    mentions = M(1, 10, "Mon ange"), M(2, 20, "Mon ange")
+    assert shared(*mentions) == {frozenset({1, 2})}
+    assert how(*mentions) == {1: "title", 2: "title"}
+
+
+@pytest.mark.parametrize("source, ids, joined", [
+    ("dnb", (), False), ("slub", (), False),        # one entry per side: A and B are two sides
+    ("dnb", (K,), False),
+    ("discogs", (), True),                          # whole records: two releases may letter them differently
+])
+def test_a_common_subtitle_does_not_join_the_two_side_entries_of_a_disc(source, ids, joined):
+    a = M(1, 10, 'Alles, alles tu\' ich aus Liebe : Walzer aus der Ufa-Tonfilmoperette "Boccaccio"', *ids,
+          letter="A", source=source)
+    b = M(2, 20, 'Strahlende Sonne, lachenden Frühling : Tango aus der Ufa-Tonfilmoperette "Boccaccio"',
+          letter="B", source=source)
+    assert titles_match(a.title, b.title)
+    assert bool(shared(a, b)) is joined
+
+
+def test_side_entries_of_two_copies_share_a_side():
+    assert shared(M(1, 10, "Mon ange", letter="A", source="dnb"), M(2, 20, "Mon ange", letter="A", source="dnb"),
+                  M(3, 30, "Mon ange", letter="B", source="slub")) == {frozenset({1, 2, 3})}
+
+
+def test_missing_title_joins_nothing():
+    assert shared(M(1, 10, "Mon ange", K), M(2, 20, None)) == set()

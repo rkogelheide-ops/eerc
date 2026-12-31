@@ -1,4 +1,4 @@
-"""lab-export: the live build's person and disc data as Parquet files (#366).
+"""lab-export: the live build's person, disc and work data as Parquet files (#366).
 
     python -m rebuild lab-export OUT [--ignore-build-state]      (uses CATALOGUE_DATABASE_URL)
 
@@ -25,6 +25,7 @@ from psycopg.rows import dict_row
 from catalogue.disc_merge import (DNB_LINKS_FROM, DNB_LINKS_WHERE, DNB_TARGET_SQL, ORDER_NO_SQL, SLUB_SHELFMARKS_FROM,
                                   SLUB_SHELFMARKS_WHERE)
 from catalogue.progress import Progress
+from catalogue.works.index import RESOLVED
 from rebuild.cli import command
 from rebuild.db import rebuild_url
 from rebuild.lab.files import FORMAT, MANIFEST, PART, duckdb_session, quoted
@@ -63,7 +64,8 @@ TABLES = (
         "title": ("t.title", TEXT), "side": ("t.side", TEXT),
         "recording_id": ("coalesce(t.own_recording_id, t.recording_id)", "BIGINT"),
         "merged_recording_id": ("t.recording_id", "BIGINT"), "matrix_raw": ("t.matrix_raw", TEXT),
-        "own_ok": ("coalesce(t.link_status in ('confirmed', 'candidate'), false)", "BOOLEAN")}),
+        "own_ok": ("coalesce(t.link_status in ('confirmed', 'candidate'), false)", "BOOLEAN"),
+        "confirmed": ("coalesce(t.link_status = 'confirmed', false)", "BOOLEAN")}),
     Table("record", "source_record t join source s on s.id = t.source_id", "source_record", {
         "record_id": ("t.id", "BIGINT"), "source": ("s.code", "VARCHAR"),
         "holding": ("s.kind = 'holding'", "BOOLEAN"), "external_id": ("t.external_id", TEXT),
@@ -76,10 +78,16 @@ TABLES = (
         "kind": ("t.kind", "VARCHAR")}),
     Table("work", "work t left join person_redirect pr on pr.old_id = t.composer_person_id", "work", {
         "work_id": ("t.id", "BIGINT"), "composer_id": ("coalesce(pr.new_id, t.composer_person_id)", "BIGINT"),
-        "origin": ("t.origin", "VARCHAR")}),
+        "origin": ("t.origin", "VARCHAR"), "title": ("t.title", TEXT), "composer_key": ("t.composer_key", TEXT),
+        "catalogue_no": ("t.catalogue_no", TEXT), "work_type": ("t.work_type", TEXT)}),
+    Table("work_relation", "work_relation t", "work_relation", {
+        "child": (RESOLVED.format("t.from_work_id"), "BIGINT"), "parent": (RESOLVED.format("t.to_work_id"), "BIGINT"),
+        "from_work": ("t.from_work_id", "BIGINT"), "to_work": ("t.to_work_id", "BIGINT")}, "t.type = 'part_of'"),
     Table("mention_work", "mention_work t", "mention_work", {
         "mention_id": ("t.mention_id", "BIGINT"), "work_id": ("t.work_id", "BIGINT"),
-        "method": ("t.method", "VARCHAR"), "status": ("t.status", "VARCHAR"), "segment": ("t.segment", TEXT)}),
+        "method": ("t.method", "VARCHAR"), "status": ("t.status", "VARCHAR"), "segment": ("t.segment", TEXT),
+        "confidence": ("t.confidence", "DOUBLE"), "side_uncertain": ("t.side_uncertain", "BOOLEAN"),
+        "title_kind": ("t.title_kind", "VARCHAR")}),
     Table("work_redirect", "work_redirect t", "work_redirect", {
         "old_id": ("t.old_id", "BIGINT"), "new_id": ("t.new_id", "BIGINT")}),
     Table("issue", "record_issue t", "record_issue", {

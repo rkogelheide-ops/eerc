@@ -297,11 +297,11 @@ def test_a_person_duplicate_merge_redirects_both_old_ids(rebuild_url, fixture_st
     assert not _one(rebuild_url, "select 1 from live.id_gone where kind = 'person' and id = any(%s)", (list(olds),))
 
 
-def test_a_work_emptied_by_b4b_redirects(rebuild_url, fixture_store, tmp_path, monkeypatch):
+def test_a_work_emptied_by_b5d_redirects(rebuild_url, fixture_store, tmp_path, monkeypatch):
     """#365: the public ID of a local work whose entries all moved resolves to the work they moved to."""
     import rebuild.build as steps
     from tests.rebuild_helpers import plant_twin_works
-    works, unite = steps.run_works, steps.run_recording_works
+    works, unite = steps.run_works, steps.run_side_works
 
     def with_twins(conn, path):
         result = works(conn, path)
@@ -309,12 +309,12 @@ def test_a_work_emptied_by_b4b_redirects(rebuild_url, fixture_store, tmp_path, m
         return result
 
     monkeypatch.setattr(steps, "run_works", with_twins)
-    monkeypatch.setattr(steps, "run_recording_works", lambda conn: {"links": 0})
+    monkeypatch.setattr(steps, "run_side_works", lambda conn: {"links": 0})
     _build(rebuild_url, fixture_store, tmp_path, 1)
     twins = {r["work_key"]: r["id"] for r in _one(
         rebuild_url, "select id, work_key from live.work where work_key like '-|zwillingslied%%'")}
     assert len(twins) == 2
-    monkeypatch.setattr(steps, "run_recording_works", unite)
+    monkeypatch.setattr(steps, "run_side_works", unite)
     _build(rebuild_url, fixture_store, tmp_path, 2)
     used = [r["work_id"] for r in _one(
         rebuild_url, "select distinct mw.work_id from live.mention_work mw join live.mention m on m.id = mw.mention_id"
