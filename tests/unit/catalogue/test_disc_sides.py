@@ -41,6 +41,8 @@ def test_empty_titles_never_match(empty):
     # X is "Other" by its matrix, Y is Y by its title
     ((side(X, 1), side(Y)), (side(Y, 2), side("Other", 1)), "join_titles"),
     ((side(X, 1), side(Y)), (side(X, 9), side(Y)), "matrix_differs"),
+    # one side contradicts, the other differs by title
+    ((side("Line", 1), side("Faust: Duet")), (side("Line", 9), side("Faust: Waltz")), "matrix_differs"),
     ((side("Polacca n. 3"), side(Y)), (side("Polacca n. 5"), side(Y)), "numbers_differ"),
     ((side("Polacca n. 5"),) * 2, (side("Polacca n. 5"),) * 2, "titles_fit_both_ways"),
     ((side(X), side(Y)), (side(X), side("Line")), "one_title"),

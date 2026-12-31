@@ -234,3 +234,20 @@ def test_joined_pairs_name_the_weaker_reason():
 def test_without_matrices_keeps_the_titles():
     hidden = without_matrices(t([1], ["k"], (X, A), (Y, B)))
     assert compare(hidden, t([2], ["k"], *PLAIN)) == "join_titles"
+
+
+def test_confirmation_does_not_carry_a_title_join_past_a_contradiction():
+    units = [t([1], ["k"], (X, A), (Y, B)), t([2], ["k"], *PLAIN), t([3], ["k"], (X, C), (Y, D))]
+    g = group_copies(units, set(), {frozenset((2, 3))})
+    assert g.merged == [(1, 2)]
+
+
+def test_rejection_undoes_the_title_join_and_not_the_confirmed_one():
+    units = [t([1], ["k"], *PLAIN), t([2], ["k"], *PLAIN), t([3], ["x"], *PLAIN)]
+    g = group_copies(units, {frozenset((1, 3))}, {frozenset((2, 3))})
+    assert g.merged == [(1, 2)]
+
+
+def test_confirmed_pair_may_have_another_number_than_a_title_group():
+    units = [t([1], ["k"], *PLAIN), t([2], ["k"], *PLAIN), t([3], ["x"], *PLAIN)]
+    assert group_copies(units, set(), {frozenset((2, 3))}).merged == [(0, 1, 2)]

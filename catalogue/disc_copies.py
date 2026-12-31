@@ -154,8 +154,9 @@ def group_copies(
     applies to each sub-group connected by "join" edges alone: one that shares no disc key is
     reported under several_numbers and its units stay apart (as single units). Then the edges of
     WEAK_JOINS connect these sub-groups and further units. A group they form loses them, and falls
-    back to its sub-groups, when it shares no disc key (several_numbers) or holds a rejected pair or
-    a pair with one of CONTRADICTIONS (reported under contradiction). Confirmed pairs
+    back to its sub-groups, when it shares no disc key (several_numbers) or when it, together with
+    the units confirmed pairs add, holds a rejected pair or a pair with one of CONTRADICTIONS
+    (contradiction). Confirmed pairs
     then join units or valid rule sub-groups without any check. A group holding a rejected pair
     is reported once under decision; a rejected pair outside such a group is reported as a pair.
     """
@@ -223,16 +224,16 @@ def group_copies(
         else:
             unmerged["several_numbers"].append(group)
 
-    valid_edges = set(strong_edges)
     for group, edges in _components(len(units), strong_edges | weak_edges):
-        if edges <= strong_edges:
-            continue
         if not common_key(group):
+            weak_edges -= edges
             unmerged["several_numbers"].append(group)
-        elif any(pair in contradicting for pair in combinations(group, 2)):
+    # Confirmed pairs count here: a weak join must not reach a contradicting unit through one.
+    for group, edges in _components(len(units), strong_edges | weak_edges | confirmed_pairs):
+        if edges & weak_edges and any(pair in contradicting for pair in combinations(group, 2)):
+            weak_edges -= edges
             unmerged["contradiction"].append(group)
-        else:
-            valid_edges |= edges
+    valid_edges = strong_edges | weak_edges
 
     merged: list[tuple[int, ...]] = []
     blocked: list[tuple[int, ...]] = []

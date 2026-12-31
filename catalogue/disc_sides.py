@@ -14,7 +14,7 @@ from catalogue.works.text import fold, normalize, trigrams_folded
 Identity = tuple[str, object]
 
 TITLE_OVERLAP = 0.6     # share of the shorter title's trigrams; compared with other measures in the spec
-_CACHED = 2**17
+_CACHED = 2**12     # the merge compares the units of one number in a row; the website must stay small
 # Without i, v and x: single letters are more often words, keys or initials than numbers.
 _ROMAN = {"ii": 2, "iii": 3, "iv": 4, "vi": 6, "vii": 7, "viii": 8, "ix": 9, "xi": 11, "xii": 12}
 
@@ -85,4 +85,7 @@ def match_sides(a: Sequence[DiscSide], b: Sequence[DiscSide]) -> str:
         return "matrix_differs"
     if ways(lambda x, y: fits(x, y, numbers=False)):
         return "numbers_differ"
+    if any(x.identities and y.identities and not x.identities & y.identities and titles_match(x.title, y.title)
+           for x in a for y in b):
+        return "matrix_differs"
     return "one_title" if any(fits(x, y) for x in a for y in b) else "titles_differ"
