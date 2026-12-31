@@ -12,7 +12,7 @@ from rebuild.db import connect_build
 from rebuild.lab.export import export_lab
 from rebuild.lab.files import open_export
 from rebuild.lab.persons import credits, run_persons
-from rebuild.stage_b_recording_works import run_recording_works
+from rebuild.stage_b_side_works import run_side_works
 from tests.rebuild_helpers import build_through, plant_dominated_name, plant_titled_credit, plant_twin_works
 
 
@@ -102,6 +102,6 @@ def test_moved_work_links_are_undone(rebuild_url, fixture_store, tmp_path):
         before = works("before")
         assert any(m == entry and [link.composer_id for link in links] == [composer]
                    for (m, _), links in before.items())
-        assert run_recording_works(conn)["emptied"] >= 1
+        assert run_side_works(conn)["emptied"] >= 1
         conn.commit()
     assert works("after") == before

@@ -213,5 +213,6 @@ def test_the_credit_links_run_between_b2_and_b4():
     assert STEPS[STEPS.index("B2"):STEPS.index("B4") + 1] == ("B2", "B2b", "B3", "B3b", "B3c", "B4")
 
 
-def test_the_works_of_a_recording_are_united_after_the_merges():
-    assert STEPS[STEPS.index("B4"):STEPS.index("B5") + 1] == ("B4", "B4b", "B5")
+def test_copies_are_read_after_the_discs():
+    # B5b to B5d: no disc, recording or other link can rest on what a copy says (#381)
+    assert STEPS[STEPS.index("B4"):STEPS.index("B6") + 1] == ("B4", "B5", "B5b", "B5c", "B5d", "B6")

@@ -14,6 +14,8 @@ from pathlib import Path
 
 import yaml
 
+from rebuild.build import STEPS
+
 ROOT = Path(__file__).resolve().parents[2]
 TF = ROOT / "infra/environment"
 
@@ -425,3 +427,10 @@ def test_image_build_passes_the_version():
     runtime = (ROOT / "Dockerfile").read_text().split("FROM base AS runtime", 1)[1]
     copy = runtime.index("COPY . .")
     assert copy < runtime.index("ARG APP_VERSION=dev") < runtime.index("ENV APP_VERSION=$APP_VERSION")
+
+
+def test_a_rebuild_job_can_stop_after_every_step():
+    pattern = re.search(r'^\s*step="(\(read\|.*\))"$', (ROOT / ".github/workflows/catalogue-job.yml").read_text(encoding="utf-8"),
+                        re.MULTILINE).group(1)
+    assert [step for step in STEPS if not re.fullmatch(pattern, step)] == []
+    assert not re.fullmatch(pattern, "B4b")

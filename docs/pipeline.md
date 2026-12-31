@@ -32,8 +32,10 @@ Runtimes of the first staging build (2026-12-19, server D2ds_v5); a full local b
 | `B3b` | surname-only library credits in an authoring role linked to the composer of the side's work link (rule W, `link_method = 'work_composer'`, #299) | about 1.5 min (local dry run on build 19 data: 92 s over 276,820 credits in scope, without the writes) plus the update of about 34,500 rows |
 | `B3c` | credits that are still open linked to the person who holds at least 95 % of the authority credits with the same spelling and kind of role (`link_method = 'dominant_name'`, #364); the links are no evidence for merges or work links | about 3 min without the writes (local dry run on build 21 data: 471,131 credits in scope), plus the update of about 161,800 rows |
 | `B4` | recording merges across label scopes | 1 min |
-| `B4b` | the entries of one recording that name the same piece get the same work (`mention_work.method` `recording` or `recording_weak`, #365); the link before the move stays as `rejected`, a local work left without entries redirects | 1.5 to 2.5 min without the writes (local dry runs on build 21 data: 36,437 recordings with several works), plus about 33,300 moved links |
 | `B5` | discs: candidates and merges | 3.5 min |
+| `B5b` | which entries share a side of a joined disc: by recording or matrix, an entry without one by its title (`mention_disc_side`, #381) | not measured yet |
+| `B5c` | credits that are still open linked to the one fitting person whom a copy credits by authority on the same side (`link_method = 'disc_side'`, #381); the links are evidence for nothing | not measured yet |
+| `B5d` | the entries of one recording or disc side that name the same piece get the same work (`mention_work.method` `recording`, `recording_weak`, `disc_side` or `disc_side_weak`, #365, #381); the link before the move stays as `rejected`, a local work left without entries redirects | recordings alone: 1.5 to 2.5 min without the writes (local dry runs on build 21 data: 36,437 recordings with several works), plus about 33,300 moved links; with the sides not measured yet |
 | `B6` | year estimates from catalogue-number neighbours for records without a year (#227) | 3 min (local, build 15 data: 73,791 estimates) |
 | `B7` | recording years: earliest precise year of a recording's confirmed public mentions (#129) | 2 min (local, build 15 data, rolled back: 140,912 recordings with a year, 47,892 of them with a derived year) |
 | `B8` | recording facts: an entry without a linked performer (or work link) receives those of the other confirmed public entries of its recording, into `mention_derived_person` / `mention_derived_work`; read only by the website and the gate (#129) | 1.5 min, rerun 40 s (local, build 16 data, rolled back: 68,221 derived performers on 25,867 entries, 6,423 derived works on 5,167 entries; placeholders not yet marked in that data) |
@@ -41,6 +43,22 @@ Runtimes of the first staging build (2026-12-19, server D2ds_v5); a full local b
 | `figures` | the stored figures of start, sources and search | 46 s |
 
 Then the swap: `build_<N>` becomes `live`, the web role gets read access, in one transaction.
+
+### Why this order
+
+A link may only rest on what was decided before it. What each step reads from other entries (#381):
+
+| Step | Reads from other entries | Consequence |
+|---|---|---|
+| `B2`, `B2b`, `B3b`, `B3c` persons | authority persons on the own recording; titles; works | need no disc |
+| `B3` works | the entry's own credits | needs no disc |
+| `B4` recording merges | persons, works, matrices | must not see links made through a disc |
+| `B5` disc merge | matrices, numbers, titles, side letters; no persons, no works | could run any time after `B1` |
+| `B5` disc candidates | shared persons, as support for the report | must not see links made through a disc |
+| `B5b`, `B5c` | the discs; authority persons on the same side | behind `B5`; a copy fills what is open and never replaces a link the entry has by its own evidence |
+| `B5d` | works and credits of the recording and the side | behind `B4` and `B5b` |
+
+Discs do not run before persons and works although they could: read first, a copy often leads to a duplicate entry or a pair ("George & Ira Gershwin") where the entry's own evidence finds the right person.
 
 ## When to build
 
