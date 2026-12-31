@@ -123,6 +123,15 @@ This comparison is partly circular, because the same entries are the evidence fo
 - No random sample has been checked against the raw records yet. That is the real test (see "Done when").
 - The prototype did not have the second given-name test of rule 6. The lab run will.
 
+## Result of the lab run (2026-12-31)
+
+The finished rule on build 22, compared with the code of `main`:
+
+- 30,085 credits gain a person (forecast 31,422), none loses one, and 205 change to another person. Open DNB author credits: 128,859 -> 100,768.
+- #261 sample: 2 of 20 missed persons are found, no right person is lost.
+- An agent checked 100 random links with a surname or an initial against the raw records: 97 right, 2 wrong, 1 unclear. The sample came from the run before two corrections. The unclear link rested on the subtitle "Wienerlied" and is gone; the other 99 are the same in the final run.
+- Two corrections came out of this review and the code review: subtitles and descriptions are no titles (rules 1 and 2), and every given name is compared (rule 6).
+
 ## Approaches
 
 | | Advantage | Disadvantage |
