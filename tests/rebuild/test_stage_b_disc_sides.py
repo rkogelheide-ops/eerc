@@ -22,7 +22,7 @@ def test_a_copy_gives_its_person_and_work_and_a_second_run_changes_nothing(rebui
                               " where mention_id = %s", (entry,)).fetchone()
         link = conn.execute("select work_id, method from mention_work where mention_id = %s and status <> 'rejected'",
                             (entry,)).fetchone()
-    assert tuple(credit.values()) == (person, "disc_side", "composer")
+    assert tuple(credit.values()) == (person, "disc_side", "vocal")
     assert tuple(link.values()) == (work, "disc_side")
     assert first[0]["sides"] >= 2 and first[1]["changed"] >= 1 and first[2]["changed"] >= 1
     assert again[0] == first[0]

@@ -132,3 +132,30 @@ def test_low_disk_space_is_refused(rebuild_url, schema, tmp_path, monkeypatch):
     monkeypatch.setattr(lab, "MIN_FREE_BYTES", 2**60)
     with pytest.raises(LabExportError, match="free"):
         export_lab(rebuild_url, tmp_path, schema=schema)
+
+
+def test_work_tables(rebuild_url, schema, tmp_path):
+    with connect_build(schema, rebuild_url) as conn:
+        mention = conn.execute("select mention_id from mention_work order by 1 limit 1").fetchone()["mention_id"]
+        conn.execute("update mention_work set side_uncertain = true, title_kind = 'contained_in', confidence = 0.7"
+                     " where mention_id = %s", (mention,))
+        old, new, part = [conn.execute("insert into work (title, origin, status) values (%s, 'gnd', 'authority')"
+                                       " returning id", (t,)).fetchone()["id"] for t in ("Old", "New", "Part")]
+        conn.execute("insert into work_redirect (old_id, new_id) values (%s, %s)", (old, new))
+        for kind in ("part_of", "translation_of"):
+            conn.execute("insert into work_relation (from_work_id, to_work_id, type, status, method)"
+                         " values (%s, %s, %s, 'authority', 'test')", (part, old, kind))
+        conn.commit()
+    with open_export(export_lab(rebuild_url, tmp_path, schema=schema)) as export, \
+            connect_build(schema, rebuild_url) as conn:
+        def same(exported, stored):
+            rows = {tuple(r.values()) for r in export.rows(exported)}
+            assert rows and rows == {tuple(r.values()) for r in conn.execute(stored)}
+        same("select mention_id, work_id, confidence, side_uncertain, title_kind from mention_work",
+             "select mention_id, work_id, confidence::float8, side_uncertain, title_kind from mention_work")
+        same("select work_id, title, composer_key, catalogue_no, work_type from work",
+             "select id, title, composer_key, catalogue_no, work_type from work")
+        same("select mention_id, confirmed from mention",
+             "select id, coalesce(link_status = 'confirmed', false) from mention")
+        relations = [r for r in export.rows("select * from work_relation") if r["child"] == part]
+        assert [(r["parent"], r["from_work"], r["to_work"]) for r in relations] == [(new, part, old)]

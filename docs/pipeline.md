@@ -84,13 +84,14 @@ After a build no `prerender` is run (owner decision, 2026-12-24, #284): the heav
 
 ## Rule lab
 
-A change to a person or disc rule is measured on files before it goes into a build (#366). The commands run on the laptop with the repository's `.venv` (`requirements-dev.txt`), not in Docker. Works have no report yet.
+A change to a person or disc rule is measured on files before it goes into a build (#366). The commands run on the laptop with the repository's `.venv` (`requirements-dev.txt`), not in Docker.
 
 ```
 export CATALOGUE_DATABASE_URL=postgresql://<user>:<password>@127.0.0.1:5432/catalogue
 .venv/Scripts/python -m rebuild lab-export D:/catalogue-data/lab
 .venv/Scripts/python -m rebuild lab-persons D:/catalogue-data/lab/build-<N> --out D:/catalogue-data/lab/runs/<name>
 .venv/Scripts/python -m rebuild lab-discs D:/catalogue-data/lab/build-<N> --out D:/catalogue-data/lab/runs/<name>-discs
+.venv/Scripts/python -m rebuild lab-works D:/catalogue-data/lab/build-<N> --out D:/catalogue-data/lab/runs/<name>-works --discs D:/catalogue-data/lab/runs/<name>-discs
 ```
 
 `lab-export` is needed once per build (build 22: 3 minutes and 112 MB; 6 minutes while tests ran beside it). The first `lab-persons` run on an export builds the person index and takes about 3 minutes, a later one under 2 minutes and 1.3 GB of memory; a change to the code the index is built from makes the next run a first one again. `lab-export` only reads, one query at a time, and refuses to start while another long query or a build is running. An export that stops leaves `build-<N>.part` behind, which `lab-persons` does not accept; remove it by hand and start again. Take `127.0.0.1` as host: `localhost` can wait 5 s per connection on Windows.
@@ -100,6 +101,8 @@ To compare a branch with `main`:
 1. Run `lab-persons` with the code of `main` into one folder. Without `--old` it is compared with the links of the build; that shows how far the lab can be trusted.
 2. Run it on the branch into another folder, with `--old` naming the first. `--verdicts` takes the verdict file of the #261 sample, `--sample-group surname --sample-group initial` draws the review sample from these names only.
 3. Read `report.md`. A fresh agent checks the 100 links of `review.csv` against the raw records (AGENTS.md, "Changing data rules").
+
+The rule `disc_side` (B5c) needs to know the copies: `--discs` names a run of `lab-discs` on the same export. Without it the rule finds nothing.
 
 A new rule is a function in `catalogue/` and one entry in `RULES` (`rebuild/lab/rules.py`) at its place in the build.
 
@@ -119,9 +122,18 @@ What the person report cannot show:
 
 What the disc report cannot show:
 
-- What a joined disc gives to persons and works (#381). They are not decided again.
+- What a joined disc gives to persons and works. Hand its run to `lab-persons` and `lab-works` with `--discs` (#381).
 - Pairs that DNB or SLUB link as two sides are one unit; a change there shows only in the number of discs.
 - Neighbouring numbers, the control for wrong joins, do not cover one number reissued with other recordings. The control "Matrices differ" does, but many of these matrices are misread (#131, #384), so its rate is no error rate.
+
+### One work per recording and side
+
+`lab-works` decides the moves of `B5d` again with the build's own code, from the work links as they were before any move (#381). Without `--discs` only recordings connect entries; with it the sides of the joined discs do, too. An export from before #381 lacks the work data and is refused.
+
+1. Run it with the code of `main` into one folder. The section "The build itself" shows how many moves equal the build's.
+2. Run the branch into another folder with `--old` naming the first. The report shows the groups with alike titles on different works before and after, the moves by method, by evidence and by how the side was found, and what they change. A fresh agent checks the 100 moves of `review.csv` against the raw records; 50 of them rest on a side found by title, the riskier kind.
+
+What it cannot show: the works `B3` picks and the persons are not decided again.
 
 ## Local build
 

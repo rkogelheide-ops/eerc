@@ -109,8 +109,9 @@ def plant_twin_works(conn) -> tuple[int, int]:
 
 def plant_disc_copy(conn) -> tuple[int, int, int]:
     """Two records under one number with the same two titles, which B5 joins (plant them before it): a Discogs
-    one with matrices, whose side A credits a person by authority and has a work with a composer, and a BnF
-    one without matrices, whose side A has the bare surname and a work of its own.
+    one with matrices, whose side A credits a singer by authority and has a work with a composer, and a BnF
+    one without matrices, whose side A has the singer's bare surname, which no rule before B5c links, and a
+    work of its own.
     -> (the person, the BnF entry, the work of the Discogs entry)"""
     from tests.integration.catalogue.test_disc_merge_copies import record
     body = {"family": "gramophone", "body": "KOPIE|1|"}
@@ -120,14 +121,13 @@ def plant_disc_copy(conn) -> tuple[int, int, int]:
     person = conn.execute("insert into person (name, gnd) values ('Kopiermann, Kurt', 'b5c-test')"
                           " returning id").fetchone()["id"]
     planted = []
-    for rid, name, category, composer in ((copy, "Kurt Kopiermann", "composer", "kopiermann"),
-                                          (bare, "Kopiermann", "author", None)):
+    for rid, name, composer in ((copy, "Kurt Kopiermann", "tonsetzer"), (bare, "Kopiermann", None)):
         mention = conn.execute("select id from mention where source_record_id = %s and side = 'A'",
                                (rid,)).fetchone()["id"]
         known = rid == copy
         conn.execute("insert into mention_person (mention_id, position, name_as_credited, role_category, person_id,"
-                     " link_method) values (%s, 1, %s, %s, %s, %s)",
-                     (mention, name, category, person if known else None, "authority" if known else None))
+                     " link_method) values (%s, 1, %s, 'vocal', %s, %s)",
+                     (mention, name, person if known else None, "authority" if known else None))
         work = conn.execute("insert into work (title, composer_key, origin, status, work_key) values ('Kopienlied',"
                             " %s, 'local', 'candidate', %s) returning id",
                             (composer, f"{composer or '-'}|kopienlied")).fetchone()["id"]
@@ -136,6 +136,23 @@ def plant_disc_copy(conn) -> tuple[int, int, int]:
         planted.append((mention, work))
     conn.commit()
     return person, planted[1][0], planted[0][1]
+
+
+def build_with_copies(url: str, store: Path) -> str:
+    """The fixtures through B5d, with an entry that gets its person and its work from a copy
+    (plant_disc_copy) and one that gets its work from its recording (plant_twin_works); -> the schema."""
+    from rebuild.db import connect_build
+    from rebuild.stage_b_disc_sides import run_disc_sides, run_side_persons
+    from rebuild.stage_b_discs import run_discs
+    from rebuild.stage_b_side_works import run_side_works
+    schema = build_through(url, "b4", store=store)
+    with connect_build(schema, url) as conn:
+        plant_twin_works(conn)
+        plant_disc_copy(conn)
+        for run in (run_discs, run_disc_sides, run_side_persons, run_side_works):
+            run(conn)
+            conn.commit()
+    return schema
 
 
 def plant_dominated_name(conn) -> tuple[int, int, int]:

@@ -1,12 +1,15 @@
 """lab-persons: the build's person rules on an export (#366).
 
-    python -m rebuild lab-persons EXPORT --out DIR [--old DIR] [--verdicts FILE] [--sample-group GROUP] [--seed N]
+    python -m rebuild lab-persons EXPORT --out DIR [--old DIR] [--verdicts FILE] [--sample-group GROUP] [--discs RUN] [--seed N]
 
 Every credit without a source ID that is open or linked by name is set back to open and decided
 again by the rules of rebuild.lab.rules, in build order. A run is a folder with decisions.parquet
 (one row per credit in scope) and run.json, which is written last.
 
-The export shows the end of a build, the rules run in the middle of it. The works moved by B4b are
+--discs names a run of lab-discs on the same export: the rule disc_side (B5c) reads the copies on its
+discs. Without it that rule finds nothing.
+
+The export shows the end of a build, the rules run in the middle of it. The works moved by B5d are
 put back; the GND IDs and merges that "GND by name" adds after the name links are not.
 """
 
@@ -30,8 +33,7 @@ from catalogue.roles import AUTHORING
 from catalogue.title_person_links import TitleEvidence, wanted_pairs
 from catalogue.work_composer_links import ALLOWED_METHODS, WorkLink
 from catalogue.works import clustering, matching, text, titles
-from catalogue.works.recording_works import METHOD as MOVED
-from catalogue.works.recording_works import WEAK_METHOD as MOVED_WEAK
+from catalogue.works.recording_works import MOVED_METHODS
 from rebuild.cli import command
 from rebuild.lab.export import code_commit
 from rebuild.lab.files import MANIFEST, Export, LabFilesError, open_export, quoted
@@ -59,22 +61,32 @@ from credit c join mention m using (mention_id)
 where c.method = 'authority' and m.own_ok and m.recording_id in (select recording_id from lab_scope where own_ok)
 group by all"""
 
-# The work links as B3b and B3c saw them, before B4b moved some: catalogue.works.recording_works.ORIGINAL_LINKS.
-_WORKS = f"""with moved as (
-  select mention_id, segment from mention_work where method in ('{MOVED}', '{MOVED_WEAK}')),
-undone as (
-  select x.mention_id, min(x.work_id) work_id from mention_work x join moved v
-    on v.mention_id = x.mention_id and v.segment is not distinct from x.segment
-  where x.status = 'rejected' and x.method not in ('{MOVED}', '{MOVED_WEAK}') group by 1),
-redirect as (    -- only B4b redirects local works
+# The work links before any move, as a relation: catalogue.works.recording_works.ORIGINAL_LINKS on the files.
+_MOVED = str(MOVED_METHODS)
+ORIGINAL_LINKS = f"""(select mw.* from mention_work mw left join (
+    select x.mention_id, min(x.work_id) work_id from mention_work x join mention_work v
+      on v.mention_id = x.mention_id and v.segment is not distinct from x.segment and v.method in {_MOVED}
+    where x.status = 'rejected' and x.method not in {_MOVED} group by 1) undone
+  on undone.mention_id = mw.mention_id and undone.work_id = mw.work_id
+  where mw.method not in {_MOVED} and (mw.status <> 'rejected' or undone.work_id is not null))"""
+
+# What B3b and B3c saw of them.
+_WORKS = f"""with redirect as (    -- only B5d redirects local works
   select rd.old_id, rd.new_id from work_redirect rd join work w on w.work_id = rd.old_id where w.origin <> 'local')
-select mw.mention_id, mw.method, w.composer_id from mention_work mw
-  left join undone u on u.mention_id = mw.mention_id and u.work_id = mw.work_id
+select mw.mention_id, mw.method, w.composer_id from {ORIGINAL_LINKS} mw
   left join redirect rd on rd.old_id = mw.work_id
   join work w on w.work_id = coalesce(rd.new_id, mw.work_id)
 where w.composer_id is not null and mw.method in ({', '.join(f"'{m}'" for m in ALLOWED_METHODS)})
-  and (mw.status <> 'rejected' or u.work_id is not null)
   and mw.mention_id in (select mention_id from lab_scope)"""
+
+# Which entries share a side of a joined disc: empty unless rebuild.lab.sides.load_sides has filled it.
+LAB_SIDE = "create table if not exists lab_side (mention_id bigint, side_id bigint, how varchar)"
+
+# The authority credits on the sides with a credit in scope, as catalogue.disc_side_links._copies.
+_COPIES = """select distinct o.side_id, m.record_id, c.person_id, coalesce(c.category, 'other') category
+from lab_side o join mention m using (mention_id) join credit c using (mention_id) join person p using (person_id)
+where c.method = 'authority' and p.kind is distinct from 'placeholder'
+  and o.side_id in (select side_id from lab_side join lab_scope using (mention_id))"""
 
 
 # ------------------------------------------------------------------ what the rules know
@@ -147,10 +159,25 @@ def credits(export: Export) -> Iterator[tuple[Credit, Side]]:
     works: dict[int, list[WorkLink]] = defaultdict(list)
     for r in export.rows(_WORKS):
         works[r["mention_id"]].append(WorkLink(r["composer_id"], r["method"]))
+    export.db.execute(LAB_SIDE)
+    on_side: dict[int, list[dict]] = defaultdict(list)
+    for r in export.rows(_COPIES):
+        on_side[r["side_id"]].append(r)
+    place = {r["mention_id"]: (r["side_id"], r["record_id"]) for r in export.rows(
+        "select o.mention_id, o.side_id, m.record_id from lab_side o join mention m using (mention_id)"
+        " where o.mention_id in (select mention_id from lab_scope)")}
+
+    def copies(mention_id: int) -> dict[int, set[str]]:
+        side_id, record_id = place.get(mention_id, (None, None))
+        found: dict[int, set[str]] = defaultdict(set)
+        for r in on_side.get(side_id, ()):
+            if r["record_id"] != record_id:
+                found[r["person_id"]].add(r["category"])
+        return found
     for r in export.rows(f"select {', '.join(Credit._fields)} from lab_scope"):
         credit = Credit(*r.values())
         yield credit, Side(present.get(credit.recording_id, {}) if credit.own_ok else {},
-                           works.get(credit.mention_id, []))
+                           works.get(credit.mention_id, []), copies(credit.mention_id))
 
 
 def peak_memory_mb() -> int:
@@ -217,6 +244,7 @@ def run_persons(export: Export, out: Path, chain: Chain | None = None) -> Path:
 
 def run_command(args) -> None:
     from rebuild.lab.report import open_run, write_report
+    from rebuild.lab.sides import load_sides
 
     started = time.monotonic()
     gc.disable()      # millions of small objects that live to the end: collecting only costs time
@@ -228,6 +256,8 @@ def run_command(args) -> None:
                 open_run(args.old, export)      # before the run, not after two minutes
             if args.verdicts is not None and not args.verdicts.exists():
                 raise LabFilesError(f"{args.verdicts} does not exist")
+            if args.discs is not None:
+                log.info("sides of the joined discs: %s", load_sides(export, args.discs))
             chain = Chain(load_knowledge(export))
             run_persons(export, args.out, chain)
             print(write_report(
@@ -243,6 +273,7 @@ def _arguments(parser) -> None:
     parser.add_argument("export", type=Path, help="a finished export (lab-export)")
     parser.add_argument("--out", type=Path, required=True, help="folder of this run; a run already there is replaced")
     parser.add_argument("--old", type=Path, help="run to compare with (default: the links of the build)")
+    parser.add_argument("--discs", type=Path, help="run of lab-discs whose copies the rule disc_side reads")
     parser.add_argument("--verdicts", type=Path, help="verdict file of the #261 sample")
     parser.add_argument("--sample-group", action="append", default=[],
                         choices=("full", "initial", "surname", "not_linkable"),
