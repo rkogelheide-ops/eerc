@@ -1,5 +1,6 @@
 from catalogue.disc_copies import (MAX_KEY_UNITS, Unit, compare, doubtful_joins, group_copies, join_doubt, side_classes,
                                    without_matrices)
+from catalogue.disc_sides import DiscSide
 
 
 def u(records, keys, *sides):
@@ -155,3 +156,81 @@ def test_without_matrices_decides_nothing():
     bare = without_matrices(unit)
     assert (bare.records, bare.keys, bare.sides) == (unit.records, unit.keys, (frozenset(), frozenset()))
     assert compare(bare, bare) == "not_comparable"
+
+
+# ------------------------------------------------------------------ side titles (#254)
+
+X, Y = "La peineta española", "Tus engaños"
+C, D = {("r", 8), ("k", "KI|2000|")}, {("r", 9), ("k", "KI|2001|")}
+
+
+def t(records, keys, *listed):
+    listed = tuple(DiscSide(None, title, frozenset(ids)) for title, ids in listed)
+    return Unit(tuple(records), frozenset(keys), tuple(s.identities for s in listed), listed)
+
+PLAIN = ((X, ()), (Y, ()))
+
+
+def test_titles_join_when_matrices_are_missing():
+    assert compare(t([1], ["k"], *PLAIN), t([2], ["k"], (Y, B), (X, A))) == "join_titles"
+
+
+def test_titles_never_overrule_matrices():
+    assert compare(t([1], ["k"], (X, A), (Y, B)), t([2], ["k"], (X, C), (Y, D))) == "different"
+    assert compare(t([1], ["k"], (X, A), (Y, B)), t([2], ["k"], (X, A), (Y, D))) == "one_side"
+
+
+def spelled():      # one side with two spellings of its matrix, as the DNB gives it
+    a2, b2 = {("r", 11)}, {("r", 12)}
+    return Unit((1,), frozenset({"k"}), tuple(map(frozenset, (A, a2, B, b2))),
+                (DiscSide("A", X, frozenset(A | a2)), DiscSide("B", Y, frozenset(B | b2))))
+
+
+def test_two_spellings_are_one_side():
+    assert compare(spelled(), t([2], ["k"], (Y, B), (X, A))) == "join_spellings"
+
+
+def test_album_is_no_spelling():
+    album = t([2], ["k"], (X, A), (Y, B), ("Line", C), ("Nola", D))
+    assert compare(t([1], ["k"], (X, A), (Y, B)), album) == "side_count"
+
+
+def test_both_matrices_under_one_letter_still_join():
+    slub = Unit((1,), frozenset({"k"}), (frozenset(A), frozenset(B)), (DiscSide("A", X, frozenset(A | B)),))
+    assert compare(slub, t([2], ["k"], (X, A), (Y, B))) == "join"
+
+
+def test_entry_that_fits_two_contradicting_copies_stays_apart():
+    units = [t([1], ["k"], *PLAIN), t([2], ["k"], (X, A), (Y, B)), t([3], ["k"], (X, C), (Y, D)),
+             t([4], ["k"], (X, A), (Y, B))]
+    g = group_copies(units, set(), set())
+    assert g.merged == [(1, 3)]                                  # the join by matrix stays
+    assert g.unmerged["contradiction"] == [(0, 1, 2, 3)]
+
+
+def test_numbers_that_differ_block_the_group():
+    units = [t([1], ["k"], ("Polacca n. 3", ()), (Y, ())), t([2], ["k"], ("Polacca", ()), (Y, ())),
+             t([3], ["k"], ("Polacca n. 5", ()), (Y, ()))]
+    assert group_copies(units, set(), set()).merged == []
+
+
+def test_weak_joins_need_one_common_number():
+    units = [t([1], ["x"], *PLAIN), t([2], ["x", "y"], *PLAIN), t([3], ["y"], *PLAIN)]
+    g = group_copies(units, set(), set())
+    assert g.merged == [] and g.unmerged["several_numbers"] == [(0, 1, 2)]
+
+
+def test_rejection_undoes_only_the_weak_joins():
+    units = [t([1], ["k"], (X, A), (Y, B)), t([2], ["k"], (X, A), (Y, B)), t([3], ["k"], *PLAIN)]
+    g = group_copies(units, {frozenset((1, 3))}, set())
+    assert g.merged == [(0, 1)]
+
+
+def test_joined_pairs_name_the_weaker_reason():
+    g = group_copies([t([1], ["k"], *PLAIN), t([2], ["k"], *PLAIN)], set(), set())
+    assert g.merged == [(0, 1)] and g.joined == {(0, 1): "join_titles"}
+
+
+def test_without_matrices_keeps_the_titles():
+    hidden = without_matrices(t([1], ["k"], (X, A), (Y, B)))
+    assert compare(hidden, t([2], ["k"], *PLAIN)) == "join_titles"
