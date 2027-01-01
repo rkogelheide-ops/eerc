@@ -13,6 +13,7 @@ from pilot.tasks.common import (AUTHORS, PERFORMERS, SIZE, TITLE_KEY, Mention, P
 from rebuild.lab.files import Export, quoted
 
 CANDIDATES = 10
+SHOWN_NUMBERS = 8
 SHOWN_ENTRIES = 40          # entries read per work to describe it
 NO_PROOF = ("recording", "recording_weak")      # links that rest on the matrix itself
 
@@ -74,7 +75,9 @@ class _Candidates:
 
 
 def _prepare(export: Export) -> None:
-    """linked_work: the links in use. titled_work: the works in use with their normalised titles."""
+    """linked_work: the links in use. titled_work: the works in use with their normalised titles. numbered: the
+    numbers of a record. settled: titles with two works that share a recording, a disc or a number; they are
+    left to a rule (#408)."""
     db = export.db
     if db.execute("select count(*) from duckdb_tables() where table_name = 'titled_work'").fetchone()[0]:
         return
@@ -84,11 +87,21 @@ def _prepare(export: Export) -> None:
     db.execute("create table titled_work (work_id bigint, norm varchar)")
     norms = [(w, n) for w, n in ((w, normalize(t)) for w, t in works) if n and n not in GENERIC_TITLES]
     db.execute("insert into titled_work select unnest($1::bigint[]), unnest($2::varchar[])", [[w for w, _ in norms], [n for _, n in norms]])
+    db.execute("create table numbered as select distinct record_id, family || '|' || catalog_body number from issue"
+               " where family is not null and catalog_body is not null and not coalesce(uncertain, false)")
+    db.execute("create table placed as select distinct norm, work_id, record_id, merged_recording_id, disc_id from titled_work"
+               " join linked_work using (work_id) join mention using (mention_id) join record using (record_id)")
+    db.execute("create table settled as select distinct norm from (" + " union all ".join(
+        f"select norm from {source} where {column} is not null group by norm, {column} having count(distinct work_id) > 1"
+        for source, column in (("placed", "merged_recording_id"), ("placed", "disc_id"),
+                               ("placed join numbered using (record_id)", "number"))) + ")")
 
 
 def _entry(mentions: list[Mention], n: int) -> dict:
     return without_empty({"titles": distinct((m.title for m in mentions), 5), "credited_authors": credited(mentions, AUTHORS),
                           "performers": distinct((p for m in mentions for p in m.names(PERFORMERS)), 8),
+                          "labels_and_numbers": distinct((n for m in mentions for n in m.numbers), SHOWN_NUMBERS),
+                          "matrices": distinct((m.matrix for m in mentions), SHOWN_NUMBERS),
                           "sources": sorted({m.record[0] for m in mentions}), "number_of_entries": n})
 
 
@@ -104,18 +117,20 @@ def _raws(export: Export, paths: Paths, groups: list[dict]) -> Iterator[Raw]:
         g["composers"] = distinct(k for entry in g["mentions"] for k in _composers(entry))
     candidates = _Candidates(export, paths, {g["title"] for g in groups}, {k for g in groups for k in g["composers"]})
     for g in groups:
+        proof = g["mentions"][0][0].matrix if g["kind"] == HARD else None
         facts, names = candidates.find(g["title"], g["composers"])
         yield Raw(g["kind"], [_entry(ms, n) for ms, (_, n) in zip(g["mentions"], g["entries"])],
                   [records_of(ms) for ms in g["mentions"]], all_pairs(len(g["entries"])), truth=g.get("truth"),
-                  rule=g.get("rule", []), candidates=facts, candidate_ids=names)
+                  rule=g.get("rule", []), hidden={i: [proof] for i in range(1, len(g["entries"])) if proof}, candidates=facts, candidate_ids=names)
 
 
 SAME_TITLE = "select norm, list(work_id order by work_id) works from titled_work group by 1 having count(*) {}"
+BY_RULE = "norm in (select norm from settled)"
 
 
 def open_groups(export: Export, paths: Paths, seed: int, limit: int) -> Iterator[Raw]:
     _prepare(export)
-    chosen = export.db.execute(f"select * from ({SAME_TITLE.format(SIZE)}) order by {by_chance('norm', seed)} limit {limit}").fetchall()
+    chosen = export.db.execute(f"select * from ({SAME_TITLE.format(SIZE)}) where not {BY_RULE} order by {by_chance('norm', seed)} limit {limit}").fetchall()
     entries = {w: (ids, n) for w, ids, n in export.db.execute(
         f"select work_id, list(distinct mention_id order by hash(mention_id), mention_id)[:{SHOWN_ENTRIES}], count(distinct mention_id)"
         " from linked_work where work_id in (select unnest($1::bigint[])) group by 1", [[w for _, works in chosen for w in works]]).fetchall()}
@@ -136,6 +151,17 @@ def _prepare_known(export: Export) -> None:
                f" (select mention_id from credit where category in {AUTHORS})")
     db.execute("create table if not exists proven as select a.* from anonymous a where length(t) > 3 and exists"
                " (select 1 from named n where n.t = a.t and n.work_id = a.work_id and n.r is distinct from a.r)")
+
+
+def _same_disc(export: Export, firsts: list[int]) -> set[tuple[int, int]]:
+    """(first entry, other entry of its title) on one disc or with one number: a rule could join them."""
+    return set(export.db.execute(
+        "with pair as (select p.mention_id a, n.mention_id b, ma.record_id ra, mb.record_id rb from proven p join named n on n.t = p.t"
+        " join mention ma on ma.mention_id = p.mention_id join mention mb on mb.mention_id = n.mention_id"
+        " where p.mention_id in (select unnest($1::bigint[])))"
+        " select a, b from pair join record x on x.record_id = ra join record y on y.record_id = rb where x.disc_id = y.disc_id"
+        " union select a, b from pair join numbered x on x.record_id = ra join numbered y on y.record_id = rb where x.number = y.number",
+        [firsts]).fetchall())
 
 
 def known_groups(export: Export, paths: Paths, seed: int, limit: int) -> Iterator[Raw]:
@@ -160,28 +186,33 @@ def known_groups(export: Export, paths: Paths, seed: int, limit: int) -> Iterato
         others.setdefault(title, {}).setdefault(work, []).append((recording, ids, n))
     names = {w: _name(t, c) for w, t, c in db.execute("select work_id, title, composer_key from work where origin = 'gnd'"
                                                       " and work_id in (select work_id from named)").fetchall()}
+    near = _same_disc(export, [g["first"] for g in groups if g["kind"] == HARD])
     own = set(db.execute(f"select mention_id, work_id from linked_work where method not in {NO_PROOF}").fetchall())
     for g in groups:
-        g["truth"] = {0: names[g["work"]], 1: names[g["work"]]}
+        g["truth"] = {0: names[g["work"]]}
         if g["kind"] == EASY:
-            g["rule"] = [(0, 1)]
+            g["truth"][1], g["rule"] = names[g["work"]], [(0, 1)]
             continue
         g["entries"] = [([g["first"]], 1)]
         for work in [g["work"], *(w for w in others[g["title"]] if names[w] != names[g["work"]])][:11]:
             rows = [row for row in others[g["title"]][work] if row[0] != g["recording"] or row[0] is None]
-            if rows:
+            far = [m for _, ids, _ in rows for m in ids if (g["first"], m) not in near]
+            if far:
                 g["truth"][len(g["entries"])] = names[work]
-                g["entries"].append(([m for _, ids, _ in rows for m in ids][:SHOWN_ENTRIES], sum(n for *_, n in rows)))
+                g["entries"].append((far[:SHOWN_ENTRIES], sum(n for *_, n in rows) - sum(len(ids) for _, ids, _ in rows) + len(far)))
+            elif work == g["work"]:
+                break           # without an entry of the right work there is nothing to find
         g["rule"] = [(0, 1)] if (g["first"], g["work"]) in own else []
         g["title"] = normalize(g["title"])
-    yield from _raws(export, paths, groups)
+    yield from _raws(export, paths, [g for g in groups if len(g["entries"]) > 1])
 
 
 def numbers(export: Export, paths: Paths) -> dict[str, int]:
     _prepare(export)
     _prepare_known(export)
     one = lambda sql: export.db.execute(sql).fetchone()[0]      # noqa: E731
-    return {"open_groups": one(f"select count(*) from ({SAME_TITLE.format(SIZE)})"),
+    return {"open_groups": one(f"select count(*) from ({SAME_TITLE.format(SIZE)}) where not {BY_RULE}"),
+            "by_rule": one(f"select count(*) from ({SAME_TITLE.format(SIZE)}) where {BY_RULE}"),
             "too_large": one(f"select count(*) from ({SAME_TITLE.format('> 12')})"),
             "known_pairs": one("select count(*) from anonymous"),
             "in_one_group": one("select count(*) from anonymous a where exists (select 1 from named n where n.t = a.t and n.work_id = a.work_id)")}

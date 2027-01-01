@@ -10,7 +10,7 @@ from rebuild.lab.files import open_export
 COLUMNS = {
     "credit": "mention_id bigint, position integer, name varchar, source_text varchar, category varchar, person_id bigint, method varchar",
     "mention": "mention_id bigint, record_id bigint, title varchar, side varchar, merged_recording_id bigint, matrix_raw varchar, confirmed boolean",
-    "record": "record_id bigint, source varchar, external_id varchar",
+    "record": "record_id bigint, source varchar, external_id varchar, disc_id bigint",
     "person": "person_id bigint, name varchar, birth varchar, death varchar, gnd varchar, wikidata varchar, kind varchar",
     "work": "work_id bigint, origin varchar, title varchar, composer_key varchar",
     "mention_work": "mention_id bigint, work_id bigint, method varchar, status varchar",
@@ -24,8 +24,8 @@ class Catalogue:
         self.folder, self.rows, self.discs, self.pairs, self.gnd, self.discogs = folder, {t: [] for t in COLUMNS}, {}, [], [], []
 
     def record(self, record, source="discogs", number=None, disc=None):
-        """number: (family, number) of the record; disc: its disc in the run of lab-discs."""
-        self.rows["record"].append((record, source, str(record)))
+        """number: (family, number) of the record; disc: its disc, in the build and in the run of lab-discs."""
+        self.rows["record"].append((record, source, str(record), disc or record))
         if number:
             self.rows["issue"].append((record, *number, False, number[0].title(), number[1]))
         self.discs[record] = disc or record

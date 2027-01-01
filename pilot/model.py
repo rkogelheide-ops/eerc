@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 TASKS = ("works", "discs", "persons", "recordings")
+STAGES = ("test", "trial", "main")      # in the order of the runs
 MAX_ENTRIES = 12
 OPEN, KNOWN = "open", "known"           # the kinds of a group
 HARD, EASY = "hard", "easy"             # the known works, apart
@@ -36,7 +37,7 @@ class Key:
     id: str
     task: str
     kind: str
-    stage: str                          # the run the group belongs to: test or main
+    stage: str                          # the run the group belongs to, one of STAGES
     records: dict[str, list[list[str]]]     # label -> [source, external ID] of its records
     truth: dict[str, str] | None        # label -> the true thing; None for open groups
     scored: list[list[str]]             # the pairs that count; in open groups those EERC keeps apart
