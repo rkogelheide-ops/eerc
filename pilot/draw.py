@@ -1,10 +1,30 @@
 """Draw the groups of the pilot and keep their answer keys apart (python -m pilot draw)."""
 
 import hashlib
-from collections.abc import Iterable
+import json
+import logging
+from collections.abc import Iterable, Sequence
+from pathlib import Path
 from random import Random
 
-from pilot.model import Group, Item, Key, Raw
+from pilot.model import EASY, MAX_ENTRIES, TASKS, Group, Item, Key, Raw, read_keys, read_lines, write_lines
+from pilot.tasks import discs, persons, recordings, works
+from pilot.tasks.common import Paths
+from rebuild.lab.files import Export, open_export
+
+log = logging.getLogger(__name__)
+
+SEED = 405
+MODULES = {"works": works, "discs": discs, "persons": persons, "recordings": recordings}
+TELLING = 4                 # a shorter hidden text occurs by chance
+SPARE = 3                   # groups read per group needed, because some are dropped or already drawn
+
+
+def wanted(stage: str, tasks: Sequence[str]) -> dict[str, int]:
+    """Groups per task."""
+    if stage == "test":
+        return {"known": 10, "open": 10}
+    return {"known": 160, "open": 300} if len(tasks) > 1 else {"known": 320, "open": 600}
 
 
 def sample(raws: Iterable[Raw], n: int, seed: int) -> list[Raw]:
@@ -34,6 +54,81 @@ def labelled(raw: Raw, task: str, stage: str, rng: Random) -> tuple[Group, Key]:
     key = Key(name, task, raw.kind, stage,
               records={label[i]: [list(r) for r in raw.records[i]] for i in order},
               truth=None if raw.truth is None else {label[i]: thing for i, thing in raw.truth.items()},
-              scored=pairs(raw.scored), rule=pairs(raw.rule), hidden=raw.hidden,
+              scored=pairs(raw.scored), rule=pairs(raw.rule),
+              hidden={label[i]: texts for i, texts in raw.hidden.items()},
               candidate={thing: g_label[i] for i, thing in enumerate(raw.candidate_ids) if thing in true_things})
     return group, key
+
+
+def _compact(text: str) -> str:
+    return "".join(c for c in text.casefold() if c.isalnum())
+
+
+def leaks(raw: Raw) -> bool:
+    """Whether an entry still shows something that is to be hidden in it, however it is spaced."""
+    for i, hidden in raw.hidden.items():
+        shown = _compact(json.dumps(raw.entries[i], ensure_ascii=False))
+        if any(len(_compact(h)) >= TELLING and _compact(h) in shown for h in hidden):
+            return True
+    return False
+
+
+def _mix(raws: list[Raw], n: int, seed: int) -> list[Raw]:
+    """n known groups: a third with entries that only look alike, at most a sixth easy ones."""
+    def apart(one: Raw) -> bool:
+        return len(set(one.truth.values())) > 1
+    easy = sample((r for r in raws if r.kind == EASY), n // 6, seed)
+    alike = sample((r for r in raws if r.kind != EASY and apart(r)), n // 3, seed)
+    together = sample((r for r in raws if r.kind != EASY and not apart(r)), n - len(easy) - len(alike), seed)
+    return easy + alike + together
+
+
+def draw(export: Export, paths: Paths, out: Path, stage: str, tasks: Sequence[str] = TASKS, seed: int = SEED) -> dict:
+    """Write groups-<stage>.jsonl, keys-<stage>.jsonl and draw-<stage>.json; returns what the last one holds."""
+    if any(row.get("stage") == stage for file in out.glob("answers-*.jsonl") for row in read_lines(file)):
+        raise SystemExit(f"{out} holds answers to the groups of the {stage} run: drawing again would orphan them")
+    out.mkdir(parents=True, exist_ok=True)
+    drawn = {name.split("-")[1] for name in read_keys(out / "keys-test.jsonl")} if stage == "main" else set()
+    need, report, pairs = wanted(stage, tasks), {}, []
+    for task in tasks:
+        module, dropped, chosen = MODULES[task], 0, []
+        for kind, find in (("known", module.known_groups), ("open", module.open_groups)):
+            usable = []
+            for raw in find(export, paths, seed, SPARE * need[kind] + len(drawn)):
+                if raw.id in drawn or not 2 <= len(raw.entries) <= MAX_ENTRIES:
+                    continue
+                if leaks(raw):
+                    dropped += 1
+                    continue
+                usable.append(raw)
+            picked = _mix(usable, need[kind], seed) if kind == "known" else sample(usable, need[kind], seed)
+            drawn |= {r.id for r in picked}
+            chosen.append(picked)
+        short = {kind: need[kind] - len(picked) for kind, picked in zip(("known", "open"), chosen) if len(picked) < need[kind]}
+        report[task] = {"known": len(chosen[0]), "open": len(chosen[1]), "dropped": dropped, "short": short,
+                        **module.numbers(export, paths)}
+        log.info("%s: %s", task, report[task])
+        rng = Random(f"{seed}:{task}:{stage}")
+        pairs += [labelled(raw, task, stage, rng) for picked in chosen for raw in picked]
+    Random(seed).shuffle(pairs)                 # neither the order nor the batch tells the kind
+    write_lines(out / f"groups-{stage}.jsonl", (group for group, _ in pairs))
+    write_lines(out / f"keys-{stage}.jsonl", (key for _, key in pairs))
+    (out / f"draw-{stage}.json").write_text(json.dumps(
+        {"build": export.manifest.get("build"), "seed": seed, "tasks": report}, indent=1), encoding="utf-8")
+    return report
+
+
+def run_command(args) -> None:
+    paths = Paths(args.discs, args.gnd, args.discogs, args.out / "cache")
+    with open_export(args.export) as export:
+        draw(export, paths, args.out, args.stage, args.tasks)
+
+
+def arguments(parser) -> None:
+    parser.add_argument("--export", type=Path, required=True, help="a finished export of lab-export")
+    parser.add_argument("--discs", type=Path, required=True, help="a finished run of lab-discs on that export")
+    parser.add_argument("--gnd", type=Path, required=True, help="gnd-musical-works.jsonl.gz")
+    parser.add_argument("--discogs", type=Path, required=True, help="discogs_shellac_v2.jsonl")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--stage", choices=("test", "main"), required=True)
+    parser.add_argument("--tasks", nargs="+", choices=TASKS, default=list(TASKS))

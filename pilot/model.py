@@ -11,7 +11,8 @@ from pathlib import Path
 
 TASKS = ("works", "discs", "persons", "recordings")
 MAX_ENTRIES = 12
-OPEN, HARD, EASY = "open", "hard", "easy"       # the kinds of a group
+OPEN, KNOWN = "open", "known"           # the kinds of a group
+HARD, EASY = "hard", "easy"             # the known works, apart
 
 
 @dataclass(frozen=True)
@@ -41,7 +42,7 @@ class Key:
     scored: list[list[str]]             # the pairs that count; in open groups those EERC keeps apart
     candidate: dict[str, str]           # true thing -> label of its GND work
     rule: list[list[str]]               # the pairs the present rule joins
-    hidden: list[str]                   # texts that must not be sent
+    hidden: dict[str, list[str]]        # label -> texts that its entry must not show
 
 
 @dataclass
@@ -53,7 +54,7 @@ class Raw:
     scored: list[tuple[int, int]]
     truth: dict[int, str] | None = None
     rule: list[tuple[int, int]] = field(default_factory=list)
-    hidden: list[str] = field(default_factory=list)
+    hidden: dict[int, list[str]] = field(default_factory=dict)
     candidates: list[dict] = field(default_factory=list)
     candidate_ids: list[str] = field(default_factory=list)
 

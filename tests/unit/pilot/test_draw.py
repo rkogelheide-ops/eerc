@@ -42,7 +42,7 @@ def test_labels_follow_the_shuffle(seed):
 
 
 def test_group_file_has_no_key_fields(tmp_path):
-    group, key = labelled(raw(truth={0: "A", 1: "A"}, hidden=["4711"]), "works", "test", Random(1))
+    group, key = labelled(raw(truth={0: "A", 1: "A"}, hidden={0: ["4711"]}), "works", "test", Random(1))
     write_lines(tmp_path / "g.jsonl", [group])
     assert set(json.loads((tmp_path / "g.jsonl").read_text("utf-8"))) == {"id", "task", "entries", "candidates"}
     assert "hard" not in group.id and "works" in group.id
