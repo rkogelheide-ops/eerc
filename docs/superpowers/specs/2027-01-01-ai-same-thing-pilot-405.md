@@ -41,7 +41,7 @@ For the pilot this shapes the input and the answer. For a later use in the build
 | Task | Open groups | Entries in them | Known answers available |
 |---|---:|---:|---|
 | Works: same title, several works | 58,378 titles | 159,337 works | easy: 8,171 titles linked by the rule "same title, same composer". Hard: 7,648 entries without any author credit whose work is known through a shared matrix |
-| Discs: same number, kept apart | about 100,000 pairs across sources | not counted as groups yet | 29,265 pairs joined by matrices. No reliable pairs that are known to be different |
+| Discs: same number, kept apart | 18,975 numbers with 2 to 12 records (about 100,000 pairs across sources) | not counted | 29,265 pairs joined by matrices. No reliable pairs that are known to be different |
 | Recordings: same title and performer, at least one entry without a recording | 94,140 groups of 2 to 12 with different entries (142,874 when every shared performer counts as a group of its own); they can still overlap | 492,412 entries have no usable matrix number | 30,430 recordings confirmed by matrix in several records; 30,801 groups with several confirmed recordings |
 | Persons: same name, several entries | 6,632 names | 17,989 persons | 9,307 persons with authority links from several sources, 185 names shared by different persons with a GND or Wikidata ID |
 
@@ -111,10 +111,11 @@ Open cases are random groups from the open ones above. They decide. Known answer
 | Works | an entry without an author credit and entries of the same work with a composer; proof is the shared matrix (2,240 titles) | the same, under a title with several GND works (126 titles) | the link, and that the entries share a matrix |
 | Discs | pairs joined by matrices | none that is reliable | matrices |
 | Recordings | entries confirmed by the same matrix (30,430 recordings) | different confirmed matrices, same title and performer (30,801 groups) | the matrix of at least one entry |
-| Persons | credits of one person, split by source (9,307 persons) | persons with one name and different GND or Wikidata IDs (185 names) | authority IDs |
+| Persons | credits of one person, split by source (9,307 persons) | persons with one name and different GND or Wikidata IDs, all of them credited by Discogs, which numbers namesakes on purpose | authority IDs; life dates except on entries with a DNB credit |
 
 - At most a third of the known works are easy ones, and they are reported apart.
 - For discs, known answers can only show missed matches. Wrong matches come from the open cases alone.
+- For persons, different IDs alone do not prove different persons. Of the first four such groups drawn, three looked like one person with an ID from each source (Tchaikovsky in SLUB, for example).
 - For recordings, the different matrices can be misspelt as well. The reviewer checks each supposed error on them before it counts.
 
 ### Models and cost
@@ -133,7 +134,7 @@ The table assumes that thinking is included in the 1,000 output tokens. All mode
 2. **Stop.** The owner sees per task: the measured cost, the share of open groups with a `certain` match, the errors found, and the size of the full run. An agent reads all 80 groups against the raw records for this. 20 groups give no error rate; they only sort out tasks that clearly do not work. The owner chooses one or two tasks and approves the spending.
 3. **Main run:** 920 new groups on two models, about $13.20 by the estimate. The plan is Haiku 5.5 and the better of Sonnet 5.6 and Opus 5.6 that fits the budget. If the measured cost is too high, the larger model is Sonnet; if that is not enough, one task is dropped rather than the groups per task reduced.
 
-**What a full run would cost.** About 259,000 groups, with the same assumptions: about $90 with Haiku 5.5, $1,800 with Sonnet 5.6 and $3,600 with Opus 5.6. This is rough, because discs are counted as pairs and the tokens are not measured. The test run replaces these figures, per task.
+**What a full run would cost.** About 181,000 groups, with the same assumptions: about $60 with Haiku 5.5, $1,300 with Sonnet 5.6 and $2,500 with Opus 5.6. This is rough, because the output tokens are not measured. The test run replaces these figures, per task.
 
 **The $20 limit is enforced in the program.** Requests go out in batches of at most 25, with at most 8,000 output tokens each, thinking included. Before each batch, the program adds what was spent and the highest possible cost of the batch. If the sum exceeds $20, it stops. Spending is saved after each batch, so a restart counts on from there. An answer cut off at the token limit counts as unclear and is reported; large groups are hit first, so the report names their size. If it happens in more than 2 of the 80 groups of a model, the limit is changed before the main run. The limit covers the API calls of the pilot; the review below runs in Claude Code and is not part of it.
 
