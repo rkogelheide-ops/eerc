@@ -1,0 +1,91 @@
+# The cases that the reviewing agent and the owner see.
+
+import json
+
+import pytest
+
+from pilot.ask import MatchSet, Verdict
+from pilot.model import Group, Item, Key
+from pilot.review import choose, owner_cases, write_cases
+
+
+def verdict(*sets, certain=True):
+    return Verdict(tuple(MatchSet(tuple(s), certain, None, "secret reason", ()) for s in sets), (), ())
+
+
+def key(i, kind="open", scored=(("E1", "E2"), ("E1", "E3"), ("E2", "E3")), task="discs"):
+    return Key(f"{task}-{i}", task, kind, "main", {f"E{n}": [["dnb", f"{i}{n}"]] for n in (1, 2, 3)}, None, [list(p) for p in scored],
+               {}, [], {})
+
+
+def keys(n, **rest):
+    return {k.id: k for k in (key(i, **rest) for i in range(n))}
+
+
+def both(n, first, second):
+    return {"model-a": {f"discs-{i}": first for i in range(n)}, "model-b": {f"discs-{i}": second for i in range(n)}}
+
+
+def test_one_certain_pair_per_group_and_model():
+    rows = choose({"model-a": {f"discs-{i}": verdict(["E1", "E2", "E3"]) for i in range(5)}}, keys(5), seed=1)
+    assert len(rows) == 5 == len({r["group"] for r in rows})
+    assert all(r["models"] == [["model-a", True]] for r in rows)
+    assert len({tuple(r["pair"]) for r in choose({"m": {f"discs-{i}": verdict(["E1", "E2", "E3"]) for i in range(40)}}, keys(40), 1)}) == 3
+
+
+def test_only_scored_pairs_of_open_groups_are_drawn():
+    answers = {"m": {f"discs-{i}": verdict(["E1", "E2"]) for i in range(5)}}
+    assert choose(answers, keys(5, scored=[("E1", "E3")]), seed=1) == []
+    assert choose(answers, keys(5, kind="known"), seed=1) == []
+
+
+def test_same_pair_of_two_models_is_one_case():
+    rows = choose(both(4, verdict(["E1", "E2", "E3"]), verdict(["E1", "E2", "E3"])), keys(4), seed=1)
+    assert len(rows) == 4 and all(r["models"] == [["model-a", True], ["model-b", True]] for r in rows)
+
+
+def test_certain_for_one_and_likely_for_the_other_is_one_case():
+    rows = choose(both(4, verdict(["E1", "E2"]), verdict(["E1", "E2"], certain=False)), keys(4), seed=1)
+    assert [r["models"] for r in rows] == [[["model-a", True], ["model-b", False]]] * 4
+
+
+def test_numbers_are_per_task():
+    chosen = keys(300) | keys(300, task="works")
+    answers = {"m": {i: verdict(["E1", "E2"]) for i in chosen} | {f"discs-{i}": verdict(["E1", "E2"], certain=False) for i in range(80)}}
+    rows = choose(answers, chosen, seed=1)
+    count = {(t, c): sum(r["task"] == t and r["models"][0][1] == c for r in rows) for t in ("discs", "works") for c in (True, False)}
+    assert count == {("discs", True): 200, ("discs", False): 50, ("works", True): 200, ("works", False): 0}
+
+
+def test_fewer_than_200_takes_all():
+    assert len(choose({"m": {f"discs-{i}": verdict(["E1", "E2"]) for i in range(12)}}, keys(12), seed=1)) == 12
+
+
+def test_case_says_nothing_about_model_or_certainty(tmp_path):
+    groups = {f"discs-{i}": Group(f"discs-{i}", "discs", tuple(Item(f"E{n}", {"title": "Ramona"}) for n in (1, 2, 3))) for i in range(30)}
+    rows = choose({"model-a": {i: verdict(["E1", "E2"]) for i in groups}}, keys(30), seed=1)
+    raw = {("dnb", f"{i}{n}"): {"raw title": f"{i}-{n}"} for i in range(30) for n in (1, 2, 3)}
+    files = write_cases(tmp_path, "main", rows, groups, keys(30), raw)
+    assert [len(f.read_text("utf-8").splitlines()) for f in files] == [25, 5]
+    text = "".join(f.read_text("utf-8") for f in files)
+    one = json.loads(text.splitlines()[0])
+    assert set(one) == {"case", "task", "question", "records"}
+    assert not [word for word in ("model", "certain", "secret", "discs-") if word in text]
+    row = next(r for r in rows if r["case"] == one["case"])
+    number = row["group"].split("-")[1]
+    assert one["records"][0]["raw"] == [{"source": "dnb", "external_id": f"{number}1", "payload": {"raw title": f"{number}-1"}}]
+
+
+def test_missing_raw_record_is_named(tmp_path):
+    groups = {"discs-0": Group("discs-0", "discs", tuple(Item(f"E{n}", {}) for n in (1, 2, 3)))}
+    rows = choose({"m": {"discs-0": verdict(["E1", "E2"])}}, keys(1), seed=1)
+    (file,) = write_cases(tmp_path, "main", rows, groups, keys(1), {})
+    assert json.loads(file.read_text("utf-8"))["records"][0]["raw"][0]["payload"] is None
+
+
+@pytest.mark.parametrize("bad, expected", [(40, (25, 25)), (10, (10, 25))])
+def test_owner_gets_25_and_25(bad, expected):
+    answers = {f"b{i}": ("wrong", "undecidable")[i % 2] for i in range(bad)} | {f"r{i}": "right" for i in range(100)}
+    chosen = owner_cases(answers, seed=1)
+    assert (sum(c[0] == "b" for c in chosen), sum(c[0] == "r" for c in chosen)) == expected
+    assert chosen != sorted(chosen, key=lambda c: c[0])         # mixed, so the order tells nothing
