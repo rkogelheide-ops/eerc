@@ -1,6 +1,6 @@
 # AI pilot: main run with Haiku only (#405)
 
-Status: draft, waits for the owner's OK. Classification: normal (changes instructions, selection and measuring; paid API calls). Replaces the sections "The groups" (main run), "Models and cost" (main run) and "The decision" (what is counted) of `2027-01-01-ai-same-thing-pilot-405.md`. Everything else there stays valid, above all the rules on uncertainty, the hiding of answers and the $20 limit.
+Status: approved by the owner on 2027-01-01 with works and recordings across sources. The change to works only, made the same day after a further count, waits for the owner's OK together with the plan. Classification: normal (changes instructions, selection and measuring; paid API calls). Replaces the sections "The groups" (main run), "Models and cost" (main run) and "The decision" (what is counted) of `2027-01-01-ai-same-thing-pilot-405.md`. Everything else there stays valid, above all the rules on uncertainty, the hiding of answers and the $20 limit.
 
 ## Why it changes
 
@@ -20,24 +20,24 @@ Counted offline on build 23 (export of 2027-01-01):
 | Open groups | 56,254 | 96,962 |
 | of these with two entries that share a disc, a label and number, or (works) a recording | 11,422 | 34,443 |
 | **Rest** | **44,832** | **62,519** |
-| Rest with more than one source | not counted | at most 7,033 |
+| Rest with more than one source, no two entries on one disc | not counted | 4,216 |
 
 Two entries of one title on the same disc are a case for a rule, which costs nothing and can be checked as a whole. For recordings that is #258, for works #408. The pilot therefore draws its open groups only from the rest: this is what AI would have to decide, and the error rate has to hold there. The rest is also harder than the test run.
 
 ## What changes
 
 1. **Model:** Haiku 5.5 only.
-2. **Tasks:** works and recordings.
-3. **Recordings only across sources.** 87 % of the open groups hold Discogs entries alone, and whether Discogs stays is open (#123). Links between sources are useful either way.
+2. **Task:** works only. 87 % of the open recording groups hold Discogs entries alone, and whether Discogs stays is open (#123). Across sources, only 4,216 groups are left once the same disc goes to a rule. That is too little gain for another 200 reviewed cases. Recordings can follow when #123 is decided.
+3. **The known groups follow the same selection.** No two entries share a disc, or a label and number. Otherwise they would be easier than the open ones.
 4. **Build 23** instead of 22. It already unites works on one side of a disc (#381).
-5. **More facts for works:** label and number, and the matrix, as the source writes them. The test run left them out although they often decide. For groups with a known answer nothing is given away: the entries of the recording that proves the answer are already left out of the group.
+5. **More facts for works:** label and number, and the matrix, as the source writes them. The test run left them out although they often decide. For groups with a known answer the proof is a shared matrix: the entries of that recording are already left out of the group, and a group that still shows the matrix twice is dropped.
 6. **Clearer instructions** (version 2):
    - The lists hold only labels such as E1, never sentences.
    - Every entry stands in one place. If A goes with B and B with C, all three form one set; its certainty is that of the weakest link.
-   - "certain" does not need proof against every thinkable namesake. Examples say what is enough: for recordings the same matrix, or the same label, number and side; for works the same title with the same composer, or with the same recording.
-   - Same title and same artist alone are never enough for a recording, because artists recorded pieces again.
+   - "certain" does not need proof against every thinkable namesake. Examples say what is enough: the same title with the same composer, or with the same matrix.
+   - The same title alone is never enough, and neither is a shared performer if the title is common.
    - An entry that mixes several things is "unclear".
-7. **More cases that can go wrong:** half of the known groups only look alike (so far a third). For recordings there are 5,141 such groups, 643 of them across sources. For works there were only 126 titles on build 22; if they run short, the report says so.
+7. **More cases that can go wrong:** half of the known groups hold works that only look alike (so far a third). Build 23 has 99 titles for this and the main run needs 80; if they run short, the report says so. The easy known groups are left out.
 
 Facts that the importers drop, such as composers in BnF titles, stay missing here. They are parser errors, see #409 (principle 1 of #404).
 
@@ -45,21 +45,21 @@ Facts that the importers drop, such as composers in BnF titles, stay missing her
 
 | Step | Groups | Expected cost |
 |---|---|---:|
-| Trial of the new instructions | 40 new ones: per task 10 known, 10 open | $0.01 |
-| Main run | 1,320 new ones: per task 160 known, 500 open | $0.40 |
+| Trial of the new instructions | 40 new ones: 10 known, 30 open | $0.01 |
+| Main run | 660 new ones: 160 known, 500 open | $0.20 |
 
 The program reserves the highest possible cost of each batch, about $0.05. The total stays far below the $20, of which $0.74 is spent.
 
 - **Trial:** it only shows whether the answers are usable and the instructions work. If more than 2 of 40 answers are unusable, or a wrong match follows from an instruction, the instructions are changed and a new trial is drawn.
-- **500 open groups** per task, because Haiku matched something in 5 to 6 of 10 open groups of these tasks. In the harder rest it may be fewer. If 200 matches are not reached, more groups are drawn.
+- **500 open groups,** because Haiku matched something in 6 of 10 open groups of works. In the harder rest it may be fewer. If 200 matches are not reached, more groups are drawn.
 
 ## Measuring and decision
 
-- **Certain and likely matches count together.** 200 matches per task are drawn at random from both and checked against the raw records, one per group. The same limits apply: at most 4 wrong "go on", 5 to 11 "measure more", 12 or more "drop or change". Undecidable counts as wrong.
+- **Certain and likely matches count together.** 200 matches are drawn at random from both and checked against the raw records, one per group. The same limits apply: at most 4 wrong "go on", 5 to 11 "measure more", 12 or more "drop or change". Undecidable counts as wrong.
 - The report also shows both kinds apart. That tells whether the marking is worth anything, but the interval of each is wider.
 - On "go on", a likely match is stored and shown as likely, and it is never evidence for another verdict (rules 1 and 2 of the owner).
 - **Wrong matches on known look-alikes** are reported with their interval. They warn: if more than 5 % are joined, the result is at most "measure more", whatever the open cases say.
-- **Review:** 400 cases, 25 per agent, so 16 agents from the owner's Claude Code allowance. The owner then checks 50 cases as before.
+- **Review:** 200 cases, 25 per agent, so 8 agents from the owner's Claude Code allowance. The owner then checks 50 cases as before.
 
 ## After "go on"
 
@@ -71,10 +71,10 @@ Not part of the pilot; it gets its own design. This is the intended shape, from 
 4. The job therefore runs once over everything, then only for new or changed groups, for example after a harvest. A new model or new instructions are a deliberate decision.
 5. The database needs a table for the verdicts, a link method that marks AI, and build steps that apply them. The old tables for hand decisions are about to be removed (#345) and are not used.
 
-A full run over the rest would cost about $12 for works and $2 for recordings across sources, at the measured price per group.
+A full run over the rest would cost about $12, at the measured price per group.
 
 ## Please check while reading
 
 1. **Certain and likely count together.** Otherwise Haiku decides too little to be useful.
-2. **Recordings only across sources.** This leaves out the many groups that hold Discogs alone.
+2. **Works only.** Recordings wait for #123.
 3. **Groups on the same disc go to rules,** not to AI.
