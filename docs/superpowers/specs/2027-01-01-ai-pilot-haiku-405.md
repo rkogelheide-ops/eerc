@@ -22,7 +22,7 @@ Counted offline on build 23 (export of 2027-01-01):
 | **Rest** | **44,832** | **62,519** |
 | Rest with more than one source | not counted | at most 7,033 |
 
-Two entries of one title on the same disc are a case for a rule, which costs nothing and can be checked as a whole. For recordings that is #258, for works a new issue. The pilot therefore draws its open groups only from the rest: this is what AI would have to decide, and the error rate has to hold there. The rest is also harder than the test run.
+Two entries of one title on the same disc are a case for a rule, which costs nothing and can be checked as a whole. For recordings that is #258, for works #408. The pilot therefore draws its open groups only from the rest: this is what AI would have to decide, and the error rate has to hold there. The rest is also harder than the test run.
 
 ## What changes
 
@@ -39,7 +39,7 @@ Two entries of one title on the same disc are a case for a rule, which costs not
    - An entry that mixes several things is "unclear".
 7. **More cases that can go wrong:** half of the known groups only look alike (so far a third). For recordings there are 5,141 such groups, 643 of them across sources. For works there were only 126 titles on build 22; if they run short, the report says so.
 
-Facts that the importers drop, such as composers in BnF titles, stay missing here. They are parser errors and get their own issue (principle 1 of #404).
+Facts that the importers drop, such as composers in BnF titles, stay missing here. They are parser errors, see #409 (principle 1 of #404).
 
 ## Runs
 
