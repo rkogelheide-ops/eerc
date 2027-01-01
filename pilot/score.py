@@ -9,7 +9,7 @@ from math import comb
 from pathlib import Path
 
 from pilot.ask import VERSION, Verdict, pairs
-from pilot.model import OPEN, STAGES, TASKS, Group, Key, read_groups, read_keys, read_lines
+from pilot.model import OPEN, TASKS, Group, Key, read_groups, read_keys, read_lines, stage
 from pilot.review import RIGHT, UNDECIDABLE, load_verdicts, read_reviews
 from pilot.run import LEDGER, answers_file
 from pilot.spend import Ledger, cost
@@ -19,7 +19,7 @@ log = logging.getLogger(__name__)
 GO_ON, MORE, DROP = "go on", "measure more", "drop or change"
 GO_UPPER = 0.0505           # 4 wrong of 200: the interval ends at 5.04 %
 DROP_LOWER = 0.03
-OWNER_ERRORS = 2            # of the cases the agent calls right
+OWNER_ERRORS = 0            # of the 25 cases the agent calls right; one in 25 can already mean 4 % or more
 ALIKE = 0.05                # share of the groups with known look-alikes in which some may be joined
 States = Counter            # (same or different, certain, likely, unclear or apart) -> pairs
 
@@ -49,15 +49,18 @@ def decide(wrong: int, n: int) -> str:
 def alike_joined(rows: Iterable[dict], answers: Mapping[str, str], keys: Mapping[str, Key], verdicts: Mapping[str, Verdict],
                  model: str) -> tuple[int, int]:
     """(groups in which the model joined known different things, groups that hold such things). When the
-    reviewer calls the match right, the key is wrong and the group does not count as an error."""
-    right = {r["group"] for r in rows if r.get("known") and answers.get(r["case"]) == RIGHT and model in [m for m, _ in r["models"]]}
+    reviewer calls every joined pair right, the key is wrong and the group does not count as an error."""
+    reviewed = {}
+    for row in rows:
+        if row.get("known") and model in [m for m, _ in row["models"]]:
+            reviewed.setdefault(row["group"], []).append(answers.get(row["case"]) == RIGHT)
     joined = apart = 0
     for group, verdict in verdicts.items():
         key = keys[group]
-        if key.kind != OPEN and any(key.truth[a] != key.truth[b] for a, b in key.scored):
+        if key.kind != OPEN and not verdict.problem and any(key.truth[a] != key.truth[b] for a, b in key.scored):
             states = pair_states(key, verdict)
             apart += 1
-            joined += group not in right and states["different", "certain"] + states["different", "likely"] > 0
+            joined += states["different", "certain"] + states["different", "likely"] > 0 and not all(reviewed.get(group, [False]))
     return joined, apart
 
 
@@ -148,7 +151,7 @@ def _result(wrong: int, n: int, trusted: bool | None, wrong_alike: int, alike: i
         decision += " (it joins too many known look-alikes)"
     if trusted is None:
         return f"{decision} (provisional: the owner has not checked all chosen cases)"
-    return decision if trusted else f"{MORE} (the owner found too many errors of the reviewer)"
+    return decision if trusted or decision != GO_ON else f"{MORE} (the owner found errors of the reviewer)"
 
 
 def _known_row(name: str, states: States) -> tuple:
@@ -163,15 +166,20 @@ def report(out: Path, stage: str) -> str:
     keys = read_keys(out / f"keys-{stage}.jsonl")
     drawn = json.loads((out / f"draw-{stage}.json").read_text(encoding="utf-8"))
     verdicts = load_verdicts(out, stage, groups)
+    if not verdicts:
+        raise SystemExit(f"{out} holds no answers to the {stage} run with instructions {VERSION}")
     rows = read_lines(out / f"cases-key-{stage}.jsonl")
     agent, owner = read_reviews(out.glob(f"reviews-{stage}-*.jsonl")), read_reviews([out / f"owner-{stage}.jsonl"])
     path = out / f"owner-cases-{stage}.json"
     chosen_cases = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
     result = judged(agent, owner, chosen_cases)
+    confirmed = [owner[c] for c in chosen_cases if c in owner and agent.get(c) == RIGHT]
+    disagreed = (sum(a != RIGHT for a in confirmed), len(confirmed))
     parts = [f"# AI pilot, {stage} run (build {drawn['build']}, instructions {VERSION})",
              f"Spent or reserved so far, all runs: ${Ledger(out / LEDGER).total():.2f}.",
              f"{sum(r['case'] in agent for r in rows)} of {len(rows)} cases reviewed, {len(owner.keys() & set(chosen_cases))} of"
              f" {len(chosen_cases)} chosen cases checked by the owner.",
+             f"Of the cases the reviewer calls right, the owner disagrees with {_rate(*disagreed)}." if disagreed[1] else "",
              "Brackets hold the 95 % interval. Pairs of one group depend on each other, so the intervals of the known answers and of the"
              " GND choice are too narrow."]
     for task in (t for t in TASKS if t in drawn["tasks"]):
@@ -221,7 +229,7 @@ def report(out: Path, stage: str) -> str:
         if choice:
             parts += ["**Choice of the GND work** (entries)", _table(("", "right", "wrong", "none", "unclear", "not among the candidates"), choice)]
         parts += ["**Cost** at batch price. A full run takes batches of up to 100,000 requests, each up to 24 hours and mostly about one.",
-                  _table(("model", "groups", "input tokens", "output tokens", "per group", "all open groups", "groups it would settle"), money)]
+                  _table(("model", "groups", "input tokens", "output tokens", "per group", "all open groups", "groups with a match"), money)]
         parts.append(f"Of {numbers['known_pairs']:,} known matches {_percent(numbers['in_one_group'], numbers['known_pairs'])} end up in one"
                      f" group at all. Left out: {numbers['too_large']:,} groups with more than 12 entries; {numbers['dropped']} drawn groups whose"
                      f" text gave the answer away. Short of the plan: {numbers['short'] or 'nothing'}.")
@@ -233,7 +241,7 @@ def report(out: Path, stage: str) -> str:
     parts.append("Discogs numbers namesakes, as in \"Franz Huber (2)\". The model sees the number on open persons, but not on known ones,"
                  " where it is the answer.")
     parts.append("Dates are shown for Discogs entries only; the other sources give none to the model.")
-    return "\n\n".join(parts) + "\n"
+    return "\n\n".join(p for p in parts if p) + "\n"
 
 
 def run_command(args) -> None:
@@ -244,4 +252,4 @@ def run_command(args) -> None:
 
 def arguments(parser) -> None:
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--stage", choices=STAGES, required=True)
+    parser.add_argument("--stage", type=stage, required=True, help="test, trial or main; trial2 repeats the trial")

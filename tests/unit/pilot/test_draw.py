@@ -6,7 +6,7 @@ from random import Random
 import pytest
 
 from pilot.draw import _mix, draw, labelled, sample, wanted
-from pilot.model import EASY, Raw, read_groups, read_keys, write_lines
+from pilot.model import EASY, Raw, read_groups, read_keys, stage, write_lines
 
 
 def raw(name="x", entries=({"t": "a"}, {"t": "b"}), **rest):
@@ -112,3 +112,27 @@ def test_a_draw_needs_the_earlier_keys(catalogue, tmp_path, stage, there, missin
     export, paths = catalogue.open()
     with export, pytest.raises(SystemExit, match=missing):
         draw(export, paths, tmp_path, stage, ["works"])
+
+
+def test_a_second_trial_draws_new_groups(catalogue, tmp_path):
+    for m in range(1, 161):
+        catalogue.record(m)
+        catalogue.work(m, f"Ramona {m // 2}", f"k{m}")
+        catalogue.mention(m, m, f"Ramona {m // 2}", work=(m, "local"))
+    (tmp_path / "keys-test.jsonl").write_text("")
+    export, paths = catalogue.open()
+    with export:
+        draw(export, paths, tmp_path, "trial", ["works"])
+        draw(export, paths, tmp_path, "trial2", ["works"])
+        draw(export, paths, tmp_path, "main", ["works"])
+    first, second, main = (set(read_keys(tmp_path / f"keys-{s}.jsonl")) for s in ("trial", "trial2", "main"))
+    assert len(first) == len(second) == 30 and not first & second and main and not main & (first | second)
+
+
+@pytest.mark.parametrize("name, fine", [("main", True), ("trial2", True), ("main-2", False), ("other", False)])
+def test_names_of_stages(name, fine):
+    if fine:
+        assert stage(name) == name
+    else:
+        with pytest.raises(ValueError):
+            stage(name)

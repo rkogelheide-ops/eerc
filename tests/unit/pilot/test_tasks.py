@@ -266,13 +266,15 @@ def test_number_of_a_namesake_is_not_shown_on_known_persons(catalogue):
     assert "Franz Huber (2)" in texts(opened)       # there it is evidence
 
 
-@pytest.mark.parametrize("shared", ["nothing", "recording", "disc", "number"])
+@pytest.mark.parametrize("shared", ["nothing", "recording", "disc", "number", "label", "matrix"])
 def test_open_works_that_a_rule_can_decide_are_left_out(catalogue, shared):
     c = catalogue
     for i in (1, 2):
-        c.record(i, number=("odeon", "O-1" if shared == "number" else f"O-{i}"), disc=9 if shared == "disc" else i)
+        c.record(i, number=(None if shared == "label" else "odeon", "O-1" if shared in ("number", "label") else f"O-{i}"),
+                 disc=9 if shared == "disc" else i, label=5)        # many labels belong to no family
         c.work(i, "Ramona", f"k{i}")
-        c.mention(i, i, "Ramona", recording=7 if shared == "recording" else None, work=(i, "local"))
+        c.mention(i, i, "Ramona", recording=7 if shared == "recording" else None, work=(i, "local"),
+                  matrix=("Be 4711", "be-4711")[i - 1] if shared == "matrix" else f"{i}")
     export, paths = c.open()
     with export:
         found = list(works.open_groups(export, paths, seed=1, limit=5))
@@ -294,7 +296,7 @@ def test_work_shows_number_and_matrix(catalogue):
 def test_known_work_shares_no_disc_or_number(hard_work, shared):
     """Entry 5 is the same work, but a rule would find it."""
     c = hard_work
-    c.rows["issue"].append((1, "odeon", "O-1", False, "Odeon", "O-1"))
+    c.rows["issue"].append((1, None, "odeon", "O-1", False, "Odeon", "O-1"))
     c.record(5, "bnf", ("odeon", "O-1") if shared == "number" else None, disc=1 if shared == "disc" else None)
     c.mention(5, 5, "Drei alte Linden", ("Hans Winkler", "composer", None), recording=73, matrix="D 97", work=(10, "composer_exact"))
     (one,) = [g for g in groups(works.known_groups, c) if g.kind == HARD]
@@ -332,3 +334,10 @@ def test_proof_matrix_in_another_spelling_drops_the_group(hard_work):
     hard_work.rows["mention"][2] = (3, 3, "Drei alte Linden", None, 71, "1-4711-B", True)
     (one,) = [g for g in groups(works.known_groups, hard_work) if g.kind == HARD]
     assert leaks(one)
+
+
+def test_rival_on_the_same_disc_as_the_right_work_is_left_out(hard_work):
+    """One recording under two works: a key that is wrong somewhere, and an invitation to join."""
+    hard_work.rows["record"][3] = (4, "bnf", "4", 3)
+    (one,) = [g for g in groups(works.known_groups, hard_work) if g.kind == HARD]
+    assert [r for r in one.records] == [[("sbn", "1")], [("discogs", "3")]]

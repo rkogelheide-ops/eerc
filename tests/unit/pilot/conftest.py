@@ -14,7 +14,7 @@ COLUMNS = {
     "person": "person_id bigint, name varchar, birth varchar, death varchar, gnd varchar, wikidata varchar, kind varchar",
     "work": "work_id bigint, origin varchar, title varchar, composer_key varchar",
     "mention_work": "mention_id bigint, work_id bigint, method varchar, status varchar",
-    "issue": "record_id bigint, family varchar, catalog_body varchar, uncertain boolean, label_raw varchar, catalog_raw varchar"}
+    "issue": "record_id bigint, label_id bigint, family varchar, catalog_body varchar, uncertain boolean, label_raw varchar, catalog_raw varchar"}
 
 
 class Catalogue:
@@ -23,11 +23,11 @@ class Catalogue:
     def __init__(self, folder):
         self.folder, self.rows, self.discs, self.pairs, self.gnd, self.discogs = folder, {t: [] for t in COLUMNS}, {}, [], [], []
 
-    def record(self, record, source="discogs", number=None, disc=None):
-        """number: (family, number) of the record; disc: its disc, in the build and in the run of lab-discs."""
+    def record(self, record, source="discogs", number=None, disc=None, label=None):
+        """number: (family, number) of the record, the family may be None; label: the ID of its label; disc: its disc, in the build and in the run of lab-discs."""
         self.rows["record"].append((record, source, str(record), disc or record))
         if number:
-            self.rows["issue"].append((record, *number, False, number[0].title(), number[1]))
+            self.rows["issue"].append((record, label, *number, False, (number[0] or "label").title(), number[1]))
         self.discs[record] = disc or record
 
     def mention(self, mention, record, title, *credits, recording=None, matrix=None, confirmed=None, side=None, work=None):

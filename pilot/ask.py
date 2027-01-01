@@ -16,10 +16,7 @@ SAME = {
         "Each entry is a work as a catalogue of early recordings lists it, described by the recordings filed under it. Two entries are the"
         " same when they are the same musical work. The same song in another arrangement or another language is the same work. A potpourri or"
         " medley that contains a work is not that work. An equal title alone proves little: many works share one. Sources often leave the"
-        " composer out, or credit the lyricist or arranger alone; that is no contradiction. The candidates are works of an authority file."
-        " For each set, name the candidate that is this work, or \"none\" when none fits or you cannot tell. The same title with the same"
-        " composer, or with the same matrix, is enough for \"certain\"; the matrix is the number of a recorded side. The same title alone is"
-        " never enough, and neither is a shared performer when the title is a common one."),
+        " composer out, or credit the lyricist or arranger alone; that is no contradiction."),
     "discs": (
         "Each entry is a catalogue record of a shellac disc; all of them have the same label and number. Two records are the same when they"
         " describe the same issued disc. A record may describe only one side of it, so records of side A and side B can belong to one disc,"
@@ -39,6 +36,14 @@ SAME = {
         " months later, and that is another recording. An entry without a matrix number can be the same as one that has it. The same label"
         " and number usually hold the same recording."),
 }
+
+# What only the model is told. A reviewer who checked with these rules would call the model's errors right.
+HOW = {
+    "works": (
+        " The candidates are works of an authority file. For each set, name the candidate that is this work, or \"none\" when none fits or"
+        " you cannot tell. The same title with the same composer, or with the same matrix, is enough for \"certain\"; the matrix is the"
+        " number of a recorded side. The same title alone is never enough, and neither is a shared performer when the title is a common"
+        " one.")}
 
 INSTRUCTIONS = """You compare entries of a catalogue of shellac records and decide which of them are the same thing.
 
@@ -89,7 +94,7 @@ class Verdict:
 def params(group: Group, model: str) -> dict:
     """The parameters of the Messages API for one group."""
     content = {"entries": [asdict(e) for e in group.entries], "candidates": [asdict(c) for c in group.candidates]}
-    return {"model": model, "max_tokens": MAX_TOKENS, "system": INSTRUCTIONS.format(same=SAME[group.task]),
+    return {"model": model, "max_tokens": MAX_TOKENS, "system": INSTRUCTIONS.format(same=SAME[group.task] + HOW.get(group.task, "")),
             "messages": [{"role": "user", "content": json.dumps(content, ensure_ascii=False)}],
             "output_config": {"effort": EFFORT, "format": {"type": "json_schema", "schema": SCHEMA}}}
 

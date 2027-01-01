@@ -3,8 +3,8 @@
 import pytest
 
 from pilot.ask import MatchSet, Verdict
-from pilot.model import Key
-from pilot.score import alike_joined, capped, decide, gnd_choice, interval, judged, match_rate, pair_states, rule_states
+from pilot.model import Key, write_lines
+from pilot.score import _result, alike_joined, capped, decide, gnd_choice, interval, judged, match_rate, pair_states, report, rule_states
 
 
 @pytest.mark.parametrize("wrong, result", [(0, "go on"), (4, "go on"), (5, "measure more"), (11, "measure more"), (12, "drop or change"),
@@ -50,7 +50,7 @@ def test_owner_decides_where_they_disagree():
     assert result.answers == {"1": "right", "2": "right"} and result.trusted
 
 
-@pytest.mark.parametrize("errors, trusted", [(2, True), (3, False)])
+@pytest.mark.parametrize("errors, trusted", [(0, True), (1, False)])
 def test_untrusted_agent(errors, trusted):
     agent = {str(i): "right" for i in range(25)} | {"x": "wrong"}
     owner = {str(i): "wrong" if i < errors else "right" for i in range(25)} | {"x": "right"}
@@ -123,3 +123,30 @@ def test_joined_look_alikes_count_per_group_unless_the_reviewer_calls_them_right
 def test_known_cases_do_not_count_as_open_ones():
     rows = [{**ROWS[0], "known": True}, ROWS[1]]
     assert match_rate(rows, {"1": "wrong", "2": "right"}, "discs", "a") == (0, 0, 1)
+
+
+def test_group_is_excused_only_when_every_joined_pair_is_right():
+    joined = Verdict((MatchSet(("E1", "E2", "E4"), True, None, "", ()),), ("E3",), ())
+    rows = [{"case": c, "group": "a", "task": "works", "models": [["m", True]], "known": True} for c in ("1", "2")]
+    keys = {"a": known(TRUTH)}
+    assert alike_joined(rows, {"1": "right", "2": "undecidable"}, keys, {"a": joined}, "m") == (1, 1)
+    assert alike_joined(rows, {"1": "right"}, keys, {"a": joined}, "m") == (1, 1)
+    assert alike_joined(rows, {"1": "right", "2": "right"}, keys, {"a": joined}, "m") == (0, 1)
+
+
+def test_unusable_answer_is_no_proof_of_caution():
+    broken = Verdict((), (), ("E1", "E2", "E3", "E4"), "json")
+    assert alike_joined([], {}, {"a": known(TRUTH)}, {"a": broken}, "m") == (0, 0)
+
+
+@pytest.mark.parametrize("wrong, trusted, start", [(0, True, "go on"), (0, False, "measure more"), (30, False, "drop or change")])
+def test_distrust_never_makes_a_result_better(wrong, trusted, start):
+    assert _result(wrong, 200, trusted, 0, 80).startswith(start)
+
+
+def test_report_without_answers_stops(tmp_path):
+    write_lines(tmp_path / "groups-test.jsonl", [])
+    write_lines(tmp_path / "keys-test.jsonl", [])
+    (tmp_path / "draw-test.json").write_text('{"build": 1, "tasks": {}}')
+    with pytest.raises(SystemExit, match="no answers"):
+        report(tmp_path, "test")

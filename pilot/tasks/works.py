@@ -15,6 +15,9 @@ from rebuild.lab.files import Export, quoted
 
 CANDIDATES = 10
 SHOWN_NUMBERS = 8
+# A matrix without spaces and signs; a short one is found on many discs.
+MATRIX_KEY = ("case when length(regexp_replace(matrix_raw, '[^0-9]', '', 'g')) >= 4"
+              " then regexp_replace(lower(matrix_raw), '[^a-z0-9]', '', 'g') end")
 SHOWN_ENTRIES = 40          # entries read per work to describe it
 NO_PROOF = ("recording", "recording_weak")      # links that rest on the matrix itself
 
@@ -77,8 +80,8 @@ class _Candidates:
 
 def _prepare(export: Export) -> None:
     """linked_work: the links in use. titled_work: the works in use with their normalised titles. numbered: the
-    numbers of a record. settled: titles with two works that share a recording, a disc or a number; they are
-    left to a rule (#408)."""
+    numbers of a record. settled: titles with two works that share a recording, a disc, a number or a matrix;
+    they are left to a rule (#408)."""
     db = export.db
     if db.execute("select count(*) from duckdb_tables() where table_name = 'titled_work'").fetchone()[0]:
         return
@@ -88,13 +91,15 @@ def _prepare(export: Export) -> None:
     db.execute("create table titled_work (work_id bigint, norm varchar)")
     norms = [(w, n) for w, n in ((w, normalize(t)) for w, t in works) if n and n not in GENERIC_TITLES]
     db.execute("insert into titled_work select unnest($1::bigint[]), unnest($2::varchar[])", [[w for w, _ in norms], [n for _, n in norms]])
-    db.execute("create table numbered as select distinct record_id, family || '|' || catalog_body number from issue"
-               " where family is not null and catalog_body is not null and not coalesce(uncertain, false)")
-    db.execute("create table placed as select distinct norm, work_id, record_id, merged_recording_id, disc_id from titled_work"
+    db.execute("create table numbered as select distinct record_id,"
+               " coalesce(family, 'label ' || label_id) || '|' || catalog_body number from issue"     # many labels have no family
+               " where coalesce(family, 'label ' || label_id) is not null and catalog_body is not null and not coalesce(uncertain, false)")
+    db.execute("create table placed as select distinct norm, work_id, record_id, merged_recording_id, disc_id,"
+               f" {MATRIX_KEY} matrix from titled_work"
                " join linked_work using (work_id) join mention using (mention_id) join record using (record_id)")
     db.execute("create table settled as select distinct norm from (" + " union all ".join(
         f"select norm from {source} where {column} is not null group by norm, {column} having count(distinct work_id) > 1"
-        for source, column in (("placed", "merged_recording_id"), ("placed", "disc_id"),
+        for source, column in (("placed", "merged_recording_id"), ("placed", "disc_id"), ("placed", "matrix"),
                                ("placed join numbered using (record_id)", "number"))) + ")")
 
 
@@ -162,15 +167,17 @@ def _prepare_known(export: Export) -> None:
                " (select 1 from single n where n.t = a.t and n.work_id = a.work_id and n.r is distinct from a.r)")
 
 
-def _same_disc(export: Export, firsts: list[int]) -> set[tuple[int, int]]:
-    """(first entry, other entry of its title) on one disc or with one number: a rule could join them."""
-    return set(export.db.execute(
-        "with pair as (select p.mention_id a, n.mention_id b, ma.record_id ra, mb.record_id rb from proven p join named n on n.t = p.t"
-        " join mention ma on ma.mention_id = p.mention_id join mention mb on mb.mention_id = n.mention_id"
-        " where p.mention_id in (select unnest($1::bigint[])))"
-        " select a, b from pair join record x on x.record_id = ra join record y on y.record_id = rb where x.disc_id = y.disc_id"
-        " union select a, b from pair join numbered x on x.record_id = ra join numbered y on y.record_id = rb where x.number = y.number",
-        [firsts]).fetchall())
+def _places(export: Export, mentions: list[int]) -> dict[int, set[str]]:
+    """Per entry its record, disc, numbers and matrix. Entries that share one are a case for a rule."""
+    found = {m: set() for m in mentions}
+    for mention, place in export.db.execute(
+            f"with chosen as (select mention_id, record_id, disc_id, {MATRIX_KEY} matrix from mention join record using (record_id)"
+            " where mention_id in (select unnest($1::bigint[])))"
+            " select mention_id, 'record ' || record_id from chosen union all select mention_id, 'disc ' || disc_id from chosen"
+            " where disc_id is not null union all select mention_id, 'matrix ' || matrix from chosen where matrix is not null"
+            " union all select mention_id, 'number ' || number from chosen join numbered using (record_id)", [sorted(found)]).fetchall():
+        found[mention].add(place)
+    return found
 
 
 def known_groups(export: Export, paths: Paths, seed: int, limit: int) -> Iterator[Raw]:
@@ -195,7 +202,8 @@ def known_groups(export: Export, paths: Paths, seed: int, limit: int) -> Iterato
         others.setdefault(title, {}).setdefault(work, []).append((recording, ids, n))
     names = {w: _name(t, c) for w, t, c in db.execute("select work_id, title, composer_key from work where origin = 'gnd'"
                                                       " and work_id in (select work_id from named)").fetchall()}
-    near = _same_disc(export, [g["first"] for g in groups if g["kind"] == HARD])
+    places = _places(export, [g["first"] for g in groups if g["kind"] == HARD]
+                     + [m for works in others.values() for rows in works.values() for _, ids, _ in rows for m in ids])
     own = set(db.execute(f"select mention_id, work_id from linked_work where method not in {NO_PROOF}").fetchall())
     for g in groups:
         g["truth"] = {0: names[g["work"]]}
@@ -204,10 +212,12 @@ def known_groups(export: Export, paths: Paths, seed: int, limit: int) -> Iterato
             continue
         g["entries"] = [([g["first"]], 1)]
         rivals_of = {names[w]: w for w in sorted(others[g["title"]], reverse=True) if names[w] != names[g["work"]]}
+        taken = set(places[g["first"]])
         for work in [g["work"], *sorted(rivals_of.values())][:11]:
             rows = [row for row in others[g["title"]][work] if row[0] != g["recording"] or row[0] is None]
-            far = [m for _, ids, _ in rows for m in ids if (g["first"], m) not in near]
+            far = [m for _, ids, _ in rows for m in ids if not places[m] & taken]
             if far:
+                taken.update(*(places[m] for m in far))
                 g["truth"][len(g["entries"])] = names[work]
                 g["entries"].append((far[:SHOWN_ENTRIES], sum(n for *_, n in rows) - sum(len(ids) for _, ids, _ in rows) + len(far)))
             elif work == g["work"]:

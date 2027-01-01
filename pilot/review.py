@@ -12,7 +12,7 @@ from random import Random
 
 from pilot.ask import SAME, VERSION, Verdict, pairs, read_answer
 from pilot.draw import SEED
-from pilot.model import OPEN, STAGES, Group, Key, read_groups, read_keys, read_lines, write_lines
+from pilot.model import OPEN, Group, Key, read_groups, read_keys, read_lines, stage, write_lines
 from pilot.run import answers_file
 from pilot.spend import PRICES
 
@@ -33,12 +33,12 @@ def _rank(seed: int, *parts: str) -> str:
 
 def choose(verdicts: Mapping[str, Mapping[str, Verdict]], keys: Mapping[str, Key], seed: int, matches: int = MATCHES) -> list[dict]:
     """The cases: per task and model up to `matches` open groups with a certain or likely match; per group one
-    pair by chance. Two models with the same pair share a case. Known look-alikes that a model joined are
-    cases, too, because their key can be wrong."""
+    pair by chance. Two models with the same pair share a case. All known look-alikes that a model
+    joined are cases, too, because their key can be wrong."""
     found: dict[tuple[str, tuple[str, str]], dict[str, bool]] = {}
     for task in sorted({k.task for k in keys.values()}):
         for model, answers in verdicts.items():
-            offers = {True: {}, False: {}}      # open or known -> group -> pair
+            offers = {True: {}, False: {}}      # open or known -> group -> pairs
             for group, verdict in answers.items():
                 key = keys.get(group)
                 if key is None or key.task != task or key.kind != OPEN and not key.truth:
@@ -49,9 +49,10 @@ def choose(verdicts: Mapping[str, Mapping[str, Verdict]], keys: Mapping[str, Key
                 else:
                     wanted = {frozenset((a, b)) for a, b in key.scored if key.truth[a] != key.truth[b]} & matched
                 if wanted:      # the same order for every model, so that they meet where they can
-                    offers[key.kind == OPEN][group] = min((tuple(sorted(p)) for p in wanted), key=lambda p: _rank(seed, group, *p))
+                    ranked = sorted((tuple(sorted(p)) for p in wanted), key=lambda p: _rank(seed, group, *p))
+                    offers[key.kind == OPEN][group] = ranked[:1] if key.kind == OPEN else ranked
             chosen = sorted(offers[True], key=lambda g: _rank(seed, g))[:matches]
-            for group, pair in [(g, offers[True][g]) for g in chosen] + list(offers[False].items()):
+            for group, pair in [(g, offers[True][g][0]) for g in chosen] + [(g, p) for g, ps in offers[False].items() for p in ps]:
                 found.setdefault((group, pair), {})[model] = frozenset(pair) in pairs(answers[group], True)
     return [{"case": _rank(seed, "case", group, *pair)[:10], "task": keys[group].task, "group": group, "pair": list(pair),
              "known": keys[group].kind != OPEN,
@@ -169,6 +170,6 @@ def run_command(args) -> None:
 
 def arguments(parser) -> None:
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--stage", choices=STAGES, required=True)
+    parser.add_argument("--stage", type=stage, required=True, help="test, trial or main; trial2 repeats the trial")
     parser.add_argument("--all", action="store_true", help="whole groups with all answers instead of single pairs")
     parser.add_argument("--owner", action="store_true", help="choose the owner's cases from the finished reviews")

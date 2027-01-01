@@ -5,7 +5,7 @@ import json
 import pytest
 
 from pilot.ask import MatchSet, Verdict
-from pilot.model import Group, Item, Key
+from pilot.model import TASKS, Group, Item, Key
 from pilot.review import choose, owner_cases, read_reviews, write_cases
 
 
@@ -85,6 +85,17 @@ def test_case_says_nothing_about_model_or_certainty(tmp_path):
     assert one["records"][0]["raw"] == [{"source": "dnb", "external_id": f"{number}1", "payload": {"raw title": f"{number}-1"}}]
 
 
+@pytest.mark.parametrize("task", TASKS)
+def test_reviewer_does_not_get_the_rules_of_the_model(tmp_path, task):
+    """Who checks with the model's own rule calls its errors right."""
+    name = f"{task}-0"
+    groups = {name: Group(name, task, tuple(Item(f"E{n}", {}) for n in (1, 2, 3)))}
+    rows = choose({"m": {name: verdict(["E1", "E2"])}}, keys(1, task=task), seed=1)
+    (file,) = write_cases(tmp_path, "main", rows, groups, keys(1, task=task), {})
+    question = json.loads(file.read_text("utf-8"))["question"]
+    assert not [word for word in ("certain\"", "candidate", "enough", "set ") if word in question]
+
+
 def test_missing_raw_record_is_named(tmp_path):
     groups = {"discs-0": Group("discs-0", "discs", tuple(Item(f"E{n}", {}) for n in (1, 2, 3)))}
     rows = choose({"m": {"discs-0": verdict(["E1", "E2"])}}, keys(1), seed=1)
@@ -129,3 +140,12 @@ def test_joined_look_alikes_are_checked_too():
     chosen = {k.id: k for k in (known_alike(0), known_alike(1))}
     rows = choose({"m": {"discs-0": verdict(["E1", "E3"]), "discs-1": verdict(["E1", "E2"])}}, chosen, seed=1)
     assert [(r["group"], r["pair"], r["known"]) for r in rows] == [("discs-0", ["E1", "E3"], True)]
+
+
+def test_every_joined_pair_of_look_alikes_is_a_case():
+    chosen = {"discs-0": known_alike(0)}
+    rows = choose({"m": {"discs-0": verdict(["E1", "E2", "E3"])}}, chosen, seed=1)
+    assert [r["pair"] for r in rows] == [["E1", "E3"]]          # E2 and E3 are not scored
+    chosen["discs-0"].scored.append(["E2", "E3"])
+    rows = choose({"m": {"discs-0": verdict(["E1", "E2", "E3"])}}, chosen, seed=1)
+    assert sorted(r["pair"] for r in rows) == [["E1", "E3"], ["E2", "E3"]]

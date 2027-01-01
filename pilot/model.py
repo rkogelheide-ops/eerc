@@ -5,6 +5,7 @@ A Group holds everything that may be sent to the model. What gives the answer aw
 
 import hashlib
 import json
+import re
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -14,6 +15,18 @@ STAGES = ("test", "trial", "main")      # in the order of the runs
 MAX_ENTRIES = 12
 OPEN, KNOWN = "open", "known"           # the kinds of a group
 HARD, EASY = "hard", "easy"             # the known works, apart
+
+
+def stage(name: str) -> str:
+    """The name of a run: test, trial or main, with a number when it is repeated (trial2)."""
+    if not re.fullmatch(f"({'|'.join(STAGES)})[0-9]*", name):
+        raise ValueError(f"{name} is no run")
+    return name
+
+
+def kind_of(name: str) -> str:
+    """trial2 -> trial"""
+    return name.rstrip("0123456789")
 
 
 @dataclass(frozen=True)
