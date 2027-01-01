@@ -16,6 +16,7 @@
 - Input: export `D:/catalogue-data/lab/build-23`. Output: `D:/catalogue-data/pilot-405`.
 - No paid call before the owner's OK. `--estimate` is free.
 - Trial 40 groups (10 known, 30 open); main run 660 groups (160 known, 500 open); 200 matches reviewed; 50 cases for the owner.
+- "Go on" also needs an owner who disagrees with none of the 25 checked cases that the reviewers call right.
 - Limits on 200: at most 4 wrong "go on", 5 to 11 "measure more", 12 or more "drop or change"; undecidable is wrong.
 - The commands for discs, persons and recordings keep working as they are; only works changes.
 - Targeted tests only: `.venv/Scripts/pytest tests/unit/pilot tests/unit/test_imports.py`. CI is the full suite. Every commit has `Refs #405`.
@@ -55,7 +56,7 @@
 - Produces: table `settled(norm)` with the titles a rule could decide; facts `labels_and_numbers` (at most 8) and `matrices` (at most 8, as written) per entry; `numbers()` also returns `by_rule`.
 
 - [ ] **Step 1: Failing tests**
-  - Three tests, one per reason: two works of one title share a recording, a disc (`disc_id`), or family and number (`issue`, not `uncertain`): the group is not among `open_groups` and counts in `by_rule`. A fourth: with none of them it is drawn.
+  - One test per reason: two works of one title share a recording, a disc (`disc_id`), a matrix of at least four digits, or number and family, or label without a family (`issue`, not `uncertain`): the group is not among `open_groups` and counts in `by_rule`. Another: with none of them it is drawn.
   - `test_work_shows_number_and_matrix`: an entry on "Odeon O-1" with matrix "Be 1" has `labels_and_numbers == ["Odeon O-1"]` and `matrices == ["Be 1"]`.
   - `test_known_work_shares_no_disc_or_number`: an entry of the same work on the disc or number of the first entry is not shown in the group.
   - `test_proof_matrix_elsewhere_drops_the_group`: when another entry shows the first entry's matrix as "BE-1", `leaks(raw)` is true.
@@ -97,7 +98,7 @@
 
 ### Task 5: Try it on build 23, review, pull request
 
-- [ ] **Step 1:** Draw the trial: `python -m pilot draw --export D:/catalogue-data/lab/build-23 --discs D:/catalogue-data/lab/works/runs/discs --gnd D:/catalogue-data/works/gnd-musical-works.jsonl.gz --discogs D:/catalogue-data/discogs_shellac_v2.jsonl --out D:/catalogue-data/pilot-405 --stage trial --tasks works`. Expected: 10 known, 30 open, nothing short, `open_groups` about 44,832.
+- [ ] **Step 1:** Draw the trial: `python -m pilot draw --export D:/catalogue-data/lab/build-23 --discs D:/catalogue-data/lab/works/runs/discs --gnd D:/catalogue-data/works/gnd-musical-works.jsonl.gz --discogs D:/catalogue-data/discogs_shellac_v2.jsonl --out D:/catalogue-data/pilot-405 --stage trial --tasks works`. Expected: 10 known, 30 open, nothing short, `open_groups` about 40,086.
 - [ ] **Step 2:** Read all 40 groups. No known group may show its answer.
 - [ ] **Step 3:** `run --stage trial --model claude-haiku-5-5 --estimate`. Expected: below $0.20 as the highest possible cost.
 - [ ] **Step 4:** Fresh reviewer agent over the branch, focus on the Review Focus above. Fix what matters, test first.
@@ -107,7 +108,7 @@
 
 - [ ] **Step 1:** Run it. Expected about $0.01.
 - [ ] **Step 2:** `review --stage trial --all`, then one fresh agent reads the 40 groups against the raw records.
-- [ ] **Step 3:** If more than 2 of 40 answers are unusable, or a wrong match follows from an instruction: change the instructions, raise `VERSION`, and draw a new trial. Otherwise go on.
+- [ ] **Step 3:** If more than 2 of 40 answers are unusable, or a wrong match follows from an instruction: change the instructions, raise `VERSION`, and draw a new trial as `--stage trial2`. Otherwise go on.
 
 ### Task 7: Main run and decision
 
