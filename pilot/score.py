@@ -10,7 +10,7 @@ from pathlib import Path
 
 from pilot.ask import VERSION, Verdict, pairs
 from pilot.model import OPEN, TASKS, Group, Key, read_groups, read_keys, read_lines
-from pilot.review import RIGHT, UNDECIDABLE, load_verdicts
+from pilot.review import RIGHT, UNDECIDABLE, load_verdicts, read_reviews
 from pilot.run import LEDGER, answers_file
 from pilot.spend import Ledger, cost
 
@@ -48,13 +48,13 @@ def decide(wrong: int, n: int) -> str:
 @dataclass(frozen=True)
 class Judged:
     answers: dict[str, str]
-    trusted: bool | None        # None: the owner has not checked yet
+    trusted: bool | None        # None: the owner has not checked all chosen cases yet
 
 
-def judged(agent: Mapping[str, str], owner: Mapping[str, str]) -> Judged:
+def judged(agent: Mapping[str, str], owner: Mapping[str, str], chosen: Sequence[str]) -> Judged:
     """The owner's answer counts. The agent is trusted when the owner confirms what it calls right."""
     errors = sum(answer != RIGHT for case, answer in owner.items() if agent.get(case) == RIGHT)
-    return Judged({**agent, **owner}, errors <= OWNER_ERRORS if owner else None)
+    return Judged({**agent, **owner}, errors <= OWNER_ERRORS if chosen and owner.keys() >= set(chosen) else None)
 
 
 def open_rate(rows: Iterable[dict], answers: Mapping[str, str], task: str, model: str, certain: bool) -> tuple[int, int, int]:
@@ -108,19 +108,29 @@ def _rate(wrong: int, n: int) -> str:
     return f"{wrong} of {n} = {_percent(wrong, n)} ({100 * low:.1f} to {100 * high:.1f} %)" if n else "-"
 
 
+def _share(part: int, whole: int) -> str:
+    low, high = interval(part, whole)
+    return f"{_percent(part, whole)} ({100 * low:.1f} to {100 * high:.1f} %)" if whole else "-"
+
+
+def _projected(part: int, whole: int, everything: int) -> str:
+    low, high = interval(part, whole)
+    return f"{everything * low:,.0f} to {everything * high:,.0f}" if whole else "-"
+
+
 def _result(wrong: int, n: int, trusted: bool | None) -> str:
     if n == 0:
         return "not reviewed"
     if trusted is None:
-        return f"{decide(wrong, n)} (provisional: the owner has not checked)"
+        return f"{decide(wrong, n)} (provisional: the owner has not checked all chosen cases)"
     return decide(wrong, n) if trusted else f"{MORE} (the owner found too many errors of the reviewer)"
 
 
 def _known_row(name: str, states: States) -> tuple:
     same = sum(n for (truth, _), n in states.items() if truth == "same")
     different = sum(n for (truth, _), n in states.items() if truth == "different")
-    return (name, same, *(_percent(states["same", s], same) for s in ("certain", "likely", "unclear", "apart")),
-            different, *(_percent(states["different", s], different) for s in ("certain", "likely")))
+    return (name, same, *(_share(states["same", s], same) for s in ("certain", "likely", "unclear", "apart")),
+            different, *(_share(states["different", s], different) for s in ("certain", "likely")))
 
 
 def report(out: Path, stage: str) -> str:
@@ -129,10 +139,16 @@ def report(out: Path, stage: str) -> str:
     drawn = json.loads((out / f"draw-{stage}.json").read_text(encoding="utf-8"))
     verdicts = load_verdicts(out, stage, groups)
     rows = read_lines(out / f"cases-key-{stage}.jsonl")
-    agent = {r["case"]: r["answer"] for f in out.glob(f"reviews-{stage}-*.jsonl") for r in read_lines(f)}
-    result = judged(agent, {r["case"]: r["answer"] for r in read_lines(out / f"owner-{stage}.jsonl")})
+    agent, owner = read_reviews(out.glob(f"reviews-{stage}-*.jsonl")), read_reviews([out / f"owner-{stage}.jsonl"])
+    path = out / f"owner-cases-{stage}.json"
+    chosen_cases = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    result = judged(agent, owner, chosen_cases)
     parts = [f"# AI pilot, {stage} run (build {drawn['build']}, instructions {VERSION})",
-             f"Spent or reserved so far, all runs: ${Ledger(out / LEDGER).total():.2f}."]
+             f"Spent or reserved so far, all runs: ${Ledger(out / LEDGER).total():.2f}.",
+             f"{sum(r['case'] in agent for r in rows)} of {len(rows)} cases reviewed, {len(owner.keys() & set(chosen_cases))} of"
+             f" {len(chosen_cases)} chosen cases checked by the owner.",
+             "Brackets hold the 95 % interval. Pairs of one group depend on each other, so the intervals of the known answers and of the"
+             " GND choice are too narrow."]
     for task in (t for t in TASKS if t in drawn["tasks"]):
         numbers = drawn["tasks"][task]
         mine = {i: k for i, k in keys.items() if k.task == task}
@@ -146,20 +162,20 @@ def report(out: Path, stage: str) -> str:
             settled = sum(bool({frozenset(p) for p in mine[i].scored} & pairs(answers[i], True)) for i in opened & answers.keys())
             asked = len(opened & answers.keys())
             quality.append((model, _result(sure, n, result.trusted), _rate(sure, n), certain[1], _rate(likely[0], likely[2]),
-                            _percent(asked - settled, asked)))
+                            _share(asked - settled, asked)))
             for kind in kinds:
                 chosen = [i for i in answers if mine[i].kind == kind]
                 known.append(_known_row(f"{model}, {kind}", sum((pair_states(mine[i], answers[i]) for i in chosen), Counter())))
                 if task == "works":
                     gnd = sum((gnd_choice(mine[i], answers[i]) for i in chosen), Counter())
-                    choice.append((f"{model}, {kind}", *(gnd[c] for c in ("right", "wrong", "none", "unclear", "not offered"))))
+                    choice.append((f"{model}, {kind}", *(_rate(gnd[c], gnd.total()) for c in ("right", "wrong", "none", "unclear", "not offered"))))
             paid = [r for r in read_lines(answers_file(out, model)) if r["id"] in answers and r["version"] == VERSION]
             if paid:
                 each = sum(cost(model, r["input_tokens"], r["output_tokens"]) for r in paid) / len(paid)
                 everything = numbers["open_groups"]
                 money.append((model, len(paid), round(sum(r["input_tokens"] for r in paid) / len(paid)),
                               round(sum(r["output_tokens"] for r in paid) / len(paid)), f"${each:.5f}", f"${each * everything:,.0f}",
-                              f"{everything * settled // asked:,}" if asked else "-"))
+                              _projected(settled, asked, everything)))
             broken += [(model, v.problem, len(groups[i].entries)) for i, v in answers.items() if v.problem]
         for kind in kinds:
             chosen = [k for k in mine.values() if k.kind == kind]
@@ -183,6 +199,8 @@ def report(out: Path, stage: str) -> str:
                      f" text gave the answer away. Short of the plan: {numbers['short'] or 'nothing'}.")
         if broken:
             parts.append("Unusable answers, counted as unclear:\n\n" + _table(("model", "problem", "entries"), sorted(broken)))
+    parts.append("Discogs numbers namesakes, as in \"Franz Huber (2)\". The model sees the number on open persons, but not on known ones,"
+                 " where it is the answer.")
     parts.append("Dates are shown for Discogs entries only; the other sources give none to the model.")
     return "\n\n".join(parts) + "\n"
 

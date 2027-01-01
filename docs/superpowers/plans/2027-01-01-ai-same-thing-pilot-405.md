@@ -194,7 +194,7 @@ def test_request_sends_neither_id_nor_kind(): ...
   - `LIMIT = Decimal("20.00")`, `cost(model: str, input_tokens: int, output_tokens: int) -> Decimal` at batch price
   - `class Ledger(path: Path)`: `reserve(name: str, worst: Decimal) -> None` raises `LimitReached` when settled + open reservations + `worst` exceed `LIMIT`; `sent(name, batch_id)`; `settle(name, actual: Decimal)`; `total() -> Decimal`; `open() -> dict[str, str | None]`. Every call is written to disk (`fsync`) before it returns.
   - `run(client, groups, model, out: Path, ledger: Ledger, wait: float = 30) -> None` writes `answers-<model>.jsonl`: `id, model, date, version, stop_reason, text, input_tokens, output_tokens`
-- Command: `python -m pilot run --out O --stage test|main --model M [--estimate]`. `--estimate` only counts input tokens (free) and prints the worst case.
+- Command: `python -m pilot run --out O --stage test|main --model M [--estimate] [--first-run]`. `--first-run` starts the spending file; without it a missing file stops the run. `--estimate` only counts input tokens (free) and prints the worst case.
 
 - [ ] **Step 1: Write the failing tests** with a fake client that records what was created:
 

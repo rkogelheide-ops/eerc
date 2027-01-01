@@ -6,7 +6,7 @@ import pytest
 
 from pilot.ask import MatchSet, Verdict
 from pilot.model import Group, Item, Key
-from pilot.review import choose, owner_cases, write_cases
+from pilot.review import choose, owner_cases, read_reviews, write_cases
 
 
 def verdict(*sets, certain=True):
@@ -89,3 +89,22 @@ def test_owner_gets_25_and_25(bad, expected):
     chosen = owner_cases(answers, seed=1)
     assert (sum(c[0] == "b" for c in chosen), sum(c[0] == "r" for c in chosen)) == expected
     assert chosen != sorted(chosen, key=lambda c: c[0])         # mixed, so the order tells nothing
+
+
+def test_every_model_gets_its_200():
+    """Each model is sure of other groups, so 200 groups in all would give each of them fewer."""
+    chosen = keys(400)
+    answers = {"model-a": {f"discs-{i}": verdict(["E1", "E2"]) for i in range(300)},
+               "model-b": {f"discs-{i}": verdict(["E1", "E2"]) for i in range(100, 400)}}
+    rows = choose(answers, chosen, seed=1)
+    assert [sum([m, True] in r["models"] for r in rows) for m in answers] == [200, 200]
+    assert len(rows) < 400                  # they share cases where both are sure
+
+
+def test_answers_are_read_in_any_case_and_unknown_ones_stop(tmp_path):
+    path = tmp_path / "r.jsonl"
+    path.write_text('{"case": "1", "answer": "Right"}\n{"case": "2", "answer": " undecidable "}\n', encoding="utf-8")
+    assert read_reviews([path]) == {"1": "right", "2": "undecidable"}
+    path.write_text('{"case": "1", "answer": "richtig"}\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="richtig"):
+        read_reviews([path])

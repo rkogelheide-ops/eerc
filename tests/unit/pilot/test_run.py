@@ -8,7 +8,7 @@ import pytest
 
 from pilot.model import Group, Item, read_lines
 from pilot.run import UnclearBatch, run
-from pilot.spend import Ledger, cost
+from pilot.spend import AlreadyRunning, Ledger, MissingLedger, cost
 
 HAIKU, OPUS = "claude-haiku-5-5", "claude-opus-5-6"
 ANSWER = json.dumps({"sets": [], "separate": ["E1", "E2"], "unclear": []})
@@ -159,3 +159,19 @@ def test_errored_request_costs_nothing_and_is_reported(tmp_path, ledger, caplog)
     client.fail.clear()
     send(client, 3, HAIKU, tmp_path, ledger)
     assert [r["custom_id"] for r in client.created[1]] == ["works-1"]
+
+
+def test_second_run_at_the_same_time_sends_nothing(tmp_path, ledger):
+    client = FakeClient()
+    with ledger.alone(), pytest.raises(AlreadyRunning):
+        send(client, 3, HAIKU, tmp_path, Ledger(tmp_path / "spending.jsonl"))
+    assert client.created == []
+
+
+def test_ledger_below_the_cost_of_the_answers_stops(tmp_path, ledger):
+    client = FakeClient()
+    send(client, 3, HAIKU, tmp_path, ledger)
+    (tmp_path / "spending.jsonl").unlink()
+    with pytest.raises(MissingLedger, match="answers"):
+        send(client, 5, OPUS, tmp_path, Ledger(tmp_path / "spending.jsonl"))
+    assert len(client.created) == 1

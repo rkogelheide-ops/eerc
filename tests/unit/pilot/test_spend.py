@@ -4,7 +4,7 @@ from decimal import Decimal
 
 import pytest
 
-from pilot.spend import LIMIT, Ledger, LimitReached, cost
+from pilot.spend import LIMIT, AlreadyRunning, Ledger, LimitReached, MissingLedger, cost, open_ledger
 
 
 def test_cost_is_half_the_list_price():
@@ -66,3 +66,22 @@ def test_a_name_is_reserved_once(tmp_path):
     ledger = spent(tmp_path / "s.jsonl", "3")
     with pytest.raises(ValueError):
         ledger.reserve("old", Decimal("1"))
+
+
+def test_only_one_run_at_a_time(tmp_path):
+    first, second = Ledger(tmp_path / "s.jsonl"), Ledger(tmp_path / "s.jsonl")
+    with first.alone():
+        with pytest.raises(AlreadyRunning), second.alone():
+            pass
+        first.reserve("a", Decimal("15"))
+    with second.alone():                    # free again, and it sees what the first one reserved
+        with pytest.raises(LimitReached):
+            second.reserve("b", Decimal("15"))
+
+
+def test_a_missing_ledger_is_not_zero_dollars(tmp_path):
+    with pytest.raises(MissingLedger, match="--first-run"):
+        open_ledger(tmp_path / "s.jsonl", first_run=False)
+    assert open_ledger(tmp_path / "s.jsonl", first_run=True).total() == 0
+    spent(tmp_path / "s.jsonl", "3")
+    assert open_ledger(tmp_path / "s.jsonl", first_run=False).total() == 3

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from pilot.ask import MAX_TOKENS, VERSION, params
 from pilot.model import Group, read_groups, read_lines
-from pilot.spend import LIMIT, PRICES, Ledger, cost
+from pilot.spend import LIMIT, PRICES, Ledger, MissingLedger, cost, open_ledger
 
 log = logging.getLogger(__name__)
 
@@ -66,8 +66,22 @@ def _fetch(client, name: str, batch_id: str, stage: str, model: str, out: Path, 
     log.info("%s: $%.4f paid, $%.4f of $%s in all", name, paid, ledger.total(), LIMIT)
 
 
+def _check_ledger(out: Path, ledger: Ledger) -> None:
+    """Stop when the answers in the folder cost more than the ledger knows."""
+    answers = sum((cost(m, r["input_tokens"], r["output_tokens"]) for m in PRICES for r in read_lines(answers_file(out, m))), Decimal(0))
+    if answers > ledger.total():
+        raise MissingLedger(f"the answers in {out} cost ${answers:.4f}, but {ledger.path} holds only ${ledger.total():.4f}: restore it")
+
+
 def run(client, groups: Sequence[Group], stage: str, model: str, out: Path, ledger: Ledger, wait: float = 30) -> None:
-    """Ask the model about the groups it has not answered yet. First fetches what an interrupted run has sent."""
+    """Ask the model about the groups it has not answered yet, while no other run uses the ledger."""
+    with ledger.alone():
+        _check_ledger(out, ledger)
+        _run(client, groups, stage, model, out, ledger, wait)
+
+
+def _run(client, groups: Sequence[Group], stage: str, model: str, out: Path, ledger: Ledger, wait: float) -> None:
+    """First fetches what an interrupted run has sent."""
     for name, batch_id in ledger.open().items():
         if name.split("/")[:2] != [stage, model]:
             continue
@@ -88,16 +102,18 @@ def run(client, groups: Sequence[Group], stage: str, model: str, out: Path, ledg
 def run_command(args) -> None:
     import anthropic
     client = anthropic.Anthropic()          # the sign-in of `ant auth login`
-    groups, ledger = read_groups(args.out / f"groups-{args.stage}.jsonl"), Ledger(args.out / LEDGER)
+    groups = read_groups(args.out / f"groups-{args.stage}.jsonl")
     if args.estimate:
+        ledger = Ledger(args.out / LEDGER)
         worst = sum(_worst(client, g, args.model) for g in groups)
         log.info("%s, %s groups: at most $%.4f; $%.4f of $%s are spent or reserved", args.model, len(groups), worst, ledger.total(), LIMIT)
         return
-    run(client, groups, args.stage, args.model, args.out, ledger)
+    run(client, groups, args.stage, args.model, args.out, open_ledger(args.out / LEDGER, args.first_run))
 
 
 def arguments(parser) -> None:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--stage", choices=("test", "main"), required=True)
     parser.add_argument("--model", choices=sorted(PRICES), required=True)
+    parser.add_argument("--first-run", action="store_true", help="nothing was ever paid: start the ledger")
     parser.add_argument("--estimate", action="store_true", help="only count the input (free) and show the highest possible cost")

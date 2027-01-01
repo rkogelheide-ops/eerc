@@ -33,8 +33,10 @@ def test_from_the_draw_to_the_report(catalogue, tmp_path):
     write_lines(out / "reviews-test-1.jsonl", ({"case": c["case"], "answer": "wrong" if i < 9 else "right", "evidence": ""}
                                                 for i, c in enumerate(read_lines(file))))
     text = report(out, "test")
-    assert "drop or change (provisional: the owner has not checked)" in text
+    assert "drop or change (provisional: the owner has not checked all chosen cases)" in text
     assert "9 of 10 = 90.0 %" in text
-    assert "| claude-haiku-5-5, known | 10 | 90.0 % | 0.0 % | 10.0 % | 0.0 % | 0 | - | - |" in text
+    assert "| claude-haiku-5-5, known | 10 | 90.0 % (55.5 to 99.7 %) | 0.0 % (0.0 to 30.8 %) | 10.0 % (0.3 to 44.5 %) |" in text
     assert "| claude-haiku-5-5 | max_tokens | 2 |" in text
     assert "$0.00035" in text
+    assert "0 of 0 chosen cases checked by the owner" in text and "10 of 10 cases reviewed" in text
+    assert "| 10 to 15 |" in text           # 10 of 10 settled: at least 69 % of the 15 open groups

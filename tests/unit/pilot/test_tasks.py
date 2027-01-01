@@ -249,3 +249,17 @@ def test_answered_groups_are_not_drawn_again(catalogue, tmp_path):
     export, paths = catalogue.open()
     with export, pytest.raises(SystemExit, match="answers"):
         draw(export, paths, out, "test", ["discs"])
+
+
+def test_number_of_a_namesake_is_not_shown_on_known_persons(catalogue):
+    """Discogs calls the second one "Franz Huber (2)": that is the answer."""
+    catalogue.record(1, "discogs")
+    for person, name in ((1, "Franz Huber"), (2, "Franz Huber (2)")):
+        catalogue.person(person, "Franz Huber", gnd=f"11800000{person}")
+        catalogue.mention(person, 1, f"Lied {person}", (name, "vocal", person), ("Otto Ott (3)", "instrumental", None))
+    (one,) = groups(persons.known_groups, catalogue)
+    assert "(2)" not in texts(one) and "(3)" not in texts(one)
+    assert [e["names_as_credited"] for e in one.entries] == [["Franz Huber"]] * 2
+    assert [e["titles"][0]["with"] for e in one.entries] == [["Otto Ott"]] * 2
+    (opened,) = groups_again(persons.open_groups, catalogue)
+    assert "Franz Huber (2)" in texts(opened)       # there it is evidence

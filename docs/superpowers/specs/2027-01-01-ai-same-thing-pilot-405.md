@@ -111,7 +111,7 @@ Open cases are random groups from the open ones above. They decide. Known answer
 | Works | an entry without an author credit and entries of the same work with a composer; proof is the shared matrix (2,240 titles) | the same, under a title with several GND works (126 titles) | the link, and that the entries share a matrix |
 | Discs | pairs joined by matrices | none that is reliable | matrices |
 | Recordings | entries confirmed by the same matrix (30,430 recordings) | different confirmed matrices, same title and performer (30,801 groups) | the matrix of at least one entry |
-| Persons | credits of one person, split by source (9,307 persons) | persons with one name and different GND or Wikidata IDs, all of them credited by Discogs, which numbers namesakes on purpose | authority IDs; life dates except on entries with a DNB credit |
+| Persons | credits of one person, split by source (9,307 persons) | persons with one name and different GND or Wikidata IDs, all of them credited by Discogs, which numbers namesakes on purpose | authority IDs; life dates except on entries with a DNB credit; the number Discogs puts behind a namesake, as in "Franz Huber (2)" (open groups keep it, as it is evidence there) |
 
 - At most a third of the known works are easy ones, and they are reported apart.
 - For discs, known answers can only show missed matches. Wrong matches come from the open cases alone.
@@ -136,14 +136,14 @@ The table assumes that thinking is included in the 1,000 output tokens. All mode
 
 **What a full run would cost.** About 181,000 groups, with the same assumptions: about $60 with Haiku 5.5, $1,300 with Sonnet 5.6 and $2,500 with Opus 5.6. This is rough, because the output tokens are not measured. The test run replaces these figures, per task.
 
-**The $20 limit is enforced in the program.** Requests go out in batches of at most 25, with at most 8,000 output tokens each, thinking included. Before each batch, the program adds what was spent and the highest possible cost of the batch. If the sum exceeds $20, it stops. Spending is saved after each batch, so a restart counts on from there. An answer cut off at the token limit counts as unclear and is reported; large groups are hit first, so the report names their size. If it happens in more than 2 of the 80 groups of a model, the limit is changed before the main run. The limit covers the API calls of the pilot; the review below runs in Claude Code and is not part of it.
+**The $20 limit is enforced in the program.** Requests go out in batches of at most 25, with at most 8,000 output tokens each, thinking included. Before each batch, the program adds what was spent and the highest possible cost of the batch. If the sum exceeds $20, it stops. Spending is saved after each batch, so a restart counts on from there. Only one run works at a time, and a run stops when the spending file is missing or holds less than the answers cost. An answer cut off at the token limit counts as unclear and is reported; large groups are hit first, so the report names their size. If it happens in more than 2 of the 80 groups of a model, the limit is changed before the main run. The limit covers the API calls of the pilot; the review below runs in Claude Code and is not part of it.
 
 Opus 5.6 requires that Anthropic keeps requests for 30 days. That is acceptable for public catalogue data.
 
 ### Measuring
 
 - **Wrong matches on open cases (decides):** one `certain` match per group is drawn at random, so that large groups do not count several times. The share that the review finds wrong is the error rate.
-- **Is the certainty worth anything?** The same rate for 50 `likely` matches per task. If both are equally often wrong, the marking is useless and the report says so.
+- **Is the certainty worth anything?** The same rate for 50 `likely` matches per task and model. If both are equally often wrong, the marking is useless and the report says so.
 - **Left open:** the share of open groups without any `certain` match.
 - **Missed matches (known answers):** of all pairs that belong together, the share the model separates; counted apart from "unclear".
 - **GND choice (works):** right, wrong, "none" and unclear. Also how often the right work was among the candidates.
@@ -154,9 +154,9 @@ Every rate comes with its 95 % confidence interval.
 
 ### The review of open cases
 
-1. A fresh agent that did not work on the pilot checks 200 open groups with a `certain` match per task, and the 50 `likely` ones. It sees the raw records and the proposed match, but not which model proposed it, how sure it was or why. It answers right, wrong or undecidable, with the evidence. If there are fewer than 200, it checks all of them and the interval gets wider.
+1. A fresh agent that did not work on the pilot checks 200 open groups with a `certain` match per task and model, and 50 with a `likely` one. Where both models propose the same match, it is checked once, so two models need fewer than twice as many cases. It sees the raw records and the proposed match, but not which model proposed it, how sure it was or why. It answers right, wrong or undecidable, with the evidence. If there are fewer than 200, it checks all of them and the interval gets wider.
 2. If both models propose a match in the group, both are checked. Each model has its own rate.
-3. **The owner checks about 50 groups:** 25 that the agent calls wrong or undecidable, and 25 drawn at random from those it calls right. The random ones show how far the agent can be trusted. It may be a Claude model too and make the same mistakes; in #261 agents agreed with the owner on 27 of 36 rows.
+3. **The owner checks about 50 groups:** 25 that the agent calls wrong or undecidable, and 25 drawn at random from those it calls right. Until all of them are checked, every result is marked provisional. The random ones show how far the agent can be trusted. It may be a Claude model too and make the same mistakes; in #261 agents agreed with the owner on 27 of 36 rows.
 4. Where the owner disagrees, the owner's answer counts. If the owner finds more than 2 errors among the 25 random ones, the agent's rate is not used and the task gets "measure more".
 
 Undecidable matches are reported as their own share. A match that the raw records do not support should not have been `certain`; they therefore count as wrong in the decision.

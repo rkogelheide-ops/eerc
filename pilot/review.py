@@ -33,25 +33,35 @@ def _rank(seed: int, *parts: str) -> str:
 
 def choose(verdicts: Mapping[str, Mapping[str, Verdict]], keys: Mapping[str, Key], seed: int, certain: int = CERTAIN,
            likely: int = LIKELY) -> list[dict]:
-    """The cases: per task up to `certain` open groups with a certain match and `likely` ones with a likely
-    match; per group and model one pair by chance. Two models with the same pair share a case."""
+    """The cases: per task and model up to `certain` open groups with a certain match and `likely` ones with a
+    likely match; per group one pair by chance. Two models with the same pair share a case."""
     found: dict[tuple[str, tuple[str, str]], dict[str, bool]] = {}
     for task in sorted({k.task for k in keys.values()}):
         for sure, n in ((True, certain), (False, likely)):
-            offers = {}         # group -> model -> its pair
             for model, answers in verdicts.items():
+                offers = {}         # group -> pair
                 for group, verdict in answers.items():
                     key = keys.get(group)
                     if key is None or key.kind != OPEN or key.task != task:
                         continue
                     scored = {frozenset(p) for p in key.scored} & pairs(verdict, sure)
                     if scored:      # the same order for every model, so that they meet where they can
-                        offers.setdefault(group, {})[model] = min((tuple(sorted(p)) for p in scored), key=lambda p: _rank(seed, group, *p))
-            for group in sorted(offers, key=lambda g: _rank(seed, g))[:n]:
-                for model, pair in offers[group].items():
-                    found.setdefault((group, pair), {})[model] = sure
+                        offers[group] = min((tuple(sorted(p)) for p in scored), key=lambda p: _rank(seed, group, *p))
+                for group in sorted(offers, key=lambda g: _rank(seed, g))[:n]:
+                    found.setdefault((group, offers[group]), {})[model] = sure
     return [{"case": _rank(seed, "case", group, *pair)[:10], "task": keys[group].task, "group": group, "pair": list(pair),
              "models": [[m, sure] for m, sure in sorted(models.items())]} for (group, pair), models in sorted(found.items())]
+
+
+def read_reviews(files: Iterable[Path]) -> dict[str, str]:
+    """case -> answer. An answer that is none of the three stops, as it would count as wrong."""
+    found = {}
+    for file in files:
+        for row in read_lines(file):
+            found[row["case"]] = answer = row["answer"].strip().lower()
+            if answer not in (RIGHT, WRONG, UNDECIDABLE):
+                raise ValueError(f"{file}, case {row['case']}: {row['answer']!r} is not right, wrong or undecidable")
+    return found
 
 
 def owner_cases(answers: Mapping[str, str], seed: int) -> list[str]:
@@ -131,7 +141,7 @@ def run_command(args) -> None:
     groups = {g.id: g for g in read_groups(args.out / f"groups-{args.stage}.jsonl")}
     keys = read_keys(args.out / f"keys-{args.stage}.jsonl")
     if args.owner:
-        answers = {r["case"]: r["answer"] for f in args.out.glob(f"reviews-{args.stage}-*.jsonl") for r in read_lines(f)}
+        answers = read_reviews(args.out.glob(f"reviews-{args.stage}-*.jsonl"))
         chosen = owner_cases(answers, SEED)
         (args.out / f"owner-cases-{args.stage}.json").write_text(json.dumps(chosen), encoding="utf-8")
         log.info("%s cases for the owner", len(chosen))

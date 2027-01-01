@@ -1,5 +1,6 @@
 """Persons: EERC entries of one name, described by the credits that carry an authority ID in the source."""
 
+import re
 from collections.abc import Iterator
 
 from pilot.model import KNOWN, OPEN, Raw
@@ -12,6 +13,7 @@ TITLES = 8
 # (#406), SBN three times the tenor Martinelli. Discogs numbers namesakes on purpose, so it has to
 # credit all of them.
 NAMESAKES = "different and ln in (select ln from separated)"
+NUMBER = re.compile(r"\s*\(\d+\)$")     # "Franz Huber (2)": how Discogs numbers them, which is the answer
 GIVES_DATES = "dnb"         # its person records (GND) hold the life dates
 
 
@@ -43,18 +45,19 @@ class _Portraits:
             self.rows.setdefault(p, {})[source] = (n, names, roles, ids)
         self.mentions = load_mentions(export, [m for s in self.rows.values() for row in s.values() for m in row[3]])
 
-    def entry(self, person: int, sources: list[str], dates: bool) -> tuple[dict, list[tuple[str, str]]]:
+    def entry(self, person: int, sources: list[str], dates: bool, numbered: bool) -> tuple[dict, list[tuple[str, str]]]:
         rows = [self.rows[person][s] for s in sources]
         kind, birth, death = self.people[person]
-        names = {name.casefold() for row in rows for name in row[1]}
+        plain = (lambda name: name) if numbered else (lambda name: NUMBER.sub("", name))
+        names = {plain(name).casefold() for row in rows for name in row[1]}
         shown: list[Mention] = []
         for position in range(TITLES):              # in turn from each source
             shown += [self.mentions[row[3][position]] for row in rows if position < len(row[3])]
         shown = shown[:TITLES]
-        others = lambda m: [n for n in m.names(PERFORMERS + AUTHORS) if n.casefold() not in names][:5]      # noqa: E731
+        others = lambda m: distinct((n for n in map(plain, m.names(PERFORMERS + AUTHORS)) if n.casefold() not in names), 5)      # noqa: E731
         return without_empty({
             "kind": kind, "birth": birth if dates else None, "death": death if dates else None,
-            "names_as_credited": distinct((n for row in rows for n in row[1]), 6),
+            "names_as_credited": distinct((plain(n) for row in rows for n in row[1]), 6),
             "roles": sorted({r for row in rows for r in row[2]}), "sources": sources,
             "number_of_credits": sum(row[0] for row in rows),
             "titles": [without_empty({"title": m.title, "with": others(m)}) for m in shown]}), records_of(shown)
@@ -66,7 +69,7 @@ def _same_name(export: Export, where: str, seed: int, limit: int, kind: str) -> 
     portraits = _Portraits(export, [p for ids in chosen for p in ids], seed)
     for ids in chosen:
         sources = [sorted(portraits.rows[p]) for p in ids]
-        entries = [portraits.entry(p, s, GIVES_DATES in s or kind == OPEN) for p, s in zip(ids, sources)]
+        entries = [portraits.entry(p, s, GIVES_DATES in s or kind == OPEN, kind == OPEN) for p, s in zip(ids, sources)]
         yield Raw(kind, [e for e, _ in entries], [r for _, r in entries], all_pairs(len(ids)),
                   truth=None if kind == OPEN else {i: str(p) for i, p in enumerate(ids)})
 
@@ -88,7 +91,7 @@ def known_groups(export: Export, paths: Paths, seed: int, limit: int) -> Iterato
         " (select lower(name) from person group by 1 having count(*) = 1)", [chosen]).fetchall()}
     for person in chosen:
         sources = sorted(portraits.rows[person])
-        entries = [portraits.entry(person, [s], s == GIVES_DATES) for s in sources]
+        entries = [portraits.entry(person, [s], s == GIVES_DATES, False) for s in sources]
         pairs = all_pairs(len(entries))
         yield Raw(KNOWN, [e for e, _ in entries], [r for _, r in entries], pairs,
                   truth={i: str(person) for i in range(len(entries))}, rule=pairs if person in alone else [])

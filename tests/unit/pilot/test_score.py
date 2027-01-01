@@ -46,7 +46,7 @@ def test_cases_without_a_review_do_not_count():
 
 
 def test_owner_decides_where_they_disagree():
-    result = judged({"1": "right", "2": "wrong"}, {"2": "right"})
+    result = judged({"1": "right", "2": "wrong"}, {"2": "right"}, ["2"])
     assert result.answers == {"1": "right", "2": "right"} and result.trusted
 
 
@@ -54,11 +54,11 @@ def test_owner_decides_where_they_disagree():
 def test_untrusted_agent(errors, trusted):
     agent = {str(i): "right" for i in range(25)} | {"x": "wrong"}
     owner = {str(i): "wrong" if i < errors else "right" for i in range(25)} | {"x": "right"}
-    assert judged(agent, owner).trusted is trusted
+    assert judged(agent, owner, list(owner)).trusted is trusted
 
 
 def test_without_the_owner_it_is_not_settled():
-    assert judged({"1": "right"}, {}).trusted is None
+    assert judged({"1": "right"}, {}, []).trusted is None
 
 
 def known(truth, rule=(), candidate=None):
@@ -93,3 +93,9 @@ def test_gnd_choice():
     assert gnd_choice(key, verdict) == {"right": 1, "wrong": 1, "unclear": 1, "not offered": 1}
     none = Verdict((MatchSet(("E1", "E2"), True, None, "", ()),), ("E3", "E4"), ())
     assert gnd_choice(key, none) == {"none": 2, "unclear": 1, "not offered": 1}
+
+
+def test_trusted_only_after_all_chosen_cases():
+    agent = {"1": "right", "2": "right", "3": "wrong"}
+    assert judged(agent, {"3": "wrong"}, ["1", "3"]).trusted is None
+    assert judged(agent, {"1": "right", "3": "wrong"}, ["1", "3"]).trusted is True

@@ -2,6 +2,8 @@
 
 import json
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 
@@ -15,9 +17,28 @@ class LimitReached(RuntimeError):
     """The next batch could cross the limit."""
 
 
+class AlreadyRunning(RuntimeError):
+    """Another run uses the same ledger: both together could cross the limit or pay for the same groups."""
+
+
+class MissingLedger(RuntimeError):
+    """The ledger is not there or knows less than what was paid, so the limit would not hold."""
+
+
 def cost(model: str, input_tokens: int, output_tokens: int) -> Decimal:
     given, got = map(Decimal, PRICES[model])
     return (given * input_tokens + got * output_tokens) * BATCH / 1_000_000
+
+
+def _lock(file) -> None:
+    """An exclusive lock that ends when the file is closed; raises OSError when another one holds it."""
+    if os.name == "nt":
+        import msvcrt
+        file.seek(0)
+        msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 class Ledger:
@@ -26,6 +47,9 @@ class Ledger:
 
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
+        self._read()
+
+    def _read(self) -> None:
         self._batches: dict[str, dict] = {}
         if self.path.exists():
             for number, line in enumerate(self.path.read_text(encoding="utf-8").splitlines(), 1):
@@ -34,6 +58,17 @@ class Ledger:
                 except ValueError as exc:
                     raise ValueError(f"{self.path}, line {number} is broken: check the batches by hand") from exc
                 self._batches.setdefault(row.pop("name"), {}).update(row)
+
+    @contextmanager
+    def alone(self) -> Iterator[None]:
+        """Keep every other run away and read what they have written. The system frees the lock after a crash."""
+        with open(self.path.with_suffix(".lock"), "a+b") as lock:
+            try:
+                _lock(lock)
+            except OSError as exc:
+                raise AlreadyRunning(f"another run is using {self.path}: wait until it is done") from exc
+            self._read()
+            yield
 
     def _write(self, name: str, **row: str) -> None:
         with open(self.path, "a", encoding="utf-8", newline="\n") as out:
@@ -61,3 +96,11 @@ class Ledger:
 
     def settle(self, name: str, actual: Decimal) -> None:
         self._write(name, paid=str(actual))
+
+
+def open_ledger(path: Path, first_run: bool) -> Ledger:
+    """The ledger of the earlier runs. A lost one must not pass for $0, so a new one has to be asked for."""
+    if not first_run and not Path(path).exists():
+        raise MissingLedger(f"{path} does not exist. If nothing was ever paid, start with --first-run; otherwise restore it:"
+                            " the limit holds for all runs together")
+    return Ledger(path)
