@@ -33,22 +33,28 @@ def _rank(seed: int, *parts: str) -> str:
 
 def choose(verdicts: Mapping[str, Mapping[str, Verdict]], keys: Mapping[str, Key], seed: int, matches: int = MATCHES) -> list[dict]:
     """The cases: per task and model up to `matches` open groups with a certain or likely match; per group one
-    pair by chance. Two models with the same pair share a case."""
+    pair by chance. Two models with the same pair share a case. Known look-alikes that a model joined are
+    cases, too, because their key can be wrong."""
     found: dict[tuple[str, tuple[str, str]], dict[str, bool]] = {}
     for task in sorted({k.task for k in keys.values()}):
         for model, answers in verdicts.items():
-            offers = {}         # group -> pair
+            offers = {True: {}, False: {}}      # open or known -> group -> pair
             for group, verdict in answers.items():
                 key = keys.get(group)
-                if key is None or key.kind != OPEN or key.task != task:
+                if key is None or key.task != task or key.kind != OPEN and not key.truth:
                     continue
-                scored = {frozenset(p) for p in key.scored} & (pairs(verdict, True) | pairs(verdict, False))
-                if scored:      # the same order for every model, so that they meet where they can
-                    offers[group] = min((tuple(sorted(p)) for p in scored), key=lambda p: _rank(seed, group, *p))
-            for group in sorted(offers, key=lambda g: _rank(seed, g))[:matches]:
-                sure = frozenset(offers[group]) in pairs(answers[group], True)
-                found.setdefault((group, offers[group]), {})[model] = sure
+                matched = pairs(verdict, True) | pairs(verdict, False)
+                if key.kind == OPEN:
+                    wanted = {frozenset(p) for p in key.scored} & matched
+                else:
+                    wanted = {frozenset((a, b)) for a, b in key.scored if key.truth[a] != key.truth[b]} & matched
+                if wanted:      # the same order for every model, so that they meet where they can
+                    offers[key.kind == OPEN][group] = min((tuple(sorted(p)) for p in wanted), key=lambda p: _rank(seed, group, *p))
+            chosen = sorted(offers[True], key=lambda g: _rank(seed, g))[:matches]
+            for group, pair in [(g, offers[True][g]) for g in chosen] + list(offers[False].items()):
+                found.setdefault((group, pair), {})[model] = frozenset(pair) in pairs(answers[group], True)
     return [{"case": _rank(seed, "case", group, *pair)[:10], "task": keys[group].task, "group": group, "pair": list(pair),
+             "known": keys[group].kind != OPEN,
              "models": [[m, sure] for m, sure in sorted(models.items())]} for (group, pair), models in sorted(found.items())]
 
 
@@ -140,7 +146,8 @@ def run_command(args) -> None:
     groups = {g.id: g for g in read_groups(args.out / f"groups-{args.stage}.jsonl")}
     keys = read_keys(args.out / f"keys-{args.stage}.jsonl")
     if args.owner:
-        answers = read_reviews(args.out.glob(f"reviews-{args.stage}-*.jsonl"))
+        known = {r["case"] for r in read_lines(args.out / f"cases-key-{args.stage}.jsonl") if r["known"]}
+        answers = {c: a for c, a in read_reviews(args.out.glob(f"reviews-{args.stage}-*.jsonl")).items() if c not in known}
         chosen = owner_cases(answers, SEED)
         (args.out / f"owner-cases-{args.stage}.json").write_text(json.dumps(chosen), encoding="utf-8")
         log.info("%s cases for the owner", len(chosen))

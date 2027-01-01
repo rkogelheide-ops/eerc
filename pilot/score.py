@@ -20,7 +20,7 @@ GO_ON, MORE, DROP = "go on", "measure more", "drop or change"
 GO_UPPER = 0.0505           # 4 wrong of 200: the interval ends at 5.04 %
 DROP_LOWER = 0.03
 OWNER_ERRORS = 2            # of the cases the agent calls right
-ALIKE = 0.05                # share of the known different pairs that may be joined
+ALIKE = 0.05                # share of the groups with known look-alikes in which some may be joined
 States = Counter            # (same or different, certain, likely, unclear or apart) -> pairs
 
 
@@ -46,6 +46,21 @@ def decide(wrong: int, n: int) -> str:
     return GO_ON if high <= GO_UPPER else DROP if low > DROP_LOWER else MORE
 
 
+def alike_joined(rows: Iterable[dict], answers: Mapping[str, str], keys: Mapping[str, Key], verdicts: Mapping[str, Verdict],
+                 model: str) -> tuple[int, int]:
+    """(groups in which the model joined known different things, groups that hold such things). When the
+    reviewer calls the match right, the key is wrong and the group does not count as an error."""
+    right = {r["group"] for r in rows if r.get("known") and answers.get(r["case"]) == RIGHT and model in [m for m, _ in r["models"]]}
+    joined = apart = 0
+    for group, verdict in verdicts.items():
+        key = keys[group]
+        if key.kind != OPEN and any(key.truth[a] != key.truth[b] for a, b in key.scored):
+            states = pair_states(key, verdict)
+            apart += 1
+            joined += group not in right and states["different", "certain"] + states["different", "likely"] > 0
+    return joined, apart
+
+
 def capped(decision: str, wrong_alike: int, alike: int) -> str:
     """Who joins too many known look-alikes does not go on, whatever the open cases say."""
     return MORE if decision == GO_ON and alike and wrong_alike / alike > ALIKE else decision
@@ -66,7 +81,7 @@ def judged(agent: Mapping[str, str], owner: Mapping[str, str], chosen: Sequence[
 def match_rate(rows: Iterable[dict], answers: Mapping[str, str], task: str, model: str, certain: bool | None = None) -> tuple[int, int, int]:
     """(wrong, of these undecidable, reviewed) matches of a model on open groups; without `certain` both kinds."""
     kinds = [[model, c] for c in (True, False) if certain in (None, c)]
-    found = [answers[r["case"]] for r in rows if r["task"] == task and any(k in r["models"] for k in kinds) and r["case"] in answers]
+    found = [answers[r["case"]] for r in rows if r["task"] == task and not r.get("known") and any(k in r["models"] for k in kinds) and r["case"] in answers]
     return sum(a != RIGHT for a in found), found.count(UNDECIDABLE), len(found)
 
 
@@ -172,11 +187,10 @@ def report(out: Path, stage: str) -> str:
             settled = sum(bool({frozenset(p) for p in mine[i].scored} & (pairs(answers[i], True) | pairs(answers[i], False)))
                           for i in opened & answers.keys())
             asked = len(opened & answers.keys())
-            states = sum((pair_states(mine[i], v) for i, v in answers.items() if mine[i].kind != OPEN), Counter())
-            alike = sum(k for (truth, _), k in states.items() if truth == "different")
-            quality.append((model, _result(wrong, n, result.trusted, states["different", "certain"] + states["different", "likely"], alike),
+            alike = alike_joined(rows, result.answers, mine, answers, model)
+            quality.append((model, _result(wrong, n, result.trusted, *alike),
                             _rate(wrong, n), undecidable, _rate(sure[0], sure[2]), _rate(likely[0], likely[2]),
-                            f"{settled} groups with a match, {n} reviewed", _share(asked - settled, asked)))
+                            f"{settled} groups with a match, {n} reviewed", _share(asked - settled, asked), _rate(*alike)))
             for kind in kinds:
                 chosen = [i for i in answers if mine[i].kind == kind]
                 known.append(_known_row(f"{model}, {kind}", sum((pair_states(mine[i], answers[i]) for i in chosen), Counter())))
@@ -198,8 +212,8 @@ def report(out: Path, stage: str) -> str:
                 known.append(_known_row(f"EERC's present rule, {kind}", sum((rule_states(k, False) for k in chosen), Counter())))
         parts += [
             f"## {task}", "**Open cases** decide, certain and likely matches together. Undecidable counts as wrong.",
-            _table(("model", "result", "matches wrong", "of these undecidable", "certain ones wrong", "likely ones wrong", "basis", "groups without a match"), quality),
-            "**Known answers** (share of the pairs)",
+            _table(("model", "result", "matches wrong", "of these undecidable", "certain ones wrong", "likely ones wrong", "basis", "groups without a match", "known look-alikes joined"), quality),
+            "**Known answers** (share of the pairs; the reviewer has not corrected them)",
             _table(("", "pairs that are the same", "certain", "likely", "unclear", "missed", "pairs that differ", "wrongly certain", "wrongly likely"), known)]
         if task == "discs":
             parts.append("EERC's present rule finds 80.3 % of such pairs without their matrices (`lab-discs`, #254). There are no known"

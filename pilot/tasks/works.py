@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import re
 from collections.abc import Iterator
 
 from catalogue.works.clustering import GENERIC_TITLES
@@ -105,6 +106,11 @@ def _entry(mentions: list[Mention], n: int) -> dict:
                           "sources": sorted({m.record[0] for m in mentions}), "number_of_entries": n})
 
 
+def _spellings(matrix: str | None) -> list[str]:
+    """The matrix and its number alone: W 82040 and 1-82040-B are the same one."""
+    return [matrix, *re.findall(r"\d{4,}", matrix)] if matrix else []
+
+
 def _composers(mentions: list[Mention]) -> list[str]:
     return distinct(composer_key(name) for m in mentions for name in m.names(AUTHORS))
 
@@ -121,7 +127,7 @@ def _raws(export: Export, paths: Paths, groups: list[dict]) -> Iterator[Raw]:
         facts, names = candidates.find(g["title"], g["composers"])
         yield Raw(g["kind"], [_entry(ms, n) for ms, (_, n) in zip(g["mentions"], g["entries"])],
                   [records_of(ms) for ms in g["mentions"]], all_pairs(len(g["entries"])), truth=g.get("truth"),
-                  rule=g.get("rule", []), hidden={i: [proof] for i in range(1, len(g["entries"])) if proof}, candidates=facts, candidate_ids=names)
+                  rule=g.get("rule", []), hidden={i: _spellings(proof) for i in range(1, len(g["entries"])) if proof}, candidates=facts, candidate_ids=names)
 
 
 SAME_TITLE = "select norm, list(work_id order by work_id) works from titled_work group by 1 having count(*) {}"
@@ -138,19 +144,22 @@ def open_groups(export: Export, paths: Paths, seed: int, limit: int) -> Iterator
 
 
 def _prepare_known(export: Export) -> None:
-    """named: entries linked by title and composer. proven: entries without an author on a recording whose
+    """named: entries linked by title and composer. single: those of one work; GND can hold a work twice, so
+    title and composer count. proven: entries without an author on a recording whose
     other entries name exactly one such work of the same title."""
     db = export.db
     key = TITLE_KEY.format("m.title")
-    db.execute(f"create table if not exists named as select m.mention_id, m.merged_recording_id r, m.confirmed, {key} t, l.work_id"
-               " from mention m join linked_work l using (mention_id) join work w using (work_id)"
+    db.execute(f"create table if not exists named as select m.mention_id, m.merged_recording_id r, m.confirmed, {key} t, l.work_id,"
+               " concat(w.title, '|', w.composer_key) name from mention m join linked_work l using (mention_id) join work w using (work_id)"
                " where w.origin = 'gnd' and l.method = 'composer_exact'")
+    db.execute("create table if not exists single as select * from named where mention_id not in"
+               " (select mention_id from named group by 1 having count(distinct name) > 1)")
     db.execute(f"create table if not exists anonymous as select m.mention_id, m.merged_recording_id r, {key} t, n.work_id from mention m join"
                " (select r, min(work_id) work_id from named where confirmed and r is not null group by 1 having count(distinct work_id) = 1) n"
                " on n.r = m.merged_recording_id where m.confirmed and m.mention_id not in"
                f" (select mention_id from credit where category in {AUTHORS})")
     db.execute("create table if not exists proven as select a.* from anonymous a where length(t) > 3 and exists"
-               " (select 1 from named n where n.t = a.t and n.work_id = a.work_id and n.r is distinct from a.r)")
+               " (select 1 from single n where n.t = a.t and n.work_id = a.work_id and n.r is distinct from a.r)")
 
 
 def _same_disc(export: Export, firsts: list[int]) -> set[tuple[int, int]]:
@@ -168,20 +177,20 @@ def known_groups(export: Export, paths: Paths, seed: int, limit: int) -> Iterato
     _prepare(export)
     _prepare_known(export)
     db, groups = export.db, []
-    rivals = "t in (select t from named group by 1 having count(distinct work_id) > 1)"
+    rivals = "t in (select t from single group by 1 having count(distinct name) > 1)"
     for where in (rivals, f"not ({rivals})"):
         for mention, recording, title, work in db.execute(
                 f"select mention_id, r, t, work_id from (select *, row_number() over (partition by t order by {by_chance('mention_id', seed)}) i"
                 f" from proven) where i = 1 and {where} order by {by_chance('t', seed)} limit {limit}").fetchall():
             groups.append({"kind": HARD, "title": title, "first": mention, "recording": recording, "work": work})
     for title, work, mentions in db.execute(
-            "select t, work_id, list(mention_id order by mention_id)[:2] from (select t, work_id, r, min(mention_id) mention_id from named"
+            "select t, work_id, list(mention_id order by mention_id)[:2] from (select t, work_id, r, min(mention_id) mention_id from single"
             f" where r is not null and length(t) > 3 group by all) group by t, work_id having count(*) > 1 order by {by_chance('t', seed)}, work_id"
             f" limit {limit}").fetchall():
         groups.append({"kind": EASY, "title": title, "work": work, "entries": [([m], 1) for m in mentions]})
     others = {}         # title -> [(work, entries, number)] of the entries that name a composer
     for title, work, recording, ids, n in db.execute(
-            f"select t, work_id, r, list(mention_id order by mention_id)[:{SHOWN_ENTRIES}], count(*) from named"
+            f"select t, work_id, r, list(mention_id order by mention_id)[:{SHOWN_ENTRIES}], count(*) from single"
             " where t in (select unnest($1::varchar[])) group by 1, 2, 3 order by 1, 2, 3", [[g["title"] for g in groups]]).fetchall():
         others.setdefault(title, {}).setdefault(work, []).append((recording, ids, n))
     names = {w: _name(t, c) for w, t, c in db.execute("select work_id, title, composer_key from work where origin = 'gnd'"
@@ -194,7 +203,8 @@ def known_groups(export: Export, paths: Paths, seed: int, limit: int) -> Iterato
             g["truth"][1], g["rule"] = names[g["work"]], [(0, 1)]
             continue
         g["entries"] = [([g["first"]], 1)]
-        for work in [g["work"], *(w for w in others[g["title"]] if names[w] != names[g["work"]])][:11]:
+        rivals_of = {names[w]: w for w in sorted(others[g["title"]], reverse=True) if names[w] != names[g["work"]]}
+        for work in [g["work"], *sorted(rivals_of.values())][:11]:
             rows = [row for row in others[g["title"]][work] if row[0] != g["recording"] or row[0] is None]
             far = [m for _, ids, _ in rows for m in ids if (g["first"], m) not in near]
             if far:

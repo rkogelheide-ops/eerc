@@ -30,7 +30,7 @@ Two entries of one title on the same disc are a case for a rule, which costs not
 2. **Task:** works only. 87 % of the open recording groups hold Discogs entries alone, and whether Discogs stays is open (#123). Across sources, only 4,216 groups are left once the same disc goes to a rule. That is too little gain for another 200 reviewed cases. Recordings can follow when #123 is decided.
 3. **The known groups follow the same selection.** No two entries share a disc, or a label and number. Otherwise they would be easier than the open ones.
 4. **Build 23** instead of 22. It already unites works on one side of a disc (#381).
-5. **More facts for works:** label and number, and the matrix, as the source writes them. The test run left them out although they often decide. For groups with a known answer the proof is a shared matrix: the entries of that recording are already left out of the group, and a group that still shows the matrix twice is dropped.
+5. **More facts for works:** label and number, and the matrix, as the source writes them. The test run left them out although they often decide. For groups with a known answer the proof is a shared matrix: the entries of that recording are already left out of the group, and a group that still shows its number twice, in whatever spelling, is dropped. An entry that is linked to two different works is left out.
 6. **Clearer instructions** (version 2):
    - The lists hold only labels such as E1, never sentences.
    - Every entry stands in one place. If A goes with B and B with C, all three form one set; its certainty is that of the weakest link.
@@ -58,7 +58,7 @@ The program reserves the highest possible cost of each batch, about $0.05. The t
 - **Certain and likely matches count together.** 200 matches are drawn at random from both and checked against the raw records, one per group. The same limits apply: at most 4 wrong "go on", 5 to 11 "measure more", 12 or more "drop or change". Undecidable counts as wrong.
 - The report also shows both kinds apart. That tells whether the marking is worth anything, but the interval of each is wider.
 - On "go on", a likely match is stored and shown as likely, and it is never evidence for another verdict (rules 1 and 2 of the owner).
-- **Wrong matches on known look-alikes** are reported with their interval. They warn: if more than 5 % are joined, the result is at most "measure more", whatever the open cases say.
+- **Wrong matches on known look-alikes** are reported with their interval, per group. If some are joined in more than 5 % of these groups, the result is at most "measure more", whatever the open cases say. Our key can be wrong here (a Te Deum from "Tosca" stands under Verdi), so the reviewers check each such match among the other cases. One they call right does not count as an error.
 - **Review:** 200 cases, 25 per agent, so 8 agents from the owner's Claude Code allowance. The owner then checks 50 cases as before.
 
 ## After "go on"

@@ -312,3 +312,23 @@ def test_proof_matrix_elsewhere_drops_the_group(hard_work):
     assert not leaks(one)
     one.entries[1]["matrices"] = ["ora-4711"]
     assert leaks(one)
+
+
+def test_entry_linked_to_two_works_stands_in_no_known_group(hard_work):
+    """It would be shown twice: an easy match, or one that no answer can get right."""
+    c = hard_work
+    c.work(13, "Drei alte Linden", "meier", origin="gnd")       # a second GND work of the same title and composer
+    c.rows["mention_work"].append((4, 13, "composer_exact", "candidate"))
+    c.record(6, "dnb")
+    c.mention(6, 6, "Drei alte Linden", ("Max Meier", "composer", None), ("Hans Winkler", "composer", None), recording=74, matrix="E 96",
+              work=(11, "composer_exact"))
+    c.rows["mention_work"].append((6, 10, "composer_exact", "candidate"))
+    (one,) = [g for g in groups(works.known_groups, c) if g.kind == HARD]
+    assert [r for r in one.records] == [[("sbn", "1")], [("discogs", "3")], [("bnf", "4")]]
+
+
+def test_proof_matrix_in_another_spelling_drops_the_group(hard_work):
+    """W 82040 and 1-82040-B are one matrix."""
+    hard_work.rows["mention"][2] = (3, 3, "Drei alte Linden", None, 71, "1-4711-B", True)
+    (one,) = [g for g in groups(works.known_groups, hard_work) if g.kind == HARD]
+    assert leaks(one)

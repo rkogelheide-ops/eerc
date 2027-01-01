@@ -117,3 +117,15 @@ def test_answers_are_read_in_any_case_and_unknown_ones_stop(tmp_path):
     path.write_text('{"case": "1", "answer": "richtig"}\n', encoding="utf-8")
     with pytest.raises(ValueError, match="richtig"):
         read_reviews([path])
+
+
+def known_alike(i):
+    one = key(i, kind="hard", scored=(("E1", "E2"), ("E1", "E3")))
+    return Key(**{**one.__dict__, "truth": {"E1": "A", "E2": "A", "E3": "B"}})
+
+
+def test_joined_look_alikes_are_checked_too():
+    """The key can be wrong, so a supposed error is a case like any other."""
+    chosen = {k.id: k for k in (known_alike(0), known_alike(1))}
+    rows = choose({"m": {"discs-0": verdict(["E1", "E3"]), "discs-1": verdict(["E1", "E2"])}}, chosen, seed=1)
+    assert [(r["group"], r["pair"], r["known"]) for r in rows] == [("discs-0", ["E1", "E3"], True)]

@@ -4,7 +4,7 @@ import pytest
 
 from pilot.ask import MatchSet, Verdict
 from pilot.model import Key
-from pilot.score import capped, decide, gnd_choice, interval, judged, match_rate, pair_states, rule_states
+from pilot.score import alike_joined, capped, decide, gnd_choice, interval, judged, match_rate, pair_states, rule_states
 
 
 @pytest.mark.parametrize("wrong, result", [(0, "go on"), (4, "go on"), (5, "measure more"), (11, "measure more"), (12, "drop or change"),
@@ -110,3 +110,16 @@ def test_both_kinds_count_together():
     ("go on", 6, 100, "measure more"), ("go on", 5, 100, "go on"), ("drop or change", 0, 100, "drop or change"), ("go on", 0, 0, "go on")])
 def test_known_look_alikes_cap_the_result(decision, wrong, n, result):
     assert capped(decision, wrong, n) == result
+
+
+def test_joined_look_alikes_count_per_group_unless_the_reviewer_calls_them_right():
+    joined, apart = (Verdict((MatchSet(s, True, None, "", ()),), (), ()) for s in (("E1", "E4"), ("E1", "E2")))
+    keys = {i: known(TRUTH) for i in ("a", "b", "c", "d")} | {"same": known({"E1": "A", "E2": "A"})}
+    answers = {"a": joined, "b": joined, "c": joined, "d": apart, "same": apart}
+    rows = [{"case": i, "group": i, "task": "works", "models": [["m", True]], "known": True} for i in ("a", "b", "c")]
+    assert alike_joined(rows, {"a": "right", "b": "wrong"}, keys, answers, "m") == (2, 4)      # c is not reviewed yet
+
+
+def test_known_cases_do_not_count_as_open_ones():
+    rows = [{**ROWS[0], "known": True}, ROWS[1]]
+    assert match_rate(rows, {"1": "wrong", "2": "right"}, "discs", "a") == (0, 0, 1)
