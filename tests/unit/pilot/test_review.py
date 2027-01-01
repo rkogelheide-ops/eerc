@@ -49,12 +49,21 @@ def test_certain_for_one_and_likely_for_the_other_is_one_case():
     assert [r["models"] for r in rows] == [[["model-a", True], ["model-b", False]]] * 4
 
 
-def test_numbers_are_per_task():
+def test_200_matches_per_task_of_both_kinds():
     chosen = keys(300) | keys(300, task="works")
-    answers = {"m": {i: verdict(["E1", "E2"]) for i in chosen} | {f"discs-{i}": verdict(["E1", "E2"], certain=False) for i in range(80)}}
+    answers = {"m": {i: verdict(["E1", "E2"], certain=n % 2 == 0) for n, i in enumerate(chosen)}}
     rows = choose(answers, chosen, seed=1)
-    count = {(t, c): sum(r["task"] == t and r["models"][0][1] == c for r in rows) for t in ("discs", "works") for c in (True, False)}
-    assert count == {("discs", True): 200, ("discs", False): 50, ("works", True): 200, ("works", False): 0}
+    for task in ("discs", "works"):
+        mine = [r for r in rows if r["task"] == task]
+        assert len(mine) == 200 == len({r["group"] for r in mine})
+        assert 70 < sum(r["models"][0][1] for r in mine) < 130
+
+
+def test_one_pair_per_group_whatever_its_kind():
+    sets = (MatchSet(("E1", "E2"), True, None, "", ()), MatchSet(("E3", "E4"), False, None, "", ()))
+    chosen = keys(60, scored=(("E1", "E2"), ("E3", "E4")))
+    rows = choose({"m": {i: Verdict(sets, (), ()) for i in chosen}}, chosen, seed=1)
+    assert len(rows) == 60 and 15 < sum(r["models"][0][1] for r in rows) < 45
 
 
 def test_fewer_than_200_takes_all():

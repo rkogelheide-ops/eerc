@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from pilot.ask import params, pairs, read_answer
+from pilot.ask import VERSION, params, pairs, read_answer
 from pilot.model import TASKS, Group, Item
 
 HAIKU = "claude-haiku-5-5"
@@ -81,3 +81,13 @@ def test_request_settings():
 
 def test_each_task_has_its_own_definition():
     assert len({params(group(task, candidates=0), HAIKU)["system"] for task in TASKS}) == len(TASKS)
+
+
+def test_instructions_of_version_2():
+    assert VERSION == "2"
+    works, persons = (params(group(task), HAIKU)["system"] for task in ("works", "persons"))
+    for text in (works, persons):
+        assert "labels only" in text and "weakest" in text and "mixes several" in text
+        assert "only when it has a candidate" in text
+    assert "same title with the same composer, or with the same matrix" in works
+    assert "same title alone is never enough" in works

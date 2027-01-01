@@ -9,7 +9,7 @@ from math import comb
 from pathlib import Path
 
 from pilot.ask import VERSION, Verdict, pairs
-from pilot.model import OPEN, TASKS, Group, Key, read_groups, read_keys, read_lines
+from pilot.model import OPEN, STAGES, TASKS, Group, Key, read_groups, read_keys, read_lines
 from pilot.review import RIGHT, UNDECIDABLE, load_verdicts, read_reviews
 from pilot.run import LEDGER, answers_file
 from pilot.spend import Ledger, cost
@@ -20,6 +20,7 @@ GO_ON, MORE, DROP = "go on", "measure more", "drop or change"
 GO_UPPER = 0.0505           # 4 wrong of 200: the interval ends at 5.04 %
 DROP_LOWER = 0.03
 OWNER_ERRORS = 2            # of the cases the agent calls right
+ALIKE = 0.05                # share of the known different pairs that may be joined
 States = Counter            # (same or different, certain, likely, unclear or apart) -> pairs
 
 
@@ -45,6 +46,11 @@ def decide(wrong: int, n: int) -> str:
     return GO_ON if high <= GO_UPPER else DROP if low > DROP_LOWER else MORE
 
 
+def capped(decision: str, wrong_alike: int, alike: int) -> str:
+    """Who joins too many known look-alikes does not go on, whatever the open cases say."""
+    return MORE if decision == GO_ON and alike and wrong_alike / alike > ALIKE else decision
+
+
 @dataclass(frozen=True)
 class Judged:
     answers: dict[str, str]
@@ -57,9 +63,10 @@ def judged(agent: Mapping[str, str], owner: Mapping[str, str], chosen: Sequence[
     return Judged({**agent, **owner}, errors <= OWNER_ERRORS if chosen and owner.keys() >= set(chosen) else None)
 
 
-def open_rate(rows: Iterable[dict], answers: Mapping[str, str], task: str, model: str, certain: bool) -> tuple[int, int, int]:
-    """(wrong, of these undecidable, reviewed) matches of a model on open groups."""
-    found = [answers[r["case"]] for r in rows if r["task"] == task and [model, certain] in r["models"] and r["case"] in answers]
+def match_rate(rows: Iterable[dict], answers: Mapping[str, str], task: str, model: str, certain: bool | None = None) -> tuple[int, int, int]:
+    """(wrong, of these undecidable, reviewed) matches of a model on open groups; without `certain` both kinds."""
+    kinds = [[model, c] for c in (True, False) if certain in (None, c)]
+    found = [answers[r["case"]] for r in rows if r["task"] == task and any(k in r["models"] for k in kinds) and r["case"] in answers]
     return sum(a != RIGHT for a in found), found.count(UNDECIDABLE), len(found)
 
 
@@ -118,12 +125,15 @@ def _projected(part: int, whole: int, everything: int) -> str:
     return f"{everything * low:,.0f} to {everything * high:,.0f}" if whole else "-"
 
 
-def _result(wrong: int, n: int, trusted: bool | None) -> str:
+def _result(wrong: int, n: int, trusted: bool | None, wrong_alike: int, alike: int) -> str:
     if n == 0:
         return "not reviewed"
+    decision = capped(decide(wrong, n), wrong_alike, alike)
+    if decision != decide(wrong, n):
+        decision += " (it joins too many known look-alikes)"
     if trusted is None:
-        return f"{decide(wrong, n)} (provisional: the owner has not checked all chosen cases)"
-    return decide(wrong, n) if trusted else f"{MORE} (the owner found too many errors of the reviewer)"
+        return f"{decision} (provisional: the owner has not checked all chosen cases)"
+    return decision if trusted else f"{MORE} (the owner found too many errors of the reviewer)"
 
 
 def _known_row(name: str, states: States) -> tuple:
@@ -157,12 +167,16 @@ def report(out: Path, stage: str) -> str:
         quality, known, money, choice, broken = [], [], [], [], []
         for model, answers in verdicts.items():
             answers = {i: v for i, v in answers.items() if i in mine}
-            sure, _, n = (certain := open_rate(rows, result.answers, task, model, True))
-            likely = open_rate(rows, result.answers, task, model, False)
-            settled = sum(bool({frozenset(p) for p in mine[i].scored} & pairs(answers[i], True)) for i in opened & answers.keys())
+            wrong, undecidable, n = match_rate(rows, result.answers, task, model)
+            sure, likely = (match_rate(rows, result.answers, task, model, kind) for kind in (True, False))
+            settled = sum(bool({frozenset(p) for p in mine[i].scored} & (pairs(answers[i], True) | pairs(answers[i], False)))
+                          for i in opened & answers.keys())
             asked = len(opened & answers.keys())
-            quality.append((model, _result(sure, n, result.trusted), _rate(sure, n), certain[1], _rate(likely[0], likely[2]),
-                            _share(asked - settled, asked)))
+            states = sum((pair_states(mine[i], v) for i, v in answers.items() if mine[i].kind != OPEN), Counter())
+            alike = sum(k for (truth, _), k in states.items() if truth == "different")
+            quality.append((model, _result(wrong, n, result.trusted, states["different", "certain"] + states["different", "likely"], alike),
+                            _rate(wrong, n), undecidable, _rate(sure[0], sure[2]), _rate(likely[0], likely[2]),
+                            f"{settled} groups with a match, {n} reviewed", _share(asked - settled, asked)))
             for kind in kinds:
                 chosen = [i for i in answers if mine[i].kind == kind]
                 known.append(_known_row(f"{model}, {kind}", sum((pair_states(mine[i], answers[i]) for i in chosen), Counter())))
@@ -183,8 +197,8 @@ def report(out: Path, stage: str) -> str:
             if task != "discs":
                 known.append(_known_row(f"EERC's present rule, {kind}", sum((rule_states(k, False) for k in chosen), Counter())))
         parts += [
-            f"## {task}", "**Open cases** decide. Undecidable counts as wrong.",
-            _table(("model", "result", "certain matches wrong", "of these undecidable", "likely matches wrong", "groups without a certain match"), quality),
+            f"## {task}", "**Open cases** decide, certain and likely matches together. Undecidable counts as wrong.",
+            _table(("model", "result", "matches wrong", "of these undecidable", "certain ones wrong", "likely ones wrong", "basis", "groups without a match"), quality),
             "**Known answers** (share of the pairs)",
             _table(("", "pairs that are the same", "certain", "likely", "unclear", "missed", "pairs that differ", "wrongly certain", "wrongly likely"), known)]
         if task == "discs":
@@ -197,6 +211,9 @@ def report(out: Path, stage: str) -> str:
         parts.append(f"Of {numbers['known_pairs']:,} known matches {_percent(numbers['in_one_group'], numbers['known_pairs'])} end up in one"
                      f" group at all. Left out: {numbers['too_large']:,} groups with more than 12 entries; {numbers['dropped']} drawn groups whose"
                      f" text gave the answer away. Short of the plan: {numbers['short'] or 'nothing'}.")
+        if numbers.get("by_rule"):
+            parts.append(f"{numbers['by_rule']:,} more groups are not asked: two of their entries share a recording, a disc or a number,"
+                         " which is a case for a rule (#408).")
         if broken:
             parts.append("Unusable answers, counted as unclear:\n\n" + _table(("model", "problem", "entries"), sorted(broken)))
     parts.append("Discogs numbers namesakes, as in \"Franz Huber (2)\". The model sees the number on open persons, but not on known ones,"
@@ -213,4 +230,4 @@ def run_command(args) -> None:
 
 def arguments(parser) -> None:
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--stage", choices=("test", "main"), required=True)
+    parser.add_argument("--stage", choices=STAGES, required=True)

@@ -75,7 +75,7 @@ def test_answers_are_written_and_paid(tmp_path, ledger):
     rows = read_lines(tmp_path / f"answers-{HAIKU}.jsonl")
     assert {r["id"] for r in rows} == {g.id for g in groups(30)}
     assert {k: v for k, v in rows[0].items() if k not in ("id", "date")} == {
-        "stage": "test", "model": HAIKU, "version": "1", "stop_reason": "end_turn", "text": ANSWER, "input_tokens": 900, "output_tokens": 500}
+        "stage": "test", "model": HAIKU, "version": "2", "stop_reason": "end_turn", "text": ANSWER, "input_tokens": 900, "output_tokens": 500}
     assert ledger.total() == 30 * cost(HAIKU, 900, 500) and not ledger.open()
 
 
@@ -109,9 +109,9 @@ def test_open_batch_keeps_the_version_it_was_sent_with(tmp_path, ledger, monkeyp
     with pytest.raises(KeyboardInterrupt):
         send(client, 3, HAIKU, tmp_path, ledger)
     client.die_on_poll = False
-    monkeypatch.setattr("pilot.run.VERSION", "2")
+    monkeypatch.setattr("pilot.run.VERSION", "3")
     send(client, 3, HAIKU, tmp_path, ledger)
-    assert [r["version"] for r in read_lines(tmp_path / f"answers-{HAIKU}.jsonl")] == ["1"] * 3 + ["2"] * 3
+    assert [r["version"] for r in read_lines(tmp_path / f"answers-{HAIKU}.jsonl")] == ["2"] * 3 + ["3"] * 3
 
 
 def test_restart_after_the_answers_were_written_does_not_repeat_them(tmp_path, ledger, monkeypatch):
@@ -175,3 +175,13 @@ def test_ledger_below_the_cost_of_the_answers_stops(tmp_path, ledger):
     with pytest.raises(MissingLedger, match="answers"):
         send(client, 5, OPUS, tmp_path, Ledger(tmp_path / "spending.jsonl"))
     assert len(client.created) == 1
+
+
+def test_answers_of_an_older_version_are_asked_again(tmp_path, ledger):
+    path = tmp_path / f"answers-{HAIKU}.jsonl"
+    old = {"id": "works-0", "stage": "test", "version": "1", "input_tokens": 0, "output_tokens": 0}
+    path.write_text(json.dumps(old) + "\n", encoding="utf-8")
+    client = FakeClient()
+    send(client, 1, HAIKU, tmp_path, ledger)
+    send(client, 1, HAIKU, tmp_path, ledger)
+    assert len(client.created) == 1 and [r["version"] for r in read_lines(path)] == ["1", "2"]

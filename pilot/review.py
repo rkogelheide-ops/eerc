@@ -12,13 +12,13 @@ from random import Random
 
 from pilot.ask import SAME, VERSION, Verdict, pairs, read_answer
 from pilot.draw import SEED
-from pilot.model import OPEN, Group, Key, read_groups, read_keys, read_lines, write_lines
+from pilot.model import OPEN, STAGES, Group, Key, read_groups, read_keys, read_lines, write_lines
 from pilot.run import answers_file
 from pilot.spend import PRICES
 
 log = logging.getLogger(__name__)
 
-CERTAIN, LIKELY, OWNER = 200, 50, 25        # cases per task; cases of each kind for the owner
+MATCHES, OWNER = 200, 25                    # cases per task and model; cases of each kind for the owner
 PER_AGENT = 25
 PER_QUERY = 100
 RIGHT, WRONG, UNDECIDABLE = "right", "wrong", "undecidable"
@@ -31,24 +31,23 @@ def _rank(seed: int, *parts: str) -> str:
     return hashlib.sha256(":".join((str(seed), *parts)).encode()).hexdigest()
 
 
-def choose(verdicts: Mapping[str, Mapping[str, Verdict]], keys: Mapping[str, Key], seed: int, certain: int = CERTAIN,
-           likely: int = LIKELY) -> list[dict]:
-    """The cases: per task and model up to `certain` open groups with a certain match and `likely` ones with a
-    likely match; per group one pair by chance. Two models with the same pair share a case."""
+def choose(verdicts: Mapping[str, Mapping[str, Verdict]], keys: Mapping[str, Key], seed: int, matches: int = MATCHES) -> list[dict]:
+    """The cases: per task and model up to `matches` open groups with a certain or likely match; per group one
+    pair by chance. Two models with the same pair share a case."""
     found: dict[tuple[str, tuple[str, str]], dict[str, bool]] = {}
     for task in sorted({k.task for k in keys.values()}):
-        for sure, n in ((True, certain), (False, likely)):
-            for model, answers in verdicts.items():
-                offers = {}         # group -> pair
-                for group, verdict in answers.items():
-                    key = keys.get(group)
-                    if key is None or key.kind != OPEN or key.task != task:
-                        continue
-                    scored = {frozenset(p) for p in key.scored} & pairs(verdict, sure)
-                    if scored:      # the same order for every model, so that they meet where they can
-                        offers[group] = min((tuple(sorted(p)) for p in scored), key=lambda p: _rank(seed, group, *p))
-                for group in sorted(offers, key=lambda g: _rank(seed, g))[:n]:
-                    found.setdefault((group, offers[group]), {})[model] = sure
+        for model, answers in verdicts.items():
+            offers = {}         # group -> pair
+            for group, verdict in answers.items():
+                key = keys.get(group)
+                if key is None or key.kind != OPEN or key.task != task:
+                    continue
+                scored = {frozenset(p) for p in key.scored} & (pairs(verdict, True) | pairs(verdict, False))
+                if scored:      # the same order for every model, so that they meet where they can
+                    offers[group] = min((tuple(sorted(p)) for p in scored), key=lambda p: _rank(seed, group, *p))
+            for group in sorted(offers, key=lambda g: _rank(seed, g))[:matches]:
+                sure = frozenset(offers[group]) in pairs(answers[group], True)
+                found.setdefault((group, offers[group]), {})[model] = sure
     return [{"case": _rank(seed, "case", group, *pair)[:10], "task": keys[group].task, "group": group, "pair": list(pair),
              "models": [[m, sure] for m, sure in sorted(models.items())]} for (group, pair), models in sorted(found.items())]
 
@@ -163,6 +162,6 @@ def run_command(args) -> None:
 
 def arguments(parser) -> None:
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--stage", choices=("test", "main"), required=True)
+    parser.add_argument("--stage", choices=STAGES, required=True)
     parser.add_argument("--all", action="store_true", help="whole groups with all answers instead of single pairs")
     parser.add_argument("--owner", action="store_true", help="choose the owner's cases from the finished reviews")
