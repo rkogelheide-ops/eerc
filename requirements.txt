@@ -38,7 +38,7 @@ Flask-Limiter==4.1.1
 
 # flask-babel: translations and number/date formatting for the catalogue
 # web app (catalogue/web).
-flask-babel==4.0.0
+flask-babel==5.0.0
 
 # Azure SDK: the import job (catalogue/jobs.py) downloads harvest files from
 # Blob Storage, signed in with the job's managed identity.
