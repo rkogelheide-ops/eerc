@@ -1,0 +1,95 @@
+# The rates of the pilot and the decision per task.
+
+import pytest
+
+from pilot.ask import MatchSet, Verdict
+from pilot.model import Key
+from pilot.score import decide, gnd_choice, interval, judged, open_rate, pair_states, rule_states
+
+
+@pytest.mark.parametrize("wrong, result", [(0, "go on"), (4, "go on"), (5, "measure more"), (11, "measure more"), (12, "drop or change"),
+                                           (200, "drop or change")])
+def test_decision_on_200(wrong, result):
+    assert decide(wrong, 200) == result
+
+
+def test_decision_with_a_small_sample():
+    assert decide(0, 12) == "measure more"
+    assert decide(0, 0) == "measure more"
+    assert decide(6, 12) == "drop or change"
+
+
+def test_interval_is_exact():
+    low, high = interval(4, 200)
+    assert low == pytest.approx(0.0055, abs=0.0001) and high == pytest.approx(0.0504, abs=0.0001)
+    assert interval(0, 10)[0] == 0 and interval(10, 10)[1] == 1
+
+
+ROWS = [{"case": c, "task": "discs", "models": m} for c, m in (
+    ("1", [["a", True], ["b", True]]), ("2", [["a", True]]), ("3", [["a", True], ["b", False]]), ("4", [["b", True]]))]
+
+
+def test_one_case_counts_for_both_models():
+    answers = {"1": "wrong", "2": "right", "3": "right", "4": "right"}
+    assert open_rate(ROWS, answers, "discs", "a", certain=True) == (1, 0, 3)
+    assert open_rate(ROWS, answers, "discs", "b", certain=True) == (1, 0, 2)
+    assert open_rate(ROWS, answers, "discs", "b", certain=False) == (0, 0, 1)
+    assert open_rate(ROWS, answers, "works", "a", certain=True) == (0, 0, 0)
+
+
+def test_undecidable_counts_as_wrong_and_apart():
+    assert open_rate(ROWS, {"1": "undecidable", "2": "wrong", "3": "right"}, "discs", "a", certain=True) == (2, 1, 3)
+
+
+def test_cases_without_a_review_do_not_count():
+    assert open_rate(ROWS, {"2": "right"}, "discs", "a", certain=True) == (0, 0, 1)
+
+
+def test_owner_decides_where_they_disagree():
+    result = judged({"1": "right", "2": "wrong"}, {"2": "right"})
+    assert result.answers == {"1": "right", "2": "right"} and result.trusted
+
+
+@pytest.mark.parametrize("errors, trusted", [(2, True), (3, False)])
+def test_untrusted_agent(errors, trusted):
+    agent = {str(i): "right" for i in range(25)} | {"x": "wrong"}
+    owner = {str(i): "wrong" if i < errors else "right" for i in range(25)} | {"x": "right"}
+    assert judged(agent, owner).trusted is trusted
+
+
+def test_without_the_owner_it_is_not_settled():
+    assert judged({"1": "right"}, {}).trusted is None
+
+
+def known(truth, rule=(), candidate=None):
+    labels = sorted(truth)
+    return Key("works-1", "works", "hard", "main", {}, truth, [[a, b] for i, a in enumerate(labels) for b in labels[i + 1:]],
+               candidate or {}, [list(p) for p in rule], {})
+
+
+TRUTH = {"E1": "A", "E2": "A", "E3": "A", "E4": "B"}
+
+
+def test_missed_and_unclear_are_apart():
+    verdict = Verdict((MatchSet(("E1", "E2"), True, None, "", ()),), ("E3",), ("E4",))
+    states = pair_states(known(TRUTH), verdict)
+    assert states == {("same", "certain"): 1, ("same", "apart"): 2, ("different", "unclear"): 3}
+
+
+def test_wrong_match_on_known_groups():
+    verdict = Verdict((MatchSet(("E1", "E4"), False, None, "", ()),), ("E2", "E3"), ())
+    assert pair_states(known(TRUTH), verdict)["different", "likely"] == 1
+
+
+def test_simple_rules_are_scored_on_the_same_groups():
+    key = known(TRUTH, rule=[("E1", "E2")])
+    assert rule_states(key, everything=True) == {("same", "certain"): 3, ("different", "certain"): 3}
+    assert rule_states(key, everything=False) == {("same", "certain"): 1, ("same", "apart"): 2, ("different", "apart"): 3}
+
+
+def test_gnd_choice():
+    key = known(TRUTH, candidate={"A": "G1"})
+    verdict = Verdict((MatchSet(("E1",), True, "G1", "", ()), MatchSet(("E2", "E4"), True, "G2", "", ())), (), ("E3",))
+    assert gnd_choice(key, verdict) == {"right": 1, "wrong": 1, "unclear": 1, "not offered": 1}
+    none = Verdict((MatchSet(("E1", "E2"), True, None, "", ()),), ("E3", "E4"), ())
+    assert gnd_choice(key, none) == {"none": 2, "unclear": 1, "not offered": 1}

@@ -1,0 +1,198 @@
+"""Work out the error rates and the decision per task (python -m pilot score)."""
+
+import json
+import logging
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from math import comb
+from pathlib import Path
+
+from pilot.ask import VERSION, Verdict, pairs
+from pilot.model import OPEN, TASKS, Group, Key, read_groups, read_keys, read_lines
+from pilot.review import RIGHT, UNDECIDABLE, load_verdicts
+from pilot.run import LEDGER, answers_file
+from pilot.spend import Ledger, cost
+
+log = logging.getLogger(__name__)
+
+GO_ON, MORE, DROP = "go on", "measure more", "drop or change"
+GO_UPPER = 0.0505           # 4 wrong of 200: the interval ends at 5.04 %
+DROP_LOWER = 0.03
+OWNER_ERRORS = 2            # of the cases the agent calls right
+States = Counter            # (same or different, certain, likely, unclear or apart) -> pairs
+
+
+def interval(wrong: int, n: int) -> tuple[float, float]:
+    """The exact 95 % interval (Clopper-Pearson) of a rate."""
+    def at_most(k: int, p: float) -> float:
+        return sum(comb(n, i) * p**i * (1 - p) ** (n - i) for i in range(k + 1))
+
+    def last(holds) -> float:
+        low, high = 0.0, 1.0
+        for _ in range(50):
+            middle = (low + high) / 2
+            low, high = (middle, high) if holds(middle) else (low, middle)
+        return low
+    if n == 0:
+        return 0.0, 1.0
+    return (0.0 if wrong == 0 else last(lambda p: 1 - at_most(wrong - 1, p) < 0.025),
+            1.0 if wrong == n else last(lambda p: at_most(wrong, p) > 0.025))
+
+
+def decide(wrong: int, n: int) -> str:
+    low, high = interval(wrong, n)
+    return GO_ON if high <= GO_UPPER else DROP if low > DROP_LOWER else MORE
+
+
+@dataclass(frozen=True)
+class Judged:
+    answers: dict[str, str]
+    trusted: bool | None        # None: the owner has not checked yet
+
+
+def judged(agent: Mapping[str, str], owner: Mapping[str, str]) -> Judged:
+    """The owner's answer counts. The agent is trusted when the owner confirms what it calls right."""
+    errors = sum(answer != RIGHT for case, answer in owner.items() if agent.get(case) == RIGHT)
+    return Judged({**agent, **owner}, errors <= OWNER_ERRORS if owner else None)
+
+
+def open_rate(rows: Iterable[dict], answers: Mapping[str, str], task: str, model: str, certain: bool) -> tuple[int, int, int]:
+    """(wrong, of these undecidable, reviewed) matches of a model on open groups."""
+    found = [answers[r["case"]] for r in rows if r["task"] == task and [model, certain] in r["models"] and r["case"] in answers]
+    return sum(a != RIGHT for a in found), found.count(UNDECIDABLE), len(found)
+
+
+def _states(key: Key, state) -> States:
+    return Counter(("same" if key.truth[a] == key.truth[b] else "different", state(a, b)) for a, b in key.scored)
+
+
+def pair_states(key: Key, verdict: Verdict) -> States:
+    """What the model made of the scored pairs of a known group."""
+    certain, likely, unclear = pairs(verdict, True), pairs(verdict, False), set(verdict.unclear)
+
+    def state(a: str, b: str) -> str:
+        pair = frozenset((a, b))
+        return "certain" if pair in certain else "likely" if pair in likely else "unclear" if pair & unclear else "apart"
+    return _states(key, state)
+
+
+def rule_states(key: Key, everything: bool) -> States:
+    """The same for a simple rule: everything in the group is the same, or EERC's present rule."""
+    joined = {frozenset(p) for p in (key.scored if everything else key.rule)}
+    return _states(key, lambda a, b: "certain" if frozenset((a, b)) in joined else "apart")
+
+
+def gnd_choice(key: Key, verdict: Verdict) -> Counter:
+    """Per entry of a known work: whether the model names its GND work."""
+    chosen = {label: s.candidate or "none" for s in verdict.sets for label in s.entries}
+    result = Counter()
+    for label, thing in key.truth.items():
+        right = key.candidate.get(thing)
+        answer = chosen.get(label)
+        result["not offered" if right is None else "unclear" if answer is None else "none" if answer == "none"
+               else "right" if answer == right else "wrong"] += 1
+    return result
+
+
+def _percent(part: int, whole: int) -> str:
+    return f"{100 * part / whole:.1f} %" if whole else "-"
+
+
+def _table(head: Sequence[str], rows: Iterable[Sequence]) -> str:
+    return "\n".join(["| " + " | ".join(head) + " |", "|" + "---|" * len(head), *("| " + " | ".join(map(str, r)) + " |" for r in rows)])
+
+
+def _rate(wrong: int, n: int) -> str:
+    low, high = interval(wrong, n)
+    return f"{wrong} of {n} = {_percent(wrong, n)} ({100 * low:.1f} to {100 * high:.1f} %)" if n else "-"
+
+
+def _result(wrong: int, n: int, trusted: bool | None) -> str:
+    if n == 0:
+        return "not reviewed"
+    if trusted is None:
+        return f"{decide(wrong, n)} (provisional: the owner has not checked)"
+    return decide(wrong, n) if trusted else f"{MORE} (the owner found too many errors of the reviewer)"
+
+
+def _known_row(name: str, states: States) -> tuple:
+    same = sum(n for (truth, _), n in states.items() if truth == "same")
+    different = sum(n for (truth, _), n in states.items() if truth == "different")
+    return (name, same, *(_percent(states["same", s], same) for s in ("certain", "likely", "unclear", "apart")),
+            different, *(_percent(states["different", s], different) for s in ("certain", "likely")))
+
+
+def report(out: Path, stage: str) -> str:
+    groups: dict[str, Group] = {g.id: g for g in read_groups(out / f"groups-{stage}.jsonl")}
+    keys = read_keys(out / f"keys-{stage}.jsonl")
+    drawn = json.loads((out / f"draw-{stage}.json").read_text(encoding="utf-8"))
+    verdicts = load_verdicts(out, stage, groups)
+    rows = read_lines(out / f"cases-key-{stage}.jsonl")
+    agent = {r["case"]: r["answer"] for f in out.glob(f"reviews-{stage}-*.jsonl") for r in read_lines(f)}
+    result = judged(agent, {r["case"]: r["answer"] for r in read_lines(out / f"owner-{stage}.jsonl")})
+    parts = [f"# AI pilot, {stage} run (build {drawn['build']}, instructions {VERSION})",
+             f"Spent or reserved so far, all runs: ${Ledger(out / LEDGER).total():.2f}."]
+    for task in (t for t in TASKS if t in drawn["tasks"]):
+        numbers = drawn["tasks"][task]
+        mine = {i: k for i, k in keys.items() if k.task == task}
+        opened = {i for i, k in mine.items() if k.kind == OPEN}
+        kinds = sorted({k.kind for k in mine.values()} - {OPEN})
+        quality, known, money, choice, broken = [], [], [], [], []
+        for model, answers in verdicts.items():
+            answers = {i: v for i, v in answers.items() if i in mine}
+            sure, _, n = (certain := open_rate(rows, result.answers, task, model, True))
+            likely = open_rate(rows, result.answers, task, model, False)
+            settled = sum(bool({frozenset(p) for p in mine[i].scored} & pairs(answers[i], True)) for i in opened & answers.keys())
+            asked = len(opened & answers.keys())
+            quality.append((model, _result(sure, n, result.trusted), _rate(sure, n), certain[1], _rate(likely[0], likely[2]),
+                            _percent(asked - settled, asked)))
+            for kind in kinds:
+                chosen = [i for i in answers if mine[i].kind == kind]
+                known.append(_known_row(f"{model}, {kind}", sum((pair_states(mine[i], answers[i]) for i in chosen), Counter())))
+                if task == "works":
+                    gnd = sum((gnd_choice(mine[i], answers[i]) for i in chosen), Counter())
+                    choice.append((f"{model}, {kind}", *(gnd[c] for c in ("right", "wrong", "none", "unclear", "not offered"))))
+            paid = [r for r in read_lines(answers_file(out, model)) if r["id"] in answers and r["version"] == VERSION]
+            if paid:
+                each = sum(cost(model, r["input_tokens"], r["output_tokens"]) for r in paid) / len(paid)
+                everything = numbers["open_groups"]
+                money.append((model, len(paid), round(sum(r["input_tokens"] for r in paid) / len(paid)),
+                              round(sum(r["output_tokens"] for r in paid) / len(paid)), f"${each:.5f}", f"${each * everything:,.0f}",
+                              f"{everything * settled // asked:,}" if asked else "-"))
+            broken += [(model, v.problem, len(groups[i].entries)) for i, v in answers.items() if v.problem]
+        for kind in kinds:
+            chosen = [k for k in mine.values() if k.kind == kind]
+            known.append(_known_row(f"everything the same, {kind}", sum((rule_states(k, True) for k in chosen), Counter())))
+            if task != "discs":
+                known.append(_known_row(f"EERC's present rule, {kind}", sum((rule_states(k, False) for k in chosen), Counter())))
+        parts += [
+            f"## {task}", "**Open cases** decide. Undecidable counts as wrong.",
+            _table(("model", "result", "certain matches wrong", "of these undecidable", "likely matches wrong", "groups without a certain match"), quality),
+            "**Known answers** (share of the pairs)",
+            _table(("", "pairs that are the same", "certain", "likely", "unclear", "missed", "pairs that differ", "wrongly certain", "wrongly likely"), known)]
+        if task == "discs":
+            parts.append("EERC's present rule finds 80.3 % of such pairs without their matrices (`lab-discs`, #254). There are no known"
+                         " different discs, because different matrices do not prove them.")
+        if choice:
+            parts += ["**Choice of the GND work** (entries)", _table(("", "right", "wrong", "none", "unclear", "not among the candidates"), choice)]
+        parts += ["**Cost** at batch price. A full run takes batches of up to 100,000 requests, each up to 24 hours and mostly about one.",
+                  _table(("model", "groups", "input tokens", "output tokens", "per group", "all open groups", "groups it would settle"), money)]
+        parts.append(f"Of {numbers['known_pairs']:,} known matches {_percent(numbers['in_one_group'], numbers['known_pairs'])} end up in one"
+                     f" group at all. Left out: {numbers['too_large']:,} groups with more than 12 entries; {numbers['dropped']} drawn groups whose"
+                     f" text gave the answer away. Short of the plan: {numbers['short'] or 'nothing'}.")
+        if broken:
+            parts.append("Unusable answers, counted as unclear:\n\n" + _table(("model", "problem", "entries"), sorted(broken)))
+    parts.append("Dates are shown for Discogs entries only; the other sources give none to the model.")
+    return "\n\n".join(parts) + "\n"
+
+
+def run_command(args) -> None:
+    path = args.out / f"report-{args.stage}.md"
+    path.write_text(report(args.out, args.stage), encoding="utf-8")
+    log.info("wrote %s", path)
+
+
+def arguments(parser) -> None:
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--stage", choices=("test", "main"), required=True)

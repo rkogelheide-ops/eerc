@@ -3,9 +3,9 @@
 import argparse
 import logging
 
-from pilot import draw, run
+from pilot import draw, review, run, score
 
-COMMANDS = {"draw": draw, "run": run}
+COMMANDS = {"draw": draw, "run": run, "review": review, "score": score}
 
 
 def main(argv: list[str] | None = None) -> None:
