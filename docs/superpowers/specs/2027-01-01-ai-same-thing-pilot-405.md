@@ -1,16 +1,19 @@
 # Pilot: let AI decide what is the same (#405)
 
-Status: waiting for the owner's approval. Classification: normal (new dependency, paid API calls, groundwork for data rules). The scope and the cost limit come from the owner (2027-01-01); recordings and the rules on uncertainty were added the same day.
+Status: approved by the owner on 2027-01-01. Paid runs still need the owner's OK, see "Models and cost". Classification: normal (new dependency, paid API calls, groundwork for data rules). The scope and the cost limit come from the owner (2027-01-01); recordings and the rules on uncertainty were added the same day. Revised on 2027-01-01 after a review: harder known cases, an independent check of open cases, a main run on one or two tasks, and a decision with three outcomes.
 
 ## Why
 
-EERC's rules cannot recognise everything that is identical. Discs stay unconnected, works are split or wrong, persons appear several times, and entries without a matrix number belong to no recording. The owner expects that AI can clear up many of these cases. The pilot shows whether that is true and what it costs.
+EERC's rules cannot recognise everything that is identical. Discs stay unconnected, works are split or wrong, persons appear several times, and entries without a matrix number belong to no recording. The owner expects that AI can clear up many of these cases. The pilot shows whether that is true and what it costs, above all for the cases the rules fail on.
 
 ## Goals
 
-For works, discs, persons and recordings separately:
+For works, discs, persons and recordings, the test run shows whether the task is promising: does the model find matches in open cases, and are there obvious errors?
 
-- how often a model is wrong, and how much it leaves open
+For the one or two tasks of the main run:
+
+- how often a model is wrong **on open cases**, and how much it leaves open
+- what it adds over a simple rule
 - what a group costs, and what a run over all groups would cost and take
 
 ## Rules on uncertainty (owner, 2027-01-01)
@@ -37,9 +40,9 @@ For the pilot this shapes the input and the answer. For a later use in the build
 
 | Task | Open groups | Entries in them | Known answers available |
 |---|---:|---:|---|
-| Works: same title, several works | 58,378 titles | 159,337 works | 8,171 titles with GND links by composer, 385 of them with several GND works |
-| Discs: same number, kept apart | about 100,000 pairs across sources | not counted as groups yet | 29,265 pairs joined by matrices, 107,096 pairs of neighbouring numbers (#254) |
-| Recordings: same title and performer, at least one entry without a recording | 142,874 groups (an entry can be in several) | 492,412 entries have no usable matrix number | 30,430 recordings confirmed by matrix in several records; 30,801 groups with several confirmed recordings |
+| Works: same title, several works | 58,378 titles | 159,337 works | easy: 8,171 titles linked by the rule "same title, same composer". Hard: 7,648 entries without any author credit whose work is known through a shared matrix |
+| Discs: same number, kept apart | about 100,000 pairs across sources | not counted as groups yet | 29,265 pairs joined by matrices. No reliable pairs that are known to be different |
+| Recordings: same title and performer, at least one entry without a recording | 94,140 groups of 2 to 12 with different entries (142,874 when every shared performer counts as a group of its own); they can still overlap | 492,412 entries have no usable matrix number | 30,430 recordings confirmed by matrix in several records; 30,801 groups with several confirmed recordings |
 | Persons: same name, several entries | 6,632 names | 17,989 persons | 9,307 persons with authority links from several sources, 185 names shared by different persons with a GND or Wikidata ID |
 
 Reading about 60 works, 45 open credits and 60 disc pairs showed:
@@ -48,7 +51,11 @@ Reading about 60 works, 45 open credits and 60 disc pairs showed:
 - **Discs** stay apart because one source gives a face number as the matrix, or describes only one side. Of seven pairs that count as different by matrix, five looked like the same disc. Where the titles differ, most pairs really were different discs.
 - **Persons** with the same name can be duplicates, namesakes, or a leader and their orchestra.
 
-Recordings were only counted, not read. The same title by the same performer can be a second recording made years later. That is the main risk of this task.
+Reading 24 recording groups and 24 disc pairs for the revision showed:
+
+- **Recordings:** many groups hold issues of one title from several countries or labels, and the entry without a matrix gives no more than title, performer and number. Often "unclear" will be the right answer. The same title by the same performer can also be a second recording made years later. That is the main risk of this task.
+- **Recordings depend on Discogs:** 83,476 of 96,357 groups (87 %, larger groups included) consist of Discogs entries only. What this task is worth depends on the open question about Discogs (#123).
+- **Different matrices do not prove different discs.** Of 12 pairs without a common recording, although their matrices are confirmed, at least 11 looked like the same disc with another spelling or a misread matrix. Such pairs cannot serve as known "different" cases.
 
 ## Approaches
 
@@ -68,7 +75,7 @@ The model gets one group of 2 to 12 entries, labelled E1, E2 and so on. It retur
 - **separate:** entries that are certainly none of the others
 - **unclear:** entries it cannot place
 
-Every entry appears exactly once. For works, the group also holds up to 10 GND works, labelled G1, G2 and so on. A set may name one of them or "none". The model never supplies an ID of its own. An answer with an unknown, missing or repeated label is invalid. It counts as unclear and is reported.
+Every entry appears exactly once. For works, the group also holds up to 10 GND works, labelled G1, G2 and so on. A set may name one of them or "none". The model never supplies an ID of its own. An answer with an unknown, missing or repeated label is invalid. It counts as unclear and is reported. So do a refusal and an answer that does not fit the schema.
 
 The instructions say that a wrong match weighs more than an open one. `likely` means that the facts point to a match but leave room for another explanation.
 
@@ -81,22 +88,34 @@ The instructions say that a wrong match weighs more than an open one. `likely` m
 | Persons | same name | name, kind, life dates if the source gives them, names as credited, roles, sources, up to 8 titles with co-performers |
 | Recordings | same title and a shared performer, at least one entry without a matrix | source, title, performers as credited, label and number, side, matrix where the source gives one, recording or issue date |
 
-For works, candidates are GND works with the same title, then those of a credited composer with the most similar titles. Groups with more than 12 entries are left out and counted. Names are shown as the source credits them, not as the person EERC linked. The entries of the persons task are built only from credits with an authority ID in the source. Dates are not in the lab export; the draw reads them from the harvested files, or leaves them out and the report says so.
+For works, candidates are GND works with the same title, then those of a credited composer with the most similar titles. Groups with more than 12 entries are left out and counted. Names are shown as the source credits them, not as the person EERC linked. In open cases matrices are shown as the source gives them, also where they contradict each other: that is the real difficulty. The entries of the persons task are built only from credits with an authority ID in the source. Dates are not in the lab export; the draw reads them from the harvested files, or leaves them out and the report says so.
 
 Only catalogue data goes to the API. It holds nothing about the owner.
 
-### The 1,000 groups
+### The groups
 
-Drawn with a fixed seed and saved before the first call, 250 per task:
+All groups are drawn with a fixed seed and saved before the first call. One group belongs either to the test run or to the main run.
 
-- **Known answers, about 125.** Two thirds contain entries that belong together, one third only look alike. For persons, the credits of one person are split by source into separate entries. Everything that gives the answer away is hidden: authority IDs for persons, matrices for discs and recordings, and the existing link for works. In the recordings task the one third that only looks alike are different matrices by the same performer with the same title.
-- **Open cases, about 125.** Random groups from the open ones above.
+| Run | Tasks | Known answers | Open cases |
+|---|---|---:|---:|
+| Test run | all four | 10 per task | 10 per task |
+| Main run, two tasks | the two most promising | 160 per task | 300 per task |
+| Main run, one task | the most promising | 320 | 600 |
 
-Known cases are usually easier than open ones (#366). Three measures against this:
+Open cases are random groups from the open ones above. They decide. Known answers only warn early and measure what the open cases cannot: missed matches and the GND choice.
 
-- Works with a known answer include entries without a composer, whose composer is known only from the same recording. If there are too few, the report says so.
-- Errors on known and open cases are reported separately.
-- The owner's check covers open cases only.
+**Known answers** have to rest on something other than the rule or the facts the model sees:
+
+| Task | Belongs together | Only looks alike | Hidden |
+|---|---|---|---|
+| Works | an entry without an author credit and entries of the same work with a composer; proof is the shared matrix (2,240 titles) | the same, under a title with several GND works (126 titles) | the link, and that the entries share a matrix |
+| Discs | pairs joined by matrices | none that is reliable | matrices |
+| Recordings | entries confirmed by the same matrix (30,430 recordings) | different confirmed matrices, same title and performer (30,801 groups) | the matrix of at least one entry |
+| Persons | credits of one person, split by source (9,307 persons) | persons with one name and different GND or Wikidata IDs (185 names) | authority IDs |
+
+- At most a third of the known works are easy ones, and they are reported apart.
+- For discs, known answers can only show missed matches. Wrong matches come from the open cases alone.
+- For recordings, the different matrices can be misspelt as well. The reviewer checks each supposed error on them before it counts.
 
 ### Models and cost
 
@@ -108,31 +127,60 @@ Prices as of 2026-12-10, halved by the batch API. The estimate assumes 2,000 inp
 | Sonnet 5.6 | $0.56 | $7.00 |
 | Opus 5.6 | $1.12 | $14.00 |
 
-1. **Test run:** 20 groups per task on all three models, about $1.70. It shows whether groups and instructions work, and the real cost.
-2. **Stop.** The owner sees the measured cost and the extrapolation, and decides.
-3. **Main run:** the other 920 groups on two models, at most about $13.20. The plan is Haiku 5.5 and the better of Sonnet 5.6 and Opus 5.6 that fits the budget. If the instructions change after the test run, its 80 groups do not count in the result.
+The table assumes that thinking is included in the 1,000 output tokens. All models run with the effort `medium`, set explicitly. Thinking cannot be switched off on Sonnet 5.6 and Opus 5.6 and is billed as output, so the real cost can be clearly higher.
 
-**The $20 limit is enforced in the program.** Requests go out in batches of at most 50, with at most 4,000 output tokens each. Before each batch, the program adds what was spent and the highest possible cost of the batch. If the sum exceeds $20, it stops. Spending is saved after each batch, so a restart counts on from there. An answer cut off at the token limit counts as unclear and is reported; if this happens often in the test run, the limit is changed before the main run.
+1. **Test run:** 20 groups per task on all three models, about $1.70. It shows the real cost, whether groups and instructions work, and which tasks are promising.
+2. **Stop.** The owner sees per task: the measured cost, the share of open groups with a `certain` match, the errors found, and the size of the full run. An agent reads all 80 groups against the raw records for this. 20 groups give no error rate; they only sort out tasks that clearly do not work. The owner chooses one or two tasks and approves the spending.
+3. **Main run:** 920 new groups on two models, about $13.20 by the estimate. The plan is Haiku 5.5 and the better of Sonnet 5.6 and Opus 5.6 that fits the budget. If the measured cost is too high, the larger model is Sonnet; if that is not enough, one task is dropped rather than the groups per task reduced.
+
+**What a full run would cost.** About 259,000 groups, with the same assumptions: about $90 with Haiku 5.5, $1,800 with Sonnet 5.6 and $3,600 with Opus 5.6. This is rough, because discs are counted as pairs and the tokens are not measured. The test run replaces these figures, per task.
+
+**The $20 limit is enforced in the program.** Requests go out in batches of at most 25, with at most 8,000 output tokens each, thinking included. Before each batch, the program adds what was spent and the highest possible cost of the batch. If the sum exceeds $20, it stops. Spending is saved after each batch, so a restart counts on from there. An answer cut off at the token limit counts as unclear and is reported; large groups are hit first, so the report names their size. If it happens in more than 2 of the 80 groups of a model, the limit is changed before the main run. The limit covers the API calls of the pilot; the review below runs in Claude Code and is not part of it.
 
 Opus 5.6 requires that Anthropic keeps requests for 30 days. That is acceptable for public catalogue data.
 
 ### Measuring
 
-- **Wrong matches:** of all pairs the model puts into one set, the share that does not belong together. The 3 % limit applies to the `certain` ones.
-- **Is the certainty worth anything?** The same rate for `certain` and `likely`. If both are equally often wrong, the marking is useless and the report says so.
-- **Missed matches:** of all pairs that belong together, the share it separates; counted apart from "unclear".
+- **Wrong matches on open cases (decides):** one `certain` match per group is drawn at random, so that large groups do not count several times. The share that the review finds wrong is the error rate.
+- **Is the certainty worth anything?** The same rate for 50 `likely` matches per task. If both are equally often wrong, the marking is useless and the report says so.
+- **Left open:** the share of open groups without any `certain` match.
+- **Missed matches (known answers):** of all pairs that belong together, the share the model separates; counted apart from "unclear".
 - **GND choice (works):** right, wrong, "none" and unclear. Also how often the right work was among the candidates.
 - **Gap of the grouping:** of the known matches, the share that ends up in one group at all. AI cannot find the rest.
-- Every rate comes with its confidence interval. With 125 known groups, a measured 3 % can mean roughly 1 to 8 %.
+- **Comparison with a simple rule:** the known answers are also decided by "everything in the group is the same" and by EERC's present rules on the same input. The model is only useful where it makes fewer errors than the first or finds more than the second.
 
-### The owner's check
+Every rate comes with its 95 % confidence interval.
 
-About 50 open groups, with the raw records and the answers of both models:
+### The review of open cases
 
-- 35 where the models disagree
-- 15 drawn from those where they agree, because both can make the same mistake
+1. A fresh agent that did not work on the pilot checks 200 open groups with a `certain` match per task, and the 50 `likely` ones. It sees the raw records and the proposed match, but not which model proposed it, how sure it was or why. It answers right, wrong or undecidable, with the evidence. If there are fewer than 200, it checks all of them and the interval gets wider.
+2. If both models propose a match in the group, both are checked. Each model has its own rate.
+3. **The owner checks about 50 groups:** 25 that the agent calls wrong or undecidable, and 25 drawn at random from those it calls right. The random ones show how far the agent can be trusted. It may be a Claude model too and make the same mistakes; in #261 agents agreed with the owner on 27 of 36 rows.
+4. Where the owner disagrees, the owner's answer counts. If the owner finds more than 2 errors among the 25 random ones, the agent's rate is not used and the task gets "measure more".
 
-The disagreements are chosen for difficulty. Their error rate is reported apart and not mixed with the random ones.
+Undecidable matches are reported as their own share. A match that the raw records do not support should not have been `certain`; they therefore count as wrong in the decision.
+
+### The decision
+
+Per task and model, on 200 reviewed matches:
+
+| Result | Wrong | Meaning |
+|---|---|---|
+| **Go on** | at most 4 (2 %) | the true rate is very likely at most 5 %, the limit of #404 |
+| **Measure more** | 5 to 11 | the sample cannot tell; the owner decides whether a larger one is worth it |
+| **Drop or change** | 12 or more (6 %) | the true rate is very likely above 3 % |
+
+How often each result comes up for a given true error rate:
+
+| True error rate | Go on | Measure more | Drop |
+|---:|---:|---:|---:|
+| 1 % | 95 % | 5 % | 0 % |
+| 2 % | 63 % | 37 % | 0 % |
+| 3 % | 28 % | 70 % | 2 % |
+| 5 % | 3 % | 67 % | 30 % |
+| 8 % | 0 % | 12 % | 88 % |
+
+"Go on" also needs a benefit: the report says how many open groups a full run would settle, at what cost. With fewer than 200 matches the same two interval limits apply, not the counts.
 
 ### Where it lives
 
@@ -151,7 +199,8 @@ Please check these while reading:
 3. **A reissue under the same number with other recordings is another disc.**
 4. **One recording is one matrix; takes stay a detail of it** (#79, decided earlier). A new recording of the same piece by the same performer is another recording.
 5. **Build 22 is used, not build 23.** Its export exists. The rules of build 23 change discs and persons somewhat, so the open discs are taken from the lab run that already contains them.
+6. **The budget goes into one or two tasks after the test run,** instead of 250 groups for each of the four. With 250 each, no task would get a usable error rate.
 
 ## Done when
 
-As in #405. The report is a comment there, and the owner's decision per task is recorded in #404.
+As in #405, with two changes that the issue takes over once this design is approved: the three outcomes above replace the fixed limit of 3 %, and the error rates are due for the tasks of the main run only. The report is a comment there, and the owner's decision per task is recorded in #404.
