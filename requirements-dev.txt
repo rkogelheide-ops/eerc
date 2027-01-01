@@ -31,3 +31,7 @@ PyYAML==6.0.5
 # Only the lab commands import it, inside their functions; the website and the
 # build do not need it.
 duckdb==2.0.1
+
+# anthropic: the Claude API for the pilot that lets AI decide what is the same (pilot/, #405).
+# Only `python -m pilot run` imports it, inside a function; the tests use a fake client.
+anthropic==2.25.0
