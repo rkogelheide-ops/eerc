@@ -1,0 +1,80 @@
+# AI pilot: main run with Haiku only (#405)
+
+Status: draft, waits for the owner's OK. Classification: normal (changes instructions, selection and measuring; paid API calls). Replaces the sections "The groups" (main run), "Models and cost" (main run) and "The decision" (what is counted) of `2027-01-01-ai-same-thing-pilot-405.md`. Everything else there stays valid, above all the rules on uncertainty, the hiding of answers and the $20 limit.
+
+## Why it changes
+
+The test run (80 groups, three models, $0.74, result in #405) and the owner's answer to it:
+
+- **Sonnet and Opus are too expensive.** Over all open groups they would cost about $600 and $965. The owner rules that out for a private project. Haiku would cost about $42.
+- **Haiku is timid, not wrong.** It called only 13 sets certain (12 right) but 45 likely (43 right, 1 wrong, 1 undecidable). Counting both, 55 of 58 were right. This is a small sample and gives no error rate.
+- **Many groups need no AI.** See the next section.
+- **The sample hardly held cases that can go wrong:** re-recordings by the same artist, different works of one title.
+
+## Rules first, AI for the rest
+
+Counted offline on build 23 (export of 2027-01-01):
+
+| | Works | Recordings |
+|---|---:|---:|
+| Open groups | 56,254 | 96,962 |
+| of these with two entries that share a disc, a label and number, or (works) a recording | 11,422 | 34,443 |
+| **Rest** | **44,832** | **62,519** |
+| Rest with more than one source | not counted | at most 7,033 |
+
+Two entries of one title on the same disc are a case for a rule, which costs nothing and can be checked as a whole. For recordings that is #258, for works a new issue. The pilot therefore draws its open groups only from the rest: this is what AI would have to decide, and the error rate has to hold there. The rest is also harder than the test run.
+
+## What changes
+
+1. **Model:** Haiku 5.5 only.
+2. **Tasks:** works and recordings.
+3. **Recordings only across sources.** 87 % of the open groups hold Discogs entries alone, and whether Discogs stays is open (#123). Links between sources are useful either way.
+4. **Build 23** instead of 22. It already unites works on one side of a disc (#381).
+5. **More facts for works:** label and number, and the matrix, as the source writes them. The test run left them out although they often decide. For groups with a known answer nothing is given away: the entries of the recording that proves the answer are already left out of the group.
+6. **Clearer instructions** (version 2):
+   - The lists hold only labels such as E1, never sentences.
+   - Every entry stands in one place. If A goes with B and B with C, all three form one set; its certainty is that of the weakest link.
+   - "certain" does not need proof against every thinkable namesake. Examples say what is enough: for recordings the same matrix, or the same label, number and side; for works the same title with the same composer, or with the same recording.
+   - Same title and same artist alone are never enough for a recording, because artists recorded pieces again.
+   - An entry that mixes several things is "unclear".
+7. **More cases that can go wrong:** half of the known groups only look alike (so far a third). For recordings there are 5,141 such groups, 643 of them across sources. For works there were only 126 titles on build 22; if they run short, the report says so.
+
+Facts that the importers drop, such as composers in BnF titles, stay missing here. They are parser errors and get their own issue (principle 1 of #404).
+
+## Runs
+
+| Step | Groups | Expected cost |
+|---|---|---:|
+| Trial of the new instructions | 40 new ones: per task 10 known, 10 open | $0.01 |
+| Main run | 1,320 new ones: per task 160 known, 500 open | $0.40 |
+
+The program reserves the highest possible cost of each batch, about $0.05. The total stays far below the $20, of which $0.74 is spent.
+
+- **Trial:** it only shows whether the answers are usable and the instructions work. If more than 2 of 40 answers are unusable, or a wrong match follows from an instruction, the instructions are changed and a new trial is drawn.
+- **500 open groups** per task, because Haiku matched something in 5 to 6 of 10 open groups of these tasks. In the harder rest it may be fewer. If 200 matches are not reached, more groups are drawn.
+
+## Measuring and decision
+
+- **Certain and likely matches count together.** 200 matches per task are drawn at random from both and checked against the raw records, one per group. The same limits apply: at most 4 wrong "go on", 5 to 11 "measure more", 12 or more "drop or change". Undecidable counts as wrong.
+- The report also shows both kinds apart. That tells whether the marking is worth anything, but the interval of each is wider.
+- On "go on", a likely match is stored and shown as likely, and it is never evidence for another verdict (rules 1 and 2 of the owner).
+- **Wrong matches on known look-alikes** are reported with their interval. They warn: if more than 5 % are joined, the result is at most "measure more", whatever the open cases say.
+- **Review:** 400 cases, 25 per agent, so 16 agents from the owner's Claude Code allowance. The owner then checks 50 cases as before.
+
+## After "go on"
+
+Not part of the pilot; it gets its own design. This is the intended shape, from the principles of #404:
+
+1. A finished build supplies the open groups. A job asks the model and writes the verdicts to a file, kept beside the GND snapshots.
+2. The **next** build reads the file. It calls no service.
+3. A verdict names the records by source and external ID, and the side or title, never EERC's own IDs, which can change. So it stays valid over builds. A group is asked again only when its facts change.
+4. The job therefore runs once over everything, then only for new or changed groups, for example after a harvest. A new model or new instructions are a deliberate decision.
+5. The database needs a table for the verdicts, a link method that marks AI, and build steps that apply them. The old tables for hand decisions are about to be removed (#345) and are not used.
+
+A full run over the rest would cost about $12 for works and $2 for recordings across sources, at the measured price per group.
+
+## Please check while reading
+
+1. **Certain and likely count together.** Otherwise Haiku decides too little to be useful.
+2. **Recordings only across sources.** This leaves out the many groups that hold Discogs alone.
+3. **Groups on the same disc go to rules,** not to AI.
