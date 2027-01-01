@@ -6,7 +6,7 @@ from itertools import combinations
 
 from pilot.model import Group
 
-VERSION = "1"               # raise it with every change of the instructions; older answers then no longer count
+VERSION = "2"               # raise it with every change of the instructions; older answers then no longer count
 MAX_TOKENS = 8000           # includes thinking
 EFFORT = "medium"
 NO_WORK = "none"
@@ -16,9 +16,7 @@ SAME = {
         "Each entry is a work as a catalogue of early recordings lists it, described by the recordings filed under it. Two entries are the"
         " same when they are the same musical work. The same song in another arrangement or another language is the same work. A potpourri or"
         " medley that contains a work is not that work. An equal title alone proves little: many works share one. Sources often leave the"
-        " composer out, or credit the lyricist or arranger alone; that is no contradiction. The candidates are works of an authority file."
-        " For each set, name the candidate that is this work, or \"none\" when none fits or you cannot tell. A single entry may form a set of"
-        " its own only when it has a candidate."),
+        " composer out, or credit the lyricist or arranger alone; that is no contradiction."),
     "discs": (
         "Each entry is a catalogue record of a shellac disc; all of them have the same label and number. Two records are the same when they"
         " describe the same issued disc. A record may describe only one side of it, so records of side A and side B can belong to one disc,"
@@ -39,18 +37,27 @@ SAME = {
         " and number usually hold the same recording."),
 }
 
+# What only the model is told. A reviewer who checked with these rules would call the model's errors right.
+HOW = {
+    "works": (
+        " The candidates are works of an authority file. For each set, name the candidate that is this work, or \"none\" when none fits or"
+        " you cannot tell. The same title with the same composer, or with the same matrix, is enough for \"certain\"; the matrix is the"
+        " number of a recorded side. The same title alone is never enough, and neither is a shared performer when the title is a common"
+        " one.")}
+
 INSTRUCTIONS = """You compare entries of a catalogue of shellac records and decide which of them are the same thing.
 
 {same}
 
 How to decide:
 - A wrong match does more harm than an open case. When in doubt, leave the entry open.
-- "certain": the facts shown leave no other reasonable explanation. "likely": they point to a match but leave room for another explanation.
+- "certain": the facts shown leave no other reasonable explanation. You need not rule out every thinkable coincidence. "likely": they point to a match but leave room for another explanation.
 - Use only the facts shown. Do not rely on what you remember about the piece, the artist or the disc.
+- An entry that mixes several things is unclear.
 - Differences in spelling, language, order of names and completeness are normal between sources.
 
-Your answer places every entry exactly once:
-- "sets": entries that are the same thing, each set with its certainty, a short reason and the facts it rests on. "candidate" is the label of the candidate, or "none".
+Your answer places every entry exactly once. If E1 goes with E2 and E2 with E3, all three form one set, and the weakest link decides its certainty. "entries", "separate" and "unclear" hold labels only, such as "E1"; explanations belong into "reason".
+- "sets": entries that are the same thing, each set with its certainty, a short reason and the facts it rests on. "candidate" is the label of the candidate, or "none". A single entry forms a set only when it has a candidate.
 - "separate": entries that are certainly none of the others.
 - "unclear": entries you cannot place.
 
@@ -87,7 +94,7 @@ class Verdict:
 def params(group: Group, model: str) -> dict:
     """The parameters of the Messages API for one group."""
     content = {"entries": [asdict(e) for e in group.entries], "candidates": [asdict(c) for c in group.candidates]}
-    return {"model": model, "max_tokens": MAX_TOKENS, "system": INSTRUCTIONS.format(same=SAME[group.task]),
+    return {"model": model, "max_tokens": MAX_TOKENS, "system": INSTRUCTIONS.format(same=SAME[group.task] + HOW.get(group.task, "")),
             "messages": [{"role": "user", "content": json.dumps(content, ensure_ascii=False)}],
             "output_config": {"effort": EFFORT, "format": {"type": "json_schema", "schema": SCHEMA}}}
 

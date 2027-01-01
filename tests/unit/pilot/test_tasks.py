@@ -39,7 +39,7 @@ def hard_work(catalogue):
 def test_hard_work_proof_is_not_shown(hard_work):
     (one,) = [g for g in groups(works.known_groups, hard_work) if g.kind == HARD]
     assert [r for r in one.records] == [[("sbn", "1")], [("discogs", "3")], [("bnf", "4")]]     # not the proving entry 2
-    assert "4711" not in texts(one) and "link" not in texts(one)
+    assert "4711" not in json.dumps(one.entries[1:]) and "link" not in texts(one)
     assert one.truth[0] == one.truth[1] != one.truth[2]
 
 
@@ -52,18 +52,18 @@ def test_work_candidates_hold_the_right_gnd_work(hard_work):
 def test_work_candidates_are_at_most_ten(catalogue):
     for i in range(15):
         catalogue.work(100 + i, "Abendlied", f"komponist{i}", origin="gnd")
-    catalogue.record(1)
     for i in (0, 1):
-        catalogue.mention(i, 1, "Abendlied", work=(100 + i, "title_only"))
+        catalogue.record(i)
+        catalogue.mention(i, i, "Abendlied", work=(100 + i, "title_only"))
     (one,) = groups(works.open_groups, catalogue)
     assert len(one.candidates) == 10
 
 
 def test_open_works_share_a_title_and_generic_titles_are_left_out(catalogue):
-    catalogue.record(1)
-    for i, title in enumerate(("Der Abend", "Abend", "Lullaby", "Lullaby")):
+    for i, title in enumerate(("Der Abend", "Abend", "Lullaby", "Lullaby"), 1):
+        catalogue.record(i)
         catalogue.work(i, title, f"k{i}")
-        catalogue.mention(i, 1, title, work=(i, "local"))
+        catalogue.mention(i, i, title, work=(i, "local"))
     (one,) = groups(works.open_groups, catalogue)
     assert [e["titles"] for e in one.entries] == [["Der Abend"], ["Abend"]]
     assert one.scored == [(0, 1)]
@@ -236,10 +236,11 @@ def test_main_draw_excludes_the_test_groups(catalogue, tmp_path):
     out = tmp_path / "out"
     with export:
         draw(export, paths, out, "test", ["discs"])
+        (out / "keys-trial.jsonl").write_text("")
         report = draw(export, paths, out, "main", ["discs"])
     test, main = (set(read_keys(out / f"keys-{s}.jsonl")) for s in ("test", "main"))
     assert len(test) == 10 and len(main) == 20 and not test & main
-    assert report["discs"]["short"] == {"open": 580, "known": 320}
+    assert report["discs"]["short"] == {"open": 480, "known": 160}
 
 
 def test_answered_groups_are_not_drawn_again(catalogue, tmp_path):
@@ -263,3 +264,80 @@ def test_number_of_a_namesake_is_not_shown_on_known_persons(catalogue):
     assert [e["titles"][0]["with"] for e in one.entries] == [["Otto Ott"]] * 2
     (opened,) = groups_again(persons.open_groups, catalogue)
     assert "Franz Huber (2)" in texts(opened)       # there it is evidence
+
+
+@pytest.mark.parametrize("shared", ["nothing", "recording", "disc", "number", "label", "matrix"])
+def test_open_works_that_a_rule_can_decide_are_left_out(catalogue, shared):
+    c = catalogue
+    for i in (1, 2):
+        c.record(i, number=(None if shared == "label" else "odeon", "O-1" if shared in ("number", "label") else f"O-{i}"),
+                 disc=9 if shared == "disc" else i, label=5)        # many labels belong to no family
+        c.work(i, "Ramona", f"k{i}")
+        c.mention(i, i, "Ramona", recording=7 if shared == "recording" else None, work=(i, "local"),
+                  matrix=("Be 4711", "be-4711")[i - 1] if shared == "matrix" else f"{i}")
+    export, paths = c.open()
+    with export:
+        found = list(works.open_groups(export, paths, seed=1, limit=5))
+        counted = works.numbers(export, paths)
+    assert len(found) == counted["open_groups"] == (shared == "nothing")
+    assert counted["by_rule"] == (shared != "nothing")
+
+
+def test_work_shows_number_and_matrix(catalogue):
+    for i in (1, 2):
+        catalogue.record(i, number=("odeon", f"O-{i}"))
+        catalogue.work(i, "Ramona", f"k{i}")
+        catalogue.mention(i, i, "Ramona", matrix=f"Be {i}", work=(i, "local"))
+    (one,) = groups(works.open_groups, catalogue)
+    assert [(e["labels_and_numbers"], e["matrices"]) for e in one.entries] == [(["Odeon O-1"], ["Be 1"]), (["Odeon O-2"], ["Be 2"])]
+
+
+@pytest.mark.parametrize("shared", ["disc", "number"])
+def test_known_work_shares_no_disc_or_number(hard_work, shared):
+    """Entry 5 is the same work, but a rule would find it."""
+    c = hard_work
+    c.rows["issue"].append((1, None, "odeon", "O-1", False, "Odeon", "O-1"))
+    c.record(5, "bnf", ("odeon", "O-1") if shared == "number" else None, disc=1 if shared == "disc" else None)
+    c.mention(5, 5, "Drei alte Linden", ("Hans Winkler", "composer", None), recording=73, matrix="D 97", work=(10, "composer_exact"))
+    (one,) = [g for g in groups(works.known_groups, c) if g.kind == HARD]
+    assert [r for r in one.records] == [[("sbn", "1")], [("discogs", "3")], [("bnf", "4")]]
+
+
+def test_known_work_without_another_entry_is_left_out(hard_work):
+    """The only other entry of the right work is on the disc of the first one."""
+    hard_work.rows["record"][2] = (3, "discogs", "3", 1)
+    assert [g for g in groups(works.known_groups, hard_work) if g.kind == HARD] == []
+
+
+def test_proof_matrix_elsewhere_drops_the_group(hard_work):
+    (one,) = [g for g in groups(works.known_groups, hard_work) if g.kind == HARD]
+    assert not leaks(one)
+    one.entries[1]["matrices"] = ["ora-4711"]
+    assert leaks(one)
+
+
+def test_entry_linked_to_two_works_stands_in_no_known_group(hard_work):
+    """It would be shown twice: an easy match, or one that no answer can get right."""
+    c = hard_work
+    c.work(13, "Drei alte Linden", "meier", origin="gnd")       # a second GND work of the same title and composer
+    c.rows["mention_work"].append((4, 13, "composer_exact", "candidate"))
+    c.record(6, "dnb")
+    c.mention(6, 6, "Drei alte Linden", ("Max Meier", "composer", None), ("Hans Winkler", "composer", None), recording=74, matrix="E 96",
+              work=(11, "composer_exact"))
+    c.rows["mention_work"].append((6, 10, "composer_exact", "candidate"))
+    (one,) = [g for g in groups(works.known_groups, c) if g.kind == HARD]
+    assert [r for r in one.records] == [[("sbn", "1")], [("discogs", "3")], [("bnf", "4")]]
+
+
+def test_proof_matrix_in_another_spelling_drops_the_group(hard_work):
+    """W 82040 and 1-82040-B are one matrix."""
+    hard_work.rows["mention"][2] = (3, 3, "Drei alte Linden", None, 71, "1-4711-B", True)
+    (one,) = [g for g in groups(works.known_groups, hard_work) if g.kind == HARD]
+    assert leaks(one)
+
+
+def test_rival_on_the_same_disc_as_the_right_work_is_left_out(hard_work):
+    """One recording under two works: a key that is wrong somewhere, and an invitation to join."""
+    hard_work.rows["record"][3] = (4, "bnf", "4", 3)
+    (one,) = [g for g in groups(works.known_groups, hard_work) if g.kind == HARD]
+    assert [r for r in one.records] == [[("sbn", "1")], [("discogs", "3")]]

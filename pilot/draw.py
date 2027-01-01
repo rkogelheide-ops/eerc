@@ -7,7 +7,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from random import Random
 
-from pilot.model import EASY, MAX_ENTRIES, TASKS, Group, Item, Key, Raw, read_keys, read_lines, write_lines
+from pilot.model import EASY, MAX_ENTRIES, STAGES, TASKS, Group, Item, Key, Raw, kind_of, read_keys, read_lines, stage, write_lines
 from pilot.tasks import discs, persons, recordings, works
 from pilot.tasks.common import Paths
 from rebuild.lab.files import Export, open_export
@@ -20,11 +20,9 @@ TELLING = 4                 # a shorter hidden text occurs by chance
 SPARE = 3                   # groups read per group needed, because some are dropped or already drawn
 
 
-def wanted(stage: str, tasks: Sequence[str]) -> dict[str, int]:
+def wanted(stage: str) -> dict[str, int]:
     """Groups per task."""
-    if stage == "test":
-        return {"known": 10, "open": 10}
-    return {"known": 160, "open": 300} if len(tasks) > 1 else {"known": 320, "open": 600}
+    return {"test": {"known": 10, "open": 10}, "trial": {"known": 10, "open": 30}, "main": {"known": 160, "open": 500}}[kind_of(stage)]
 
 
 def sample(raws: Iterable[Raw], n: int, seed: int) -> list[Raw]:
@@ -73,14 +71,26 @@ def leaks(raw: Raw) -> bool:
     return False
 
 
-def _mix(raws: list[Raw], n: int, seed: int) -> list[Raw]:
-    """n known groups: a third with entries that only look alike, at most a sixth easy ones."""
+def _mix(raws: list[Raw], n: int, seed: int, stage: str) -> list[Raw]:
+    """n known groups: half with entries that only look alike and no easy ones. The test run had a third
+    that look alike and at most a sixth easy ones."""
+    most_alike, most_easy = (n // 3, n // 6) if kind_of(stage) == "test" else (n // 2, 0)
     def apart(one: Raw) -> bool:
         return len(set(one.truth.values())) > 1
-    easy = sample((r for r in raws if r.kind == EASY), n // 6, seed)
-    alike = sample((r for r in raws if r.kind != EASY and apart(r)), n // 3, seed)
+    easy = sample((r for r in raws if r.kind == EASY), most_easy, seed)
+    alike = sample((r for r in raws if r.kind != EASY and apart(r)), most_alike, seed)
     together = sample((r for r in raws if r.kind != EASY and not apart(r)), n - len(easy) - len(alike), seed)
     return easy + alike + together
+
+
+def _earlier(out: Path, stage: str) -> tuple[int, set[tuple[str, str]]]:
+    """How many groups the other runs had, and their records. A group is the same case when it shares one,
+    even if another build gives it another ID."""
+    for before in STAGES[:STAGES.index(kind_of(stage))]:
+        if not (path := out / f"keys-{before}.jsonl").exists():
+            raise SystemExit(f"{path} is missing: without it, groups of the {before} run could be drawn again")
+    keys = [key for path in out.glob("keys-*.jsonl") if path.name != f"keys-{stage}.jsonl" for key in read_keys(path).values()]
+    return len(keys), {tuple(record) for key in keys for records in key.records.values() for record in records}
 
 
 def draw(export: Export, paths: Paths, out: Path, stage: str, tasks: Sequence[str] = TASKS, seed: int = SEED) -> dict:
@@ -88,20 +98,23 @@ def draw(export: Export, paths: Paths, out: Path, stage: str, tasks: Sequence[st
     if any(row.get("stage") == stage for file in out.glob("answers-*.jsonl") for row in read_lines(file)):
         raise SystemExit(f"{out} holds answers to the groups of the {stage} run: drawing again would orphan them")
     out.mkdir(parents=True, exist_ok=True)
-    drawn = {name.split("-")[1] for name in read_keys(out / "keys-test.jsonl")} if stage == "main" else set()
-    need, report, pairs = wanted(stage, tasks), {}, []
+    earlier, used = _earlier(out, stage)
+    drawn: set[str] = set()
+    need, report, pairs = wanted(stage), {}, []
     for task in tasks:
         module, dropped, chosen = MODULES[task], 0, []
         for kind, find in (("known", module.known_groups), ("open", module.open_groups)):
             usable = []
-            for raw in find(export, paths, seed, SPARE * need[kind] + len(drawn)):
+            for raw in find(export, paths, seed, SPARE * need[kind] + earlier + len(drawn)):
                 if raw.id in drawn or not 2 <= len(raw.entries) <= MAX_ENTRIES:
+                    continue
+                if any(tuple(record) in used for records in raw.records for record in records):
                     continue
                 if leaks(raw):
                     dropped += 1
                     continue
                 usable.append(raw)
-            picked = _mix(usable, need[kind], seed) if kind == "known" else sample(usable, need[kind], seed)
+            picked = _mix(usable, need[kind], seed, stage) if kind == "known" else sample(usable, need[kind], seed)
             drawn |= {r.id for r in picked}
             chosen.append(picked)
         short = {kind: need[kind] - len(picked) for kind, picked in zip(("known", "open"), chosen) if len(picked) < need[kind]}
@@ -130,5 +143,5 @@ def arguments(parser) -> None:
     parser.add_argument("--gnd", type=Path, required=True, help="gnd-musical-works.jsonl.gz")
     parser.add_argument("--discogs", type=Path, required=True, help="discogs_shellac_v2.jsonl")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--stage", choices=("test", "main"), required=True)
+    parser.add_argument("--stage", type=stage, required=True, help="test, trial or main; trial2 repeats the trial")
     parser.add_argument("--tasks", nargs="+", choices=TASKS, default=list(TASKS))

@@ -11,7 +11,7 @@ from itertools import batched
 from pathlib import Path
 
 from pilot.ask import MAX_TOKENS, VERSION, params
-from pilot.model import Group, read_groups, read_lines
+from pilot.model import Group, read_groups, read_lines, stage
 from pilot.spend import LIMIT, PRICES, Ledger, MissingLedger, cost, open_ledger
 
 log = logging.getLogger(__name__)
@@ -113,7 +113,7 @@ def run_command(args) -> None:
 
 def arguments(parser) -> None:
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--stage", choices=("test", "main"), required=True)
+    parser.add_argument("--stage", type=stage, required=True, help="test, trial or main; trial2 repeats the trial")
     parser.add_argument("--model", choices=sorted(PRICES), required=True)
     parser.add_argument("--first-run", action="store_true", help="nothing was ever paid: start the ledger")
     parser.add_argument("--estimate", action="store_true", help="only count the input (free) and show the highest possible cost")

@@ -5,7 +5,7 @@ import json
 import pytest
 
 from pilot.ask import MatchSet, Verdict
-from pilot.model import Group, Item, Key
+from pilot.model import TASKS, Group, Item, Key
 from pilot.review import choose, owner_cases, read_reviews, write_cases
 
 
@@ -49,12 +49,21 @@ def test_certain_for_one_and_likely_for_the_other_is_one_case():
     assert [r["models"] for r in rows] == [[["model-a", True], ["model-b", False]]] * 4
 
 
-def test_numbers_are_per_task():
+def test_200_matches_per_task_of_both_kinds():
     chosen = keys(300) | keys(300, task="works")
-    answers = {"m": {i: verdict(["E1", "E2"]) for i in chosen} | {f"discs-{i}": verdict(["E1", "E2"], certain=False) for i in range(80)}}
+    answers = {"m": {i: verdict(["E1", "E2"], certain=n % 2 == 0) for n, i in enumerate(chosen)}}
     rows = choose(answers, chosen, seed=1)
-    count = {(t, c): sum(r["task"] == t and r["models"][0][1] == c for r in rows) for t in ("discs", "works") for c in (True, False)}
-    assert count == {("discs", True): 200, ("discs", False): 50, ("works", True): 200, ("works", False): 0}
+    for task in ("discs", "works"):
+        mine = [r for r in rows if r["task"] == task]
+        assert len(mine) == 200 == len({r["group"] for r in mine})
+        assert 70 < sum(r["models"][0][1] for r in mine) < 130
+
+
+def test_one_pair_per_group_whatever_its_kind():
+    sets = (MatchSet(("E1", "E2"), True, None, "", ()), MatchSet(("E3", "E4"), False, None, "", ()))
+    chosen = keys(60, scored=(("E1", "E2"), ("E3", "E4")))
+    rows = choose({"m": {i: Verdict(sets, (), ()) for i in chosen}}, chosen, seed=1)
+    assert len(rows) == 60 and 15 < sum(r["models"][0][1] for r in rows) < 45
 
 
 def test_fewer_than_200_takes_all():
@@ -74,6 +83,17 @@ def test_case_says_nothing_about_model_or_certainty(tmp_path):
     row = next(r for r in rows if r["case"] == one["case"])
     number = row["group"].split("-")[1]
     assert one["records"][0]["raw"] == [{"source": "dnb", "external_id": f"{number}1", "payload": {"raw title": f"{number}-1"}}]
+
+
+@pytest.mark.parametrize("task", TASKS)
+def test_reviewer_does_not_get_the_rules_of_the_model(tmp_path, task):
+    """Who checks with the model's own rule calls its errors right."""
+    name = f"{task}-0"
+    groups = {name: Group(name, task, tuple(Item(f"E{n}", {}) for n in (1, 2, 3)))}
+    rows = choose({"m": {name: verdict(["E1", "E2"])}}, keys(1, task=task), seed=1)
+    (file,) = write_cases(tmp_path, "main", rows, groups, keys(1, task=task), {})
+    question = json.loads(file.read_text("utf-8"))["question"]
+    assert not [word for word in ("certain\"", "candidate", "enough", "set ") if word in question]
 
 
 def test_missing_raw_record_is_named(tmp_path):
@@ -108,3 +128,24 @@ def test_answers_are_read_in_any_case_and_unknown_ones_stop(tmp_path):
     path.write_text('{"case": "1", "answer": "richtig"}\n', encoding="utf-8")
     with pytest.raises(ValueError, match="richtig"):
         read_reviews([path])
+
+
+def known_alike(i):
+    one = key(i, kind="hard", scored=(("E1", "E2"), ("E1", "E3")))
+    return Key(**{**one.__dict__, "truth": {"E1": "A", "E2": "A", "E3": "B"}})
+
+
+def test_joined_look_alikes_are_checked_too():
+    """The key can be wrong, so a supposed error is a case like any other."""
+    chosen = {k.id: k for k in (known_alike(0), known_alike(1))}
+    rows = choose({"m": {"discs-0": verdict(["E1", "E3"]), "discs-1": verdict(["E1", "E2"])}}, chosen, seed=1)
+    assert [(r["group"], r["pair"], r["known"]) for r in rows] == [("discs-0", ["E1", "E3"], True)]
+
+
+def test_every_joined_pair_of_look_alikes_is_a_case():
+    chosen = {"discs-0": known_alike(0)}
+    rows = choose({"m": {"discs-0": verdict(["E1", "E2", "E3"])}}, chosen, seed=1)
+    assert [r["pair"] for r in rows] == [["E1", "E3"]]          # E2 and E3 are not scored
+    chosen["discs-0"].scored.append(["E2", "E3"])
+    rows = choose({"m": {"discs-0": verdict(["E1", "E2", "E3"])}}, chosen, seed=1)
+    assert sorted(r["pair"] for r in rows) == [["E1", "E3"], ["E2", "E3"]]

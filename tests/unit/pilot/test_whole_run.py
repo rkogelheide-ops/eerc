@@ -23,7 +23,7 @@ def test_from_the_draw_to_the_report(catalogue, tmp_path):
     groups, keys = {g.id: g for g in read_groups(out / "groups-test.jsonl")}, read_keys(out / "keys-test.jsonl")
     same = {"certainty": "certain", "candidate": "none", "reason": "", "facts": []}
     write_lines(answers_file(out, "claude-haiku-5-5"), (
-        {"id": g.id, "stage": "test", "version": "1", "stop_reason": "end_turn" if i else "max_tokens", "input_tokens": 2000, "output_tokens": 1000,
+        {"id": g.id, "stage": "test", "version": "2", "stop_reason": "end_turn" if i else "max_tokens", "input_tokens": 2000, "output_tokens": 1000,
          "text": json.dumps({"sets": [{"entries": [e.label for e in g.entries], **same}], "separate": [], "unclear": []})}
         for i, g in enumerate(sorted(groups.values(), key=lambda g: keys[g.id].kind))))     # the first known one is cut off
     rows = choose(load_verdicts(out, "test", groups), keys, seed=1)
@@ -39,4 +39,5 @@ def test_from_the_draw_to_the_report(catalogue, tmp_path):
     assert "| claude-haiku-5-5 | max_tokens | 2 |" in text
     assert "$0.00035" in text
     assert "0 of 0 chosen cases checked by the owner" in text and "10 of 10 cases reviewed" in text
+    assert "10 groups with a match, 10 reviewed" in text
     assert "| 10 to 15 |" in text           # 10 of 10 settled: at least 69 % of the 15 open groups

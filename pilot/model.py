@@ -5,14 +5,28 @@ A Group holds everything that may be sent to the model. What gives the answer aw
 
 import hashlib
 import json
+import re
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 TASKS = ("works", "discs", "persons", "recordings")
+STAGES = ("test", "trial", "main")      # in the order of the runs
 MAX_ENTRIES = 12
 OPEN, KNOWN = "open", "known"           # the kinds of a group
 HARD, EASY = "hard", "easy"             # the known works, apart
+
+
+def stage(name: str) -> str:
+    """The name of a run: test, trial or main, with a number when it is repeated (trial2)."""
+    if not re.fullmatch(f"({'|'.join(STAGES)})[0-9]*", name):
+        raise ValueError(f"{name} is no run")
+    return name
+
+
+def kind_of(name: str) -> str:
+    """trial2 -> trial"""
+    return name.rstrip("0123456789")
 
 
 @dataclass(frozen=True)
@@ -36,7 +50,7 @@ class Key:
     id: str
     task: str
     kind: str
-    stage: str                          # the run the group belongs to: test or main
+    stage: str                          # the run the group belongs to, one of STAGES
     records: dict[str, list[list[str]]]     # label -> [source, external ID] of its records
     truth: dict[str, str] | None        # label -> the true thing; None for open groups
     scored: list[list[str]]             # the pairs that count; in open groups those EERC keeps apart
