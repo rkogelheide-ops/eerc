@@ -1,6 +1,6 @@
 # A list of persons and ensembles by an agent, in one clean run (#412)
 
-Status: draft, waits for the owner's OK on the prompt and the run. Classification: normal (possible source of the build). Rules that apply: `docs/decisions/2027-01-02-ai-lists-as-build-input.md`.
+Status: approved by the owner on 2027-01-02: the prompt, the run, and its start after the run of #416 without waiting for the evaluation. Classification: normal (possible source of the build). Rules that apply: `docs/decisions/2027-01-02-ai-lists-as-build-input.md`.
 
 ## Goal
 
@@ -13,7 +13,7 @@ We know whether an agent's list of persons and ensembles, or a part of it, can s
 The list of works is made in another session. This run needs no result from it: both lists start from the same raw records. Two things remain:
 
 - **Not at the same time.** Both would share 8 GB of memory, about 3.4 GB of free disk and the same Claude allowance. This run starts when the run of #416 has ended.
-- **Lessons are used if they are there.** The start does not wait for the evaluation of #416. This changes the first "Done when" of #412 and the order noted in #404, so it needs the owner's OK.
+- **Lessons are used if they are there.** The start does not wait for the evaluation of #416. This replaces the order noted in #404 (owner, 2027-01-02).
 
 ## What the records offer
 
@@ -78,8 +78,6 @@ Undecidable counts as wrong. Limits for the 200, from the decision: at most 4 wr
 
 The scripts stay beside the run on `D:`, as in the pilot. A tested function in EERC follows only if the build is to use the list.
 
-## For the owner to decide
+## Cost
 
-1. The prompt, above all the missing column for the place.
-2. The start after the run of #416, without waiting for its evaluation.
-3. The run itself. It costs no API money but uses the Claude allowance. The start program stops before extra usage, which might cost money.
+The run costs no API money but uses the Claude allowance. The start program stops before extra usage, which might cost money.
