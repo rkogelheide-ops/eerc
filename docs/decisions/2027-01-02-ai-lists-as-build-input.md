@@ -32,6 +32,12 @@ Parsing is the first step of the build (`docs/pipeline.md`, step A), not a stage
 
 The pilot for the works (#411) is promising, but no proof. In its second stage 89 of 100 links were right and 6 wrong. Much of the gain came from ordinary rules that the agent wrote for itself; its knowledge added translations, parts and larger works.
 
+## Principle: source criticism for every source
+
+AI makes mistakes. So do librarians who copy a title from a label, discographers, databases and our own rules. A statement is neither trusted nor rejected because of who or what made it (principle 7 of the briefing). What counts is that its origin is visible and that its errors are looked for.
+
+Sources err in different ways, and the checks follow from that. A cataloguer mistypes one title. AI can repeat one mistake a hundred times, and an invention of AI looks as convincing as a fact. A cataloguer mostly had the disc at hand; AI only knows the record and what it has learned. That is the reason for the rules below, not a general distrust.
+
 ## The three results
 
 | | Works | Persons and ensembles | Recordings |
@@ -57,7 +63,7 @@ The pilot for the works (#411) is promising, but no proof. In its second stage 8
 
 **Content**
 
-4. **Knowledge of the model is allowed, but marked.** What stands in the records and what the model added are kept apart. An addition is not shown as a fact unless a record or an authority file confirms it. For an identifier, confirmed means that it exists *and* that name and dates, or title and author, agree.
+4. **Knowledge of the model is a source like any other.** It is kept apart from what the records say, and shown with its origin and its certainty. It does not have to be confirmed by another source first. Identifiers are the exception, because an invented number can belong to someone else and a look into the authority file settles it: the number must exist, and name and dates, or title and author, must agree.
 5. **Each reference has a certainty and its evidence.** A certainty that has not been checked selects nothing.
 
 **Use in the build**
@@ -71,18 +77,20 @@ The pilot for the works (#411) is promising, but no proof. In its second stage 8
 
 10. **A version is never edited.** A new version continues the last one and handles only new, changed or disputed records. A full new run is a new list and is tested like the first.
 11. **IDs of entries are assigned by a program,** which compares the new version with the last one by their references and writes redirects for merged entries. They are not derived from title or author. They are never public IDs; those come only from `core.id_registry`. The series starts with the first accepted version. The pilot does not meet this: about half of its entries with ten or more links changed their ID from the first stage to the second.
-12. **A version is a folder** with the list, the references, the programs and hand-written judgements behind them, and a manifest: date, checksums and place of the harvests, model, prompt, counts and measured error rates. It is stored like the GND snapshots, in Blob Storage under `ai-lists/<list>/<date>/` with a local copy. A build names the version it uses and stops if it is missing. The harvests behind a version are kept as long as the version is.
+12. **A version is a folder** with the list, the references, the programs and hand-written judgements behind them, and a manifest: date, checksums and place of the harvests, counts and measured error rates. It is stored like the GND snapshots, in Blob Storage under `ai-lists/<list>/<date>/` with a local copy. A build names the version it uses and stops if it is missing. The harvests behind a version are kept as long as the version is.
+13. **Every run is documented in `docs/ai-runs/`,** one file per list and run: date and time, model and its version, tool, every prompt word for word, what the model saw besides the prompts, checksums of the input, and the checks with their own prompts. A result without this record is not used.
 
 **Test**
 
-13. **Someone else checks.** At least 200 random results of the kind to be used are judged against the raw records, freshly drawn for each version, without showing the certainty. Undecidable counts as wrong, and the interval is reported. At most 4 wrong of 200: use; 5 to 11: measure more; 12 or more: do not use (limits of #405). The judge is another model where possible; if not, the report says so.
-14. **A random sample is not enough.** In the pilot one wrong alternative title moved over 100 records of "Jealous" to the tango "Jalousie". Each version is also searched by program for entries whose authors do not fit.
-15. **Agreement with our rules is no proof.** They were written with the same AI, and both read the same records. Disagreements say more; they are judged without knowing which side is whose.
+14. **Someone else checks.** At least 200 random results of the kind to be used are judged against the raw records, freshly drawn for each version, without showing the certainty. Undecidable counts as wrong, and the interval is reported. At most 4 wrong of 200: use; 5 to 11: measure more; 12 or more: do not use (limits of #405). The judge is another model where possible; if not, the report says so.
+15. **A random sample is not enough.** In the pilot one wrong alternative title moved over 100 records of "Jealous" to the tango "Jalousie". Each version is also searched by program for entries whose authors do not fit.
+16. **Agreement with our rules is no proof.** They were written with the same AI, and both read the same records. Disagreements say more; they are judged without knowing which side is whose.
 
 ## What this changes
 
-- **Principle 6 of the briefing** allowed an LLM only to split free text. AI may now also identify works, persons and recordings, under the rules above. It remains no unchecked source of facts.
+- **Principle 6 of the briefing** allowed an LLM only to split free text. AI may now also identify works, persons and recordings, under the rules above. Like every source, it is checked.
 - **Principle 2 of #404** ("choose, do not recall") is replaced by rule 4.
+- **Source criticism for every source** is a new principle of the briefing (7).
 - **The public text** says that no AI runs in the pipeline. It changes together with the first build that uses a list.
 
 ## Alternatives

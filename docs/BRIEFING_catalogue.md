@@ -34,6 +34,7 @@ No cataloguing of our own and no digitisations of our own. The added value lies 
 4. **Provenance for every field:** where the statement comes from, when it was fetched, under which licence.
 5. **Precision before completeness:** every link gets a confidence and a reason (matching method). Uncertain matches stay candidates until they are checked.
 6. **Process data with deterministic code.** An LLM only helps to split messy free-text fields, with validation and tests, and is never an unchecked source of facts. *Extended on 2027-01-02: AI may also identify works, persons and recordings, in a separate step before the build and under the rules in `docs/decisions/2027-01-02-ai-lists-as-build-input.md`.*
+7. **Source criticism applies to every source** (added by the owner on 2027-01-02). Librarians, discographers, databases, rules and AI all make mistakes, each in their own way. A statement is neither trusted nor rejected because of who or what made it. EERC shows where it comes from and how it came about, measures how often such statements are wrong where that is possible, and corrects what it finds.
 
 ---
 

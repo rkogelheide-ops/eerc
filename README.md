@@ -22,13 +22,14 @@ Start here, then read what the task needs. These pages are kept current with the
 | `docs/pipeline.md` | The steps of a catalogue build and their runtimes |
 | `docs/data-model.md` | What the database holds and how the tables connect |
 | `docs/decisions/` | Architecture decisions, one dated file each, with the reasons and the alternatives |
+| `docs/ai-runs/` | How each list made by AI came about: date, model, prompts word for word, checks |
 | `docs/operations.md` | Staging: deploys, builds, stable IDs, troubleshooting, domains |
 | `catalogue/harvest/README.md` | The harvest scripts and the raw files in `D:\catalogue-data\` |
 | `docs/catalogue-matrix-notes.md`, `docs/works-testlist.md` | Matrix research notes; the owner's works test list |
 
 Open work, decisions and the current state of each topic are in the GitHub issues (see "Backlog and issues"). Designs and implementation plans are in `docs/superpowers/specs/` and `docs/superpowers/plans/`, one dated file per feature; they record what was decided at the time.
 
-Snapshots, dated and not updated: `docs/BRIEFING_catalogue.md` (the original briefing of 2026-11-29; goal and principles still hold), the reports in `docs/` (`catalogue-*-report.md`, `catalogue-frontend-perf.md`, `catalogue-label-catalog-evidence.md`, `rebuild-prototype-report.md`) and the retrospectives in `docs/retros/`.
+Snapshots, dated and not updated: `docs/BRIEFING_catalogue.md` (the original briefing of 2026-11-29; goal and principles still hold, principles 6 and 7 extended on 2027-01-02), the reports in `docs/` (`catalogue-*-report.md`, `catalogue-frontend-perf.md`, `catalogue-label-catalog-evidence.md`, `rebuild-prototype-report.md`) and the retrospectives in `docs/retros/`.
 
 ## Setup (once per machine)
 
