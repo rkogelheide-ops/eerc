@@ -21,6 +21,7 @@ Start here, then read what the task needs. These pages are kept current with the
 | `AGENTS.md` | Rules for agents and contributors: data runs, database, issues, sync |
 | `docs/pipeline.md` | The steps of a catalogue build and their runtimes |
 | `docs/data-model.md` | What the database holds and how the tables connect |
+| `docs/decisions/` | Architecture decisions, one dated file each, with the reasons and the alternatives |
 | `docs/operations.md` | Staging: deploys, builds, stable IDs, troubleshooting, domains |
 | `catalogue/harvest/README.md` | The harvest scripts and the raw files in `D:\catalogue-data\` |
 | `docs/catalogue-matrix-notes.md`, `docs/works-testlist.md` | Matrix research notes; the owner's works test list |
